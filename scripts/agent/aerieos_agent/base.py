@@ -6,6 +6,7 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -1595,14 +1596,32 @@ def _probe(argv, timeout=5):
     dumped anyway. The dumps stop when the tool does; what this can do is
     say which binary it was, which is the part nobody had.
     """
+    # In a session of its own, so that one which never answers is ended with
+    # everything it started, by its group. Ended alone, a tool that is a
+    # script left what it had forked behind: Flutter's start waits for its
+    # lock in a subshell, ten tries a second, and on a store that never
+    # grants that lock each census left one more of them running for good,
+    # holding the folder so a failed install of it could not be taken off.
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
-                           check=False, **_probe_as(argv[0]))
+        p = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, start_new_session=True, **_probe_as(argv[0]))
+    except (OSError, subprocess.SubprocessError) as e:
+        return "", str(e)[:80]
+    try:
+        so, se = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
+        with contextlib.suppress(OSError):
+            os.killpg(p.pid, signal.SIGKILL)
+        with contextlib.suppress(OSError):
+            p.kill()
+        # What it started may have left the group and still hold the pipes:
+        # the wait for them is bounded too.
+        with contextlib.suppress(subprocess.SubprocessError, OSError, ValueError):
+            p.communicate(timeout=5)
         return "", f"did not answer within {timeout}s"
     except (OSError, subprocess.SubprocessError) as e:
         return "", str(e)[:80]
-    out = (p.stdout or p.stderr).strip()
+    out = (so or se).strip()
     return out, (f"died on signal {-p.returncode}" if p.returncode < 0 else "")
 
 

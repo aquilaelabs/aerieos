@@ -70,9 +70,9 @@ class ProbeAs(unittest.TestCase):
 
         def run(argv, **kw):
             ran.append((argv, kw))
-            return mock.Mock(stdout="1.0", stderr="", returncode=0)
-        with mock.patch.object(base.os, "geteuid", return_value=0), mock.patch.object(base.subprocess, "run", run):
-            base._probe([link, "--version"])
+            return mock.Mock(communicate=lambda timeout=None: ("1.0", ""), returncode=0)
+        with mock.patch.object(base.os, "geteuid", return_value=0), mock.patch.object(base.subprocess, "Popen", run):
+            self.assertEqual(base._probe([link, "--version"]), ("1.0", ""))
         argv, kw = ran[0]
         self.assertEqual(argv, [link, "--version"], "the name it was asked by is its argv[0]")
         self.assertEqual(kw.get("executable"), true, "and what runs is the file the look found, whatever the link says by then")
@@ -80,6 +80,48 @@ class ProbeAs(unittest.TestCase):
             self.assertNotIn("user", kw)
         else:
             self.assertEqual(kw.get("user"), 65534)
+
+    def test_a_probe_that_never_answers_is_ended_with_what_it_started(self):
+        # A tool that is a script waits in something it forked (Flutter's
+        # start, for a lock its store never grants): ended alone at the
+        # limit, what it forked stayed, one more at every census.
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        tool, said = os.path.join(d, "tool"), os.path.join(d, "forked")
+        with open(tool, "w") as f:
+            # The forked shell's own id: inside it $$ is still its parent's.
+            f.write(f"#!/bin/sh\n( sh -c 'echo $PPID' > {said}.tmp; mv {said}.tmp {said}; while :; do sleep 0.1; done ) &\nwait\n")
+        os.chmod(tool, 0o755)
+        out = base._probe([tool, "--version"], timeout=1)
+        self.assertEqual(out, ("", "did not answer within 1s"))
+        with open(said) as f:
+            forked = int(f.read())
+
+        def gone(pid):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            except PermissionError:
+                return False
+            # Still there: a zombie nobody has waited for is gone all the same.
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+            except OSError:
+                return True
+        import time
+        end = time.time() + 5
+        while not gone(forked) and time.time() < end:
+            time.sleep(0.1)
+        self.assertTrue(gone(forked), "what the probe's tool forked is ended with it")
+
+    def test_a_tool_that_answers_is_read_as_before(self):
+        self.assertEqual(base._probe(["/bin/sh", "-c", "echo 3.2.1"]), ("3.2.1", ""))
+        self.assertEqual(base._probe(["/bin/sh", "-c", "echo odd >&2; exit 3"]), ("odd", ""))
+        out, dead = base._probe(["/bin/sh", "-c", "kill -9 $$"])
+        self.assertEqual((out, dead), ("", "died on signal 9"))
+        self.assertIn("No such file", base._probe([os.path.join(tempfile.gettempdir(), "no-such-tool-here")])[1])
 
 
 if __name__ == "__main__":
