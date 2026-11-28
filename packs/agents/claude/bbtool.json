@@ -16,19 +16,54 @@
    "env": {},
    "fetch": [
     {
-     "sha256": "2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44",
-     "to": "dl/install.sh",
-     "url": "https://claude.ai/install.sh"
+     "found": {
+      "from": "json",
+      "path": "platforms.linux-x64.checksum",
+      "url": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.json"
+     },
+     "platform": "linux/amd64",
+     "sha256": "b6b3647d981130dc44fc670846ae97b6cde531ffb667cf9c4d17cfcafb38cb37",
+     "to": "dl/claude",
+     "track": {
+      "match": "^([0-9]+\\.[0-9]+\\.[0-9]+)\\s*$",
+      "resolver": "match",
+      "url": "https://downloads.claude.ai/claude-code-releases/stable"
+     },
+     "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-x64/claude",
+     "version": "2.1.326"
+    },
+    {
+     "found": {
+      "from": "json",
+      "path": "platforms.linux-arm64.checksum",
+      "url": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.json"
+     },
+     "platform": "linux/arm64",
+     "sha256": "98d56f6ffe53469767a74864a38eaf359d62ef557a8de1b1ad524d61a66ec119",
+     "to": "dl/claude",
+     "track": {
+      "match": "^([0-9]+\\.[0-9]+\\.[0-9]+)\\s*$",
+      "resolver": "match",
+      "url": "https://downloads.claude.ai/claude-code-releases/stable"
+     },
+     "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-arm64/claude",
+     "version": "2.1.326"
     }
    ],
    "fresh": ".local/share/claude/versions/{v}",
-   "online": "Its installer downloads the Claude Code program for this machine from downloads.claude.ai and checks it against the sha256 that release's manifest states; the program then sets up its own launcher.",
+   "online": "The pinned Claude Code program installs itself and sets up its own launcher; where it fetches anything more, it is from downloads.claude.ai, held to that release's manifest.",
    "pin": null,
-   "rev": 2,
+   "rev": 3,
    "steps": [
     [
-     "bash",
-     "{dir}/dl/install.sh"
+     "chmod",
+     "755",
+     "{dir}/dl/claude"
+    ],
+    [
+     "{dir}/dl/claude",
+     "install",
+     "{version}"
     ]
    ]
   },
