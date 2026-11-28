@@ -311,7 +311,7 @@ anywhere else.
 | Toolchain | Size | What it gets you |
 |---|---|---|
 | `go` | ~250MB | Windows, macOS, Linux and ARM binaries from here: `GOOS=windows go build`, no target to install |
-| `rust` | ~700MB | rustup, cargo and the stable toolchain in one directory |
+| `rust` | ~700MB | rustup, cargo and one pinned stable toolchain in one directory: rustup is told the version the row pins, never a channel, and a newer Rust arrives as a move of the row |
 | `zig` | ~300MB | A C/C++ cross-compiler: `zig cc -target x86_64-windows-gnu` makes this box a Windows toolchain |
 | `kubernetes` | ~110MB | kubectl and Helm, to reach a Kubernetes cluster and install a chart on it, and kind, a throwaway cluster in Docker where the node's Docker is yours (a session has none of its own) |
 | Android packages | 800MB emulator, 3GB NDK | Platforms, build-tools, emulator, NDK, CMake |
