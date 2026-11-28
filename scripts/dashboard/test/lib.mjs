@@ -89,6 +89,13 @@ export const section = async (name, fn) => {
 export const done = async browser => {
   for (const ctx of browser?.contexts() || [])
     for (const p of ctx.pages()){ await leaveNotebooks(p); await flushCoverage(p); }
+  // A request a suite's route still held as the browser closed (a poll the
+  // page sent after its last check, fetched for the route's own answer)
+  // threw from the route with nobody to catch it, and ended a suite that
+  // had passed every check as a failure. Each page's routes are taken off
+  // first, with what they still hold let go.
+  for (const ctx of browser?.contexts() || [])
+    for (const p of ctx.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
   await browser?.close();
   console.log(`\n${pass} passed, ${fail} failed`
               + (TIMING ? ` in ${((Date.now() - startedAt) / 1000).toFixed(1)}s` : ''));
