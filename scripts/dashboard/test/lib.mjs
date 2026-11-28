@@ -535,6 +535,19 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
           if (a.effect.getKeyframes().some(k => k.transform && k.transform !== 'none')) moving.push(a.finished.catch(() => {}));
         }
       if (moving.length) await Promise.race([Promise.all(moving), new Promise(r => setTimeout(r, 2000))]);
+      // ...and a scroll the page itself has under way (it follows a card it
+      // moved, smoothly): a press that went down on a button then and
+      // lifted thirty pixels of scroll later made no click. Where the
+      // target is one frame on is where it was, or it is waited on until
+      // it has stood still for three.
+      const at = () => { const r = el.getBoundingClientRect(); return `${r.left},${r.top}`; };
+      const frame = () => new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 120); });
+      let was = at();
+      await frame();
+      if (at() !== was){
+        const until = performance.now() + 2000;
+        for (let still = 0; still < 3 && performance.now() < until;){ was = at(); await frame(); still = at() === was ? still + 1 : 0; }
+      }
     }).catch(() => {});
     await h.dispose().catch(() => {});
   };
