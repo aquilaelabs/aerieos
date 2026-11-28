@@ -332,7 +332,11 @@ await section("the controller restarts under the page", async () => {
     if (asked++) await looked;
     r.continue().catch(() => {});
   });
-  const nav = page.waitForNavigation({ timeout: 15000 }).then(() => true, () => false);
+  // A new document's load, not any navigation: the dialog closed just above
+  // gives its history entry back, which is a navigation too, and taken for
+  // the restart it had the copy looked for on the page that was leaving and
+  // the real reload land in the part after this one.
+  const nav = page.waitForEvent('load', { timeout: 15000 }).then(() => true, () => false);
   await page.evaluate(() => { refresh(); });
   ok(await nav, 'with nothing unsaved a restart reloads the page at once, as before');
   const kept = await page.evaluate(() => {
