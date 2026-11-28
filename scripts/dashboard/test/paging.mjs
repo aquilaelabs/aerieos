@@ -158,6 +158,11 @@ await section("one bucket per notebook, not one for all of them", async () => {
   });
   await page.evaluate(() => document.querySelector(
     '.nb[data-project="alpha"] .nbview[data-view="artifacts"] .pagemore .next')?.click());
+  // The next page is a read (one at a time, so behind a poll's where one
+  // is out): the rows are there when it has landed, not on the press.
+  await page.waitForFunction(() => [...document.querySelectorAll(
+    '.nb[data-project="alpha"] .nbview[data-view="artifacts"] .artrow')].filter(r => !r.hidden).length >= 34,
+    null, { timeout: 15000 }).catch(() => {});
   const opened = await shown();
   ok(opened === 34, `Show more brings the rest, all 34 files (${opened} rows)`);
   // beta's SHORT list redraws, which is all a poll does on a box where
