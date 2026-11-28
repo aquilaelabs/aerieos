@@ -43,6 +43,7 @@
 - aerie roadmap step mv moves a step to a place on its own item in one move, where it was refused and took one move per place (af1c7a5)
 - Every form is laid out one way: labels over their fields, two columns at a desk and one on a phone, and its buttons under the fields, ending where the fields end (032968a)
 - On a phone, forms and rows of controls run to the screen's side margin, the same edge as the buttons beside them, so each page lines up on one right edge (47c7ee3)
+- A move pulled from the old controller's address needs both controllers on this release or later. Upgrading: update the old controller before moving from it; a bundle file kept from an earlier build still lands (d8ff7a4)
 
 ### Removed
 
@@ -93,6 +94,7 @@
 - The deploy-key helper refuses a key store that is not root's alone, so a folder another account put in its place is never read or written as root (0be8bd9)
 - A move's pull is proved with the time it was asked, good for five minutes by the old controller's clock, so a proof read off the wire cannot be sent again later. Upgrading: the two controllers' clocks have to agree to within five minutes for a pull, and the page says so when they do not (753c561)
 - On AerieOS each slot's root is read through dm-verity against a hash the slot's own initrd carries: a root changed or damaged on the disk is refused at boot in words, or read as an error, and never used; an update holds the new root to that hash before it writes the other slot and again as the slot reads back (881bc5e)
+- A move's bundle says which pack it is, and a new controller pulling one holds the old controller to the pack it made for that pull, so an older pack of the same move cannot stand in for the newest (d8ff7a4)
 
 ## 0.9.0-dev.6312: 2026-11-25
 
