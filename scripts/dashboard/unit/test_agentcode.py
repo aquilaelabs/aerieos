@@ -363,7 +363,9 @@ class Controller(unittest.TestCase):
             words[a.id] = packformat.agent_held(r)["word"]
             if words[a.id] == "installer":
                 self.assertEqual(packformat.agent_held(r)["why"], r["online"], a.id)
-                self.assertIn(r["steps"][0][0], ("sh", "bash"), a.id)
+                # What runs is what was fetched and held: a script handed to
+                # a shell, or the vendor's own program run from where it lies.
+                self.assertTrue([s for s in r["steps"] if s[0] in ("sh", "bash") or s[0].startswith("{dir}/dl/")], a.id)
             else:
                 self.assertEqual(sorted(f["platform"] for f in r["fetch"]), ["linux/amd64", "linux/arm64"], a.id)
                 self.assertEqual((agents.install_pins(r), r["pin"]), (r["fetch"][0]["version"], None), a.id)

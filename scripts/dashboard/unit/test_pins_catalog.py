@@ -200,7 +200,14 @@ class Catalog(Case):
         for rel in ("official/go", "agents/claude", "services/nginx"):
             self.put(f"packs/{rel}/bbtool.json", Path(REPO, "packs", rel, "bbtool.json").read_text())
         self.go = json.loads(Path(REPO, "packs/official/go/bbtool.json").read_text())
+        # The agent's pack as this tree holds it, with an installer of the
+        # kind a vendor moves under its address: one script, no version, no
+        # digest stated anywhere, so its pin is the bytes hashed here.
         self.claude = json.loads(Path(REPO, "packs/agents/claude/bbtool.json").read_text())
+        self.claude["agent"]["install"] |= {"fetch": [{"url": "https://get.example.org/agent/install.sh", "sha256": sha("the installer, before"),
+                                                       "to": "dl/install.sh"}],
+                                            "steps": [["sh", "{dir}/dl/install.sh"]]}
+        self.put("packs/agents/claude/bbtool.json", text(self.claude))
         self.nginx = json.loads(Path(REPO, "packs/services/nginx/bbtool.json").read_text())
         self.put("packs/apps/web/bbapp.json", json.dumps({"name": "web", "label": "Web", "about": "An app.", "port": 8080, "platforms": list(BOTH), "format": 5}))
         self.put("packs/apps/web/compose.yml", COMPOSE)
