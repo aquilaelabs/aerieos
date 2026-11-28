@@ -95,6 +95,8 @@
 - A move's pull is proved with the time it was asked, good for five minutes by the old controller's clock, so a proof read off the wire cannot be sent again later. Upgrading: the two controllers' clocks have to agree to within five minutes for a pull, and the page says so when they do not (753c561)
 - On AerieOS each slot's root is read through dm-verity against a hash the slot's own initrd carries: a root changed or damaged on the disk is refused at boot in words, or read as an error, and never used; an update holds the new root to that hash before it writes the other slot and again as the slot reads back (881bc5e)
 - A move's bundle says which pack it is, and a new controller pulling one holds the old controller to the pack it made for that pull, so an older pack of the same move cannot stand in for the newest (d8ff7a4)
+- Rust installs one fixed toolchain version, the one its row pins, in place of whatever stable is that day, and the install fails if what rustup fetched is not that version's own list of files (462b32b)
+- Claude Code is installed from a pinned build that AerieOS fetches itself and holds to its release's checksum, where the vendor's install script always fetched and ran the newest build first; its own updater still moves it afterwards (0e8e725)
 
 ## 0.9.0-dev.6312: 2026-11-25
 
