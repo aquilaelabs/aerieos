@@ -651,6 +651,33 @@
         "commit": "ae9b586f34a8443573f82ef57c3bf914a908cbf7",
         "tag": "3.50.1"
       },
+      "system": {
+        "apt": [
+          "unzip",
+          "xz-utils",
+          "zip"
+        ],
+        "dnf": [
+          "unzip",
+          "xz",
+          "zip"
+        ],
+        "pacman": [
+          "unzip",
+          "xz",
+          "zip"
+        ],
+        "zypper": [
+          "unzip",
+          "xz",
+          "zip"
+        ],
+        "apk": [
+          "unzip",
+          "xz",
+          "zip"
+        ]
+      },
       "updatable": true,
       "terms": [
         {

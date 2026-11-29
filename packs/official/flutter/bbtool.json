@@ -48,6 +48,33 @@
    ],
    "warm_note": "warming the toolchain (downloads the bundled dart sdk)"
   },
+  "system": {
+   "apk": [
+    "unzip",
+    "xz",
+    "zip"
+   ],
+   "apt": [
+    "unzip",
+    "xz-utils",
+    "zip"
+   ],
+   "dnf": [
+    "unzip",
+    "xz",
+    "zip"
+   ],
+   "pacman": [
+    "unzip",
+    "xz",
+    "zip"
+   ],
+   "zypper": [
+    "unzip",
+    "xz",
+    "zip"
+   ]
+  },
   "updatable": true
  },
  "terms": [
