@@ -198,6 +198,10 @@ def nginx_conf(routes, rec=None):
              "http {",
              "  include /etc/nginx/mime.types;",
              "  server_tokens off;",
+             # No log of requests: docs/privacy.md says AerieOS keeps no record
+             # of the addresses people come from, and nginx's own default
+             # wrote every request with its address to the container's log.
+             "  access_log off;",
              "  client_max_body_size 512m;",
              "  proxy_http_version 1.1;",
              "  proxy_set_header Host $host;",

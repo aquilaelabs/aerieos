@@ -70,6 +70,9 @@ class Routes(unittest.TestCase):
         rec = {"certs": {"example.com": {"set": True}}}
         conf = npx.nginx_conf(routes, rec)
         self.assertIn("server_name _; return 444;", conf)
+        # No request is logged: nginx's default wrote each with its address.
+        self.assertIn("\n  access_log off;\n", conf)
+        self.assertEqual(conf.count("access_log"), 1)
         self.assertIn("listen 443 ssl;", conf)
         self.assertIn("ssl_certificate /etc/nginx/certs/example.com/cert.pem;", conf, "its domain's pair")
         self.assertIn("listen 443 ssl default_server; server_name _; ssl_reject_handshake on; return 444;", conf,
