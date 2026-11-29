@@ -161,6 +161,64 @@ class OwnDisk(unittest.TestCase):
         self.assertEqual((self.ran, self.said), ([], []))
 
 
+class Leftovers(unittest.TestCase):
+    """What an install that did not finish left running is ended by a root
+    agent before the next install, and never a session's process."""
+
+    def setUp(self):
+        self.store = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.store, True)
+        self.d = os.path.join(self.store, "flutter")
+        os.makedirs(os.path.join(self.d, "bin", "internal"))
+        self.said = []
+
+    def running(self, **env):
+        import subprocess
+        import time
+        p = subprocess.Popen(["sleep", "30"], cwd=self.d, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **env})
+        self.addCleanup(p.kill)
+        time.sleep(0.2)
+        return p
+
+    def test_an_install_that_did_not_finish_is_known_by_its_marker_or_its_missing_tool(self):
+        self.assertTrue(tc.tc_unfinished(self.store, "flutter", ROW), "a folder with no bin/flutter")
+        os.makedirs(os.path.join(self.store, "jdk", "bin"))
+        with open(os.path.join(self.store, "jdk", "bin", "java"), "w"):
+            pass
+        row = {"layout": {"tool": "bin/java"}}
+        self.assertFalse(tc.tc_unfinished(self.store, "jdk", row), "a whole one")
+        with open(os.path.join(self.store, ".bb-installing.jdk"), "w"):
+            pass
+        self.assertTrue(tc.tc_unfinished(self.store, "jdk", row), "the installer's marker says so whatever the folder holds")
+        self.assertFalse(tc.tc_unfinished(self.store, "go", {"layout": {"tool": "bin/go"}}), "nothing there is nothing unfinished")
+        os.makedirs(os.path.join(self.store, "zig"))
+        self.assertFalse(tc.tc_unfinished(self.store, "zig", {"layout": {"tool": "zig"}}), "an empty folder is no install at all")
+
+    def test_what_it_left_running_is_ended_by_a_root_agent(self):
+        p = self.running()
+        users = tc.tc_users(self.d)
+        self.assertEqual([u["pid"] for u in users], [p.pid])
+        with mock.patch("os.geteuid", lambda: 0):
+            left = tc.tc_end_leftovers(self.d, users, self.said.append)
+        self.assertEqual(left, [])
+        self.assertIsNotNone(p.wait(timeout=5), "ended")
+        self.assertIn(f"sleep (pid {p.pid})", self.said[0])
+
+    def test_a_sessions_process_is_never_ended(self):
+        p = self.running(BB_PROJECT="Sample-TaskBoard")
+        users = tc.tc_users(self.d)
+        with mock.patch("os.geteuid", lambda: 0):
+            left = tc.tc_end_leftovers(self.d, users, self.said.append)
+        self.assertEqual(([u["pid"] for u in left], self.said, p.poll()), ([p.pid], [], None))
+
+    def test_an_agent_that_is_not_root_ends_nothing(self):
+        p = self.running()
+        users = tc.tc_users(self.d)
+        with mock.patch("os.geteuid", lambda: 1000):
+            left = tc.tc_end_leftovers(self.d, users, self.said.append)
+        self.assertEqual(([u["pid"] for u in left], self.said, p.poll()), ([p.pid], [], None))
+
+
 class Job:
     def __init__(self, ends):
         self.said, self.ran, self.ends = "", [], ends
@@ -194,13 +252,17 @@ class TheJob(unittest.TestCase):
         self.a.session_renew = lambda: None
         self.calls = []
 
-    def toolchain(self, action, ends, wants=True):
+    def toolchain(self, action, ends, wants=True, users=(), unfinished=False):
         work, job = agent.module("work"), Job(ends)
+        using = list(users)
+        ended = lambda d, us, say: self.calls.append(("ended", [u["pid"] for u in us])) or []      # noqa: E731
         place = lambda store, name, entry, who, say: self.calls.append(("place", name, who["user"])) or True   # noqa: E731
         unplace = lambda store, name, who, say: self.calls.append(("unplace", name))                            # noqa: E731
         with mock.patch.object(work, "tc_root", lambda state: self.store), \
                 mock.patch.object(work, "read_catalog", lambda into: {"toolchains": [{"name": "flutter", **ROW}]}), \
-                mock.patch.object(work, "tc_users", lambda d: []), mock.patch.object(work, "sdk_env", lambda state: {}), \
+                mock.patch.object(work, "tc_users", lambda d: using), mock.patch.object(work, "sdk_env", lambda state: {}), \
+                mock.patch.object(work, "tc_unfinished", lambda store, name, entry: unfinished), \
+                mock.patch.object(work, "tc_end_leftovers", ended), \
                 mock.patch.object(work, "tc_wants_own", lambda store, name, entry: wants), \
                 mock.patch.object(work, "tc_place", place), mock.patch.object(work, "tc_unplace", unplace):
             return self.a.toolchain(job, {"action": action, "names": ["flutter"]}), job
@@ -225,6 +287,20 @@ class TheJob(unittest.TestCase):
         got, job = self.toolchain("install", "succeeded")
         self.assertEqual(job.ran, [["update", "flutter"]])
         self.assertEqual(self.calls, [])
+
+    def test_an_install_over_one_that_did_not_finish_ends_what_it_left_and_installs(self):
+        os.makedirs(os.path.join(self.store, "flutter", "bin", "internal"))
+        got, job = self.toolchain("install", "succeeded", users=[{"pid": 77, "what": "bash", "project": ""}], unfinished=True)
+        self.assertEqual(got, ("succeeded", 0), job.said)
+        self.assertEqual(self.calls, [("ended", [77]), ("place", "flutter", 1000)])
+        self.assertEqual(job.ran, [["install", "flutter"]], "an install, not the update its half-made folder would have chosen")
+
+    def test_one_that_is_whole_and_in_use_is_still_refused(self):
+        os.makedirs(os.path.join(self.store, "flutter", "bin"))
+        got, job = self.toolchain("install", "succeeded", users=[{"pid": 77, "what": "dart", "project": "Sample-TaskBoard"}])
+        self.assertEqual(got, ("failed", 1))
+        self.assertEqual((self.calls, job.ran), ([], []))
+        self.assertIn("refused: flutter is in use", job.said)
 
     def test_a_removal_takes_it_off_the_nodes_own_disk_too(self):
         os.makedirs(os.path.join(self.store, "flutter", "bin"))

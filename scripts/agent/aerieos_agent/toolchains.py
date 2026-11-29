@@ -4,7 +4,9 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
+import time
 from .base import (
     APK_BIN,
     APT_CACHE_BIN,
@@ -268,6 +270,47 @@ def tc_users(path, limit=8):
         if len(out) >= limit:
             break
     return out
+
+
+def tc_unfinished(store, name, entry):
+    """Whether what the store holds of this toolchain is an install that did
+    not finish: the installer's marker beside its folder (sdk.sh
+    sdk_mark_partial), or a folder with something in it and no tool its
+    layout runs. Nothing in such a folder was ever offered to a session."""
+    if not OWN_NAME.fullmatch(name or ""):
+        return False
+    d = os.path.join(store, name)
+    if os.path.exists(os.path.join(store, f".bb-installing.{name}")):
+        return True
+    tool = str(((entry or {}).get("layout") or {}).get("tool") or "")
+    try:
+        held = os.path.isdir(d) and bool(os.listdir(d))
+    except OSError:
+        return False
+    return held and bool(tool) and not tool.startswith("root:") and not os.path.exists(os.path.join(d, tool))
+
+
+def tc_end_leftovers(d, users, say, tries=5):
+    """What still runs from an install that did not finish, ended: its own
+    first run or a version probe of it that never came back (Flutter's
+    start retried a lock for days on a share that refuses it, and held the
+    folder so the next install was refused as in use, until somebody ended
+    it by hand as root). Only as root, and never a session's process: one
+    of those is somebody's work and the refusal stands. Returns what is
+    still using the folder afterwards."""
+    if os.geteuid() != 0 or any(u.get("project") for u in users):
+        return users
+    left = ", ".join("{} (pid {})".format(u["what"], u["pid"]) for u in users)
+    say(f"ending what an install that did not finish left running: {left}\n")
+    for _ in range(tries):
+        for u in users:
+            with contextlib.suppress(OSError):
+                os.kill(u["pid"], signal.SIGKILL)
+        time.sleep(0.4)
+        users = tc_users(d)
+        if not users or any(u.get("project") for u in users):
+            break
+    return users
 
 
 def tc_users_said(name, users):

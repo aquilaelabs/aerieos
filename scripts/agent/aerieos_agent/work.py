@@ -16,7 +16,8 @@ from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, fs_holds
 from .stores import tc_root, tc_scope
 from .backends import pkg_backend
 from .toolchains import (held_recipes, pkg_name_ok, read_catalog, root_catalog, sdk_env, sysdeps_missing, sysdeps_refused, tc_dir,
-                         tc_place, tc_unplace, tc_users, tc_users_said, tc_verbs, tc_wants_own)
+                         tc_end_leftovers, tc_place, tc_unfinished, tc_unplace, tc_users, tc_users_said, tc_verbs,
+                         tc_wants_own)
 from .gpu import DRIVER_PKG, _gpu_card
 
 
@@ -495,6 +496,13 @@ class WorkMixin:
             # its emulator, a Gradle daemon. Named, so the operator knows whose.
             d = tc_dir(store, name, cat.get(name), action)
             users = tc_users(d) if d else []
+            # An install over one that did not finish: what still runs from
+            # that folder is the failed install's own (its first run, a
+            # version probe that never came back), ended here where the
+            # agent is root, since nobody else will.
+            unfinished = action == "install" and tc_unfinished(store, name, cat.get(name))
+            if users and unfinished:
+                users = tc_end_leftovers(d, users, job.say)
             if users:
                 job.say(tc_users_said(name, users))
                 bad += 1
@@ -505,7 +513,9 @@ class WorkMixin:
             # One verb, or a remove and then the install for a recipe that
             # cannot update in place (tc_verbs): the remove that fails
             # ends this name there, with the old one still installed.
-            verbs = tc_verbs(store, name, cat.get(name), action)
+            # ...and it is an install, whatever the half-made folder would
+            # have had tc_verbs choose: the installer clears what was left.
+            verbs = ["install"] if unfinished else tc_verbs(store, name, cat.get(name), action)
             # A toolchain that cannot run from a share (its entry's
             # local_disk), where this store is one, is kept on the node's
             # own disk and mounted at its place: made before a first
