@@ -642,6 +642,12 @@ body.firstrun #panes{display:none}
 .ntlong summary{font:var(--f-note);color:var(--dim);cursor:pointer;margin-top:6px}
 .ntbox{font:var(--f-code);white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;
   margin:6px 0 0;padding:8px 10px;background:var(--sunk);border:var(--hair) solid var(--line);border-radius:var(--r-control)}
+/* What a session is sent, read on the Overview: the same box for a block of
+   text, a little shorter than a notice's so the sizes under it stay in
+   reach, its facts and its hint a field's gap apart under it. */
+.prefield>.pretext{margin:var(--field-gap) 0 0;max-height:min(22rem, 50vh)}
+.prefield>#preParts{margin-top:var(--field-gap)}
+.prefield>.hint,.prefield>.sub{margin-top:var(--field-gap)}
 .ntrow{align-items:flex-start;flex-wrap:nowrap}
 .ntrow .tic svg{width:16px;height:16px;display:block;margin-top:2px;fill:none;stroke:currentColor;
   stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}

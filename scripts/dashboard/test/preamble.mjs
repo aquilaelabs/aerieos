@@ -176,6 +176,32 @@ ok(shown === live.text,
      shown.length} vs ${live.text.length})`);
 ok(await page.$eval('#preText', el => el.readOnly),
    '...read-only: it is what a session is sent, not somewhere to write');
+// What is read is that string with each paragraph's lines joined, so it
+// wraps once, to its box (written at eighty columns, it broke twice in a
+// narrower one); what Copy takes is the string itself; and its parts are a
+// facts grid, where they were a line of dots.
+const preRead = await page.evaluate(() => {
+  const r = document.querySelector('#preRead'), t = document.querySelector('#preText');
+  const flat = v => v.replace(/\s+/g, ' ').trim();
+  return { same: flat(r?.textContent || '') === flat(t.value), fewer: (r?.textContent || '').split('\n').length < t.value.split('\n').length,
+           hidden: t.hidden, box: r?.classList.contains('ntbox'),
+           head: (r?.textContent || '').split('\n').filter(l => /^#{1,6} /.test(l)).length === t.value.split('\n').filter(l => /^#{1,6} /.test(l)).length,
+           items: (r?.textContent || '').split('\n').filter(l => /^\s*[-*] /.test(l)).length === t.value.split('\n').filter(l => /^\s*[-*] /.test(l)).length,
+           facts: document.querySelectorAll('#preParts dl.facts .fact').length, dots: /·/.test(document.querySelector('#preParts')?.textContent || '') };
+});
+ok(preRead.same && preRead.fewer && preRead.hidden && preRead.box && preRead.head && preRead.items,
+   `...read as the same words with a paragraph's lines joined, every heading and list item still on a line of its own (${JSON.stringify(preRead)})`);
+ok(preRead.facts === (live.parts || []).length && preRead.facts > 2 && !preRead.dots,
+   `...its parts a facts grid, one fact a part (${preRead.facts} of ${(live.parts || []).length})`);
+const took = await page.evaluate(async () => {
+  let got = null;
+  const was = navigator.clipboard?.writeText;
+  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { got = t; } } }); } catch (e) { return 'no clipboard to stand in for'; }
+  document.querySelector('#preCopy').click();
+  await new Promise(r => setTimeout(r, 200));
+  return got === document.querySelector('#preText').value ? 'exact' : String(got).length;
+});
+ok(took === 'exact', `...and Copy takes the string as it is sent, not the reading view's (${took})`);
 const head = await page.$eval('[data-sect="briefing:preamble"] summary',
                               el => el.textContent.replace(/\s+/g, ' ').trim());
 ok(/What a session is sent/.test(head) && /KB|bytes/.test(head),

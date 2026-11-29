@@ -1049,6 +1049,8 @@ comment, the README or Help, never inline. A stacked row
 is `flex-wrap: nowrap`; a long token in it wraps or scrolls inside its own
 box, and nothing scrolls the page or the pane sideways on a phone. One name for each thing (the words pass, R287, 26 Nov): a person reads space and repository, never project or repo, which stay the code's and the API's names; a toast is one sentence, a colon or a semicolon joining what a second one would say; a refusal every module meets is said once, in refusals.py (not a space, not an account). unit/test_words.py and unit/test_refusals.py hold these.
 
+**A block of text to read is a box of its own, wrapped once.** Text written at a fixed width (a briefing, a commit's message, a log's words) is read in the page's box for a block of text (`.ntbox`: sunk, edged, scrolling past its height), with a paragraph's lines joined so it wraps to the box and never twice: at eighty columns in a narrower box each line broke again and left short tails down a phone. Where the exact string matters (what a session is sent), a Copy button on the line over the box takes it byte for byte and the box stays for reading. What the text is made of is facts under it (the facts rule), and what explains them a hint under those. `test/preamble.mjs` holds the briefing's.
+
 ### badges
 
 Applies to: scripts/dashboard/index.html, scripts/dashboard/nb-*.js; badge, pill, tag, severity, sev

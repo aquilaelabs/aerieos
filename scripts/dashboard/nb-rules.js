@@ -260,6 +260,10 @@ function nbRulesView({$, nb, project}){
     const keep = box.querySelector("#rlKeepTheirs"), mine = box.querySelector("#rlUseMine");
     if (keep) keep.onclick = () => loadRules();          // their list, my edits dropped
     if (mine) mine.onclick = () => saveRules(true);
+    // What a session is sent, taken whole: the string as it is sent, not
+    // the reading view's joined lines.
+    const copy = box.querySelector("#preCopy");
+    if (copy) copy.onclick = () => copyText(box.querySelector("#preText")?.value || "", "copied what a session is sent");
     wireSections(box);
     // A page of rules at a time, the one being edited always among them.
     const rl = box.querySelector("#rlList");
