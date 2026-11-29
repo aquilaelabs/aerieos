@@ -128,6 +128,7 @@
 - A space's chat no longer shows a coding agent's own subagent report as something you asked: its hand-back was posted under your name, 800 characters of it, and became the session's task line (9bbac5d)
 - Flutter installs on a node whose toolchain store is a network share: the node keeps it on its own disk, mounted at its place in the store, where its install waited fifteen minutes and failed because the share refuses the lock Flutter takes (8f5f0c5)
 - Analysis shows a node's scanner findings on an install that still has old reports in the host's /reports folder: an old report of the same file name took the node's out with it, and the page said no report parses (1311ac3)
+- A controller moved by pulling its bundle from the old one's address says where it came from and tells the old controller it landed, where the old controller has no hostname of its own (bf34081)
 
 ### Security
 
