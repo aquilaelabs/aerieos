@@ -168,40 +168,40 @@ await page.evaluate(() => openNotebook('alpha', 'briefing'));
 await page.waitForSelector('.nb [data-view="briefing"]:not([hidden])', { timeout: 20000 });
 // Attached, not visible: the section is shut by default, which is the point
 // of the last assertion in this block.
-await page.waitForSelector('#preText', { state: 'attached', timeout: 20000 });
-const shown = await page.$eval('#preText', el => el.value);
+await page.waitForSelector('#preRead', { state: 'attached', timeout: 20000 });
 const live = await pre();
-ok(shown === live.text,
-   `the Briefing section holds the string the endpoint returns, byte for byte (${
-     shown.length} vs ${live.text.length})`);
-ok(await page.$eval('#preText', el => el.readOnly),
-   '...read-only: it is what a session is sent, not somewhere to write');
-// What is read is that string with each paragraph's lines joined, so it
-// wraps once, to its box (written at eighty columns, it broke twice in a
-// narrower one); what Copy takes is the string itself; and its parts are a
-// facts grid, where they were a line of dots.
-const preRead = await page.evaluate(() => {
-  const r = document.querySelector('#preRead'), t = document.querySelector('#preText');
-  const flat = v => v.replace(/\s+/g, ' ').trim();
-  return { same: flat(r?.textContent || '') === flat(t.value), fewer: (r?.textContent || '').split('\n').length < t.value.split('\n').length,
-           hidden: t.hidden, box: r?.classList.contains('ntbox'),
-           head: (r?.textContent || '').split('\n').filter(l => /^#{1,6} /.test(l)).length === t.value.split('\n').filter(l => /^#{1,6} /.test(l)).length,
-           items: (r?.textContent || '').split('\n').filter(l => /^\s*[-*] /.test(l)).length === t.value.split('\n').filter(l => /^\s*[-*] /.test(l)).length,
-           facts: document.querySelectorAll('#preParts dl.facts .fact').length, dots: /·/.test(document.querySelector('#preParts')?.textContent || '') };
-});
-ok(preRead.same && preRead.fewer && preRead.hidden && preRead.box && preRead.head && preRead.items,
-   `...read as the same words with a paragraph's lines joined, every heading and list item still on a line of its own (${JSON.stringify(preRead)})`);
-ok(preRead.facts === (live.parts || []).length && preRead.facts > 2 && !preRead.dots,
-   `...its parts a facts grid, one fact a part (${preRead.facts} of ${(live.parts || []).length})`);
+// What Copy takes is the string itself, from the notebook's own copy of what
+// the endpoint returned: the clipboard stood in for, and read back.
 const took = await page.evaluate(async () => {
   let got = null;
-  const was = navigator.clipboard?.writeText;
-  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { got = t; } } }); } catch (e) { return 'no clipboard to stand in for'; }
+  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { got = t; } } }); } catch (e) { return null; }
   document.querySelector('#preCopy').click();
   await new Promise(r => setTimeout(r, 200));
-  return got === document.querySelector('#preText').value ? 'exact' : String(got).length;
+  return got;
 });
-ok(took === 'exact', `...and Copy takes the string as it is sent, not the reading view's (${took})`);
+ok(took === live.text,
+   `the Briefing section holds the string the endpoint returns, and Copy takes it byte for byte (${
+     String(took).length} vs ${live.text.length})`);
+ok(await page.$eval('#preRead', el => el.tagName === 'TEXTAREA' && el.readOnly),
+   '...read in a read-only text box: it is what a session is sent, not somewhere to write');
+// What is read is that string with each paragraph's lines joined, so it
+// wraps once, to its box (written at eighty columns, it broke twice in a
+// narrower one), and its parts are a facts grid, where they were a line of
+// dots.
+const preRead = await page.evaluate(text => {
+  const r = document.querySelector('#preRead');
+  const flat = v => v.replace(/\s+/g, ' ').trim();
+  const lines = v => v.split('\n');
+  return { same: flat(r.value) === flat(text), fewer: lines(r.value).length < lines(text).length,
+           one: document.querySelectorAll('.prefield textarea').length,
+           head: lines(r.value).filter(l => /^#{1,6} /.test(l)).length === lines(text).filter(l => /^#{1,6} /.test(l)).length,
+           items: lines(r.value).filter(l => /^\s*[-*] /.test(l)).length === lines(text).filter(l => /^\s*[-*] /.test(l)).length,
+           facts: document.querySelectorAll('#preParts dl.facts .fact').length, dots: /·/.test(document.querySelector('#preParts')?.textContent || '') };
+}, live.text);
+ok(preRead.same && preRead.fewer && preRead.one === 1 && preRead.head && preRead.items,
+   `...as the same words with a paragraph's lines joined, every heading and list item still on a line of its own (${JSON.stringify(preRead)})`);
+ok(preRead.facts === (live.parts || []).length && preRead.facts > 2 && !preRead.dots,
+   `...its parts a facts grid, one fact a part (${preRead.facts} of ${(live.parts || []).length})`);
 const head = await page.$eval('[data-sect="briefing:preamble"] summary',
                               el => el.textContent.replace(/\s+/g, ' ').trim());
 ok(/What a session is sent/.test(head) && /KB|bytes/.test(head),

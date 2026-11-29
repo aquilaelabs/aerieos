@@ -182,18 +182,18 @@ function nbAnalysisView({$, nb, project}){
       // written at eighty columns: in a narrower box (a phone, a column)
       // each line broke a second time and left short tails down the box.
       // What is read is the same text with a paragraph's lines joined
-      // (preFlow), in the page's box for a block of text; what Copy takes,
-      // and what the field kept beside it holds for a test and for a
-      // browser's own select-all, is the string a session is sent, byte for
-      // byte. Its parts are facts (the facts rule: more than two is a grid,
-      // never a line of dots), and what explains them is a hint under them.
+      // (preFlow), in a read-only text box: the one thing a notebook view
+      // lets scroll its own text (a box of another kind scrolling there
+      // takes the finger the page under it wanted). What Copy takes is
+      // the string a session is sent, byte for byte, from the notebook's
+      // own copy of it. Its parts are facts (the facts rule: more than two
+      // is a grid, never a line of dots), and what explains them is a hint
+      // under them.
       body = `<div class="field prefield">
         <div class="actbar"><span class="state">Every session started here is handed this, on top of `
         + `the space's CLAUDE.md.</span><span class="sp"></span><button type="button" id="preCopy">Copy</button></div>
-        <pre class="ntbox pretext" id="preRead" tabindex="0" role="region"
-          aria-label="what a session started here is sent">${esc(preFlow(d.text))}</pre>
-        <textarea id="preText" readonly hidden rows="16" spellcheck="false"
-          aria-label="what a session started here is sent, as it is sent">${esc(d.text)}</textarea>
+        <textarea class="pretext" id="preRead" readonly rows="16" spellcheck="false"
+          aria-label="what a session started here is sent">${esc(preFlow(d.text))}</textarea>
         <div id="preParts">${factGrid((d.parts || []).map(x => [x.name,
           `${preSize(x.bytes)}${x.share ? ` of ${preSize(x.share)}` : ""}`, x.left ? {cls: "warn"} : null]))}</div>${
         (d.topics || []).length ? `<div class="hint" id="preTopics">Pointed at, not sent (${

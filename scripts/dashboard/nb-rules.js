@@ -263,7 +263,7 @@ function nbRulesView({$, nb, project}){
     // What a session is sent, taken whole: the string as it is sent, not
     // the reading view's joined lines.
     const copy = box.querySelector("#preCopy");
-    if (copy) copy.onclick = () => copyText(box.querySelector("#preText")?.value || "", "copied what a session is sent");
+    if (copy) copy.onclick = () => copyText(nb.preData?.text || "", "copied what a session is sent");
     wireSections(box);
     // A page of rules at a time, the one being edited always among them.
     const rl = box.querySelector("#rlList");
