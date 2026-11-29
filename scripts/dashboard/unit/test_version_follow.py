@@ -77,6 +77,18 @@ class Follow(unittest.TestCase):
         self.assertIn("the space's repositories could not be read", p.stdout + p.stderr)
         self.assertNotIn("owes v1.0.0", p.stdout)
 
+    def test_a_relayed_verb_with_no_sign_in_ends_at_its_sentence(self):
+        # On a node with nothing to sign in with, a relayed verb says so and
+        # ends: it used to go on to the controller with no header and wait
+        # out its patience (ninety seconds) for a refusal.
+        env = {"PATH": os.environ["PATH"], "HOME": tempfile.mkdtemp(), **GIT_ENV, "WORKSPACE": str(self.ws),
+               "BUILDERBOT_ROLE": "node", "BB_PROJECT": "alpha", "BB_CONTROLLER": "http://127.0.0.1:1"}
+        p = subprocess.run(["bash", str(AERIE), "settings", "--json"], cwd=str(self.ws / "alpha"),
+                           capture_output=True, text=True, env=env, check=False, timeout=20)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertRegex(p.stderr, r"dashboard is not running|no dashboard credential")
+        self.assertNotIn("waiting up to", p.stderr)
+
     def test_the_space_lists_its_repositories_for_the_verb(self):
         p = subprocess.run(["python3", str(HERE.parent.parent / "lib" / "settings-verbs.py"), "show", str(HERE.parent), "alpha"],
                            env={**os.environ, "DASHBOARD_STATE": str(self.state), "BB_SETTINGS_JSON": "1",

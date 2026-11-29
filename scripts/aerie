@@ -4017,7 +4017,11 @@ need_project() {
 
 bb_relay() {
     local auth proj rc v
-    auth="$(bb_auth_or_die)"
+    # With no sign-in there is nothing to ask the controller with: its
+    # sentence is said, and the relay ends there. A caller that carries on
+    # past a failure (cmd || rc=$?) used to go on to the controller with no
+    # header and wait out its whole patience for a refusal.
+    auth="$(bb_auth_or_die)" || return 1
     proj="$(bb_project 2>/dev/null || true)"
     for v in "${BB_PROJECT_VARS[@]}"; do [ -n "$proj" ] || proj="${!v:-}"; done
     BB_RELAY_PROJECT="$proj" BB_AUTH_HEADER="$auth" python3 "$BB_LIB/relay.py" "" "$@"
