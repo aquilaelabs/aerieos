@@ -212,7 +212,7 @@ function renderSettingsInto(i){
     ${rootHooksSection() && rootHooks?.hooks?.length ? sect("roothooks", "Startup hooks", rootHooksWaiting() ? `${rootHooksWaiting()} waiting` : `${rootHooks.hooks.length} approved`,
         rootHooksSection(), {cls: rootHooksWaiting() ? "warn" : "", loud: !!rootHooksWaiting()}) : ""}
     ${connSection() !== null ? sect("connections", "Connected services", connStatus(), connSection(), {cls: connData?.rows?.some(connDue) ? "warn" : ""}) : ""}
-    ${state?.release?.running !== undefined && !updatesOnMachine() ? sect("updates", "Updates", state.release.newer ? `${state.release.newer} is out` : state.release.latest ? "up to date" : "", updatesSection()) : ""}
+    ${state?.release?.running !== undefined && !updatesOnMachine() ? sect("updates", "Updates", updatesWord(), updatesSection()) : ""}
     ${groups.map(g => sect(g.key, g.title, g.status, withRevert(g.html, g.key), {cls: g.cls})
         // The copies made go right under the Backup group that makes them.
         + (g.key === "backup" ? sect("copies", "Backup copies", backupData?.made_at ? `last ${ago(backupData.made_at)}` : backupData?.on === false ? "off" : "", backupSection()) : "")).join("")}
@@ -296,6 +296,13 @@ const reportsCount = () => reportsList === null ? null : reportsList.length;
 // The channel picked and not yet answered for, drawn over every read until
 // the read after the answer has it (wireUpdates).
 let relChannelHeld = "";
+// The Updates head's word: a newer one out, or up to date once the channel
+// in force has named its newest (the dev channel's is a dev build, with no
+// release yet to be up to date with).
+function updatesWord(){
+  const r = state?.release || {};
+  return r.newer ? `${r.newer} is out` : r.latest || (r.channel === "dev" && r.dev_latest) ? "up to date" : "";
+}
 function updatesSection(){
   const r = {...(state?.release || {}), ...(relChannelHeld ? {channel: relChannelHeld} : {})};
   const when = r.at ? `checked ${esc(ago(r.at))}` : "not checked yet";

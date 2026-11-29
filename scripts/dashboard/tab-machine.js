@@ -85,7 +85,7 @@ function renderMachineInto(i){
   // the older versions kept.
   const groups = settingsSections().filter(g => MACHINE_GROUPS.includes(g.key));
   patch(d.list, machineHead(n)
-    + (state?.release?.running !== undefined ? docSection("nodes", "updates", "Updates", state.release.newer ? `${state.release.newer} is out` : state.release.latest ? "up to date" : "", updatesSection()) : "")
+    + (state?.release?.running !== undefined ? docSection("nodes", "updates", "Updates", updatesWord(), updatesSection()) : "")
     + groups.map(g => docSection("nodes", g.key, g.title, g.status, withRevert(g.html, g.key).replace(/<h4>[^<]*<\/h4>\s*/, ""), {cls: g.cls})).join("")
     + olderVersionsSection(n));
   d.el.querySelectorAll("[data-srevert]").forEach(b => b.onclick = () => {
