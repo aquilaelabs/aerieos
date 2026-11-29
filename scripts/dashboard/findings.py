@@ -515,7 +515,7 @@ def payload(ps):
     # rest of the page said did not exist: a stale COPY of a live report
     # doubled every rule it contained.
     dropped = stale_reports()
-    files = [f for f in files if f.name not in dropped]
+    files = [f for f in files if report_name(f) not in dropped]
     # Only the projects worth reading findings for get attributed to: listed,
     # no error-level issue. Everything else under the share
     # (a project shut out, one that is broken, the toolchain store, a directory
@@ -564,6 +564,15 @@ def payload(ps):
 STALE_AFTER = 86400
 
 
+def report_name(f):
+    """A report as it is named everywhere one is told from another: a host
+    folder's by its file, a node's by the node and the file. By the file
+    alone a node's semgrep.sarif and an old one of that name left in the
+    host folder were one report, and leaving the stale one out left the
+    node's out with it: Analysis read nothing on an install that had both."""
+    return f.name if f.parent == REPORTS else f"{f.parent.name}/{f.name}"
+
+
 def reports_ages():
     """Each report, when it was written, and whether it is too far behind."""
     out = []
@@ -571,7 +580,7 @@ def reports_ages():
         files = _sent_up() + ((sorted(REPORTS.glob("*.sarif")) + sorted(REPORTS.glob("*.sarif.json"))) if REPORTS.is_dir() else [])
         for f in files:
             try:
-                out.append({"name": f.name if f.parent == REPORTS else f"{f.parent.name}/{f.name}", "when": int(f.stat().st_mtime)})
+                out.append({"name": report_name(f), "when": int(f.stat().st_mtime)})
             except OSError:
                 pass
     except OSError:
@@ -626,12 +635,12 @@ def counts(ps):
     # picture more complete, it makes it wrong, and quietly. Said on the card
     # rather than merely done: see reports_ages.
     dropped = stale_reports()
-    files = [f for f in files if f.name not in dropped]
+    files = [f for f in files if report_name(f) not in dropped]
     # Nanosecond mtime plus size, per file: a report parsed mid-write and
     # finished within the same second must not stay cached as "no findings"
     # until the next scan.
     try:
-        stamp = tuple((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in files)
+        stamp = tuple((report_name(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files)
     except OSError:
         stamp = ()
     nonproject = nonproject_dirs(valid)
