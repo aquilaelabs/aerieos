@@ -10,9 +10,13 @@ an install, an account, a space or a machine is sent, and nothing is read
 back. docs/privacy.md says the same to whoever runs one.
 
 Controller settings, Update checks, Count this install turns it off, and
-then nothing is asked. What was last said is kept in STATE/count.json, so a
-restart says nothing twice; an ask that does not get through is made again
-on a later pass, quietly, and holds nothing up.
+then nothing is asked. An install's very first ask waits a day from the
+first start that could make it (GRACE_S): first run says the count before
+Finish and an update's What changed says it too, and a person who reads
+either has that day to switch it off before anything is asked. What was
+last said is kept in STATE/count.json, so a restart says nothing twice; an
+ask that does not get through is made again on a later pass, quietly, and
+holds nothing up.
 
 A build run from AerieOS's own source tree (the suites, a unit test) counts
 nowhere: only a test's seam names an address there.
@@ -30,6 +34,7 @@ import statefile
 
 URL = "https://aerieos.org/cgi-bin/here"
 WEEK_S = 7 * 86400
+GRACE_S = 86400      # before an install's very first ask: time to read that it is counted, and switch it off
 BOOT_DELAY = 300     # after the start: an update on trial has been marked good, or the machine has gone back
 NAP_S = 3600
 TIMEOUT = 15
@@ -112,6 +117,9 @@ def owed(rec, me, now, fell):
     check-in; an update asked for that this boot went back from is said for
     the release that did not come up; then the weekly check-in."""
     out = []
+    # Never counted before: nothing is said until its day of grace is out.
+    if not rec.get("arrived") and now - int(rec.get("since") or now) < GRACE_S:
+        return out
     if rec.get("arrived") != me:
         out.append(("arrived", me, str(rec.get("arrived") or "")))
     asked = str(rec.get("asked") or "")
@@ -133,6 +141,9 @@ def pass_(now=None):
     said = []
     with _lock:
         rec = _rec()
+        if not rec.get("arrived") and not rec.get("since"):
+            rec["since"] = now
+            _keep(rec)
         for what, rel, came in owed(rec, me, now, bool(_fell())):
             if not say(what, rel, came):
                 break

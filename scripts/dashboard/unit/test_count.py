@@ -45,10 +45,25 @@ class Counted(unittest.TestCase):
         count.configure(state=self.state, version=lambda: self.version, edition=lambda: "os",
                         on=lambda: self.on, fell_back=lambda: self.fell)
 
+    def begin(self, at=1000 - DAY):
+        """The install's first pass: its day of grace starts, and nothing is asked."""
+        self.assertEqual(count.pass_(now=at), [])
+        self.assertEqual(Site.asks, [])
+
     def asked(self):
         return [dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(p).query)) for p, _ in Site.asks]
 
+    def test_an_installs_first_ask_waits_a_day(self):
+        self.begin(at=1000)
+        self.assertEqual(count.pass_(now=1000 + DAY - 1), [])
+        self.assertEqual(Site.asks, [], "a day to read that it is counted, and switch it off")
+        self.assertEqual(count.pass_(now=1000 + DAY), [("arrived", "0.9.0-dev.6700")])
+        # ...and an update after that is said at once: the install has been counted before.
+        self.version = "0.9.0-dev.6800+def5678"
+        self.assertEqual(count.pass_(now=1000 + DAY + 60), [("arrived", "0.9.0-dev.6800")])
+
     def test_a_first_start_arrives_and_then_checks_in_weekly(self):
+        self.begin()
         self.assertEqual(count.pass_(now=1000), [("arrived", "0.9.0-dev.6700")])
         self.assertEqual(self.asked(), [{"what": "arrived", "v": "0.9.0-dev.6700", "e": "os"}])
         # The arrival stands for that week: nothing more is said for seven days, a restart or not.
@@ -59,6 +74,7 @@ class Counted(unittest.TestCase):
         self.assertEqual(len(Site.asks), 2)
 
     def test_an_update_arrives_with_the_release_it_came_from(self):
+        self.begin()
         count.pass_(now=1000)
         count.update_asked("v0.9.0-dev.6800")
         self.version = "0.9.0-dev.6800+def5678"
@@ -68,6 +84,7 @@ class Counted(unittest.TestCase):
             self.assertNotIn("asked", json.load(f))
 
     def test_an_update_that_went_back_is_said_once_for_the_release_that_did_not_come_up(self):
+        self.begin()
         count.pass_(now=1000)
         count.update_asked("v0.9.0-dev.6800")
         # Asked for and not yet restarted into: nothing to say.
@@ -78,6 +95,7 @@ class Counted(unittest.TestCase):
         self.assertEqual(count.pass_(now=3000), [])
 
     def test_nothing_that_names_an_install_rides_an_ask(self):
+        self.begin()
         count.pass_(now=1000)
         path, headers = Site.asks[0]
         self.assertEqual(sorted(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(path).query))), ["e", "v", "what"])
@@ -94,6 +112,7 @@ class Counted(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.state, "count.json")))
 
     def test_an_ask_that_does_not_get_through_is_made_again(self):
+        self.begin()
         Site.answer = 503
         self.assertEqual(count.pass_(now=1000), [])
         Site.answer = 204
@@ -108,6 +127,7 @@ class Counted(unittest.TestCase):
         self.assertEqual(Site.asks, [])
 
     def test_the_view_says_on_and_when_it_last_checked_in(self):
+        self.begin()
         count.pass_(now=1000)
         self.assertEqual(count.view(), {"on": True, "release": "0.9.0-dev.6700", "at": 1000})
 

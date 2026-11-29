@@ -2,12 +2,20 @@
 
 ## Unreleased
 
+### Added
+
+- An install is counted, unless you switch it off: once a week a controller tells aerieos.org which release it runs and its edition, once on its first start on a release, and once where an update did not come up. Nothing that names the install, its people or its spaces is sent, and no address is kept. Count this install, under Controller settings, Update checks, switches it off; first run says so and docs/privacy.md says exactly what is asked. Upgrading: an install that updates to this release is first counted a day after its first start on it; switch Count this install off within that day and nothing is ever asked (433aea7)
+
 ### Fixed
 
 - Check for updates on This controller shows what it found at once: the Updates section stayed on its old line, with Update dead, until the page was loaded again (580107e)
 - A controller installed on its own machine knows the newest release again two minutes after a restart: it used to forget it and not ask until its weekly check, so Updates said not checked yet, the bell had no row and the update window nothing to apply (2330382)
 - On the dev channel Updates no longer says no published release beside the dev build it names (e9e5fb2)
 - aerie version follow answers from a session on a node: it ended without a word there, having asked for the space's repositories in a way only the controller could answer (2340502)
+- Log in a container's menu says Log again: on every card it was drawn as a spinning ring with no word (a314a38)
+- The nginx AerieOS runs keeps no log of requests, as the privacy page says: nginx's default had written every request, with the address it came from, to the container's log (97d7b4a)
+- The Updates head says up to date on the dev channel too, where it stayed empty (3343446)
+- An aerie verb typed on a node with no sign-in says so and ends, where it went on to wait up to ninety seconds for the controller's refusal (4dbbf71)
 
 ## 0.9.0-dev.6645: 2026-11-29
 

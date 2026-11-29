@@ -75,7 +75,10 @@ server in front of it keeps no log of requests. Nothing ties two asks to
 one install.
 
 **Count this install**, under Controller settings, Update checks, switches
-it off, and then nothing is asked. First run says the same before Finish.
+it off, and then nothing is asked. First run says the same before Finish,
+and an install's very first ask waits a day, on a new install and on one
+updated from a release that did not count, so whoever runs it can switch
+it off before anything is asked.
 
 ## Removing it
 
