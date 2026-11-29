@@ -496,6 +496,8 @@ form measured 0, 10, 15, 16 and 22 down its length and read as several forms
 stacked together. `uniform.mjs` measures every gap in every dialog against
 the two tokens, so a dialog that invents a third fails rather than shipping.
 
+**Words in a section stand in from its edge, as a band or by the body's inset.** A status line, a hint or a bar in a section's body is a `.field` (the status line `statusLine` draws is one), or a bare child of the body, which takes the same inset; a slot a read fills (`display: contents`) does not hand its children that inset, so what it draws is bands. Never the line with its band stripped off: that one sat against the section's left edge with its buttons set in under it (Containers, Images and volumes). `test/uniform.mjs` measures every open section on every page for words within 4px of its body's edge.
+
 ### controls
 
 Applies to: scripts/dashboard/index.html, scripts/dashboard/tab-*.js, scripts/dashboard/nb-*.js, scripts/dashboard/page-*.js; control, field, input, select, button, listbox, label, placeholder, textarea, picker
@@ -789,6 +791,8 @@ A list of things to download or open is the Artifacts tab's rows
 small mono beside it, a hairline between rows, and the download or the
 action at the row's right, wrapping under it on a phone. A notebook's
 Sessions are those rows, not a list of their own.
+
+**The divider between a line and what it opened keeps the same room on both sides.** Where an opened row's detail sits under a hairline (the Containers and VMs list view, whose line opens into its card), the detail starts `var(--row-y)` under the line, the room the line itself keeps over it: never against the divider. `test/devapp.mjs` measures the list view's.
 
 ### nothing-acted-on-in-a-fold
 
@@ -1086,6 +1090,8 @@ Applies to: scripts/dashboard/page-docs.js, scripts/dashboard/tab-*.js, scripts/
 Applies to: scripts/dashboard/page-docs.js, scripts/dashboard/tab-*.js, scripts/dashboard/nb-*.js, scripts/dashboard/index.html; table, tables, column, columns, header, thead, tline, tblwrap, tblline
 
 **A list whose rows are all the same shape is a table (R218 step 8).** Jobs, the people on Users and the roles, the pinned toolchains, images and volumes and the Docker list view: a header line naming the columns in `--f-note` dim over rows whose first line holds the same columns, so a value is found by looking down a column, not by reading every row. `tblWrap(cols, rows)` draws the table and its header, `tblLine(cols, cells)` one row's line (in page-docs.js); a column is a share or a fixed width and never auto, since each line is its own grid and only shares and widths line up across lines. The lead cell is the thing's name in `--f-ui` 600 and may wrap; every other cell is one line in `--f-data` dim ending in an ellipsis, numbers right-aligned in tabular figures. A value in a column (a version, a size) is plain text in that voice, never a pill, so a column reads alike down its length; a pill is for a state (succeeded, running, in use). A row is still a row (rows-you-open): its buttons are the line's last column, at its right end; a reason is under the line; what is long (a log, a container's card) is behind its fold, opened from the line. Where rows differ in what they hold, they stay cards. On a phone (under 900px) the header goes, the lead cell takes the first line and the others follow it, each wearing its column's name, an empty cell not drawn, and the buttons at the right of the last line they fit on. A grouped list (containers by space) is a table per group under the group's heading.
+
+**A State column is a pill of a word or two, and the sentence is under the line.** A cell never wears the notice's class (`.sub.warn`, `.sub.bad`, `.sub.note`): as a notice it carries the bar and the padding of a line of its own, which on a phone stands jammed against the column's name. The state's words go in a `.pill` of its level (a mount: mounted, read-only, not mounted, stale, will change), and what is longer (what happened, what to do) is the notice under the row, which says neither the row's name nor the state again. `test/uniform.mjs` fails a notice found inside a table's cell.
 
 ### charts
 

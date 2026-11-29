@@ -3053,13 +3053,13 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
                                      .some(e => /re-export it there/.test(e.textContent)), minted.id, { timeout: 15000 }).catch(() => {});
   const stale = await page.$eval(ROW, r => {
     const why = [...r.querySelectorAll('.ndmount .ndmwhy.bad')].find(e => /re-export it there/.test(e.textContent));
-    const cell = why?.closest('.ndmount').querySelector('.ndmstate.bad');
-    return { why: why?.textContent || '', cell: cell?.textContent || '', bar: cell ? parseFloat(getComputedStyle(cell).borderLeftWidth) : -1 };
+    const cell = why?.closest('.ndmount').querySelector('.pill.bad.ndmstate');
+    return { why: why?.textContent || '', cell: cell?.textContent || '', notice: !!cell?.classList.contains('sub') };
   });
-  ok(/^the export was re-created under it.*re-export it there/.test(stale.why) && stale.cell === 'mounted, but the handle is stale',
-     `the mount row's state cell says the state in its first words, and the rest of the reason is under the row (${JSON.stringify(stale).slice(0, 200)})`);
-  ok(!/handle is stale|\/devdata/.test(stale.why) && stale.bar === 0,
-     `...the reason saying neither the mount nor the state again, and the cell's state a word in its color with no notice's bar (${stale.bar}px)`);
+  ok(/^the export was re-created under it.*re-export it there/.test(stale.why) && stale.cell === 'stale',
+     `the mount row's State is a pill of one word, and the sentence that says more is under the row (${JSON.stringify(stale).slice(0, 200)})`);
+  ok(!/handle is stale|\/devdata/.test(stale.why) && !stale.notice,
+     `...that sentence saying neither the mount nor the state again, and the cell's state never in the notice's voice`);
   if (process.env.BB_SHOTS){
     const sect = `${ROW} details.sect[data-sect="nodes:storage"]`;
     await page.evaluate(sel => { const d = document.querySelector(sel); if (d && !d.open) d.open = true; }, sect);

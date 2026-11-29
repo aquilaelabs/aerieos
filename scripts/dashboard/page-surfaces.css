@@ -2359,13 +2359,11 @@ body.firstrun #panes{display:none}
 /* Containers' images box is a slot its read fills, not a box: its tiles,
    tables and notes are the section's own. */
 .dmimgbox{display:contents}
-/* ...so its status line and its bar take the inset a body's own children
-   have (the line sat against the section's left edge, its bar under it
-   set in), the line with a band's room under the head, and the bar wraps
+/* ...so its bar takes the inset a bar straight in a body has, under the
+   band its status line is (a .field, as the space rule has every band:
+   stripped of it, the line sat against the section's left edge), and wraps
    on a phone rather than running off the screen. */
-.dmimgbox>:is(.pgline,.actbar.dmprunes){margin-inline:var(--row-x)}
-.dmimgbox>.pgline{margin-top:var(--row-y)}
-.dmimgbox>.actbar.dmprunes{margin-top:var(--field-gap);flex-wrap:wrap}
+.dmimgbox>.actbar.dmprunes{margin:0 var(--row-x);flex-wrap:wrap}
 /* ...and a first line that is not a band keeps a band's room under the
    head, at every width ("Mounts at boot." sat on the
    Storage heading; that should never happen anywhere). */
@@ -2549,7 +2547,6 @@ body.firstrun #panes{display:none}
 /* A node's mounts are records (the record-lists rule): a row read-only in
    the table's columns, Edit opening its form in place. */
 .tbl.ndmounts>.row.ndmount{align-items:stretch}
-.ndmounts .ndmstate{white-space:normal}
 /* A runner's record: its notes under its line, its open form under them,
    its line kept, for it says the runner's state. */
 .tbl.ndrunrecs>.row.ndrun{align-items:stretch}
@@ -2558,7 +2555,6 @@ body.firstrun #panes{display:none}
 .ndrunform{padding:0 var(--row-x) var(--row-y)}
 /* The path mapping's records, the same shape. */
 .tbl.ndpaths>.row.ndpath{align-items:stretch}
-.ndmstate.warn,.ndmwhy.warn{color:var(--warn)} .ndmstate.bad,.ndmwhy.bad{color:var(--bad)}
 .ndconfstate.note{color:var(--note)}
 /* A setting's cell (formField, or a cell written beside it): a read-only
    one (.ro) says a setting kept elsewhere, with the way there; an action

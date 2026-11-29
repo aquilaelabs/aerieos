@@ -2541,7 +2541,7 @@ async function dockerImagesRead(key){
     {label: "build cache", value: humanBytes(df("Build Cache").size || 0),
      sub: df("Build Cache").reclaimable ? `${humanBytes(df("Build Cache").reclaimable)} reclaimable` : "",
      omit: !(j.df || []).some(r => r.kind === "Build Cache")},
-  ]).replace(/^<div class="field">|<\/div>$/g, "")
+  ])
   // The prunes under the numbers they act on, before the lists
   // (at the foot they were a long scroll away).
   // Red only where something is lost: dangling

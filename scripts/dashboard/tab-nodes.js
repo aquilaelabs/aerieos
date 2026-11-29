@@ -318,6 +318,22 @@ function mountState(m, reported){
   return [diff ? `${from}: applying will change it` : from, diff ? "warn" : ""];
 }
 
+// A mount's State column, as the tables rule has a state: a pill of a word
+// or two in its level's color, and the sentence that says more under the
+// line: [word, tone, sentence or ""]. The sentence is what the state's words
+// do not say already (what happened, what to do), never the mount's path,
+// which the line over it shows.
+function mountPill(m, reported){
+  const r = (reported || []).find(x => x.path === m.path);
+  const [st, cls] = mountState(m, reported);
+  const rest = st.includes(": ") ? st.slice(st.indexOf(": ") + 2) : "";
+  if (!r) return ["not applied yet", "warn", ""];
+  if (!r.mounted) return ["not mounted", "bad", rest];
+  if (r.stale) return ["stale", "bad", rest || st];
+  if (cls) return ["will change", "warn", st];
+  return [r.ro ? "read-only" : "mounted", "ok", r.real && r.real !== r.source ? st : ""];
+}
+
 // The Actions runner on this node (phase 7), as a section: what the census
 // says is there, and the labels an install would register with: the node's
 // own name among them, which is the label a workflow's runs-on uses to land
@@ -1649,23 +1665,18 @@ function nodeMountsTable(n, c){
   const d = c.draft, ed = c.mountEdit, rep = n.reported || {};
   const locked = !!n.config?.lock;
   const rec = (m, i) => {
-    const [st, cls] = mountState(m, rep.mounts);
-    // A reason with a fix in it (a stale handle, a mount that did not come
-    // up) is longer than its cell shows, and the section's state line names
-    // the last apply's failure instead of it once one has failed: the
-    // cell keeps the state up to its first colon and the rest of the reason
-    // goes under the row, where it can wrap: the rest alone, since the row
-    // over it names the mount and the cell has said the state (both were
-    // said again there). The cell's state is a word in its level's color,
-    // never a notice: as one it wore a bar jammed against its label.
-    const head = mountHead(st, cls), cut = head !== st;
+    // The state as a pill, the sentence that says more under the row where
+    // it can wrap (the tables rule). The cell once wore the notice's class,
+    // so a red bar stood jammed against the column's name on a phone, and
+    // the line under it said the path and the state again.
+    const [word, tone, why] = mountPill(m, rep.mounts);
     const open = ed?.i === i;
     return `<div class="row ndmount${open ? " open" : ""}" data-i="${i}">${tblLine(MOUNT_COLS, [
       `<code>${esc(m.source || "")}</code>`, `<code>${esc(m.path || "")}</code>`,
       `${esc(m.type || "nfs")}${m.ro ? ", read-only" : ""}`,
-      `<span class="ndmstate ${cls}">${esc(head)}</span>`,
+      `<span class="pill ${tone} ndmstate">${esc(word)}</span>`,
       open ? "" : `<button type="button" data-medit="${i}"${locked ? ` disabled title="${esc(LOCKED_WHY)}"` : ""}>Edit</button>`])}${
-      cut ? `<div class="sub ndmwhy ${cls}">${esc(st.slice(head.length + 2))}</div>` : ""}${
+      why ? `<div class="sub ndmwhy ${tone === "ok" ? "note" : tone}">${esc(why)}</div>` : ""}${
       open ? nodeMountForm(ed.form, i, n.id) : ""}</div>`;
   };
   const fresh = ed?.i === -1 ? `<div class="row ndmount open" data-i="-1">${nodeMountForm(ed.form, -1, n.id)}</div>` : "";

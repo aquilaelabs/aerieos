@@ -360,7 +360,32 @@ async function measure(kind){
           edges.push(`${e.tagName.toLowerCase()}.${[...e.classList].join('.')}${e.id ? '#' + e.id : ''}`);
       }
     }
+    // Words in a section's body stand in from its edge (the space rule: a
+    // band is a .field, and what is not one takes the body's inset). The
+    // bands' own check above measures .fields alone, so a status line
+    // stripped of its band sat against the section's left edge unmeasured
+    // (Containers, Images and volumes). A fold inside a row keeps its
+    // card's x, which is its own rule and not this one's.
+    const flush = [];
+    for (const body of box.querySelectorAll('details.sect[open] > .body')){
+      if (!body.offsetHeight || body.closest('.row, .modal')) continue;
+      const bx = body.getBoundingClientRect().left;
+      for (const e of body.querySelectorAll('*')){
+        if (!e.offsetHeight || e.closest('.xterm, pre, .row > details.sect')) continue;
+        if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+        const x = e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft);
+        if (x < bx + 4) flush.push(`${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${e.textContent.trim().slice(0, 24)}" in ${body.parentElement.dataset.sect || 'a section'}`);
+      }
+    }
+    // A table's cell never wears the notice's class (the tables rule): a
+    // state in a column is a pill, and the sentence is under the line. As a
+    // notice, a mount's state stood behind a red bar jammed against its
+    // column's name on a phone.
+    const cellnotes = [...box.querySelectorAll('.td :is(.sub.warn, .sub.bad, .sub.note, .notice), .td:is(.sub.warn, .sub.bad, .sub.note)')]
+      .filter(e => e.offsetHeight).map(e => `${[...e.classList].join('.')} "${e.textContent.trim().slice(0, 24)}"`);
     return {
+      cellnotes: [...new Set(cellnotes)].slice(0, 6),
+      flush: [...new Set(flush)].slice(0, 6),
       edges: [...new Set(edges)].slice(0, 6),
       jump,
       ragged, stacks: [...stacks.values()].filter(ws => ws.length > 1).length,
@@ -1017,6 +1042,10 @@ for (const kind of kinds){
   ok(m.bands > 0 && (m.lefts.length === 1 || !m.lefts.length && m.colLefts.length === 1),
      `[${kind}] every band starts at one x (${m.bands} bands at ${
        JSON.stringify(m.lefts)}${m.lefts.length > 1 ? ': ' + m.lefts.map(x => `${x} is ${m.who[x]}`).join('; ') : ''})`);
+  ok(!m.cellnotes.length,
+     `[${kind}] no table cell wears the notice's voice: a state there is a pill${m.cellnotes.length ? `; found: ${m.cellnotes.join('; ')}` : ''}`);
+  ok(!m.flush.length,
+     `[${kind}] words in a section stand in from its edge${m.flush.length ? `; against it: ${m.flush.join('; ')}` : ''}`);
   if (m.edges) ok(m.edges.length === 0,
      `[${kind}] no line at a desk runs to the page's edge: its content floats as cards${m.edges.length ? `; reaching it: ${m.edges.join(', ')}` : ''}`);
   if (m.colLefts.length) ok(m.colLefts.length === 1,
