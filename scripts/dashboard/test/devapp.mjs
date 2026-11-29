@@ -3319,7 +3319,13 @@ await section("The tab at a glance", async () => {
       return n + [...t.querySelectorAll(':scope > .row > .tline')].filter(l =>
         [...l.children].some((c, i) => Math.abs(Math.round(c.getBoundingClientRect().left) - hx[i]) > 1)).length; }, 0),
     status: document.querySelector(sel + ' > summary .sst')?.textContent.trim(),
+    // Where the status line, the prunes' bar and the first table start:
+    // the line once sat against the section's edge, the others set in.
+    lefts: ['.pgline', '.dmprunes', '.tbl'].map(c => Math.round(document.querySelector(`${sel} ${c}`)?.getBoundingClientRect().left ?? -1)),
+    edge: Math.round(document.querySelector(sel + ' > .body').getBoundingClientRect().left),
     prunes: document.querySelectorAll(sel + ' [data-dmprune]').length }), imgSect);
+  ok(imgs.lefts[0] === imgs.lefts[1] && imgs.lefts[0] > imgs.edge,
+     `...its status line starts where its prunes' bar does, set in from the section's edge (${JSON.stringify([imgs.lefts, imgs.edge])})`);
   ok(imgs.tiles.some(t => /^2 images/.test(t)) && imgs.rows.some(r => /ep-silon-img:latest.*in use/i.test(r)) && imgs.rows.some(r => /dangling.*unused/i.test(r))
      && imgs.vols.includes('orphan-vol') && /2 images, 2 volumes/.test(imgs.status || '') && imgs.prunes === 4
      && imgs.heads[0] === 'Image State ID Size Created' && imgs.heads[1] === 'Volume Driver' && imgs.off === 0,
@@ -3403,6 +3409,15 @@ await section("The tab at a glance", async () => {
   await page.waitForFunction(() => document.querySelector('.dmtab details.dmline[data-inst="ep.silon|staging-two"]')?.open, null, { timeout: 5000 });
   ok(await page.$eval('.dmtab details.dmline[data-inst="ep.silon|staging-two"] .dmbody .actbar.dmacts', e => e.getBoundingClientRect().height > 0),
      '...which opens into the card with its settings and its action bar');
+  // The divider between the line and its opened card: the same room over
+  // the card's first words as the line keeps under its own (the card's
+  // name sat against the divider).
+  const room = await page.$eval('.dmtab details.dmline[data-inst="ep.silon|staging-two"]', d => {
+    const sum = d.querySelector(':scope > summary.dmsum'), body = d.querySelector(':scope > .dmbody');
+    const first = [...body.querySelectorAll('*')].find(e => e.offsetParent && e.childElementCount === 0 && e.textContent.trim());
+    return { under: parseFloat(getComputedStyle(sum).paddingBottom), over: Math.round(first.getBoundingClientRect().top - body.getBoundingClientRect().top) };
+  });
+  ok(room.under > 0 && room.over >= room.under, `...and the card under the line's divider starts with the room the line ends with (${JSON.stringify(room)})`);
   ok(await page.evaluate(() => { try { return localStorage.getItem('bb.dmview'); } catch (e) { return 'no storage'; } }) === 'list',
      '...and the choice is this browser\'s, kept');
   await page.fill('.dmtab #dmSearch', 'staging');

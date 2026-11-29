@@ -2107,7 +2107,9 @@ body.firstrun #panes{display:none}
 :is(.dmtab,.dkview,.vmtab) details.dmline > summary.dmsum .td.lead::before{content:"\25B8";color:var(--dim);font-size:11px;display:inline-block;width:9px;margin-right:8px}
 :is(.dmtab,.dkview,.vmtab) details.dmline[open] > summary.dmsum .td.lead::before{content:"\25BE"}
 :is(.dmtab,.dkview,.vmtab) .dmsum .td a{color:var(--note)}
-:is(.dmtab,.dkview,.vmtab) details.dmline > .dmbody{padding:0 var(--row-x) var(--row-y);border-top:var(--hair) solid var(--line)}
+/* The same room over the opened card as under the line that opened it: the
+   card's name sat against the divider. */
+:is(.dmtab,.dkview,.vmtab) details.dmline > .dmbody{padding:var(--row-y) var(--row-x);border-top:var(--hair) solid var(--line)}
 /* One control high, its edge drawn inside it as an outline rather than
    around it, so the switch is the height of every control beside it. */
 :is(.dmtab,.dkview,.vmtab,.projtab) .dmviewseg{border:0;outline:var(--hair) solid var(--line);outline-offset:calc(-1 * var(--hair))}
@@ -2357,9 +2359,13 @@ body.firstrun #panes{display:none}
 /* Containers' images box is a slot its read fills, not a box: its tiles,
    tables and notes are the section's own. */
 .dmimgbox{display:contents}
-/* ...so its bar takes the inset a bar straight in a body has, and wraps on
-   a phone rather than running off the screen. */
-.dmimgbox>.actbar.dmprunes{margin:var(--field-gap) var(--row-x) 0;flex-wrap:wrap}
+/* ...so its status line and its bar take the inset a body's own children
+   have (the line sat against the section's left edge, its bar under it
+   set in), the line with a band's room under the head, and the bar wraps
+   on a phone rather than running off the screen. */
+.dmimgbox>:is(.pgline,.actbar.dmprunes){margin-inline:var(--row-x)}
+.dmimgbox>.pgline{margin-top:var(--row-y)}
+.dmimgbox>.actbar.dmprunes{margin-top:var(--field-gap);flex-wrap:wrap}
 /* ...and a first line that is not a band keeps a band's room under the
    head, at every width ("Mounts at boot." sat on the
    Storage heading; that should never happen anywhere). */

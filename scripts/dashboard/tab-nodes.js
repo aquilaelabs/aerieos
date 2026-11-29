@@ -1653,16 +1653,19 @@ function nodeMountsTable(n, c){
     // A reason with a fix in it (a stale handle, a mount that did not come
     // up) is longer than its cell shows, and the section's state line names
     // the last apply's failure instead of it once one has failed: the
-    // cell keeps the state up to its first colon and the whole reason goes
-    // under the row, where it can wrap.
+    // cell keeps the state up to its first colon and the rest of the reason
+    // goes under the row, where it can wrap: the rest alone, since the row
+    // over it names the mount and the cell has said the state (both were
+    // said again there). The cell's state is a word in its level's color,
+    // never a notice: as one it wore a bar jammed against its label.
     const head = mountHead(st, cls), cut = head !== st;
     const open = ed?.i === i;
     return `<div class="row ndmount${open ? " open" : ""}" data-i="${i}">${tblLine(MOUNT_COLS, [
       `<code>${esc(m.source || "")}</code>`, `<code>${esc(m.path || "")}</code>`,
       `${esc(m.type || "nfs")}${m.ro ? ", read-only" : ""}`,
-      `<span class="sub ndmstate ${cls}">${esc(head)}</span>`,
+      `<span class="ndmstate ${cls}">${esc(head)}</span>`,
       open ? "" : `<button type="button" data-medit="${i}"${locked ? ` disabled title="${esc(LOCKED_WHY)}"` : ""}>Edit</button>`])}${
-      cut ? `<div class="sub ndmwhy ${cls}">${esc(m.path || m.source || "this mount")}: ${esc(st)}</div>` : ""}${
+      cut ? `<div class="sub ndmwhy ${cls}">${esc(st.slice(head.length + 2))}</div>` : ""}${
       open ? nodeMountForm(ed.form, i, n.id) : ""}</div>`;
   };
   const fresh = ed?.i === -1 ? `<div class="row ndmount open" data-i="-1">${nodeMountForm(ed.form, -1, n.id)}</div>` : "";

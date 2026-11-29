@@ -3050,11 +3050,16 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
     stores: {}, network: { mode: 'dhcp' } } });
   await page.evaluate(async id => { await loadNodes(); delete nodesConf[id]; readMoved('nodes'); drawPanes(); }, minted.id);
   await page.waitForFunction(id => [...document.querySelectorAll(`.nodestab .ndrow[data-node="${id}"] .ndmount .ndmwhy`)]
-                                     .some(e => /devdata/.test(e.textContent)), minted.id, { timeout: 15000 }).catch(() => {});
-  ok(await page.$eval(ROW, r =>
-       [...r.querySelectorAll('.ndmount .ndmwhy.bad')].some(e => /^\/devdata: mounted, but the handle is stale: .*re-export it there/.test(e.textContent))
-       && [...r.querySelectorAll('.ndmount .ndmstate.bad')].some(e => e.textContent === 'mounted, but the handle is stale')),
-     'the mount row carries the stale reason whole under it, and its state cell the first words');
+                                     .some(e => /re-export it there/.test(e.textContent)), minted.id, { timeout: 15000 }).catch(() => {});
+  const stale = await page.$eval(ROW, r => {
+    const why = [...r.querySelectorAll('.ndmount .ndmwhy.bad')].find(e => /re-export it there/.test(e.textContent));
+    const cell = why?.closest('.ndmount').querySelector('.ndmstate.bad');
+    return { why: why?.textContent || '', cell: cell?.textContent || '', bar: cell ? parseFloat(getComputedStyle(cell).borderLeftWidth) : -1 };
+  });
+  ok(/^the export was re-created under it.*re-export it there/.test(stale.why) && stale.cell === 'mounted, but the handle is stale',
+     `the mount row's state cell says the state in its first words, and the rest of the reason is under the row (${JSON.stringify(stale).slice(0, 200)})`);
+  ok(!/handle is stale|\/devdata/.test(stale.why) && stale.bar === 0,
+     `...the reason saying neither the mount nor the state again, and the cell's state a word in its color with no notice's bar (${stale.bar}px)`);
   if (process.env.BB_SHOTS){
     const sect = `${ROW} details.sect[data-sect="nodes:storage"]`;
     await page.evaluate(sel => { const d = document.querySelector(sel); if (d && !d.open) d.open = true; }, sect);
