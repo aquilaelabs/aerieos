@@ -126,6 +126,7 @@
 - Trash on the Files page, pressed in a place nothing was deleted from yet, says nothing has been deleted there, where it said the files could not be read and left nothing to press; a folder deleted or moved while it is on show keeps the places and the way back up too (415214b, a3f4604)
 - A space's chat no longer shows a coding agent's own subagent report as something you asked: its hand-back was posted under your name, 800 characters of it, and became the session's task line (9bbac5d)
 - Flutter installs on a node whose toolchain store is a network share: the node keeps it on its own disk, mounted at its place in the store, where its install waited fifteen minutes and failed because the share refuses the lock Flutter takes (8f5f0c5)
+- Analysis shows a node's scanner findings on an install that still has old reports in the host's /reports folder: an old report of the same file name took the node's out with it, and the page said no report parses (1311ac3)
 
 ### Security
 
