@@ -1125,6 +1125,11 @@ def _bind_nofollow(src, target):
 
 
 _USERNS = None
+# ...and one for a tree of the toolchain store a session writes its own
+# layer over (flutter), whose owner is the node's job account and not the
+# space's trees' owner: made by main() the same way, when the plan has such
+# a layer and the tree is not the session account's already.
+_USERNS_TOOLS = None
 
 
 def _mkdirs(path, uid, gid):
@@ -1260,17 +1265,53 @@ def _apply(step, uid, gid):
         _mount(src, target, None, MS_BIND | MS_REMOUNT)
     elif kind == "overlay":
         # The session's own layer over a read-only tree (flutter): its
-        # upper and work folders in the session's own /tmp, root's, which the
-        # overlay writes as its mounter. A filesystem that will not have it
-        # leaves the tree read-only, said, never writable.
+        # upper and work folders in the session's own /tmp. A filesystem
+        # that will not have it leaves the tree read-only, said, never
+        # writable.
+        #
+        # An overlay's top folder is its upper's, owner and mode: made
+        # root's and 0700, the session account could not so much as list
+        # the tree, and flutter was "not found" with its bin on the PATH.
+        # And what a session writes there (flutter's lock and stamps under
+        # bin/cache) it writes as itself, into folders that are the tree's
+        # owner's: the job account's on a node's own disk, where no share
+        # maps every writer to one. So the tree is read through a mapping
+        # that makes its owner the session account (an idmapped copy of its
+        # mount, as the space's own trees are), the upper folder is the
+        # session account's with the tree's own mode, and what is written
+        # lands in that layer as the session's. Where the tree cannot be
+        # mapped (a share, an older kernel) the layer still opens, read as
+        # the tree is: listed and run, and a write refused as before.
         over = step[2]
         try:
-            for d in (over, f"{over}/upper", f"{over}/work"):
+            low = os.stat(target)
+            for d in (over, f"{over}/work"):
                 os.makedirs(d, mode=0o700, exist_ok=True)
                 os.chown(d, 0, 0)
                 os.chmod(d, 0o700)
-            _mount("overlay", target, "overlay", MS_NOSUID | MS_NODEV,
-                   f"lowerdir={target},upperdir={over}/upper,workdir={over}/work")
+            lower, owner = target, (low.st_uid, low.st_gid)
+            if (low.st_uid, low.st_gid) == (uid, gid):
+                pass
+            elif _USERNS_TOOLS is not None:
+                mapped = f"{over}/lower"
+                os.makedirs(mapped, mode=0o700, exist_ok=True)
+                if _bind_idmapped(target, mapped, _USERNS_TOOLS):
+                    lower, owner = mapped, (uid, gid)
+            upper = f"{over}/upper"
+            os.makedirs(upper, mode=0o700, exist_ok=True)
+            os.chown(upper, *owner)
+            os.chmod(upper, stat.S_IMODE(low.st_mode) or 0o755)
+            try:
+                _mount("overlay", target, "overlay", MS_NOSUID | MS_NODEV,
+                       f"lowerdir={lower},upperdir={upper},workdir={over}/work")
+            except OSError:
+                if lower == target:
+                    raise
+                # An overlay that will not take a mapped tree under it: over
+                # the tree as it is, then, its owner's.
+                os.chown(upper, low.st_uid, low.st_gid)
+                _mount("overlay", target, "overlay", MS_NOSUID | MS_NODEV,
+                       f"lowerdir={target},upperdir={upper},workdir={over}/work")
         except OSError as e:
             print(f"bb-session: {target} is read-only in this session ({e.strerror or e}): "
                   "a flutter command that writes its lock will say so", file=sys.stderr)
@@ -1818,11 +1859,19 @@ def enter(c, a, command):
     steps = plan(c, a, uid, wall)
     # The trees' owner mapped to the account's own user: the
     # namespace that says so made now, while /proc is still the node's.
-    global _USERNS
+    global _USERNS, _USERNS_TOOLS
     with contextlib.suppress(OSError):
         st = os.stat(f"{c['WORKSPACE'].rstrip('/')}/{project}")
         if any(x[0] == "bindmap" for x in steps) and (st.st_uid, st.st_gid) != (uid, gid):
             _USERNS = idmap_userns((st.st_uid, st.st_gid), (uid, gid))
+    for x in steps:
+        if x[0] != "overlay":
+            continue
+        with contextlib.suppress(OSError):
+            st = os.stat(x[1])
+            if (st.st_uid, st.st_gid) != (uid, gid):
+                _USERNS_TOOLS = idmap_userns((st.st_uid, st.st_gid), (uid, gid))
+        break
     net = net_conf(c)
     # Asked before anything is made: a node that keeps sessions to their own
     # network and has not got it ready starts none, rather than one on the
