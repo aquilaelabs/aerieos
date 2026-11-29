@@ -232,8 +232,11 @@ def fill(c):
         c.call("/api/wiki", {"project": p, "action": "save", "name": "Home", "text": f"# {p}\n\nSee [[Build]].\n"})
         c.call("/api/wiki", {"project": p, "action": "save", "name": "Build", "text": "Run make.\n"})
     # A project's settings, each one off its default so it is stored.
+    # Its color is the person's own, given on the space's card, not a setting.
     for p, want in VALUES["prefs"].items():
-        c.call("/api/prefs", {"project": p, **want})
+        c.call("/api/prefs", {"project": p, **{k: v for k, v in want.items() if k != "color"}})
+        if want.get("color"):
+            c.call("/api/project-color", {"name": p, "color": want["color"]})
     # A tool pack made here, from a pasted bbtool.json.
     staged = c.call("/api/toolpacks", {"action": "preview", "text": json.dumps(PACK)})
     c.call("/api/toolpacks", {"action": "add", "staged": staged.get("staged") or staged.get("id")})
