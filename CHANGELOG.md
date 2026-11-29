@@ -21,6 +21,9 @@
 - The Clusters page says each cluster's CPU and memory in use where it reports them, and the Doctor warns about a cluster that does not answer or whose certificate is about to end (808d205)
 - A space can run a Discord server: connect its bot in the space's settings, and the Discord view pulls the server into deploy/discord.yml, plans what applying it changes and applies it; agents do the same with aerie discord under the new Manage Discord setting (42ca615)
 - The bell and This machine's Image say when the system's own root has shown a block that no longer verifies, until an update has written the slot again (3032fb6)
+- An approved ask's row in History opens what it okayed: a push's flagged lines, a container's compose file or a release's new notes (e457254)
+- aerie forge owed lists what a repository's git host settings owe its own workflows (a required reviewer on each environment a job is gated by, no repository-level secret standing in for an environment's, a tag ruleset, outside contributors' runs approved first), and aerie version release refuses while one is owed (913cd44)
+- aerie diag log reads the controller's own log whole: the dashboard's output, the boot log or Docker's, this start's or an earlier one, the last lines or those holding some words, redacted as the rest of the diagnostics; on a node, aerie logs reads it the same way (92cc568)
 
 ### Changed
 
@@ -44,6 +47,18 @@
 - Every form is laid out one way: labels over their fields, two columns at a desk and one on a phone, and its buttons under the fields, ending where the fields end (032968a)
 - On a phone, forms and rows of controls run to the screen's side margin, the same edge as the buttons beside them, so each page lines up on one right edge (47c7ee3)
 - A move pulled from the old controller's address needs both controllers on this release or later. Upgrading: update the old controller before moving from it; a bundle file kept from an earlier build still lands (d8ff7a4)
+- The warning color on every dark theme is a warmer gold (e5105b3)
+- A dialog's title is a band in the same voice as the pages' sections, no longer small capitals, and the page behind a dialog is softened in the theme's own color rather than blacked out (151147d)
+- Dialogs lay out their fields on the same grid as the pages: a new space's name beside its version, a container's name beside its space, an account beside its person's name, each label over its field (d5f6edb, c02819b)
+- aerie version release refuses a pre-release on a commit no release rehearsal passed on, in a repository that has one, and says to rehearse it first (f9d77fc)
+- A repository's git host settings are drawn in its Settings under Repository, where the chain on its card and its menu now lead, and a space whose Authentication is Disabled says over its tokens that pushes are off (bf3b7c3)
+- A page says what is news on one line in its head, a card at a desk, the same on every page and a node's, where it had a row of tiles or a block of facts, and its other facts sit beside what they describe (27a3891, b9d8698, cb225a4, 6f2809d)
+- Each person's pushes, pulls and git host work on a space run with their own token alone, at the same time as everyone else's, and the Repository section says so: Your access token, each person's row saying their own work uses it, and Authentication as Off, Deploy key or Each person's token. Upgrading: somebody who had not given a space a token of their own, whose pushes ran with another person's, gives theirs under Repository in its notebook's Settings (87f5103)
+- Where a repository links, its address, its Authentication, its deploy key, Link and Unlink are changed by the space's owner or AerieOS's owner alone; anybody else reads them under a line naming the owner and gives or takes back their own token (87f5103)
+- A picked row in a list (a settings section, a user, a role, a commit) is lifted with a bar of the theme's highlight at its left, where the default scheme washed it brown (22e730c)
+- nginx, the scanners and the model router open for Configure Read on their node, and a page read without Configure Write says so and draws no control, where every control was drawn and refused on the press (91409d8)
+- On a phone a page's placeholder opens the one section the page opens on, where it stood every section open and folded the rest away as the page came, and a space's Overview opens on its first section (8c583d2)
+- The bell and the Notifications page are two sections: Active, what waits on your answer (every ask queued, at the top in gold) and what stops work, none of which can be dismissed; and Earlier, where an ask moves once answered or expired, saying how it went, beside what can be dismissed and what the page said, with no gold, since none of it waits on you; the page's Clear history clears History and never Active (9c87cc5, 5173174)
 
 ### Removed
 
@@ -74,35 +89,6 @@
 - A star, group, lock or color set on a space no longer goes back for a moment, and a group's chip pressed meanwhile no longer returns to All, when the page takes on another browser's tabs or closes an ended session's tab before the save is answered (4d33761)
 - New space no longer offers a hosting-only node as the space's own node, as a space's settings never did (5231207)
 - A toolchain whose install fails on a node no longer leaves its folder behind as an install that did not finish: the node agent's version check ends everything it started when a tool does not answer, where a script-based tool such as Flutter left a process running that held the folder open (67ca12f)
-
-### Security
-
-- A fresh install's first account can be made only for 15 minutes after AerieOS starts, and only from its own page, so nobody else on the network or another site's page can claim it first; restart AerieOS to open it again. A restored backup or a landed move no longer brings startup hooks back live: they are kept as startup.d.carried (a3fc1a5)
-- A root startup hook in config/startup.d runs only once an administrator has read and approved it as it is, under Controller settings, Startup hooks, and a shell on the controller itself is an administrator's: anything that could write that folder (a shell opened by anybody with Terminal Write on a space with no node, another container sharing the user id) could otherwise become root at the next restart. Upgrading: approve each *.root.sh of yours under Startup hooks once; until then it is skipped, and the start says so (59e9c37)
-- Signing in can no longer be sent on to another site or carry a header of its own, adding a second factor beside one asks for it first, and another site's page can neither sign you in nor out (8b32dc5)
-- A bare-metal controller's update never moves back to an older release (05cbf12)
-- An Android APK is signed only for a release's own tag, and, where the release's workflows ask for an approval, only from a run a person approved (52a7707)
-- The Windows companion checks an update against the release's signed list of files with keys it carries, not on the controller's word (189cb11)
-- A request to a node's terminal, files or a VM's screen is signed with a key derived from the node's token and held only in the controller's memory, so a copy of the controller's data opens nothing on a node (5e837d6)
-- A copy of a node's token is handed only what the node was given already: a fresh session token only for an account whose terminal was opened there, and a runner's registration token only to the job installing it (45fbb6f)
-- A dashboard served under a Let's Encrypt certificate sends HSTS, and the Doctor says when someone signed in over plain http from outside your network (2bb02ee)
-- The Windows companion keeps the controller's key (or its name's certificate) from sign-in and refuses another after (2bb02ee)
-- A release's container image is signed with cosign by the release's own build, and the container edition checks once a day that the registry serves the image its signed release names, saying a difference on the bell (858004a)
-- An install that ships the catalog's freshness key holds the vetted catalog's index to the catalog's weekly statement that it is current, and the Doctor says one a mirror or the network keeps answering after it was replaced (1ee8258)
-- The compose folder is mounted into the controller read-only, so the controller can never rewrite the compose file or the .env the next docker compose up reads (8831f48)
-- The Android app trades your password for a token of its own at sign-in (asking your authenticator's code where you have one) and keeps only the token, which Profile can sign out; at an https address it holds the dashboard to the key it met at sign-in, its terminal included (412aad1)
-- A node's cache of source snapshots is root's own folder, and root follows no link an account left on the way to a job's source: a space named snapshots was handed that cache, where a job could aim root's next download at any file (010e254)
-- The deploy-key helper refuses a key store that is not root's alone, so a folder another account put in its place is never read or written as root (0be8bd9)
-- A move's pull is proved with the time it was asked, good for five minutes by the old controller's clock, so a proof read off the wire cannot be sent again later. Upgrading: the two controllers' clocks have to agree to within five minutes for a pull, and the page says so when they do not (753c561)
-- On AerieOS each slot's root is read through dm-verity against a hash the slot's own initrd carries: a root changed or damaged on the disk is refused at boot in words, or read as an error, and never used; an update holds the new root to that hash before it writes the other slot and again as the slot reads back (881bc5e)
-- A move's bundle says which pack it is, and a new controller pulling one holds the old controller to the pack it made for that pull, so an older pack of the same move cannot stand in for the newest (d8ff7a4)
-- Rust installs one fixed toolchain version, the one its row pins, in place of whatever stable is that day, and the install fails if what rustup fetched is not that version's own list of files (462b32b)
-- Claude Code is installed from a pinned build that AerieOS fetches itself and holds to its release's checksum, where the vendor's install script always fetched and ran the newest build first; its own updater still moves it afterwards (0e8e725)
-
-## 0.9.0-dev.6312: 2026-11-25
-
-### Fixed
-
 - On a phone the Containers page in list view stays inside the screen, and a container's image named by its id alone shows its first twelve characters, where a long image id made the page scroll sideways (03ad3f9)
 - aerie git policy says a space can push when the controller holds its token, where a space linked to its git host since the credential helper changed was told it held none (9ced03a)
 - A session whose coding agent ends on its own is shown as ended, with Start offered again, where its space went on showing it running until Restart was pressed a second time (2bcb03e)
@@ -136,30 +122,31 @@
 - Dismiss on the bell holds for a release missing its files, a space left beside its repository and a space whose git access went, where those came back on the next read (7038df4)
 - The Containers and VMs pages group by space: a space of several repositories is one group and one chip, each row naming its repository beside the space, where each repository stood apart and was called a space (538b294)
 - A session in a space of several repositories runs the aerie verbs its space allows in another repository's tree too, where the coding agent's own check had refused them (a357339)
-
-### Added
-
-- An approved ask's row in History opens what it okayed: a push's flagged lines, a container's compose file or a release's new notes (e457254)
-- aerie forge owed lists what a repository's git host settings owe its own workflows (a required reviewer on each environment a job is gated by, no repository-level secret standing in for an environment's, a tag ruleset, outside contributors' runs approved first), and aerie version release refuses while one is owed (913cd44)
-- aerie diag log reads the controller's own log whole: the dashboard's output, the boot log or Docker's, this start's or an earlier one, the last lines or those holding some words, redacted as the rest of the diagnostics; on a node, aerie logs reads it the same way (92cc568)
-
-### Changed
-
-- The warning color on every dark theme is a warmer gold (e5105b3)
-- A dialog's title is a band in the same voice as the pages' sections, no longer small capitals, and the page behind a dialog is softened in the theme's own color rather than blacked out (151147d)
-- Dialogs lay out their fields on the same grid as the pages: a new space's name beside its version, a container's name beside its space, an account beside its person's name, each label over its field (d5f6edb, c02819b)
-- aerie version release refuses a pre-release on a commit no release rehearsal passed on, in a repository that has one, and says to rehearse it first (f9d77fc)
-- A repository's git host settings are drawn in its Settings under Repository, where the chain on its card and its menu now lead, and a space whose Authentication is Disabled says over its tokens that pushes are off (bf3b7c3)
-- A page says what is news on one line in its head, a card at a desk, the same on every page and a node's, where it had a row of tiles or a block of facts, and its other facts sit beside what they describe (27a3891, b9d8698, cb225a4, 6f2809d)
-- Each person's pushes, pulls and git host work on a space run with their own token alone, at the same time as everyone else's, and the Repository section says so: Your access token, each person's row saying their own work uses it, and Authentication as Off, Deploy key or Each person's token. Upgrading: somebody who had not given a space a token of their own, whose pushes ran with another person's, gives theirs under Repository in its notebook's Settings (87f5103)
-- Where a repository links, its address, its Authentication, its deploy key, Link and Unlink are changed by the space's owner or AerieOS's owner alone; anybody else reads them under a line naming the owner and gives or takes back their own token (87f5103)
-- A picked row in a list (a settings section, a user, a role, a commit) is lifted with a bar of the theme's highlight at its left, where the default scheme washed it brown (22e730c)
-- nginx, the scanners and the model router open for Configure Read on their node, and a page read without Configure Write says so and draws no control, where every control was drawn and refused on the press (91409d8)
-- On a phone a page's placeholder opens the one section the page opens on, where it stood every section open and folded the rest away as the page came, and a space's Overview opens on its first section (8c583d2)
-- The bell and the Notifications page are two sections: Active, what waits on your answer (every ask queued, at the top in gold) and what stops work, none of which can be dismissed; and Earlier, where an ask moves once answered or expired, saying how it went, beside what can be dismissed and what the page said, with no gold, since none of it waits on you; the page's Clear history clears History and never Active (9c87cc5, 5173174)
+- A folder deleted or moved while the Files page shows it leaves the node's places and the way back up, and says the folder is no longer there, where the page showed one red line and nothing to press (a3f4604)
 
 ### Security
 
+- A fresh install's first account can be made only for 15 minutes after AerieOS starts, and only from its own page, so nobody else on the network or another site's page can claim it first; restart AerieOS to open it again. A restored backup or a landed move no longer brings startup hooks back live: they are kept as startup.d.carried (a3fc1a5)
+- A root startup hook in config/startup.d runs only once an administrator has read and approved it as it is, under Controller settings, Startup hooks, and a shell on the controller itself is an administrator's: anything that could write that folder (a shell opened by anybody with Terminal Write on a space with no node, another container sharing the user id) could otherwise become root at the next restart. Upgrading: approve each *.root.sh of yours under Startup hooks once; until then it is skipped, and the start says so (59e9c37)
+- Signing in can no longer be sent on to another site or carry a header of its own, adding a second factor beside one asks for it first, and another site's page can neither sign you in nor out (8b32dc5)
+- A bare-metal controller's update never moves back to an older release (05cbf12)
+- An Android APK is signed only for a release's own tag, and, where the release's workflows ask for an approval, only from a run a person approved (52a7707)
+- The Windows companion checks an update against the release's signed list of files with keys it carries, not on the controller's word (189cb11)
+- A request to a node's terminal, files or a VM's screen is signed with a key derived from the node's token and held only in the controller's memory, so a copy of the controller's data opens nothing on a node (5e837d6)
+- A copy of a node's token is handed only what the node was given already: a fresh session token only for an account whose terminal was opened there, and a runner's registration token only to the job installing it (45fbb6f)
+- A dashboard served under a Let's Encrypt certificate sends HSTS, and the Doctor says when someone signed in over plain http from outside your network (2bb02ee)
+- The Windows companion keeps the controller's key (or its name's certificate) from sign-in and refuses another after (2bb02ee)
+- A release's container image is signed with cosign by the release's own build, and the container edition checks once a day that the registry serves the image its signed release names, saying a difference on the bell (858004a)
+- An install that ships the catalog's freshness key holds the vetted catalog's index to the catalog's weekly statement that it is current, and the Doctor says one a mirror or the network keeps answering after it was replaced (1ee8258)
+- The compose folder is mounted into the controller read-only, so the controller can never rewrite the compose file or the .env the next docker compose up reads (8831f48)
+- The Android app trades your password for a token of its own at sign-in (asking your authenticator's code where you have one) and keeps only the token, which Profile can sign out; at an https address it holds the dashboard to the key it met at sign-in, its terminal included (412aad1)
+- A node's cache of source snapshots is root's own folder, and root follows no link an account left on the way to a job's source: a space named snapshots was handed that cache, where a job could aim root's next download at any file (010e254)
+- The deploy-key helper refuses a key store that is not root's alone, so a folder another account put in its place is never read or written as root (0be8bd9)
+- A move's pull is proved with the time it was asked, good for five minutes by the old controller's clock, so a proof read off the wire cannot be sent again later. Upgrading: the two controllers' clocks have to agree to within five minutes for a pull, and the page says so when they do not (753c561)
+- On AerieOS each slot's root is read through dm-verity against a hash the slot's own initrd carries: a root changed or damaged on the disk is refused at boot in words, or read as an error, and never used; an update holds the new root to that hash before it writes the other slot and again as the slot reads back (881bc5e)
+- A move's bundle says which pack it is, and a new controller pulling one holds the old controller to the pack it made for that pull, so an older pack of the same move cannot stand in for the newest (d8ff7a4)
+- Rust installs one fixed toolchain version, the one its row pins, in place of whatever stable is that day, and the install fails if what rustup fetched is not that version's own list of files (462b32b)
+- Claude Code is installed from a pinned build that AerieOS fetches itself and holds to its release's checksum, where the vendor's install script always fetched and ran the newest build first (0e8e725)
 - Each role is asked of the space or node its action reaches: a role on one space no longer reaches nginx, the scanners or the model router on any node, every space's containers, other spaces' bins, notebooks and code, or a shell on another space or at /workspace, which reaches every space; Accounts Write no longer makes administrators, an administrator no longer changes the owner's account, a role no longer puts somebody on a space only its members may join, and a session does no more than its account, a removed account's sessions ending with it. A role that read a space's notebook and code through another of its areas there is given Spaces Read by the update, so it reads what it read before. Upgrading: on the Roles page an administrator gives Configure on its nodes to a role that ran nginx, the scanners or the model router through Containers Write on a space, and Terminal Write Everywhere to one that opened shells at /workspace (2dbd56d, 7a941b1, a15c5dd, be1ba3e)
 - Installing, updating or removing a toolchain runs AerieOS's own steps with the system's tools, never a program an earlier pack put ahead of them on the PATH (65d56cb)
 
