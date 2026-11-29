@@ -245,11 +245,11 @@ await page.waitForFunction(() => document.querySelector('.nb #dst-0-hex-5')?.val
 await section("filling a theme from a preset", async () => {
   const filled = { board: await page.$eval(`${NB} [data-dspage] .dsboard`, e => e.style.backgroundColor.replace(/\s/g, '')),
                    from: await page.$eval(`${NB} [data-dstheme="0"] [data-dst="from"]`, e => e.value) };
-  ok(filled.board === 'rgb(14,26,21)' && filled.from === '',
+  ok(filled.board === 'rgb(16,28,23)' && filled.from === '',
      `filling a theme from a preset sets its ten colors and repaints the boards in it, and the picker goes back to keeping them (${JSON.stringify(filled)})`);
 });
 await page.fill(`${NB} #dst-0-hex-5`, '#ff8800');
-await page.waitForFunction(() => document.querySelector('.nb [data-dspage] .dsblock[data-i="0"]')?.style.backgroundColor === 'rgb(48, 65, 52)', null, { timeout: 5000 }).catch(() => {});
+await page.waitForFunction(() => document.querySelector('.nb [data-dspage] .dsblock[data-i="0"]')?.style.backgroundColor === 'rgb(41, 58, 45)', null, { timeout: 5000 }).catch(() => {});
 await page.fill(`${NB} #dst-0-name-0`, 'page');
 // An edit draws the view again (patched), and what the person is in
 // stays: the pulldown picked from keeps the focus, and a field being typed
@@ -988,14 +988,14 @@ await openSect('themes');   // one section open at a time
 await page.selectOption(`${NB} #dsThemePick`, '0');
 await page.waitForSelector(`${NB} [data-dstheme="0"]`, { timeout: 5000 });
 await page.selectOption(`${NB} [data-dstheme="0"] [data-dst="from"]`, 'default');
-await page.waitForFunction(() => document.querySelector('.nb #dst-0-hex-0')?.value === '#0d162b', null, { timeout: 5000 });
+await page.waitForFunction(() => document.querySelector('.nb #dst-0-hex-0')?.value === '#0f192e', null, { timeout: 5000 });
 await page.selectOption(`${NB} #dsThemePick`, '1');
 await page.waitForSelector(`${NB} [data-dstheme="1"]`, { timeout: 5000 });
 await page.click(`${NB} [data-dstheme="1"] [data-dstrm]`);
 await page.waitForFunction(() => document.querySelector('.nb #dsThemePick')?.options.length === 1, null, { timeout: 5000 });
 await saved();
 const gone = await api(`/api/design?project=${P}`);
-ok(gone.pages.length === 0 && gone.language.themes.length === 1 && gone.language.themes[0].colors[0].hex === '#0d162b',
+ok(gone.pages.length === 0 && gone.language.themes.length === 1 && gone.language.themes[0].colors[0].hex === '#0f192e',
    'Remove page and Save take the page out, and the language goes back to one theme filled from Default');
 // A project read-only to you reads its design with nothing to press that
 // would change it: the editing buttons are not drawn, the fields are there

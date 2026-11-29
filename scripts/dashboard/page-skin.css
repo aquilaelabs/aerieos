@@ -25,8 +25,8 @@
 /* The design language is docs/design-language.md, held by the house rule
    `design` and measured by test/uniform.mjs. */
 :root,.sw[data-theme="default"]{
-  --bg:#0d162b; --panel:#2e3c56; --line:#58729e; --ink:#edf4ff;
-  --dim:#bacae3; --accent:#00c1fd; --warn:#fbbf24; --bad:#ff858d;
+  --bg:#0f192e; --panel:#28354f; --line:#506995; --ink:#edf4ff;
+  --dim:#b2c2db; --accent:#00c1fd; --warn:#fbbf24; --bad:#ff858d;
   --note:#4eafff;
   /* Good, warning and error are one set in every scheme: they mean the same
      whatever the theme, a shade for the dark half here and one for the
@@ -55,8 +55,8 @@
      panel and accent instead, so eleven recolors cost nothing to maintain.
      Each is declared twice on purpose: the flat value first for a browser with
      no color-mix, the mix second where there is one. */
-  --btn:#232b34;        --btn:color-mix(in srgb, var(--panel), #ffffff 12%);
-  --btn-hi:#2b3540;     --btn-hi:color-mix(in srgb, var(--panel), #ffffff 18%);
+  --btn:#3e4961;        --btn:color-mix(in srgb, var(--panel), #ffffff 10%);
+  --btn-hi:#4a556b;     --btn-hi:color-mix(in srgb, var(--panel), #ffffff 16%);
   /* What a lit control is filled with: the scheme's second color
      (a selected tab, a primary button, a button that is on
      carry the second color, filled; the accent keeps the rail, the dots and
@@ -88,7 +88,7 @@
      pane's own title bar stayed the default scheme's blue-gray while the rest
      of the page changed color. Twelve percent of black against the panel is
      what that hex was, to the byte. */
-  --sunk:#161b22;       --sunk:color-mix(in srgb, var(--panel), #000000 34%);
+  --sunk:#1d2639;       --sunk:color-mix(in srgb, var(--panel), #000000 28%);
   /* The flyout: what the terminal's bottom bar opens (Keys, Commands,
      Sessions, Chat). It was --panel, the color of the bar under it, the
      cards beside it and the tab strip above, so on a phone, where it sits in
@@ -107,11 +107,11 @@
      with a breath of the second color so each scheme keeps its own, and a
      firmer edge; the buttons and the banded heads on it moved with it, so
      a button still stands off the surface it sits on. */
-  --float:#222c3e;      --float:color-mix(in srgb, color-mix(in srgb, var(--panel), #ffffff 8%), var(--lit, var(--accent)) 4%);
+  --float:#41485c;      --float:color-mix(in srgb, color-mix(in srgb, var(--panel), #ffffff 8%), var(--lit, var(--accent)) 4%);
   --float-edge:#5d6f8f; --float-edge:color-mix(in srgb, var(--line), var(--ink) 25%);
-  --float-btn:#2d3749;  --float-btn:color-mix(in srgb, var(--float), #ffffff 12%);
-  --float-btn-hi:#364052; --float-btn-hi:color-mix(in srgb, var(--float), #ffffff 18%);
-  --float-sunk:#1c2535; --float-sunk:color-mix(in srgb, var(--float), #000000 30%);
+  --float-btn:#545a6c;  --float-btn:color-mix(in srgb, var(--float), #ffffff 10%);
+  --float-btn-hi:#5f6576; --float-btn-hi:color-mix(in srgb, var(--float), #ffffff 16%);
+  --float-sunk:#313645; --float-sunk:color-mix(in srgb, var(--float), #000000 25%);
   /* The tail matters on Android: none of the named desktop faces exist
      there, and bare `monospace` lets Chrome and Firefox each pick their own
      default: the same page in two fonts. Roboto/Noto/Droid Mono are what
@@ -292,43 +292,43 @@
    are the same in every scheme and a scheme that had to restate them would
    invite them apart. */
 html[data-theme="nostromo"],.sw[data-theme="nostromo"]{
-  --bg:#13181d; --panel:#333d46; --line:#637482; --ink:#ecf5fd;
-  --dim:#bccbda; --accent:#f6a900; --note:#4fafff}
+  --bg:#151a1f; --panel:#2d373f; --line:#5b6b79; --ink:#ecf5fd;
+  --dim:#b4c3d2; --accent:#f6a900; --note:#4fafff}
 /* Square corners are the dark half's, the hallways;
    the light half, the white corridors, is rounded like every other
    scheme. */
 html[data-theme="nostromo"]:not([data-mode="light"]),html:not([data-mode="light"]) .sw[data-theme="nostromo"]{
   --r-surface:0; --r-control:0; --r-small:0}
 html[data-theme="slate"],.sw[data-theme="slate"]{
-  --bg:#131720; --panel:#353c48; --line:#657383; --ink:#eef4fb;
-  --dim:#c2cad3; --accent:#6fa9ff; --note:#97dd24}
+  --bg:#151922; --panel:#2f3641; --line:#5d6a7a; --ink:#eef4fb;
+  --dim:#bac2cb; --accent:#6fa9ff; --note:#97dd24}
 html[data-theme="carbon"],.sw[data-theme="carbon"]{
-  --bg:#17161c; --panel:#3b3b42; --line:#70707e; --ink:#f3f3f5;
-  --dim:#c9c9d1; --accent:#ff817f; --note:#00e2cd}
+  --bg:#19181f; --panel:#35353b; --line:#676775; --ink:#f3f3f5;
+  --dim:#c0c0c8; --accent:#ff817f; --note:#00e2cd}
 html[data-theme="nocturne"],.sw[data-theme="nocturne"]{
-  --bg:#151524; --panel:#393950; --line:#6c6c9b; --ink:#f3f2ff;
-  --dim:#c7c4e8; --accent:#af98ff; --note:#00e5b2}
+  --bg:#181827; --panel:#333349; --line:#636392; --ink:#f3f2ff;
+  --dim:#bfbce0; --accent:#af98ff; --note:#00e5b2}
 html[data-theme="moss"],.sw[data-theme="moss"]{
-  --bg:#0e1a15; --panel:#304134; --line:#5d7a66; --ink:#edf7ed;
-  --dim:#bfcfc2; --accent:#00de7e; --note:#b89aff}
+  --bg:#101c17; --panel:#293a2d; --line:#54715d; --ink:#edf7ed;
+  --dim:#b6c6b9; --accent:#00de7e; --note:#b89aff}
 html[data-theme="ember"],.sw[data-theme="ember"]{
-  --bg:#1e1510; --panel:#453932; --line:#846d53; --ink:#fdf1e5;
-  --dim:#d8c5b4; --accent:#ff862a; --note:#00dee8}
+  --bg:#201712; --panel:#3e332c; --line:#7b644b; --ink:#fdf1e5;
+  --dim:#d0bdac; --accent:#ff862a; --note:#00dee8}
 html[data-theme="abyss"],.sw[data-theme="abyss"]{
-  --bg:#0b1a1e; --panel:#2c3f45; --line:#537883; --ink:#e7f7f9;
-  --dim:#b5ced2; --accent:#00d3e4; --note:#fa77ed}
+  --bg:#0d1c20; --panel:#26393f; --line:#4b707a; --ink:#e7f7f9;
+  --dim:#adc6ca; --accent:#00d3e4; --note:#fa77ed}
 html[data-theme="plum"],.sw[data-theme="plum"]{
-  --bg:#1c1223; --panel:#42364c; --line:#826492; --ink:#fbefff;
-  --dim:#d5c0df; --accent:#e87afd; --note:#2de78d}
+  --bg:#1f1526; --panel:#3b3045; --line:#795b89; --ink:#fbefff;
+  --dim:#cdb8d7; --accent:#e87afd; --note:#2de78d}
 html[data-theme="rust"],.sw[data-theme="rust"]{
-  --bg:#1e1512; --panel:#453934; --line:#8a6864; --ink:#fef0ed;
-  --dim:#d8c5c0; --accent:#ff8662; --note:#35e3b9}
+  --bg:#201714; --panel:#3e322e; --line:#815f5b; --ink:#fef0ed;
+  --dim:#cfbcb7; --accent:#ff8662; --note:#35e3b9}
 html[data-theme="ice"],.sw[data-theme="ice"]{
-  --bg:#10181e; --panel:#313e47; --line:#5b758a; --ink:#ebf5fd;
-  --dim:#bcccd3; --accent:#00cffb; --note:#b198ff}
+  --bg:#121b21; --panel:#2a3740; --line:#536c81; --ink:#ebf5fd;
+  --dim:#b4c4cb; --accent:#00cffb; --note:#b198ff}
 html[data-theme="sepia"],.sw[data-theme="sepia"]{
-  --bg:#1b160e; --panel:#413b2f; --line:#806f52; --ink:#fef2dd;
-  --dim:#d6c7ae; --accent:#ebb000; --note:#00e2ce}
+  --bg:#1e1911; --panel:#3b3529; --line:#77664a; --ink:#fef2dd;
+  --dim:#cebfa6; --accent:#ebb000; --note:#00e2ce}
 /* ---- the light half -----------------------------------------------
    Every scheme has a light half: the same hue family token for token, with
    the page near white, the ink dark, and the accent and the marks pulled
@@ -357,16 +357,16 @@ html[data-mode="light"]{
   --on-fill:var(--ink);
   --accent-mid:var(--lit);
   --accent-deep:color-mix(in srgb, var(--panel), var(--lit) 16%);
-  --btn:#f0f2f5;        --btn:color-mix(in srgb, var(--panel), #000000 8%);
-  --btn-hi:#e6e9ee;     --btn-hi:color-mix(in srgb, var(--panel), #000000 13%);
-  --sunk:#f3f5f8;       --sunk:color-mix(in srgb, var(--panel), #000000 7%);
+  --btn:#ededed;        --btn:color-mix(in srgb, var(--panel), #000000 7%);
+  --btn-hi:#e3e3e3;     --btn-hi:color-mix(in srgb, var(--panel), #000000 11%);
+  --sunk:#f0f0f0;       --sunk:color-mix(in srgb, var(--panel), #000000 6%);
   /* ...and in the light half the brightest there is, white, the firmer
      edge doing what the step brighter does in the dark. */
   --float:#ffffff;
   --float-edge:#9eaabb; --float-edge:color-mix(in srgb, var(--line), var(--ink) 22%);
-  --float-btn:#f5f5f5;  --float-btn:color-mix(in srgb, var(--float), #000000 8%);
-  --float-btn-hi:#ebebeb; --float-btn-hi:color-mix(in srgb, var(--float), #000000 13%);
-  --float-sunk:#f2f2f2; --float-sunk:color-mix(in srgb, var(--float), #000000 7%);
+  --float-btn:#ededed;  --float-btn:color-mix(in srgb, var(--float), #000000 7%);
+  --float-btn-hi:#e3e3e3; --float-btn-hi:color-mix(in srgb, var(--float), #000000 11%);
+  --float-sunk:#f0f0f0; --float-sunk:color-mix(in srgb, var(--float), #000000 6%);
   --purple:#6b45a8; --purple-edge:#dcd0f0;
   --green2:#2f7a3e; --green2-edge:#cfe8d4;
   --blue2:#2b6fa8;  --blue2-edge:#d3e4f3;
@@ -374,7 +374,7 @@ html[data-mode="light"]{
   --red2:#b03a30;   --red2-edge:#f3cdc9;
 }
 html[data-mode="light"],html[data-mode="light"] .sw[data-theme="default"]{
-  --bg:#d8dde4; --panel:#ffffff; --line:#9facbe; --ink:#101925;
+  --bg:#dee3ea; --panel:#ffffff; --line:#a8b5c8; --ink:#101925;
   --dim:#4c596d; --accent:#0059c8; --warn:#725c00; --bad:#c10015; --note:#0060b5}
 /* The default scheme alone fills what is pressed in its third hue, copper, so
    words and links stay blue and information never reads as a warning. */
@@ -384,37 +384,37 @@ html[data-mode="light"]:not([data-theme]),html[data-mode="light"] .sw[data-theme
    walls and panels and the hazard marking's red-orange for what is the one;
    its graphics are with the dark half's, below. */
 html[data-mode="light"][data-theme="nostromo"],html[data-mode="light"] .sw[data-theme="nostromo"]{
-  --bg:#dbddd8; --panel:#ffffff; --line:#a9aca4; --ink:#16191b;
+  --bg:#e2e4df; --panel:#ffffff; --line:#b2b6ad; --ink:#16191b;
   --dim:#54595c; --accent:#af3500; --note:#2e6d00}
 html[data-mode="light"][data-theme="slate"],html[data-mode="light"] .sw[data-theme="slate"]{
-  --bg:#dadce0; --panel:#ffffff; --line:#a5acb3; --ink:#16191c;
+  --bg:#e1e3e7; --panel:#ffffff; --line:#aeb5bc; --ink:#16191c;
   --dim:#54595d; --accent:#0b5bc1; --note:#416a00}
 html[data-mode="light"][data-theme="carbon"],html[data-mode="light"] .sw[data-theme="carbon"]{
-  --bg:#dcdce0; --panel:#ffffff; --line:#aaaab2; --ink:#181819;
+  --bg:#e2e2e6; --panel:#ffffff; --line:#b3b3bb; --ink:#181819;
   --dim:#57575c; --accent:#c10029; --note:#006b61}
 html[data-mode="light"][data-theme="nocturne"],html[data-mode="light"] .sw[data-theme="nocturne"]{
-  --bg:#dbdce1; --panel:#ffffff; --line:#a8a9bd; --ink:#181720;
+  --bg:#e1e3e8; --panel:#ffffff; --line:#b1b2c6; --ink:#181720;
   --dim:#575669; --accent:#7137de; --note:#006c4f}
 html[data-mode="light"][data-theme="moss"],html[data-mode="light"] .sw[data-theme="moss"]{
-  --bg:#d8dedb; --panel:#ffffff; --line:#a2aea5; --ink:#151a15;
+  --bg:#dee5e2; --panel:#ffffff; --line:#acb8af; --ink:#151a15;
   --dim:#525b54; --accent:#006e3a; --note:#6f35e2}
 html[data-mode="light"][data-theme="ember"],html[data-mode="light"] .sw[data-theme="ember"]{
-  --bg:#e0dbd8; --panel:#ffffff; --line:#b3a99e; --ink:#1d1712;
+  --bg:#e7e2df; --panel:#ffffff; --line:#bcb2a7; --ink:#1d1712;
   --dim:#60564d; --accent:#a34100; --note:#00696f}
 html[data-mode="light"][data-theme="abyss"],html[data-mode="light"] .sw[data-theme="abyss"]{
-  --bg:#d8dede; --panel:#ffffff; --line:#9eaeb2; --ink:#131a1b;
+  --bg:#dee4e4; --panel:#ffffff; --line:#a7b8bc; --ink:#131a1b;
   --dim:#4e5b5c; --accent:#006974; --note:#ad009d}
 html[data-mode="light"][data-theme="plum"],html[data-mode="light"] .sw[data-theme="plum"]{
-  --bg:#dedbe0; --panel:#ffffff; --line:#b2a5b9; --ink:#1c161e;
+  --bg:#e4e1e7; --panel:#ffffff; --line:#bcafc3; --ink:#1c161e;
   --dim:#5e5364; --accent:#992aac; --note:#006e36}
 html[data-mode="light"][data-theme="rust"],html[data-mode="light"] .sw[data-theme="rust"]{
-  --bg:#e0dbda; --panel:#ffffff; --line:#b6a7a5; --ink:#1d1715;
+  --bg:#e7e2e1; --panel:#ffffff; --line:#bfb0ae; --ink:#1d1715;
   --dim:#5f5653; --accent:#ae3300; --note:#006c51}
 html[data-mode="light"][data-theme="ice"],html[data-mode="light"] .sw[data-theme="ice"]{
-  --bg:#d8dde0; --panel:#ffffff; --line:#a2acb6; --ink:#15191d;
+  --bg:#dfe4e7; --panel:#ffffff; --line:#abb6c0; --ink:#15191d;
   --dim:#515a5d; --accent:#006885; --note:#6538e5}
 html[data-mode="light"][data-theme="sepia"],html[data-mode="light"] .sw[data-theme="sepia"]{
-  --bg:#dedcd8; --panel:#ffffff; --line:#b0aa9e; --ink:#1c180e;
+  --bg:#e5e3df; --panel:#ffffff; --line:#bab4a7; --ink:#1c180e;
   --dim:#5f574a; --accent:#7d5800; --note:#006c61}
 
 /* ---- Nostromo -----------------------------------------------------------
