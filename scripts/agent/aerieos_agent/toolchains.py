@@ -37,68 +37,48 @@ def tc_dir(store, name, entry, action):
 
 
 # ---- a toolchain kept on the node's own disk ------------------------------
-# A toolchain whose own tools take an exclusive lock on a file they opened
-# for reading (its row's source.locks, a sentence: Flutter's start does, on
-# its own launcher) cannot live on a store that refuses that lock. An NFS
-# share does (an exclusive lock there needs the file open for writing), and
-# the tool retries for good: its install's warm-up ran out its limit, and
-# every later command of it would have waited the same way. Where this
-# node's store refuses the lock and the agent is root, the toolchain's
-# folder is made on the node's own disk and mounted at its place in the
-# store, so the installer, a job and a session's view (whose bind of the
-# store carries what is mounted in it) all find it where they look. The
-# mount is put back at every start of the agent and goes with the
-# toolchain. Where the agent is not root nothing is placed, and the
-# installer refuses the install at once with the row's sentence (sdk.sh).
+# A tool that cannot run from a network share says so in its entry
+# (source.local_disk, a pack's install.local_disk: one sentence, why).
+# Flutter's does: its tools take an exclusive lock on a file they only
+# read, which an NFS share refuses, so its first run there retried for good
+# and its install ran out its limit. Where this node's toolchain store is a
+# share and the agent is root, such a toolchain's folder is made on the
+# node's own disk and mounted at its place in the store, so the installer,
+# a job and a session's view (whose bind of the store carries what is
+# mounted in it) all find it where they look. The mount is put back at
+# every start of the agent and goes with the toolchain. An entry that does
+# not say it stays in the store, so the node's disk holds only what needs
+# it. Where the agent is not root nothing is placed, and the installer
+# refuses the install at once with the entry's sentence (sdk.sh).
 OWN_ROOT = "/var/lib/aerieos/toolchains-own"
 OWN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-# What a share is mounted as, for a store this process cannot write a file
-# to ask with (a share that maps root to nobody).
-SHARE_FS = ("nfs",)
+# What a network share is mounted as, by the start of its filesystem's
+# name: the installer's own list (sdkmeta.py SHARE_FS), which
+# unit/test_toolchain_own_disk.py holds this one to.
+SHARE_FS = ("nfs", "cifs", "smb", "9p", "virtiofs", "ceph", "afs", "lustre", "beegfs",
+            "fuse.sshfs", "fuse.rclone", "fuse.glusterfs", "fuse.s3fs", "fuse.davfs")
 _own_said = set()
 
 
 def fs_type(path):
-    """The filesystem type `path` is on, from this process's mount table,
-    or "" when it cannot be read."""
+    """What the filesystem holding `path` is mounted as, from this
+    process's mount table, or "" when it cannot be read."""
     real, best, kind = os.path.realpath(path), "", ""
     try:
         with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
             for line in f:
                 left, _, right = line.partition(" - ")
-                at = (left.split() + [""] * 5)[4].replace("\\040", " ")
-                if (real == at or real.startswith(at.rstrip("/") + "/")) and len(at) >= len(best):
+                at = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), (left.split() + [""] * 5)[4])
+                if at and (real == at or real.startswith(at.rstrip("/") + "/")) and len(at) >= len(best):
                     best, kind = at, (right.split() + [""])[0]
     except OSError:
         return ""
     return kind
 
 
-def lock_granted(d):
-    """Whether the filesystem holding the folder `d` grants an exclusive
-    lock on a file opened for reading: asked as the tool asks, on a file
-    made for the question, so no list of filesystems decides it. Where no
-    file can be made there, what the folder is mounted as answers."""
-    import fcntl
-    import tempfile
-    try:
-        fd, path = tempfile.mkstemp(prefix=".bb-lock.", dir=d)
-    except OSError:
-        return not fs_type(d).startswith(SHARE_FS)
-    os.close(fd)
-    try:
-        rd = os.open(path, os.O_RDONLY)
-    except OSError:
-        return True
-    try:
-        fcntl.flock(rd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return True
-    except OSError:
-        return False
-    finally:
-        os.close(rd)
-        with contextlib.suppress(OSError):
-            os.unlink(path)
+def on_share(path):
+    """Whether `path` is on a network share, by what it is mounted as."""
+    return fs_type(path).startswith(SHARE_FS)
 
 
 def tc_own(name):
@@ -107,12 +87,13 @@ def tc_own(name):
 
 
 def tc_wants_own(store, name, entry):
-    """Whether this toolchain is to be kept on the node's own disk: its row
-    says which lock it takes, this store refuses it, and this agent is root
-    on a system that can mount a folder at another's place."""
+    """Whether this toolchain is to be kept on the node's own disk: its entry
+    says it cannot run from a share (source.local_disk), this node's store
+    is one, and this agent is root on a system that can mount a folder at
+    another's place."""
     src = (entry or {}).get("source") or {}
-    return bool(src.get("locks")) and bool(OWN_NAME.fullmatch(name or "")) and os.geteuid() == 0 \
-        and os.uname().sysname == "Linux" and bool(store) and os.path.isdir(store) and not lock_granted(store)
+    return bool(src.get("local_disk")) and bool(OWN_NAME.fullmatch(name or "")) and os.geteuid() == 0 \
+        and os.uname().sysname == "Linux" and bool(store) and os.path.isdir(store) and on_share(store)
 
 
 def _as(who, argv, timeout=120):
@@ -167,7 +148,7 @@ def tc_place(store, name, entry, who, say):
         with contextlib.suppress(OSError):
             os.rmdir(own)
         return False
-    say(f"{name} is kept on this node's own disk ({own}), mounted at {at}: the store is a share that refuses the lock it takes\n")
+    say(f"{name} is kept on this node's own disk ({own}), mounted at {at}: the store is a share, which its entry says it cannot run from\n")
     return True
 
 

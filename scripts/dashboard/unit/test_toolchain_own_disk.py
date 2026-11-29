@@ -1,6 +1,6 @@
-"""A toolchain its store cannot hold is kept on the node's own disk: where
-the row names a lock (source.locks), the store refuses it and the agent is
-root, its folder is made on the node's own disk, the job account's, and
+"""A tool that cannot run from a network share is kept on the node's own
+disk: where its entry says so (source.local_disk), the node's toolchain store
+is a share and the agent is root, its folder is made on the node's own disk, the job account's, and
 mounted at its place in the store; put back after a restart; and taken away
 with a failed install or a removal. The mount and the account's commands
 are stood in for here (the root tier makes the real mount)."""
@@ -15,7 +15,7 @@ import agentpkg  # noqa: E402
 agent = agentpkg.load("aerieos_agent_own")
 agent.log = lambda *a, **k: None
 tc = agent.module("toolchains")
-ROW = {"layout": {"tool": "bin/flutter"}, "source": {"kind": "git", "locks": "its tools take a lock that a network share refuses"}}
+ROW = {"layout": {"tool": "bin/flutter"}, "source": {"kind": "git", "local_disk": "its tools take a lock that a network share refuses"}}
 WHO = {"user": os.getuid(), "group": os.getgid()}
 
 
@@ -57,25 +57,30 @@ class OwnDisk(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def refusing(self, refused=True):
-        p = mock.patch.object(tc, "lock_granted", lambda d: not refused)
+    def share(self, yes=True):
+        p = mock.patch.object(tc, "on_share", lambda d: yes)
         p.start()
         self.addCleanup(p.stop)
 
-    def test_a_folder_on_a_local_disk_grants_the_lock(self):
-        self.assertTrue(tc.lock_granted(self.store))
-        self.assertEqual([f for f in os.listdir(self.store) if f.startswith(".bb-lock.")], [], "and the question leaves nothing")
+    def test_a_share_is_known_by_what_it_is_mounted_as_as_the_installer_knows_it(self):
         self.assertNotEqual(tc.fs_type(self.store), "", "what this folder is mounted as is read from the mount table")
+        for kind, want in (("nfs4", True), ("cifs", True), ("ext4", False), ("fuse.mergerfs", False), ("", False)):
+            with mock.patch.object(tc, "fs_type", lambda d, kind=kind: kind):
+                self.assertEqual(tc.on_share(self.store), want, kind)
+        import sys
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+        import sdkmeta
+        self.assertEqual(tc.SHARE_FS, sdkmeta.SHARE_FS, "the agent and the installer call the same filesystems a share")
 
-    def test_only_a_row_that_names_a_lock_on_a_store_that_refuses_it_and_only_as_root(self):
-        self.refusing()
+    def test_only_an_entry_that_says_it_on_a_store_that_is_a_share_and_only_as_root(self):
+        self.share()
         self.assertTrue(tc.tc_wants_own(self.store, "flutter", ROW))
-        self.assertFalse(tc.tc_wants_own(self.store, "jdk", {"source": {"kind": "tarball"}}), "no lock named")
+        self.assertFalse(tc.tc_wants_own(self.store, "jdk", {"source": {"kind": "tarball"}}), "an entry that does not say it stays in the store")
         self.assertFalse(tc.tc_wants_own(self.store, "android:emulator", ROW), "a name that is no folder of the store")
         with mock.patch("os.geteuid", lambda: 1000):
             self.assertFalse(tc.tc_wants_own(self.store, "flutter", ROW), "an agent that is not root mounts nothing")
-        self.refusing(False)
-        self.assertFalse(tc.tc_wants_own(self.store, "flutter", ROW), "a store that grants it keeps the toolchain")
+        self.share(False)
+        self.assertFalse(tc.tc_wants_own(self.store, "flutter", ROW), "a store on the node's own disk keeps the toolchain")
 
     def test_it_is_made_on_the_nodes_own_disk_and_mounted_at_its_place(self):
         at = os.path.join(self.store, "flutter")

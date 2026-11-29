@@ -153,6 +153,29 @@ class Framework(unittest.TestCase):
         self.assertIn("written for catalog framework 2.7", packformat.ahead(idx["packs"][0]))
         self.assertEqual(packformat.ahead({"framework": packformat.VERSION}), "")
 
+    def test_a_tool_that_cannot_run_from_a_share_says_so_in_one_sentence(self):
+        said = "its tools take a lock that a network share refuses"
+        self.assertEqual(packformat.local_disk_checked("  its tools take a lock\n that a network share refuses "), (said, []))
+        for bad in ("", "short", 7, True, "x" * 400, "a {brace} in the middle of the sentence"):
+            self.assertTrue(packformat.local_disk_checked(bad)[1], bad)
+        # A pack says it in its install, a shipped row in its source, that
+        # row's pack under shipped: each is the framework's 5.3.
+        for doc in ({"install": {"local_disk": said}}, {"source": {"local_disk": said}}, {"shipped": {"source": {"local_disk": said}}}):
+            self.assertEqual(packformat.uses_of(doc), [((5, 3), "local_disk")], doc)
+        self.assertEqual(packformat.uses_of({"install": {"steps": []}, "shipped": {"source": {"kind": "git"}}}), [])
+        # A person's own pack: taken with the version that holds it, and
+        # told which that is with an earlier one.
+        root = Path(__file__).resolve().parent / "packformat" / "5"
+        m = json.loads((root / "wren.json").read_text())
+        m["install"]["local_disk"] = said
+        clean, errors = toolpacks.validate(dict(m, framework="5.3"))
+        self.assertEqual(errors, [])
+        self.assertEqual(clean.get("local_disk"), said)
+        clean, errors = toolpacks.validate(dict(m, framework="5.2"))
+        self.assertTrue(any("local_disk is catalog framework 5.3's" in e for e in errors), errors)
+        m["install"]["local_disk"] = "no"
+        self.assertTrue(any("install.local_disk is one sentence" in e for e in toolpacks.validate(dict(m, framework="5.3"))[1]))
+
     def test_a_manifest_written_from_a_table_says_the_least_version_that_holds_what_it_uses(self):
         self.assertEqual(packformat.least({"maker": "Google"}), "2.1")
         self.assertEqual(packformat.least({"name": "plain"}), "")
@@ -167,6 +190,10 @@ class Framework(unittest.TestCase):
             # written in pack format 5, which is its first number.
             if packformat.of(m) > 2:
                 want = f"{packformat.of(m)}.{want[2:]}"
+            # ...and one that cannot run from a network share says so, which
+            # is 5.3's.
+            if ((m.get("shipped") or {}).get("source") or {}).get("local_disk"):
+                want = f"{packformat.of(m)}.3"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":
                 self.assertTrue(toolpacks.validate(dict(m, framework="2.1"))[1], f"{f.parent.name}: what it uses is held to the version it says")

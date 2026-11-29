@@ -30,18 +30,20 @@ under `<store>/shared/android/system-images` with each platform's
 `android/system-images` a link to them, and `aerie toolchains root` names the scoped
 directory.
 
-**One that a share cannot hold is kept on the node's own disk.** Flutter's
-tools take an exclusive lock on a file they only read, which an NFS share
-refuses, so on a store that is one its first run would wait for good. A row
-says so (`source.locks`, a sentence), and the store is asked for that lock
-before anything is fetched. Where it refuses and the node's agent runs as
-root, the toolchain's folder is made on the node's own disk
-(`/var/lib/aerieos/toolchains-own/NAME`) and mounted at its place in the
-store, so the install, a job and a session find it where the others are;
-the agent puts the mount back after a restart, and Remove takes the folder
-with it. It uses the node's own room and not the share's (Flutter is about
-1.3GB). Where the agent is not root, the install is refused at once with
-the row's sentence.
+**A tool that cannot run from a share is kept on the node's own disk.** An
+entry says so in one sentence (`local_disk`: a shipped row's
+`source.local_disk`, a pack's `install.local_disk`), and only Flutter's
+does today: its tools take an exclusive lock on a file they only read,
+which an NFS share refuses, so its first run there would wait for good.
+Where a node's store is a share (by what it is mounted as: NFS, SMB and
+their kin) and the node's agent runs as root, such a toolchain's folder is
+made on the node's own disk (`/var/lib/aerieos/toolchains-own/NAME`) and
+mounted at its place in the store, so the install, a job and a session find
+it where the others are; the agent puts the mount back after a restart, and
+Remove takes the folder with it. It uses the node's own room and not the
+share's (Flutter is about 1.3GB), which is why an entry that does not say it
+stays in the store. Where the agent is not root, the install is refused at
+once with the entry's sentence.
 
 ```bash
 aerie toolchains                     # what is installed, where, and how much room is left

@@ -1133,6 +1133,43 @@ def size_of(tc, pkg_id=""):
 
 HOST_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 
+# ---- a store that is a share ----------------------------------------------
+# What a network share is mounted as, by the start of its filesystem's name
+# in the mount table. A tool that cannot run from one says so in its entry
+# (source.local_disk), and where a node's toolchain store is one the node
+# keeps that tool on its own disk (the agent's toolchains.py, which holds
+# the same names; unit/test_toolchain_own_disk.py holds the two to each
+# other). A filesystem not named here is taken for a disk of the machine's.
+SHARE_FS = ("nfs", "cifs", "smb", "9p", "virtiofs", "ceph", "afs", "lustre", "beegfs",
+            "fuse.sshfs", "fuse.rclone", "fuse.glusterfs", "fuse.s3fs", "fuse.davfs")
+
+
+def fs_type(path, table=""):
+    """What the filesystem holding `path` is mounted as, from this process's
+    mount table, or "" where there is none to read (a Mac). A test names
+    the table it reads (FAKE_MOUNTINFO, which reaches this in the source
+    tree alone: sdk.sh sdk_keep)."""
+    table = table or os.environ.get("FAKE_MOUNTINFO") or "/proc/self/mountinfo"
+    real, best, kind = os.path.realpath(path), "", ""
+    try:
+        with open(table, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                left, _, right = line.partition(" - ")
+                at = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), (left.split() + [""] * 5)[4])
+                if at and (real == at or real.startswith(at.rstrip("/") + "/")) and len(at) >= len(best):
+                    best, kind = at, (right.split() + [""])[0]
+    except OSError:
+        return ""
+    return kind
+
+
+def share_of(path):
+    """The filesystem type `path` is on where that is a network share's,
+    else ""."""
+    kind = fs_type(path)
+    return kind if kind.startswith(SHARE_FS) else ""
+
+
 def source_host(tc):
     """The host an install of `tc` downloads from first, or "" where the
     catalog does not say (a command run through another tool): its
@@ -1315,6 +1352,12 @@ def main(argv):
                       argv[3] if len(argv) > 3 else None))
         return
 
+
+    if op == "share":
+        # share DIR: what DIR's filesystem is mounted as where it is a
+        # network share's, nothing for a disk of the machine's own.
+        print(share_of(argv[1]) if len(argv) > 1 else "")
+        return
 
     if op == "images":
         for pid, api, flavor, size in available_images():

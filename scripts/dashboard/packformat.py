@@ -59,7 +59,7 @@ import re
 FORMAT = 5
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 2
+MINOR = 3
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -68,6 +68,8 @@ ADDED = {
     (2, 2): "a sign-in whose program ends by itself once signed in (signin.flow.ends exit), whose link may start in "
             "more than one way (signin.flow.url as a list), that says where who is signed in is read (signin.flow.who), "
             "and whose sign-out takes keys out of a settings file (signin.flow.forget)",
+    (5, 3): "a tool that cannot run from a network share saying so in a sentence (install.local_disk, a shipped row's "
+            "source.local_disk), which a node whose toolchain store is a share keeps on its own disk",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -446,6 +448,20 @@ def online_checked(raw, what="install.online"):
     return text, []
 
 
+def local_disk_checked(raw, what="install.local_disk"):
+    """The sentence of a tool that cannot run from a network share, held to
+    its shape: (sentence, errors). One line of plain words, why: a lock a
+    share refuses, a database it keeps in its own folder. Where a node's
+    toolchain store is a share, the node keeps a tool that says this on its
+    own disk, mounted at its place in the store (the agent's
+    toolchains.tc_place); one that does not say it stays in the store. An
+    install from before it leaves the sentence out."""
+    text = " ".join(raw.split()) if isinstance(raw, str) else ""
+    if not (8 <= len(text) <= ONLINE_MAX and text.isprintable() and not any(c in text for c in "<>{}\\")):
+        return "", [f"{what} is one sentence of up to {ONLINE_MAX} plain characters: why the tool cannot run from a network share"]
+    return text, []
+
+
 # ---- an image a container runs ------------------------------------------------
 # A container image is held as a download is, by the digest of what is
 # pulled: `name[:tag][@sha256:<64 hex>]`. With a digest, that manifest is
@@ -808,6 +824,8 @@ def source_refused(src):
         errors.append("source.offline is true or false")
     if src.get("lock") is not None:
         errors += lock_checked(src["lock"], "source.lock")[1]
+    if src.get("local_disk") is not None:
+        errors += local_disk_checked(src["local_disk"], "source.local_disk")[1]
     if src.get("files") is not None:
         errors += files_checked(src["files"], "source.files")[1]
     if src.get("env") is not None and not (isinstance(src["env"], dict) and all(env_name_ok(k) and isinstance(v, str) for k, v in src["env"].items())):
@@ -1096,6 +1114,12 @@ def uses_of(doc):
             out.append(((2, 1), "maker"))
         if doc.get("credits") is not None:
             out.append(((2, 1), "credits"))
+        # A pack says it in its install, a shipped row in its source, and
+        # that row's pack under `shipped`.
+        inst, row = doc.get("install"), doc.get("shipped")
+        src = row.get("source") if isinstance(row, dict) else None
+        if any(isinstance(d, dict) and d.get("local_disk") is not None for d in (inst, src, doc.get("source"))):
+            out.append(((5, 3), "local_disk"))
     return out
 
 

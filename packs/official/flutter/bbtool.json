@@ -1,7 +1,7 @@
 {
  "about": "Flutter with its Dart SDK. Builds Android apps on Linux, and iOS too on a Mac with Xcode.",
  "format": 5,
- "framework": "5.1",
+ "framework": "5.3",
  "label": "Flutter",
  "layout": {
   "bin": [
@@ -33,7 +33,7 @@
    },
    "fresh_only": true,
    "kind": "git",
-   "locks": "its tools take a lock that a network share refuses",
+   "local_disk": "its tools take a lock that a network share refuses",
    "online": "its first run downloads the Dart SDK and its engine from storage.googleapis.com, and its packages from pub.dev",
    "safe_directory": true,
    "tag": "3.50.1",

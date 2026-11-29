@@ -961,6 +961,12 @@ def validate(m, shipped=(), official=False):
         out["lock"], said = packformat.lock_checked(inst["lock"], "install.lock")
         errors.extend(said)
         new.append("install.lock")
+    # A tool that cannot run from a network share says so, in a sentence
+    # (packformat.local_disk_checked): a node whose store is one keeps it
+    # on its own disk. The framework's second number, so no format's.
+    if inst.get("local_disk") is not None:
+        out["local_disk"], said = packformat.local_disk_checked(inst["local_disk"], "install.local_disk")
+        errors.extend(said)
     if new and fmt < packformat.HELD_FORMAT:
         errors.append(f'{", ".join(new)} {"is" if len(new) == 1 else "are"} pack format {packformat.HELD_FORMAT}\'s: '
                       f'the manifest says "format": {packformat.HELD_FORMAT}')
@@ -1691,6 +1697,10 @@ def recipe(rec):
         src["online"] = m["online"]
     elif m.get("fetch") or m.get("offline"):
         src["offline"] = True
+    # A tool that cannot run from a share, as its manifest says: where a
+    # node's store is one, the node keeps it on its own disk.
+    if m.get("local_disk"):
+        src["local_disk"] = m["local_disk"]
     if m["steps"]:
         src["then"] = [{"run": s} for s in m["steps"]]
     if m.get("verify"):

@@ -1142,27 +1142,28 @@ sdk_mark_partial() {
     fi
 }
 sdk_partial_marker() { printf '%s/.bb-installing.%s' "$(dirname "$1")" "$(basename "$1")"; }
-# A toolchain whose own tools take an exclusive lock on a file they opened
-# for reading (its row's source.locks, a sentence: Flutter's start does, on
-# its own launcher) cannot live on a store that refuses that lock. An NFS
-# share does, and the tool retries for good: Flutter's warm-up ran out its
-# fifteen minutes there with nothing written. A node whose agent is root
-# keeps such a toolchain on the node's own disk, mounted at its place in
-# the store before this runs (the agent's toolchains.tc_place); anywhere
-# else the install is refused here at once, with the row's sentence.
+# A tool that cannot run from a network share says so in its entry
+# (source.local_disk, a pack's install.local_disk: one sentence, why).
+# Flutter's does: its tools take an exclusive lock on a file they only
+# read, which an NFS share refuses, and its first run there retried for
+# good. A node whose agent is root keeps such a toolchain on the node's own
+# disk, mounted at its place in the store before this runs (the agent's
+# toolchains.tc_place); anywhere else the install is refused here at once,
+# with the entry's sentence. An entry that does not say it goes in the
+# store like every other.
 #
-# sdk_lock_granted DIR: whether the filesystem holding DIR (its nearest
-# folder that is there) grants that lock, asked as the tool asks it, on a
-# file made for the question: no list of filesystems decides it. True
-# where this system has no flock, which a tool then cannot take either.
-sdk_lock_granted() {
-    local d="$1" f rc=0
-    while [ ! -d "$d" ] && [ "$d" != / ] && [ -n "$d" ]; do d="$(dirname "$d")"; done
-    sdk_sys_path flock >/dev/null 2>&1 || return 0
-    f="$(sdk_sys mktemp "${d}/.bb-lock.XXXXXX" 2>/dev/null)" || return 0
-    ( exec 7<"$f" && sdk_sys flock --nonblock --exclusive 7 ) 2>/dev/null || rc=1
-    rm -f "$f"
-    return "$rc"
+# sdk_share DIR: what the filesystem holding DIR is mounted as when that
+# is a network share's (nfs4, cifs and their kin: sdkmeta.py SHARE_FS),
+# and nothing for a disk of the machine's own.
+sdk_share() { sdk_meta share "$1" 2>/dev/null || true; }
+# sdk_share_said WHAT DIR: for a step of WHAT that ran out its time on a
+# store that is a share, where its entry does not say local_disk: the line
+# that tells whoever wrote the entry what to try.
+sdk_share_said() {
+    local share
+    [ -z "$(sdk_meta field "$1" source.local_disk 2>/dev/null)" ] || return 0
+    share="$(sdk_share "$2")"
+    [ -z "$share" ] || warn "this toolchain store is a share (${share}): a tool that cannot run from one says local_disk in its entry, and a node then keeps it on its own disk"
 }
 # sdk_placed DIR: DIR is a folder of the node's own disk mounted at a
 # toolchain's place in the store. What is in it is the toolchain's and goes
@@ -1736,6 +1737,7 @@ sdk_install_git() {
         sdk_row_env "$what" "$d" source.env
         sdk_step_env || die "${what}: there is no env among this system's own tools"
         sdk_bounded "${BB_WARM_TIMEOUT:-900}" "${STEP_ENV[@]}" CI=true "${ROW_ENV[@]}" "${SDK_CUT[@]}" "${warm[@]}" || rc=$?
+        [ "$rc" != 124 ] || sdk_share_said "$what" "$d"
         [ "$rc" != 124 ] || die "${what}: warming did not finish within ${BB_WARM_TIMEOUT:-900}s (${warm[*]}); this install is taken off again, and Install retries it"
         [ "$rc" = 0 ] || die "${what}: warming failed (${warm[*]}, exit ${rc}); this install is taken off again, and Install retries it"
     fi
@@ -2283,14 +2285,16 @@ sdk_install() {
                     *)            why="$(sdk_meta reach "$what" 2>/dev/null)" || true ;; esac
     [ -z "$why" ] || die "${what} cannot be installed here: ${why}"
     mkdir -p "$root"
-    # ...and a store that refuses the lock its tools take (source.locks),
-    # before fifteen minutes of a warm-up say it: not refused where the
-    # node's agent mounted a folder of the node's own disk at its place.
+    # ...and a tool that cannot run from a share (source.local_disk) on a
+    # store that is one, before fifteen minutes of a first run say it: not
+    # refused where the node's agent mounted a folder of the node's own
+    # disk at its place, which is then what holds it.
     case "$what" in android:*) ;; *)
-        why="$(sdk_meta field "$what" source.locks 2>/dev/null)" || why=""
-        if [ -n "$why" ] && ! sdk_lock_granted "$(sdk_dir "$what")"; then
-            die "${what} cannot be kept on this toolchain store: ${why}; installed from the Library, a node whose agent is root keeps it on its own disk"
-        fi ;;
+        why="$(sdk_meta field "$what" source.local_disk 2>/dev/null)" || why=""
+        local share=""
+        [ -z "$why" ] || share="$(sdk_share "$(sdk_dir "$what")")"
+        [ -z "$share" ] || die "${what} cannot be kept on this toolchain store, a share (${share}): ${why}; installed from the Library, a node whose agent is root keeps it on its own disk"
+        ;;
     esac
     [ "$kind" = sdkmanager ] || sdk_clear_interrupted "$(sdk_dir "$what")"
     [ "$kind" = sdkmanager ] || sdk_clear_toolless "$what" "$(sdk_dir "$what")"

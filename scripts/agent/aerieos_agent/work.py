@@ -506,10 +506,11 @@ class WorkMixin:
             # cannot update in place (tc_verbs): the remove that fails
             # ends this name there, with the old one still installed.
             verbs = tc_verbs(store, name, cat.get(name), action)
-            # A toolchain this store cannot hold (the lock its row names is
-            # refused here) is kept on the node's own disk, mounted at its
-            # place: made before a first install, after the verbs are
-            # chosen, since its empty folder is no install to update.
+            # A toolchain that cannot run from a share (its entry's
+            # local_disk), where this store is one, is kept on the node's
+            # own disk and mounted at its place: made before a first
+            # install, after the verbs are chosen, since its empty folder
+            # is no install to update.
             placed = (verbs == ["install"] and tc_wants_own(store, name, cat.get(name))
                       and tc_place(store, name, cat.get(name), who, job.say))
             for verb in verbs:
