@@ -2065,7 +2065,7 @@ if (runs('b')) {
 // the first frame itself: whatever the switch starts is held at its start,
 // the pane is photographed and its pixels read through a canvas, and that
 // frame has to be the ground the settled tab stands on (its commonest
-// color) with no black in it. Every kind in one scheme, the notebook in
+// color once what stands on it is set aside) with no black in it. Every kind in one scheme, the notebook in
 // every scheme, the schemes read off the page's own list.
 await section("a document arrives on its own ground, on every scheme", async () => {
   const frame = async () => {
@@ -2154,7 +2154,13 @@ await section("a document arrives on its own ground, on every scheme", async () 
     await page.waitForFunction(() => !document.querySelector('.pane .stack > .doc.leaving'),
                                null, { timeout: 10000 }).catch(() => {});
     await motionOver();
-    const settled = await frame();
+    // The ground the settled page stands on, read with what stands on it
+    // set aside: cards are in front of the page, so on a page that is
+    // mostly cards the commonest color of the frame is a card's.
+    await page.evaluate(() => { window.__aside = [...document.querySelectorAll('.pane .doc.on > *')];
+      window.__aside.forEach(e => { e.style.visibility = 'hidden'; }); });
+    const settled = await frame().finally(() => page.evaluate(() => {
+      (window.__aside || []).forEach(e => { e.style.visibility = ''; }); window.__aside = []; }));
     const off = first.ground.some((v, i) => Math.abs(v - settled.ground[i]) > 2);
     return { ok: first.black < 0.005 && !off && held.includes('docIn'),
              said: `first frame ${first.black * 100}% black on rgb(${first.ground}), settled on rgb(${settled.ground}); ${

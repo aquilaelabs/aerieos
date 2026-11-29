@@ -186,7 +186,7 @@ ok(has('tmpfs', data, 'mode=0755') && bound(join(data, 'emu', 'alpha')) && !boun
    && !bound(join(data, 'ci-logs', 'beta')) && !bound(join(data, 'jobs')) && !bound(join(data, 'compose'))
    && bound(join(art, 'alpha')) && !bound(join(art, 'beta')) && hidden(runner) && hidden(devdata),
    'the agent\'s stores keep its own emulator folder, its own CI logs and artifacts; another space\'s emulator, jobs, compose files, the runner and dev data are gone');
-ok(has('bindro', pkg, pkg) && !bound(join(pkg, 'jdk')) && !steps.some(x => x[0] === 'bindrw' && x[1] === join(pkg, 'jdk')),
+ok(has('bindrodeep', pkg, pkg) && !bound(join(pkg, 'jdk')) && !steps.some(x => x[0] === 'bindrw' && x[1] === join(pkg, 'jdk')),
    'the whole toolchain store is read-only in the view, the bundle and every toolchain, so a session cannot plant a command a job or another session runs (B157, B163)');
 // A toolchain the project's settings switch off: its directory hidden
 // after the store and its writable parts are bound, so nothing covers the
@@ -195,7 +195,7 @@ await section("A toolchain the project's settings switch off", async () => {
   const offd = plan({ off: 'flutter' });
   const os2 = offd.code === 0 ? JSON.parse(offd.out) : [];
   const ix = (...s) => os2.findIndex(x => JSON.stringify(x) === JSON.stringify(s));
-  ok(ix('hide', join(pkg, 'flutter')) > ix('bindro', pkg, pkg)
+  ok(ix('hide', join(pkg, 'flutter')) > ix('bindrodeep', pkg, pkg)
      && !os2.some(x => x[0] === 'overlay' && x[1] === join(pkg, 'flutter'))
      && !os2.some(x => x[0] === 'hide' && x[1] === join(pkg, 'jdk')),
      `--off hides that toolchain's directory in the store, after it is bound, and no other (${offd.code}: ${offd.out.slice(0, 60)})`);
@@ -207,7 +207,7 @@ const fl = join(pkg, 'flutter');
 // Flutter writes its own tree on every run: a session gets a layer of its own
 // over the read-only tree, in its own /tmp, and nothing of the tree is bound
 // writable (a session that changed bin/cache's dart had others run it).
-ok(at('bindro', pkg, pkg) >= 0 && !steps.some(x => x[0] === 'bindrw' && String(x[1]).startsWith(fl))
+ok(at('bindrodeep', pkg, pkg) >= 0 && !steps.some(x => x[0] === 'bindrw' && String(x[1]).startsWith(fl))
    && at('overlay', fl, '/tmp/.bb-flutter') > at('tmpfs', '/tmp', 'mode=1777'),
    '...but flutter, which writes its own tree on every run, gets a layer of its own over the read-only tree, in the session\'s own /tmp');
 const versions = join(homeRoot, '.local', 'share', 'claude', 'versions');
@@ -301,7 +301,7 @@ await section("An empty TOOLCHAINS_STORE", async () => {
   } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; } })();
   // No BUNDLE bind. The launcher's is planned either way: it is read off the
   // home root, which every conf carries.
-  ok(g.code === 0 && !JSON.parse(g.out).some(x => x[0] === 'bindro' && x[1].startsWith(pkg)),
+  ok(g.code === 0 && !JSON.parse(g.out).some(x => x[0].startsWith('bindro') && x[1].startsWith(pkg)),
      '...and a conf with no TOOLCHAINS_STORE plans no bundle bind rather than failing');
   ok(JSON.parse(g.out).some(x => x[0] === 'bindro' && x[1] === `${STAGE}/base/.local/share/claude`),
      '...while the shared launcher is still made read-only there, since that is read off the home root');
@@ -406,7 +406,7 @@ await section("The rest of the machine", async () => {
     const o = on('--off', 'hexkit');
     const os3 = o.code === 0 ? JSON.parse(o.out) : [];
     const at3 = (...s) => os3.findIndex(x => JSON.stringify(x) === JSON.stringify(s));
-    ok(at3('hide', join(mstore, 'hexkit')) > at3('bindro', `${STAGE}/store`, mstore) && at3('bindro', `${STAGE}/store`, mstore) >= 0,
+    ok(at3('hide', join(mstore, 'hexkit')) > at3('bindrodeep', `${STAGE}/store`, mstore) && at3('bindrodeep', `${STAGE}/store`, mstore) >= 0,
        `with the store under a cover, a toolchain switched off is hidden after the store is bound back (${o.code}: ${o.out.slice(0, 60)})`);
   }
   const r = on();
@@ -421,7 +421,7 @@ await section("The rest of the machine", async () => {
      && !is('hide', mws) && st.filter(x => x[0] === 'tmpfs' && x[1] === mws).length === 1,
      '...while the system\'s own names, a link and a file at the top are left as they are, and the spaces share is covered once, by its own rule');
   const back = st.filter(x => x[0].startsWith('bind') && (String(x[2]).startsWith(mnt + '/') || String(x[2]).startsWith(mstate + '/'))).map(x => x[2]);
-  ok(is('bindro', `${STAGE}/store`, mstore) && is('bind', mstore, `${STAGE}/store`)
+  ok(is('bindrodeep', `${STAGE}/store`, mstore) && is('bind', mstore, `${STAGE}/store`)
      && is('tmpfs', mdata, 'mode=0755') && is('bind', `${STAGE}/data/ci-logs/alpha`, join(mdata, 'ci-logs', 'alpha'))
      && is('bind', `${STAGE}/artifacts/alpha`, join(mart, 'alpha'))
      && is('bind', join(share, 'toolchains', 'shared'), `${STAGE}/store-shared`)
@@ -430,7 +430,7 @@ await section("The rest of the machine", async () => {
      `inside the covers the toolchain store, what every scope of it shares (the system images it links to) and this space's part of the two stores are put back, and nothing of another space's container data, the build caches, the agent's tools, another machine's toolchains or a share nobody named (${
        back.map(b => b.slice(M.length)).join(' ')})`);
   ok(ix('bind', mstore, `${STAGE}/store`) < ix('tmpfs', mnt, 'mode=0755') && ix('tmpfs', mnt, 'mode=0755') < ix('tmpfs', mws, 'mode=0755')
-     && ix('tmpfs', mnt, 'mode=0755') < ix('bindro', `${STAGE}/store`, mstore) && ix('tmpfs', mstate, 'mode=0755') < ix('tmpfs', mdata, 'mode=0755'),
+     && ix('tmpfs', mnt, 'mode=0755') < ix('bindrodeep', `${STAGE}/store`, mstore) && ix('tmpfs', mstate, 'mode=0755') < ix('tmpfs', mdata, 'mode=0755'),
      '...each bound aside before its cover and put back after it');
   // The runner's folder and what HIDE names are out of sight already:
   // under a cover there is nothing to mount on, and the view would not start.

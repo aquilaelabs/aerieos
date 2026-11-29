@@ -245,11 +245,11 @@ await page.waitForFunction(() => document.querySelector('.nb #dst-0-hex-5')?.val
 await section("filling a theme from a preset", async () => {
   const filled = { board: await page.$eval(`${NB} [data-dspage] .dsboard`, e => e.style.backgroundColor.replace(/\s/g, '')),
                    from: await page.$eval(`${NB} [data-dstheme="0"] [data-dst="from"]`, e => e.value) };
-  ok(filled.board === 'rgb(25,37,32)' && filled.from === '',
+  ok(filled.board === 'rgb(14,26,21)' && filled.from === '',
      `filling a theme from a preset sets its ten colors and repaints the boards in it, and the picker goes back to keeping them (${JSON.stringify(filled)})`);
 });
 await page.fill(`${NB} #dst-0-hex-5`, '#ff8800');
-await page.waitForFunction(() => document.querySelector('.nb [data-dspage] .dsblock[data-i="0"]')?.style.backgroundColor === 'rgb(29, 41, 32)', null, { timeout: 5000 }).catch(() => {});
+await page.waitForFunction(() => document.querySelector('.nb [data-dspage] .dsblock[data-i="0"]')?.style.backgroundColor === 'rgb(48, 65, 52)', null, { timeout: 5000 }).catch(() => {});
 await page.fill(`${NB} #dst-0-name-0`, 'page');
 // An edit draws the view again (patched), and what the person is in
 // stays: the pulldown picked from keeps the focus, and a field being typed

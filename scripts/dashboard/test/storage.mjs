@@ -148,7 +148,7 @@ await section("A folder gone under the Files page leaves its places and the way 
   const roots = [{ path: '/mnt/tank', label: 'tank', kind: 'pool' }];
   const head = { node: minted.id, name: 'diskbox', roots, serves: true, live: true };
   await page.route('**/api/node-files?*', r => {
-    const q = new URL(r.request().url()).searchParams, path = q.get('path') || '';
+    const q = new globalThis.URL(r.request().url()).searchParams, path = q.get('path') || '';
     const body = !q.get('root') ? head
       : path === 'old' ? { ...head, error: 'no such folder', gone: true }
       : path === 'shut' ? { ...head, error: 'diskbox did not answer' }
