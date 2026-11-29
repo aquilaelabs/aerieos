@@ -1058,6 +1058,13 @@ for (const kind of kinds){
     .filter(x => x.checkVisibility() && getComputedStyle(x).display === 'list-item')
     .map(x => x.parentElement.className || x.textContent.trim().slice(0, 30)));
   ok(!marks.length, `[${kind}] every fold opens by the page's chevron, never the browser's marker${marks.length ? `; not: ${marks.join(', ')}` : ''}`);
+  // The running ring (runAttr's data-running) is on a button only while its
+  // work runs: the button dead, the attribute its running word. An attribute
+  // of another meaning by that name drew a live button as a ring with no word.
+  const rings = await page.evaluate(() => [...document.querySelectorAll('#pane0 .doc.on [data-running]')]
+    .filter(b => !b.disabled || !/[a-z]{3}/i.test(b.dataset.running || ''))
+    .map(b => `${(b.textContent.trim() || b.tagName).slice(0, 24)} (data-running="${b.dataset.running}")`));
+  ok(!rings.length, `[${kind}] a button wears the running ring only while it is dead and says what runs${rings.length ? `; not: ${[...new Set(rings)].join(', ')}` : ''}`);
   // A search box in a page's bar keeps a search's room at a desk: the
   // pickers beside it take their own width, never the whole bar.
   const narrow = await page.evaluate(() => [...document.querySelectorAll('#pane0 input[type=search]')]

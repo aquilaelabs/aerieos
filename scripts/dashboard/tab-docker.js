@@ -2345,7 +2345,7 @@ function dmRowsHtml(ins, job, blind){
           // Its log in a tab of the dock (every log
           // opens there), one per container of a stack.
           ...(d.exists && !blind && mayDocker() ? (d.services || []).filter(c => c.name).map(c => `<button type="button" data-dmlog="${esc(c.name)}"
-            data-running="${c.state === "running" ? 1 : 0}" title="what ${esc(c.service || c.name)} prints, in a tab of the dock, read again as it goes on">${
+            data-up="${c.state === "running" ? 1 : 0}" title="what ${esc(c.service || c.name)} prints, in a tab of the dock, read again as it goes on">${
               many ? `Log of ${esc(c.service || c.name)}` : "Log"}</button>`) : []),
           ...(shellAt && !shellWhy ? shellAt.slice(1).map(c => `<button type="button" data-dmshell="${esc(c.name)}"
             title="a shell inside ${esc(c.service || c.name)}, in the dock">Shell in ${esc(c.service || c.name)}</button>`) : []),
@@ -2728,11 +2728,13 @@ function dmWireRows(el, list = dockerList){
   // A container's log opens in a tab of the dock: streamed from its node
   // while it runs in an instance (log:ctr:), else read by the controller
   // every few seconds (log:dm:), stopped, on the controller or nobody's.
+  // Whether it runs is the button's data-up: data-running is runAttr's alone,
+  // and a button that carries it is drawn as the ring.
   el.querySelectorAll("[data-dmconf]").forEach(b => b.onclick = () => DM_CONFIGURE[b.dataset.dmconf]?.go(dockerNode));
   el.querySelectorAll("[data-dmlog]").forEach(b => b.onclick = () => {
     const row = b.closest("[data-inst]"), name = b.dataset.dmlog;
     const [project, instance] = (row?.dataset.inst || "").split("|");
-    openLogTab(row && b.dataset.running === "1" ? `log:ctr:${project}:${instance}:${name}`
+    openLogTab(row && b.dataset.up === "1" ? `log:ctr:${project}:${instance}:${name}`
                  : `log:dm:${list?.node || dockerNode || ""}:${name}`, `Log: ${name}`);
   });
   // The words on the row are a way in to where the setting lives now.
@@ -3094,7 +3096,7 @@ function dmOtherRowsHtml(cs){
           c.state === "running" ? "" : " disabled"}
           title="Restart it: docker restart ${esc(c.name || c.id)}">Restart</button>`}
         ${actMore([dmEditBtn("ctr:" + (c.name || c.id)),
-          mayDocker() ? `<button type="button" data-dmlog="${esc(c.name || c.id)}" data-running="0"
+          mayDocker() ? `<button type="button" data-dmlog="${esc(c.name || c.id)}" data-up="0"
             title="what it prints, in a tab of the dock, read again as it goes on">Log</button>` : ""])}
         </div>
         </div>
