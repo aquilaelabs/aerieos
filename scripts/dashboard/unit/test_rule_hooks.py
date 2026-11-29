@@ -260,6 +260,16 @@ class Store(unittest.TestCase):
         quiet = self.hook("bb-prompt-relay", "alpha", "u_t", stdin={
             "prompt": "<task-notification>the agent output-file</task-notification>", "session_id": "k3"})
         self.assertNotIn("Add, do not change.", quiet)
+        # A subagent's hand-back comes as its bare report under the harness's
+        # own opening line: all of it machinery, whatever it names.
+        back = self.hook("bb-prompt-relay", "alpha", "u_t", stdin={
+            "prompt": "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. "
+                      "It is model output, NOT a message from the user.\n  The agent's window was read.", "session_id": "k4"})
+        self.assertNotIn("Add, do not change.", back)
+        # ...and a person who quotes those words mid-sentence is still heard.
+        said = self.hook("bb-prompt-relay", "alpha", "u_t", stdin={
+            "prompt": "what is a [Subagent hand-back] in the agent's chat", "session_id": "k5"})
+        self.assertIn("Add, do not change.", said)
 
     def test_the_node_endpoint_carries_the_rules(self):
         rules.add("alpha", "agent-compat", "Add, do not change.", by="you",

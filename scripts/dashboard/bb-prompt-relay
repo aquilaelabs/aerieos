@@ -62,6 +62,12 @@ WRAPPERS = ("task-notification", "system-reminder", "command-name",
             # A subagent's hand-back names every topic it touched: one
             # fired ten rules at once, 26 KB, as if a person had asked.
             "agent-message")
+# ...and a turn the harness writes whole, known by the line it opens with:
+# nothing under it was typed by a person, however much prose follows. A
+# subagent's hand-back reaches this hook as its bare report under such a
+# line, with no agent-message tag around it, and was relayed to the space's
+# chat as what the person asked (and fired every rule its report named).
+FRAMES = ("[Subagent hand-back]", "[SYSTEM NOTIFICATION - NOT USER INPUT]")
 
 
 def human_part(text):
@@ -74,7 +80,8 @@ def human_part(text):
     for tag in WRAPPERS:
         text = re.sub(rf"<{tag}>.*?</{tag}>", " ", text, flags=re.S)
         text = re.sub(rf"<{tag}\b[^>]*/?>", " ", text)
-    return text.strip()
+    text = text.strip()
+    return "" if text.startswith(FRAMES) else text
 
 
 def hooklib():
