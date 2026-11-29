@@ -93,12 +93,15 @@ function nbDiscordDraw(nb){
   $("dcActs").hidden = !live || !may;
   $("dcApply").disabled = $("dcPlan").disabled = !d.layout;
   if (!live){
-    // The words and their button on the view's status line, as the Docker
-    // view's are: the button stood on a line of its own under them.
-    viewGlance($("dcHint"), [], `No Discord server connected: ${
-      may ? "connect one in this space's settings, under Discord." : "a person with this space's settings connects one."}`,
+    // Who may connect one has the words and their button on the view's
+    // status line, as the Docker view's are (the button stood on a line of
+    // its own under them): few enough words that the row stays one control
+    // high on a phone. Who may not has nothing to press, so the sentence
+    // is the list's empty line and the row is not drawn.
+    viewGlance($("dcHint"), [], may ? "No Discord server connected" : "",
       may ? `<button type="button" data-dcsettings>Discord settings</button>` : "");
-    drawHTML($("dcList"), "");
+    drawHTML($("dcList"), may ? "" : `<div class="field"><div class="hint nbempty">No Discord server connected: `
+      + `a person with this space's settings connects one.</div></div>`);
     const go = $("dcHint").closest(".nbview")?.querySelector("[data-dcsettings]");
     if (go) go.onclick = () => renameProject(project, "project");
     return;
