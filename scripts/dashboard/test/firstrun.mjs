@@ -178,6 +178,7 @@ await section("a bare-metal install's first run", async () => {
         BB_DOCTOR_FIXTURE: `${DIR}/doctor.txt`, TC_AUTOCHECK: '0', BB_NODE_POLL: '3',
         BB_CLAUDE_LATEST_URL: 'file:///nonexistent', BB_CLAUDE_CHECK_DELAY: '3600',
         BB_NGINX_CHECK_DELAY: '3600', BB_APPS_RELEASES_URL: 'file:///nonexistent', BB_APPS_BOOT_DELAY: '3600',
+        BB_RELEASE_BOOT_DELAY: '3600',
         BB_IMAGE_CHECK_DELAY: '3600', BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '',
         ...(kind === 'bare' ? { BB_INSTALL: 'bare-metal' } : {}) } });
       ctrls.push(proc);
@@ -695,6 +696,16 @@ await section("a bare-metal install's first run", async () => {
     own: ownMachine()?.id }));
   ok(/Release/.test(mp.head) && /Sessions kept apart/.test(mp.head) && mp.updates && !mp.row && mp.link === `#/machines/nodes/${mp.own}`,
      `This controller draws the head and the Updates section, no node row, and links to the machine's row on the Nodes page (${mp.link})`);
+  // Check for updates shows what it found: the answer rides the status poll,
+  // and the section is drawn again on it. This world's releases answer
+  // nothing and its own check waits an hour, so the section starts unchecked.
+  const updLine = () => page.evaluate(() => document.querySelector('.machinetab [data-group="Updates"] .sub')?.textContent.replace(/\s+/g, ' ') || '');
+  const updWas = await updLine();
+  await page.evaluate(() => { const d = document.querySelector('.machinetab details[data-sect="nodes:updates"]'); if (d && !d.open) d.querySelector(':scope > summary').click(); });
+  await page.click('.machinetab [data-relcheck]');
+  const updNow = await until(async () => { const t = await updLine(); return /\(checked /.test(t) ? t : ''; }, 10000, 200) || await updLine();
+  ok(/not checked yet/.test(updWas) && /\(checked [^)]*did not answer/.test(updNow),
+     `Check for updates draws the Updates section again with its answer (${updWas.slice(-60)} -> ${updNow.slice(-110)})`);
   // Everything about updating the machine drawn once: the
   // update window here beside Updates, and neither in Controller settings.
   const win = await page.waitForSelector('.machinetab details[data-sect="nodes:updwin"] #set_update_window, .machinetab details[data-sect="nodes:updwin"] select', { timeout: 15000 }).then(() => true, () => false);

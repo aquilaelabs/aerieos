@@ -27,10 +27,12 @@ function loadApps(){
 }
 
 // Revert on a section puts its fields back to what is saved: the draft for
-// them dropped and the tab repainted, which the live key has to notice.
+// them dropped and the tab repainted, which the live key has to notice. The
+// release check's answer rides the status poll, so the key holds it too and
+// Check for updates shows what it found.
 function settingsLive(){
   return JSON.stringify([state?.settings?.settings, state?.settings?.tunnel, state?.idle, state?.logs, state?.paths, readRev("settings"), readRev("apps"), state?.checks,
-    state?.doctor?.when, state?.doctor?.running]);
+    state?.doctor?.when, state?.doctor?.running, state?.release]);
 }
 
 // The controller at a glance, the page's first section (Perch): what would
