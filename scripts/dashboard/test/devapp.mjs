@@ -3302,7 +3302,12 @@ await section("The tab at a glance", async () => {
   // three listings and records a prune).
   const imgSect = '.dmtab details[data-sect="docker:images"]';
   await page.click(`${imgSect} > summary`);
-  await page.waitForFunction(sel => document.querySelector(sel + ' .dmimg'), imgSect, { timeout: 60000 });
+  await page.waitForFunction(sel => document.querySelector(sel + ' .dmimg'), imgSect, { timeout: 60000,
+    // Whether the press opened the section, what it drew, and what was out.
+    tell: sel => { const d = document.querySelector(sel);
+      return { there: !!d, open: d?.open, said: d?.querySelector(':scope > summary')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 80),
+               body: (d?.querySelector(':scope > .body')?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160),
+               out: [...readings].filter(([, r]) => r.busy).map(([k, r]) => `${k} for ${Date.now() - r.at} ms`), dock: document.body.className.slice(0, 80) }; } });
   const imgs = await page.evaluate(sel => ({
     tiles: [...document.querySelectorAll(sel + ' .pgline .pgl')].map(t => t.textContent.replace(/\s+/g, ' ').trim()),
     rows: [...document.querySelectorAll(sel + ' .dmimg')].map(r => `${r.querySelector('.tline')?.textContent.replace(/\s+/g, ' ').trim()}`),
