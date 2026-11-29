@@ -366,6 +366,18 @@ def attention(own_node_id):
     return [{"kind": "release", "id": own_node_id, "from": _version(), "to": v, "key": f"release:{v}"}]
 
 
+def wants_check():
+    """Whether the loop asks now: on its cadence (weekly unless set), from
+    when it last ran, which outlives a restart; and once after a start, since
+    the answer itself is kept in memory and a restart forgot it, which left
+    the page saying nothing was checked and the window with nothing to apply
+    until the cadence came round. Never while the check is off."""
+    import checks
+    if checks.every("release") is None:
+        return False
+    return not latest().get("at") or checks.due("release", checks.stamped("release"))
+
+
 def start():
     """The check on a thread, a while after the start, then on its cadence
     (checks.py: weekly unless set), and the window looked at every ten
@@ -375,9 +387,7 @@ def start():
         import checks
         while True:
             try:
-                # On its cadence (weekly unless set), from when it last
-                # ran, which outlives a restart.
-                if checks.due("release", checks.stamped("release")):
+                if wants_check():
                     check()
                     checks.stamp("release")
                 window_pass()

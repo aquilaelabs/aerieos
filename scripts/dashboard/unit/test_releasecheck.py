@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -156,6 +157,31 @@ class ReleaseCheck(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("ssh-keygen"), "no ssh-keygen here")
+class AsksAfterAStart(unittest.TestCase):
+    """The loop asks on its cadence, and once after a start whatever the
+    stamp says, since the answer is in memory alone; never while it is off."""
+
+    def setUp(self):
+        import checks
+        self.checks = checks
+        was = (checks.every, checks.stamped, dict(releasecheck._latest))
+        self.addCleanup(lambda: (setattr(checks, "every", was[0]), setattr(checks, "stamped", was[1]),
+                                 releasecheck._latest.update(was[2])))
+        checks.stamped = lambda kind: int(time.time())      # checked a moment before the restart
+
+    def test_a_start_asks_once_though_the_last_check_was_a_moment_ago(self):
+        self.checks.every = lambda kind: 7 * 86400
+        releasecheck._latest.update(at=0)
+        self.assertTrue(releasecheck.wants_check())
+        releasecheck._latest.update(at=int(time.time()))
+        self.assertFalse(releasecheck.wants_check())
+
+    def test_a_check_that_is_off_is_never_asked_by_itself(self):
+        self.checks.every = lambda kind: None
+        releasecheck._latest.update(at=0)
+        self.assertFalse(releasecheck.wants_check())
+
+
 class SignedImage(unittest.TestCase):
     """The container image a release names as its own: one line in
     the release, in its signed list of files, read from the newest release
