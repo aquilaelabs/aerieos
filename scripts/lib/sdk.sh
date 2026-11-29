@@ -1142,6 +1142,42 @@ sdk_mark_partial() {
     fi
 }
 sdk_partial_marker() { printf '%s/.bb-installing.%s' "$(dirname "$1")" "$(basename "$1")"; }
+# A toolchain whose own tools take an exclusive lock on a file they opened
+# for reading (its row's source.locks, a sentence: Flutter's start does, on
+# its own launcher) cannot live on a store that refuses that lock. An NFS
+# share does, and the tool retries for good: Flutter's warm-up ran out its
+# fifteen minutes there with nothing written. A node whose agent is root
+# keeps such a toolchain on the node's own disk, mounted at its place in
+# the store before this runs (the agent's toolchains.tc_place); anywhere
+# else the install is refused here at once, with the row's sentence.
+#
+# sdk_lock_granted DIR: whether the filesystem holding DIR (its nearest
+# folder that is there) grants that lock, asked as the tool asks it, on a
+# file made for the question: no list of filesystems decides it. True
+# where this system has no flock, which a tool then cannot take either.
+sdk_lock_granted() {
+    local d="$1" f rc=0
+    while [ ! -d "$d" ] && [ "$d" != / ] && [ -n "$d" ]; do d="$(dirname "$d")"; done
+    sdk_sys_path flock >/dev/null 2>&1 || return 0
+    f="$(sdk_sys mktemp "${d}/.bb-lock.XXXXXX" 2>/dev/null)" || return 0
+    ( exec 7<"$f" && sdk_sys flock --nonblock --exclusive 7 ) 2>/dev/null || rc=1
+    rm -f "$f"
+    return "$rc"
+}
+# sdk_placed DIR: DIR is a folder of the node's own disk mounted at a
+# toolchain's place in the store. What is in it is the toolchain's and goes
+# with it; the folder itself is the agent's to take away.
+sdk_placed() { [ -d "$1" ] && is_mountpoint "$1"; }
+# sdk_clear_dir DIR: DIR gone, or emptied where it is a mount, which no
+# rm takes away.
+sdk_clear_dir() {
+    local d="$1"
+    if sdk_placed "$d"; then
+        find "$d" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    else
+        rm -rf "${d:?}"
+    fi
+}
 # What an interrupted install left: its directory and its marker, cleared
 # before this one begins, so a half toolchain is never mistaken for a whole one.
 sdk_clear_interrupted() {
@@ -1149,7 +1185,7 @@ sdk_clear_interrupted() {
     m="$(sdk_partial_marker "$d")"
     [ -e "$m" ] || return 0
     warn "an earlier install of $(basename "$d") did not finish; clearing what it left in ${d}"
-    rm -rf "${d:?}"
+    sdk_clear_dir "$d"
     rm -f "$m"
 }
 # ...and a directory without the tool its layout runs, which an install cut
@@ -1195,7 +1231,7 @@ sdk_clear_toolless() {
     case "$tool" in ""|root:*) return 0 ;; esac
     [ ! -e "$d/$tool" ] || return 0
     warn "${what} at ${d} has no ${tool}: an earlier install did not finish; clearing what it left"
-    rm -rf "${d:?}"
+    sdk_clear_dir "$d"
 }
 # Interrupted rather than failed: the dashboard's Abort sends the whole
 # process group a TERM, so the download dies with it. Handled explicitly
@@ -1206,7 +1242,7 @@ sdk_install_aborted() {
     trap - EXIT
     if [ -n "${SDK_PARTIAL:-}" ]; then
         warn "aborted; removing the partial ${SDK_PARTIAL}"
-        rm -rf "${SDK_PARTIAL:?}" && rm -f "$(sdk_partial_marker "$SDK_PARTIAL")"
+        sdk_clear_dir "$SDK_PARTIAL" && rm -f "$(sdk_partial_marker "$SDK_PARTIAL")"
         SDK_PARTIAL=""
     else
         warn "aborted"
@@ -1218,7 +1254,7 @@ sdk_install_cleanup() {
     local rc=$?
     if [ "$rc" = 0 ] || [ -z "${SDK_PARTIAL:-}" ]; then return 0; fi
     warn "install failed (exit ${rc}); removing the partial ${SDK_PARTIAL}"
-    rm -rf "${SDK_PARTIAL:?}" && rm -f "$(sdk_partial_marker "$SDK_PARTIAL")"
+    sdk_clear_dir "$SDK_PARTIAL" && rm -f "$(sdk_partial_marker "$SDK_PARTIAL")"
     SDK_PARTIAL=""
     # Android packages leave a record of the operation behind as well, and a
     # stale one blocks every later install and uninstall of that package.
@@ -1618,7 +1654,8 @@ sdk_install_git() {
     local what="$1" d url branch depth commit
     d="$(sdk_dir "$what")"
     sdk_mark_partial "$d"
-    [ -z "$(sdk_meta field "$what" source.fresh_only)" ] || [ ! -d "$d" ] \
+    # An empty folder is no install: the place a node mounted for one.
+    [ -z "$(sdk_meta field "$what" source.fresh_only)" ] || [ ! -d "$d" ] || [ -z "$(ls -A "$d" 2>/dev/null)" ] \
         || die "${what} is already installed at ${d} (aerie toolchains remove ${what} first)"
     url="$(sdk_meta field "$what" source.url)"
     branch="$(sdk_meta field "$what" source.branch)"
@@ -2246,6 +2283,15 @@ sdk_install() {
                     *)            why="$(sdk_meta reach "$what" 2>/dev/null)" || true ;; esac
     [ -z "$why" ] || die "${what} cannot be installed here: ${why}"
     mkdir -p "$root"
+    # ...and a store that refuses the lock its tools take (source.locks),
+    # before fifteen minutes of a warm-up say it: not refused where the
+    # node's agent mounted a folder of the node's own disk at its place.
+    case "$what" in android:*) ;; *)
+        why="$(sdk_meta field "$what" source.locks 2>/dev/null)" || why=""
+        if [ -n "$why" ] && ! sdk_lock_granted "$(sdk_dir "$what")"; then
+            die "${what} cannot be kept on this toolchain store: ${why}; installed from the Library, a node whose agent is root keeps it on its own disk"
+        fi ;;
+    esac
     [ "$kind" = sdkmanager ] || sdk_clear_interrupted "$(sdk_dir "$what")"
     [ "$kind" = sdkmanager ] || sdk_clear_toolless "$what" "$(sdk_dir "$what")"
     # EXIT rather than RETURN: a failing step here reaches `die`, which exits
@@ -2314,6 +2360,12 @@ EOF
 # of what has been let go since. Anything else left is a failure, as before.
 sdk_rm_tree() {
     local d="$1" gone left why
+    # A folder of the node's own disk mounted here is emptied; the mount
+    # and the folder are the node's agent's to take away after.
+    if sdk_placed "$d"; then
+        sdk_clear_dir "$d" || die "could not remove what is in ${d}"
+        return 0
+    fi
     gone="$(dirname "$d")/.gone"
     if [ -d "$gone" ]; then
         rm -rf "${gone:?}"/* 2>/dev/null || true

@@ -819,7 +819,9 @@ def plan(c, a, uid, wall=None):
     # had other spaces' sessions and the jobs run it.
     flutter = ""
     if store and _real_dir(store):
-        steps.append(("bindro", store_from, store))
+        # ...with everything mounted in it: a toolchain the node keeps on
+        # its own disk is mounted at its place in the store.
+        steps.append(("bindrodeep", store_from, store))
         if beside:
             steps.append(("bindro", beside_from, beside))
         if _real_dir(f"{store}/flutter/bin/cache"):
@@ -1178,7 +1180,7 @@ def apply(steps, uid, gid):
 
 
 def _apply(step, uid, gid):
-    kind, target = step[0], step[-1] if step[0] in ("bind", "bindmap", "bindmine", "bindro", "bindrw", "bindfile") else step[1]
+    kind, target = step[0], step[-1] if step[0] in ("bind", "bindmap", "bindmine", "bindro", "bindrodeep", "bindrw", "bindfile") else step[1]
     if kind == "private":
         _mount(None, "/", None, MS_REC | MS_PRIVATE)
     elif kind == "proc":
@@ -1213,7 +1215,7 @@ def _apply(step, uid, gid):
             _mkdirs(target, uid, gid)
         if _USERNS is None or not _bind_idmapped(src, target, _USERNS):
             _mount(src, target, None, MS_BIND | MS_REC)
-    elif kind == "bindro":
+    elif kind in ("bindro", "bindrodeep"):
         # A read-only bind of a directory onto itself: bind first, then
         # remount read-only, which is the only way the flag takes on a bind.
         # The view's root is private, so this is read-only here and nowhere
@@ -1237,6 +1239,16 @@ def _apply(step, uid, gid):
                     pass
         _mount(src, target, None, MS_BIND | MS_REC)
         _mount(src, target, None, MS_BIND | MS_REMOUNT | MS_RDONLY)
+        if kind == "bindrodeep":
+            # What is mounted under it came along with the bind, each as
+            # writable as it was, and a remount takes one mount: a toolchain
+            # the node keeps on its own disk (the agent's tc_place, for one
+            # whose lock a share refuses) stayed writable under the
+            # read-only store. Each is made read-only here too, the
+            # shallowest first, and one that will not be ends the start.
+            under = target.rstrip("/") + "/"
+            for below in sorted({m for m in _mounts() if m.startswith(under)}, key=len):
+                _mount(None, below, None, MS_BIND | MS_REMOUNT | MS_RDONLY)
     elif kind == "bindrw":
         # A writable bind INSIDE a read-only one. A bind copies the flags
         # of the mount it is taken from, read-only included (measured on

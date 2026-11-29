@@ -36,6 +36,190 @@ def tc_dir(store, name, entry, action):
     return d if os.path.isdir(d) else ""
 
 
+# ---- a toolchain kept on the node's own disk ------------------------------
+# A toolchain whose own tools take an exclusive lock on a file they opened
+# for reading (its row's source.locks, a sentence: Flutter's start does, on
+# its own launcher) cannot live on a store that refuses that lock. An NFS
+# share does (an exclusive lock there needs the file open for writing), and
+# the tool retries for good: its install's warm-up ran out its limit, and
+# every later command of it would have waited the same way. Where this
+# node's store refuses the lock and the agent is root, the toolchain's
+# folder is made on the node's own disk and mounted at its place in the
+# store, so the installer, a job and a session's view (whose bind of the
+# store carries what is mounted in it) all find it where they look. The
+# mount is put back at every start of the agent and goes with the
+# toolchain. Where the agent is not root nothing is placed, and the
+# installer refuses the install at once with the row's sentence (sdk.sh).
+OWN_ROOT = "/var/lib/aerieos/toolchains-own"
+OWN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+# What a share is mounted as, for a store this process cannot write a file
+# to ask with (a share that maps root to nobody).
+SHARE_FS = ("nfs",)
+_own_said = set()
+
+
+def fs_type(path):
+    """The filesystem type `path` is on, from this process's mount table,
+    or "" when it cannot be read."""
+    real, best, kind = os.path.realpath(path), "", ""
+    try:
+        with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                left, _, right = line.partition(" - ")
+                at = (left.split() + [""] * 5)[4].replace("\\040", " ")
+                if (real == at or real.startswith(at.rstrip("/") + "/")) and len(at) >= len(best):
+                    best, kind = at, (right.split() + [""])[0]
+    except OSError:
+        return ""
+    return kind
+
+
+def lock_granted(d):
+    """Whether the filesystem holding the folder `d` grants an exclusive
+    lock on a file opened for reading: asked as the tool asks, on a file
+    made for the question, so no list of filesystems decides it. Where no
+    file can be made there, what the folder is mounted as answers."""
+    import fcntl
+    import tempfile
+    try:
+        fd, path = tempfile.mkstemp(prefix=".bb-lock.", dir=d)
+    except OSError:
+        return not fs_type(d).startswith(SHARE_FS)
+    os.close(fd)
+    try:
+        rd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return True
+    try:
+        fcntl.flock(rd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+    finally:
+        os.close(rd)
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+
+
+def tc_own(name):
+    """Where a toolchain kept on this node's own disk is."""
+    return os.path.join(OWN_ROOT, name)
+
+
+def tc_wants_own(store, name, entry):
+    """Whether this toolchain is to be kept on the node's own disk: its row
+    says which lock it takes, this store refuses it, and this agent is root
+    on a system that can mount a folder at another's place."""
+    src = (entry or {}).get("source") or {}
+    return bool(src.get("locks")) and bool(OWN_NAME.fullmatch(name or "")) and os.geteuid() == 0 \
+        and os.uname().sysname == "Linux" and bool(store) and os.path.isdir(store) and not lock_granted(store)
+
+
+def _as(who, argv, timeout=120):
+    """One small command as the job account (`who`, drop_privileges' words),
+    which is whose the store's folders are: (ok, what it said)."""
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, **(who or {}))
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, str(e)
+    return r.returncode == 0, (r.stderr or r.stdout or "").strip()[:300]
+
+
+def tc_place(store, name, entry, who, say):
+    """The toolchain's folder made on this node's own disk, the job
+    account's, and mounted at its place in the store. True when it is
+    there (already or now). What an install that did not finish left in the
+    store is cleared first; a whole install found there is left as it is."""
+    own, at = tc_own(name), os.path.join(store, name)
+    if os.path.ismount(at):
+        return True
+    tool = str(((entry or {}).get("layout") or {}).get("tool") or "")
+    try:
+        held = os.path.isdir(at) and bool(os.listdir(at))
+    except OSError:
+        held = True
+    if os.path.islink(at) or (os.path.lexists(at) and not os.path.isdir(at)):
+        say(f"{at} is not a folder, so {name} is not put on this node's own disk\n")
+        return False
+    if held:
+        if tool and not tool.startswith("root:") and os.path.exists(os.path.join(at, tool)):
+            return False
+        say(f"clearing what an install that did not finish left in {at}\n")
+        ok, why = _as(who, ["rm", "-rf", "--", at], timeout=900)
+        if not ok:
+            say(f"could not clear {at}: {why}\n")
+            return False
+    try:
+        os.makedirs(OWN_ROOT, mode=0o755, exist_ok=True)
+        if os.path.isdir(own):
+            shutil.rmtree(own)
+        os.mkdir(own, 0o755)
+        if who:
+            os.chown(own, who["user"], who["group"])
+    except OSError as e:
+        say(f"could not make {own}: {e}\n")
+        return False
+    ok, why = _as(who, ["mkdir", "-p", "--", at])
+    if ok:
+        ok, why = _as({}, ["mount", "--bind", own, at])
+    if not ok:
+        say(f"could not put {name} on this node's own disk: {why}\n")
+        with contextlib.suppress(OSError):
+            os.rmdir(own)
+        return False
+    say(f"{name} is kept on this node's own disk ({own}), mounted at {at}: the store is a share that refuses the lock it takes\n")
+    return True
+
+
+def tc_unplace(store, name, who, say):
+    """A toolchain kept on this node's own disk taken away: its mount, its
+    folder on the disk and its place in the store. Nothing to do for one
+    that was never placed."""
+    own, at = tc_own(name), os.path.join(store, name)
+    if not OWN_NAME.fullmatch(name or "") or not (os.path.ismount(at) or os.path.isdir(own)):
+        return
+    if os.path.ismount(at):
+        ok, why = _as({}, ["umount", at])
+        if not ok:
+            say(f"could not take {name}'s mount off {at}: {why}\n")
+            return
+    shutil.rmtree(own, ignore_errors=True)
+    _as(who, ["rmdir", "--", at])
+
+
+def tc_replace(store, who, say=log):
+    """Every toolchain kept on this node's own disk mounted at its place
+    again: a restart of the machine drops the mounts and keeps the folders.
+    One whose place holds something else is left alone, and each failure is
+    said once."""
+    if os.geteuid() != 0 or not store or not os.path.isdir(store) or not os.path.isdir(OWN_ROOT):
+        return
+    for name in sorted(os.listdir(OWN_ROOT)):
+        own, at = tc_own(name), os.path.join(store, name)
+        if not OWN_NAME.fullmatch(name) or not os.path.isdir(own) or os.path.ismount(at):
+            continue
+        try:
+            if not os.listdir(own):
+                os.rmdir(own)
+                continue
+            if os.path.islink(at) or (os.path.isdir(at) and os.listdir(at)):
+                raise OSError(f"{at} holds something else")
+        except OSError as e:
+            if name not in _own_said:
+                _own_said.add(name)
+                say(f"toolchains: {name} is on this node's own disk and not at its place in the store ({e})")
+            continue
+        ok, why = _as(who, ["mkdir", "-p", "--", at])
+        if ok:
+            ok, why = _as({}, ["mount", "--bind", own, at])
+        if ok:
+            _own_said.discard(name)
+            say(f"toolchains: {name}, kept on this node's own disk, is mounted at {at} again")
+        elif name not in _own_said:
+            _own_said.add(name)
+            say(f"toolchains: could not mount {name} at {at}: {why}")
+
+
 # The recipes `aerie toolchains update` knows (sdk.sh sdk_update); an android:*
 # package is updated by sdkmanager. Any other is updated by a remove and an
 # install, whatever its catalog says.

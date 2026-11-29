@@ -647,6 +647,7 @@
           "bytes": 520000000
         },
         "online": "its first run downloads the Dart SDK and its engine from storage.googleapis.com, and its packages from pub.dev",
+        "locks": "its tools take a lock that a network share refuses",
         "commit": "ae9b586f34a8443573f82ef57c3bf914a908cbf7",
         "tag": "3.50.1"
       },
@@ -657,7 +658,7 @@
           "url": "https://github.com/flutter/flutter/blob/master/LICENSE"
         }
       ],
-      "rev": 2
+      "rev": 3
     },
     {
       "name": "go",

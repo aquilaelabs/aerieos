@@ -16,7 +16,7 @@ from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, fs_holds
 from .stores import tc_root, tc_scope
 from .backends import pkg_backend
 from .toolchains import (held_recipes, pkg_name_ok, read_catalog, root_catalog, sdk_env, sysdeps_missing, sysdeps_refused, tc_dir,
-                         tc_users, tc_users_said, tc_verbs)
+                         tc_place, tc_unplace, tc_users, tc_users_said, tc_verbs, tc_wants_own)
 from .gpu import DRIVER_PKG, _gpu_card
 
 
@@ -505,7 +505,14 @@ class WorkMixin:
             # One verb, or a remove and then the install for a recipe that
             # cannot update in place (tc_verbs): the remove that fails
             # ends this name there, with the old one still installed.
-            for verb in tc_verbs(store, name, cat.get(name), action):
+            verbs = tc_verbs(store, name, cat.get(name), action)
+            # A toolchain this store cannot hold (the lock its row names is
+            # refused here) is kept on the node's own disk, mounted at its
+            # place: made before a first install, after the verbs are
+            # chosen, since its empty folder is no install to update.
+            placed = (verbs == ["install"] and tc_wants_own(store, name, cat.get(name))
+                      and tc_place(store, name, cat.get(name), who, job.say))
+            for verb in verbs:
                 job.say(f"== aerie toolchains {verb} {name}\n")
                 st_, code = job.exec({"argv": ["bash", os.path.join(into, "scripts", "aerie"),
                                                 "toolchains", verb, name],
@@ -513,10 +520,17 @@ class WorkMixin:
                                        "env": sdk_env(self.state)})
                 if st_ != "succeeded":
                     bad += 1
+                    # ...and taken away again with an install that did not
+                    # land, which leaves it empty.
+                    if placed:
+                        tc_unplace(store, name, who, job.say)
                     if st_ == "canceled":
                         return st_, code
                     break
             else:
+                # A removal takes what was kept on the node's own disk too.
+                if action == "remove":
+                    tc_unplace(store, name, who, job.say)
                 # Landed: the terminal server is started again now, not when
                 # the whole batch ends, so a session opened meanwhile has it
                 # on its PATH (one opened an hour into

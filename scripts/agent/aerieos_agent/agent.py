@@ -17,8 +17,8 @@ from .base import BEAT_S, CHANNEL, REFUSED, RUNNER_DIAG_KEEP, SESSION_WALL, TRIA
 from .base import FS_REFUSED, NotHeld, cap_file, fs_holds, log, log_once, own_digest, own_path, prune_dir
 from .base import back_note, selfcheck, test_lock_ready, trial_begin, trial_give_way, trial_note, trial_passed
 from .controller import CA_PIN, KEY_PIN, Controller, address_ok
-from .stores import STATE_LOCK, console_said, load_state, pin_release, pin_spare, save_state, use_scope
-from .toolchains import share_images
+from .stores import STATE_LOCK, console_said, load_state, pin_release, pin_spare, save_state, tc_root, use_scope
+from .toolchains import share_images, tc_replace
 from .sessnet import SessionNet
 from .runners import RunnersMixin, runner_dirs
 from .census import Sampler, census
@@ -232,6 +232,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         # Its own directory under the toolchain store, by its node id,
         # before anything reads where its toolchains are.
         use_scope((state.get("stores") or {}).get("toolchains") or "", state.get("node_id"))
+        self.own_toolchains()
         self.ctl = Controller(state["controller"], state["token"], state.get("pin", ""))
         self.quiet = 0                    # hellos in a row the controller did not answer (a move's knock)
         self.jobs = {}
@@ -284,6 +285,15 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.runner_tried = {}            # runner directory -> when it was last started
 
     # -- privilege ---------------------------------------------------------
+    def own_toolchains(self):
+        """The toolchains kept on this node's own disk, mounted at their
+        places in the store again where a restart dropped the mounts
+        (toolchains.tc_replace). Never the reason a start or a hello fails."""
+        try:
+            tc_replace(tc_root(self.state), self.drop_privileges({}))
+        except Exception as e:            # noqa: BLE001  (a mount is not worth the agent)
+            log(f"toolchains: the ones on this node's own disk were not looked at ({e})")
+
     def drop_privileges(self, env):
         """Popen keywords that make the child the enrolled account. Empty
         when there is nothing to drop (not root, or enrolled as root on
@@ -700,6 +710,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             n = r.get("node") or {}
             # ...and again, a store the Nodes tab moved being made there too.
             use_scope((self.state.get("stores") or {}).get("toolchains") or "", self.state.get("node_id"))
+            self.own_toolchains()
             # The row's capabilities are the controller's claim; the ones
             # this node ENFORCES are the ones it enrolled with, kept in
             # node.json. Logged when they differ so the disagreement is

@@ -2902,6 +2902,12 @@ cmd_uninstall() {
         done
     fi
     have systemctl && systemctl daemon-reload >/dev/null 2>&1 || true
+    # The toolchains the agent kept on this disk and mounted at their places
+    # in the store (one whose lock a share refuses): the mounts come off
+    # with the agent that made them, and their folders go with the stores.
+    awk '$4 ~ /\/toolchains-own\/[^\/]+$/ { print $5 }' /proc/self/mountinfo 2>/dev/null | while read -r p; do
+        umount "$p" >/dev/null 2>&1 || true
+    done
     # The sessions' firewall and their own networks: every one of them,
     # whatever ran here, so nothing of the isolation outlives the agent.
     have nft && nft delete table inet builderbot_session >/dev/null 2>&1 || true
