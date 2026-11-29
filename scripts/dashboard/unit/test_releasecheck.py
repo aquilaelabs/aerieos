@@ -157,6 +157,32 @@ class ReleaseCheck(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("ssh-keygen"), "no ssh-keygen here")
+class NoReleaseYet(unittest.TestCase):
+    """A list with dev builds and no release: said on the normal channel, and
+    no fault on the dev channel, which has its own newest to say."""
+
+    def setUp(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "releases.json")
+        with open(path, "w") as f:
+            json.dump([{"tag_name": "v0.9.0-dev.6645", "prerelease": True}, {"tag_name": "v0.9.0-dev.6168", "prerelease": True}], f)
+        was = (releasecheck.RELEASES_URL, dict(releasecheck._latest))
+        releasecheck.RELEASES_URL = "file://" + path
+        self.addCleanup(lambda: (setattr(releasecheck, "RELEASES_URL", was[0]), releasecheck._latest.update(was[1])))
+
+    def test_the_dev_channel_names_its_newest_without_a_fault(self):
+        releasecheck.configure(version=lambda: "0.9.0-dev.6168+5fac1b7", bare_metal=lambda: True, channel=lambda: "dev")
+        releasecheck.check()
+        st = releasecheck.status()
+        self.assertEqual((st["newer"], st["dev_latest"], st["error"]), ("0.9.0-dev.6645", "0.9.0-dev.6645", ""))
+
+    def test_the_normal_channel_says_there_is_no_release(self):
+        releasecheck.configure(version=lambda: "0.9.0-dev.6168+5fac1b7", bare_metal=lambda: True, channel=lambda: "normal")
+        releasecheck.check()
+        st = releasecheck.status()
+        self.assertEqual((st["newer"], st["error"]), ("", "no published release"))
+
+
 class AsksAfterAStart(unittest.TestCase):
     """The loop asks on its cadence, and once after a start whatever the
     stamp says, since the answer is in memory alone; never while it is off."""

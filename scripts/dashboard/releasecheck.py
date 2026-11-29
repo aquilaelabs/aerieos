@@ -60,6 +60,8 @@ IMAGE_LOOK = 3
 # offered. Anything else named there is no line, and every release is.
 LINE = re.compile(r"v?(\d+)\.(\d+)")
 
+# What a check says when the list holds no release for the normal channel.
+NO_RELEASE = "no published release"
 _lock = threading.Lock()
 _latest = {"version": "", "tag": "", "at": 0, "error": "", "checking": False, "url": "", "dev": {"version": "", "tag": "", "url": ""}}
 _version = lambda: ""       # noqa: E731 (configured)
@@ -203,7 +205,7 @@ def _read():
             version = ".".join(str(n) for n in parse(tag))
             url = str(live[0].get("html_url") or "")
         else:
-            error = f"no published release on the {follow} line" if follow else "no published release"
+            error = f"{NO_RELEASE} on the {follow} line" if follow else NO_RELEASE
         # The dev channel's newest: a pre-release whose tag is a dev
         # build's, never taken on the normal channel; a draft only where
         # it was asked with the token (debug mode, the dev channel).
@@ -263,9 +265,14 @@ def status():
     if not _bare():
         return {}
     lt = latest()
+    dev_latest = (lt.get("dev") or {}).get("version", "")
+    # No release yet is no fault on the dev channel once it has a newest of its own to say.
+    error = lt.get("error", "")
+    if error.startswith(NO_RELEASE) and channel() == "dev" and dev_latest:
+        error = ""
     return {"running": _version(), "latest": lt.get("version", ""), "newer": newer(), "at": lt.get("at", 0),
-            "error": lt.get("error", ""), "url": lt.get("url", ""),
-            "channel": channel(), "pick": list(_versions) if _debug() else [], "dev_latest": (lt.get("dev") or {}).get("version", ""),
+            "error": error, "url": lt.get("url", ""),
+            "channel": channel(), "pick": list(_versions) if _debug() else [], "dev_latest": dev_latest,
             "dev_draft": bool((lt.get("dev") or {}).get("draft")), "draft_fetch": dict(_fetch)}
 
 
