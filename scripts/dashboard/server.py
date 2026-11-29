@@ -415,7 +415,7 @@ LOGIN_HTML = """<!doctype html>
      color, the sunk field from the panel. */
   :root{
     --bg:#0d162b; --panel:#2e3c56; --line:#58729e; --ink:#edf4ff;
-    --dim:#b2c2db; --accent:#00c1fd; --bad:#f8524a; --note:#ff8f4a;
+    --dim:#bacae3; --accent:#00c1fd; --bad:#f8524a; --note:#ff8f4a;
     --deep:#99562c; --deep:color-mix(in srgb, var(--note), #000000 40%);
     --deep-edge:#db7b40; --deep-edge:color-mix(in srgb, var(--note), #000000 14%);
     --sunk:#1e2839; --sunk:color-mix(in srgb, var(--panel), #000000 34%);
