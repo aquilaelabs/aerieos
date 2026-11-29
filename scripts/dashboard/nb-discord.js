@@ -92,14 +92,18 @@ function nbDiscordDraw(nb){
   const live = !!d.connected, may = !!d.may;
   $("dcActs").hidden = !live || !may;
   $("dcApply").disabled = $("dcPlan").disabled = !d.layout;
-  viewGlance($("dcHint"), [], live ? esc(d.guild_name || d.guild || "") : "");
   if (!live){
-    drawHTML($("dcList"), `<div class="field"><div class="hint nbempty">No Discord server connected: ${
-      may ? "connect one in this space's settings, under Discord." : "a person with this space's settings connects one."}</div>${
-      may ? `<div class="actbar"><span class="sp"></span><button type="button" data-dcsettings>Discord settings</button></div>` : ""}</div>`);
-    $("dcList").querySelector("[data-dcsettings]")?.addEventListener("click", () => renameProject(project, "project"));
+    // The words and their button on the view's status line, as the Docker
+    // view's are: the button stood on a line of its own under them.
+    viewGlance($("dcHint"), [], `No Discord server connected: ${
+      may ? "connect one in this space's settings, under Discord." : "a person with this space's settings connects one."}`,
+      may ? `<button type="button" data-dcsettings>Discord settings</button>` : "");
+    drawHTML($("dcList"), "");
+    const go = $("dcHint").closest(".nbview")?.querySelector("[data-dcsettings]");
+    if (go) go.onclick = () => renameProject(project, "project");
     return;
   }
+  viewGlance($("dcHint"), [], esc(d.guild_name || d.guild || ""));
   const plan = nb.dcPlan;
   const planHtml = plan ? `<div class="field"><div class="lbl">${plan.applied ? "Applied" : "Applying deploy/discord.yml"}</div>${
     (plan.rows || []).length ? `<div class="rows">${plan.rows.map(r => `<div class="row"><span class="grow">${esc(r.said)}</span>${

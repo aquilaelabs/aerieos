@@ -116,7 +116,10 @@ function jobTitle(j){
   // A job with a source is a build of that project's tree, and says so
   // before the command (docs/nodes.md §6).
   const src = j.source?.digest ? `${esc(projLabel(j.project || s.project || ""))} · ` : "";
-  return `${src}exec ${esc(argv.slice(0, 80))}${argv.length > 80 ? "…" : ""}`;
+  // Its first line: a script handed to a shell is many, and the row stood
+  // five lines tall beside its neighbors' one.
+  const first = argv.trim().split("\n")[0].replace(/\s+/g, " ");
+  return `${src}exec ${esc(first.slice(0, 80))}${first.length > 80 || argv.trim().includes("\n") ? "…" : ""}`;
 }
 
 // The session a tell job typed into, by its project rather than by its

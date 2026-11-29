@@ -2276,6 +2276,9 @@ body.firstrun #panes{display:none}
 .ndrunhead>.dim{font:var(--f-note)}
 .ndrunhead>.sp{flex:1}
 .fxtab .fxbar select{flex:0 1 auto;min-width:0}
+/* On a phone the search takes a line and the two pulldowns share the next:
+   the level stood on a line of its own under the other two. */
+@media(max-width:600px){ .fxtab .fxbar input{flex:1 1 100%} .fxtab .fxbar select{flex:1 1 0} }
 /* The node-scoped tools' foot line is a quiet note, not body text. */
 .toolfoot .hint{font:var(--f-note);color:var(--dim);padding:0}
 .fxtab .fxproj{display:flex;gap:8px;align-items:baseline;
