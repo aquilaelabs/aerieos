@@ -35,7 +35,7 @@ chown -R 99:100 /mnt/user/appdata/Aerie-Workshop
 | Dir | Holds |
 |---|---|
 | `home/` | each account's home on the controller (shell history, npm globals, which agent logins each node reported for it); survives image updates |
-| `config/` | your custom startup hooks (`config/startup.d/*.sh`) + persistent logs (`config/logs/`) |
+| `config/` | your custom startup hooks (`config/startup.d/*.sh`; a `*.root.sh` waits for an administrator's approval under Controller settings, Startup hooks) + persistent logs (`config/logs/`) |
 
 Keep `home/` on a cache/SSD-backed share: it does heavy small-file IO.
 (Logs can be relocated to the array; see step 5.)
@@ -67,7 +67,7 @@ What this buys you: SSH keys are served by a root-owned `ssh-agent`
 (sessions can push with them, never read them), a token in a `*.env` file
 here never enters a session's environment, and all logs are redacted of
 token patterns *and* the literal secret values. A node's runner token is
-not a file here: it is typed on the CI runner page (under Build) and kept
+not a file here: it is typed on the CI runner page (under Machines) and kept
 root-only by the controller. Details and threat model: [docs/unraid.md, Shielding
 secrets](unraid.md#shielding-secrets-pat--ssh-keys-from-sessions).
 
@@ -95,7 +95,7 @@ Required / usually touched:
 |---|---|
 | Spaces folder | One mapping for all of them: `/mnt/user/projects` → `/workspace`. Every folder inside it is a space |
 | State paths | Pre-wired to `/mnt/user/appdata/Aerie-Workshop/{home,config}` |
-| **Secrets directory** | The folder from step 2 (or leave empty if unshielded) |
+| **Secrets directory** | The folder from step 2: the field comes filled with `/mnt/user/system/aerie-workshop/secrets` |
 
 Everything else has sane defaults: full reference in [reference.md](reference.md#configuration-reference).
 
@@ -155,7 +155,7 @@ account each node reported for you.
 
 **CI runs on a node, not in this container.** Take the node the setup
 enrolled, or enroll another (**Enroll node** on the Nodes page gives the
-command to run on the machine; [nodes.md](nodes.md) walks it), open the CI runner page (under Build) with that node picked, add a runner
+command to run on the machine; [nodes.md](nodes.md) walks it), open the CI runner page (under Machines) with that node picked, add a runner
 for your git host and press **Install runner** on it. It registers under the node's own name,
 which is the label a workflow uses:
 
@@ -193,7 +193,7 @@ repository or the wrong ownership in red.
 **The apps for your machines**: the Android app is a card on the
 **Library**, under Build, in its For you section, with Download, fetched
 by the controller from its own release and kept current there. The devices signed in as you are the last
-section of your **Profile**, under Settings, each with Disconnect. Which are offered is the **Apps** section of
+section of your **Profile**, under You, each with Disconnect. Which are offered is the **Apps** section of
 the Controller settings page, or `/config/seed.json` before the first start
 ([reference.md](reference.md#the-seed-file)).
 
@@ -290,7 +290,7 @@ writes `/etc/aerieos-controller/controller.env` (yours to edit; every
 setting is in [reference.md](reference.md#a-controller-installed-bare-metal-its-env-file)),
 starts `aerieos-controller`, and then makes this machine a node of
 itself. Open `http://ADDRESS:7680` and make the owner account, as on a
-container install. The setup page's first step is then **This machine**,
+container install (the page is open for 15 minutes after a start, as there). The setup page's first step is then **This machine**,
 the node the installer set up, with where it stands, and Finish waits for
 it to answer rather than for a node you enroll; Enroll another machine is
 there for more, and none is needed. `sudo aerie ...` is the container's `docker exec -it
@@ -344,7 +344,7 @@ no going back by hand: a release moves forward only, and the
 [Upgrading](#upgrading) policy is the same.
 
 The page does the same without a shell: a newer release is a line on the
-bell and the **Updates** section under Controller settings says which
+bell and the **Updates** section on This controller says which
 release this install runs and which is newest (checked weekly unless
 Update checks says otherwise, **Check for updates** sooner); **Update** runs the installer through this machine's own
 node, whose root agent is the only account that runs it, and the page comes
@@ -459,7 +459,8 @@ container to a machine of its own, and back.
    so a controller can be prepared days ahead, and the section says how
    many nodes have heard it.
 2. Install the new home (the image, an AerieOS stick or disk, or bare metal)
-   and open its page. It asks whether you are moving a controller here: say yes
+   and open its page, within 15 minutes of its start: past that the first
+   page takes nothing until the new home is restarted. It asks whether you are moving a controller here: say yes
    and give the move token, with no account to make, and the next page, **Moving here**, walks through
    what the move takes, in order and on that page: on a stick its disks and where
    the spaces go, then the bundle, or the old controller's address while it
@@ -486,7 +487,10 @@ container to a machine of its own, and back.
    bundle was packed: what changed on the old controller after that does not
    come, so download it last, right before you shut the old one down. What it
    could not bring is said when it lands: a space whose folder is not here,
-   and the old install's key when it was not ticked. The state's own copies
+   and the old install's key when it was not ticked. The old controller's own
+   startup hooks land set aside, as `startup.d.carried` in the config folder,
+   and run again only once you have read them and put them back in
+   `startup.d` by hand. The state's own copies
    (those taken before each update, and a stick's configuration copies) never
    travel. Sign in with an
    account it had. A move lands only while the new home is first being set

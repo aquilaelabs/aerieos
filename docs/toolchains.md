@@ -564,8 +564,8 @@ reads another table than the shipped one.
 
 **Build** opens on the **Library**: everything an AerieOS installs or
 runs as one list for one node, picked in the Build group's header over
-the page (the pick holds across the Library, the Emulator, the Phone and
-the CI runner, and a sub-tab says *not here* when the node lacks what it
+the page (the pick holds across the Library, the Emulator and the Phone,
+and a sub-tab says *not here* when the node lacks what it
 needs). It browses as a store. With nothing typed it is shelves: **On
 this node** first (what is installed, anything with an update out ahead of
 the rest), then a shelf per kind with up to eight cards and **All N** for
@@ -673,8 +673,8 @@ sessions open on that node started before it was installed, and to reopen
 them. Beside the Library under Build, **Emulator** (a node's Android
 system images: which it has, which AVDs are built on each, and ticking the
 ones to add; a node without the command-line tools and the emulator says
-so in amber, with a link to install them from the Library), **Phone** and
-**CI runner**, each a page of its own.
+so in amber, with a link to install them from the Library) and **Phone**,
+each a page of its own. **CI runner** is a page of the Machines group.
 
 **A toolchain that needs another says so, and the missing one is installed
 first.** `android-tools` drives `sdkmanager`, which is a Java program, so it

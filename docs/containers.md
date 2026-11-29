@@ -31,7 +31,7 @@ space has no container and on `<project>-2`, `-3` after, so another one is
 the same press, and a session sends its space the same way with `aerie
 devapp new`, under the space's **Run its container** setting.
 
-**The page at a glance.** Under the bar, a row of tiles says how many
+**The page at a glance.** Under the bar, one status line says how many
 containers run of how many are here, how many have an update due, how many
 spaces they belong to, and how many on the daemon nobody here started; a
 row of chips narrows the list to one space (All puts it back, and nothing

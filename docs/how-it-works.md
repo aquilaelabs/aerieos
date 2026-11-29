@@ -17,15 +17,15 @@ edge:
 |---|---|---|
 | Home, the top bar, the dock | The landing page, the bell, the search, the terminals and the chat | [dashboard.md](dashboard.md) |
 | Spaces | Every space as a card; making, linking, archiving and deleting one | [projects.md](projects.md) |
-| A space's page | Its notebook: Overview, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, Wiki, Design | [notebook.md](notebook.md) |
+| A space's page | Its notebook: Overview, Sessions, Permissions, Settings, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, VMs, Kubernetes, Discord, Signing, Wiki, Design | [notebook.md](notebook.md) |
 | Build | Library, Emulator and Phone | [toolchains.md](toolchains.md) |
 | Build, Machines | The coding agents: installed from the Library, signed in to on the Installed page | [agents.md](agents.md) |
-| Build | CI runner, builds, tests, the scanner's findings, signing and releases | [building.md](building.md) |
+| Machines, a space's page | CI runner, builds, tests, the scanner's findings, signing and releases | [building.md](building.md) |
 | Containers, Machines | The Docker manager and its System section; nginx, the Scanners and k3s, services installed from the Library | [containers.md](containers.md) |
 | Containers | VMs | [vms.md](vms.md) |
-| Controller, Machines, Jobs | This controller, Controller settings, Network, Nodes, Storage, Installed, Files and the job queue | [machines.md](machines.md) |
+| Controller, Machines, Jobs | This controller, Controller settings, Network, Nodes, Clusters, Storage, Installed, Files and the job queue | [machines.md](machines.md) |
 | Sessions | each agent's sessions: starting one, what it sees, what it is told | [sessions.md](sessions.md) |
-| People, Settings | Users, Roles, and your Profile | [people.md](people.md) |
+| People, You | Users, Roles, and your Profile | [people.md](people.md) |
 | Build > Library, Phone | The companion app for an Android phone | [companion-app.md](companion-app.md) |
 | (a terminal) | The `aerie` command | [aerie-command.md](aerie-command.md) and [reference.md](reference.md) |
 
@@ -44,7 +44,7 @@ edge:
 | **Build** | build-essential, cmake, pkg-config |
 | **Lint** | shellcheck, hadolint, actionlint, ruff, node --check: `aerie lint` runs the right ones over a repo |
 | **Media** | ffmpeg, imagemagick |
-| **Runner** | Not in the image: CI runners are a node's, added on the CI runner page under Build |
+| **Runner** | Not in the image: CI runners are a node's, added on the CI runner page under Machines |
 | **Versioning** | `mise` for per-space tool pinning (gradle, go, rust, on demand) |
 
 Slimmer builds: `--build-arg INSTALL_PLAYWRIGHT=false`, `INSTALL_ANDROID=false`.

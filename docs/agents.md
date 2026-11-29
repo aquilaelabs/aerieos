@@ -230,7 +230,7 @@ word, from the recipe alone (`held` on the agent's row, with its
 | Grok Build | pinned | The program: its vendor's binary for each platform, at the sha256 of the file as it was when the pin was made (its vendor states none, and its installer checks none), put in `~/.grok/downloads` with the command a link to it. | The same. Its vendor's installer is not run, so its shell completions and its `agent` command are not there. |
 | Codex CLI | installer | Its vendor's installer as each release carries it, at the sha256 GitHub states. It downloads the package itself and checks it against GitHub's digest. | Software update brings the newest version; the installer is the one of the pinned release. |
 | Any model (OpenCode) | installer | Its vendor's installer as its repository has it at the release's tag. It downloads the build for the machine and checks it against nothing. | The same. |
-| Claude Code | installer | Its vendor's installer, a file with no version in its address. It downloads the program and checks it against the sha256 its release's manifest states. | The day its vendor edits that file, an install is refused until the pin moves. |
+| Claude Code | installer | The program itself: its vendor's build for each platform at one version, at the sha256 its release's manifest states, fetched by AerieOS. It then installs itself and sets up its launcher, and where it fetches anything more it is from its vendor, held to that release's manifest. | It installs the pinned version, which may be behind its vendor's until the pin moves. |
 
 A pinned row's `latest` is the version its recipe pins (`pinned`), since
 that is what an install brings; `vendor_latest` is the newest its vendor

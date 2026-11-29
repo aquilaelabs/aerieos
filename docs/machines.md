@@ -1,8 +1,10 @@
 # Machines: the controller, nodes and storage
 
 The Machines group on the rail: **Nodes**, every machine work runs on,
-**Storage**, what a node's disks hold, **Installed**, what the Library
-put on a node, and **Files**, what is on a node's disks. Beside it, the **Controller** group holds what the
+**Clusters**, the Kubernetes clusters spaces deploy to
+([kubernetes.md](kubernetes.md)), **Storage**, what a node's disks hold,
+**Installed**, what the Library put on a node, **CI runner**
+([building.md](building.md)), and **Files**, what is on a node's disks. Beside it, the **Controller** group holds what the
 controller owns: **This controller** on a bare-metal install, **Settings**
 (Controller settings), **Network**, **Keys** and **Audit**. **Jobs**, the
 queue of work placed on the nodes, and **Schedules** are a group of their
@@ -441,6 +443,9 @@ comes with the census: the row says it, Home's backups tile says the last
 good run, and a run that failed or a scheduled backup with no good run in
 two days is a row on the bell (kind backup). A destination under `/mnt`
 that is not mounted is refused, so a copy never lands on the system disk.
+A backup of the controller's state is refused onto a destination that keeps
+no file modes (exFAT, FAT, a share that gives every file one mode), since
+what it holds is only safe with them; any other backup onto one says so.
 A cloud store (restic or rclone to S3 or B2) is not here yet: a share on
 another machine mounted under Other disks and shares is the way off the
 box today.
@@ -696,10 +701,10 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   names it for the next boot, the restart yours ([image.md](image.md)), and
   **Update from the folder** takes the files from a folder on the machine.
   The container edition has no such section: its image is pulled by the
-  host. On a controller started for development with its dev switch on the section
-  carries a **Channel** pulldown, Releases or Dev builds
-  ([versions.md](versions.md#two-channels)); everywhere else the releases
-  are the only channel and no pulldown is drawn.
+  host. The section carries a **Channel** pulldown, Releases or Dev builds
+  ([versions.md](versions.md#two-channels)). Where the install has its own
+  machine as a node the section is on **This controller**, with the update
+  window and the older versions, and not here.
 - The container edition has no **Updates**: its image and its container
   are its Docker manager's. Restarting or shutting down a machine is its row
   on the Nodes page, under Advanced.

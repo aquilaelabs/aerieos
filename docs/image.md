@@ -552,7 +552,7 @@ rebuild takes the day before's snapshot on its own.
 
 A newer release is found the way a bare-metal install's is (checked weekly
 unless Controller settings' Update checks says otherwise, and on **Check
-now** under Controller settings, Updates, and said on the bell). It follows
+for updates** on This controller, under Updates, and said on the bell). It follows
 the release line the install is on (`BB_RELEASE_LINE`, which the stick
 maker's `--set` writes: `0.9` is offered 0.9's releases and dev builds alone,
 and a stick that names none every release) and the releases as published; the dev builds'
@@ -587,6 +587,8 @@ checked against each with no network: the attestation against the trusted root t
 built with, so a folder on a share others can write cannot hand over an
 image AerieOS's release workflow did not build. A release's attestation
 is read from GitHub's public API, and neither way asks for a sign-in.
+An image older than the one the machine runs is not taken, from a folder
+or online: going back is the boot menu's, which keeps the version before.
 
 **The release keys.** The sha256 beside a file is the release's word for
 itself, and whoever can replace a file on a release can replace that too;

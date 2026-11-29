@@ -1,7 +1,7 @@
 # People and access
 
 The People group on the rail holds **Users** and **Roles**, for an account
-that may read accounts, and **Settings** holds each person's own
+that may read accounts, and **You** holds each person's own
 **Profile**. This doc covers the first account, accounts and roles, a
 space's owner and its invitations, what each account keeps of its own,
 several people on one space, the chat, and a user's console. The design
@@ -12,7 +12,9 @@ and its reasoning are in [users.md](users.md).
 **There is no password setting.** The first page the dashboard serves asks you
 to make the **owner** account, and it is the only page it serves until you
 have; nothing else is reachable, signed in or not. So open it as soon as the
-container is up: until somebody claims it, whoever can reach the port can.
+container is up: until somebody claims it, whoever can reach the port can,
+for the 15 minutes after a start that the page takes a first account, a
+move or a restore; past that, restart AerieOS to open it again.
 The setup page follows (R199, R267): four steps, each a card with its state
 and its own button. A first node cannot wait: **New VM** or
 **Enroll node** in its card opens the Nodes page's own dialogs, the card says

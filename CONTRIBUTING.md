@@ -51,7 +51,7 @@ notebook verbs do not, since they relay to a controller.
 
 ## The house rules
 
-`aerie rules` prints them; the Briefing tab carries them; every session started
+`aerie rules` prints them; a space's Overview view carries them; every session started
 here is held to them, and the ones with a check (`aerie rules check NAME`) run
 before a change is handed back. Two you meet first: no em dash on a line the
 branch adds, and one file per feature, with `server.py` holding a route and
@@ -64,8 +64,8 @@ from their desktop: push the branch (`aerie git push` on a node, since the
 controller holds the keys), hand over the link, move on. A pull request runs
 lint and, for a dashboard change, the browser suite, on the repository's own
 runner; it does not build the image. The image is built on `main`, by a
-hosted job, on a push that touches its inputs, and `:latest` does not move
-until that build passes. What a change means for the person using the
+hosted job, on a push that touches its inputs, as `:main`; the tags people follow
+(`:latest`, `:dev`) move only when a release is published. What a change means for the person using the
 product goes in `CHANGELOG.md` through `aerie changelog add`, under Added,
 Changed, Deprecated, Removed, Fixed or Security.
 

@@ -41,7 +41,7 @@ public.
 |---|---|---|---|
 | **Runner token** | PAT (fine-grained), resource owner = **the org** | *One* permission; see the runner-scope table below | Typed into the node's runner on the CI runner page; kept root-only on the controller. Never visible to sessions |
 | **SSH key** | ed25519, **no passphrase** | n/a, since access is whatever the git host grants the key | Made or pasted under **Deploy key** in a space's settings (kept at `/config/deploy-keys`, root-only), or dropped into `/secrets/ssh/` by hand. Either way loaded into a root-owned agent: usable by git, unreadable by sessions |
-| **Per-project token** | PAT (fine-grained) | *Contents*: R/W on the one repository | Typed into the dashboard's clone dialog or the space's settings, stored at `/config/gitcreds/<project>` and named by that repo's `.git/config`. There is no container-wide git token |
+| **Per-project token** | PAT (fine-grained) | *Contents*: R/W on the one repository | Typed into the dashboard's clone dialog or under Repository in the repository's settings (Your access token); each person's own, kept sealed in their key store, which `/config/gitcreds/<project>` only names. There is no container-wide git token |
 
 **Runner scope decides the runner token's permission**, and it is the only
 one that token needs:
@@ -235,7 +235,9 @@ notebook context.
 3. **The first page asks you to make the owner account.** There is no
    password in the template; it would sit there readable forever, and it is
    the one credential that opens a shell on this box. Do it straight away:
-   until somebody claims the container, whoever can reach the port can. After
+   until somebody claims the container, whoever can reach the port can, and
+   the page takes a first account for 15 minutes after a start (restart the
+   container to open it again). After
    that, `aerie users passwd <name>` changes a password and the Users page adds
    everyone else
 4. **Finish the setup page.** Its first step is the first node (**Enroll
@@ -251,10 +253,10 @@ looking at (thumbtack the ones you use to keep them on top),
 and browser terminals backed by tmux.
 
 Every tool is a page on the rail down the left edge, in groups: Home,
-Spaces (with Analysis), Build (Library, Emulator, Phone, CI runner),
+Spaces (with Analysis), Build (Library, Emulator, Phone),
 Containers (Containers, VMs), Controller (Settings, Network, Keys, Audit),
-Machines (Nodes, Storage, Installed), Sessions, Jobs (with Schedules),
-People (Users, Roles), Settings (Profile) and Help. A page your account's grants forbid is not drawn. On a phone the
+Machines (Nodes, Clusters, Storage, Installed, CI runner, Files), Sessions,
+Jobs (with Schedules), People (Users, Roles), You (Profile) and Help. A page your account's grants forbid is not drawn. On a phone the
 rail is a bar of five across the foot in the same order (Home, Spaces,
 Build, Containers, More), and
 every page is the one page area, with the terminals and the chat in the dock

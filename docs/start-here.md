@@ -22,7 +22,7 @@ and a session keeps going.
 ## Finding your way
 
 - **The rail**, down the left edge: Home, Spaces, Build, Containers,
-  Controller, Machines, Sessions, Jobs, People, Settings and Help, each a
+  Controller, Machines, Sessions, Jobs, People, You and Help, each a
   page. On a
   phone it is the bar at the foot, in the same order: Home, Spaces, Build,
   Containers, and More for the others.
@@ -111,7 +111,7 @@ roadmap, and it never reads your chat history.
   (Installed). Enroll node gives you the script to run on a machine.
 - **Build**: the Library, where everything a node installs or runs comes
   from (coding agents, toolchains, tool packs, services and apps), its
-  emulator, a phone lent to it and its CI runner.
+  emulator and a phone lent to it.
 - **Containers**: what runs on each node's Docker and its VMs; the nginx in
   front of them and the scanners are the System section's rows.
 - **People**: accounts, roles and which spaces each one sees.

@@ -44,11 +44,11 @@ away and honest about being a shell.
 **The page is a rail, a top bar, a page on show and the dock.** The rail
 down the left edge is eleven groups, each one press, in this order:
 **Home**; **Spaces** (Spaces, Analysis); **Build** (Library, Emulator,
-Phone, CI runner); **Containers** (Containers, VMs); **Controller** (This
-machine on a bare-metal install, Settings, Network, Keys, Audit);
-**Machines** (Nodes, Storage, Installed); **Sessions**; **Jobs** (Jobs,
-Schedules); **People** (Users, Roles); **Settings** (Profile); and
-**Help**. A group with several pages shows them as a sub-nav at the top of
+Phone); **Containers** (Containers, VMs); **Controller** (This
+controller on a bare-metal install, Settings, Network, Keys, Audit);
+**Machines** (Nodes, Clusters, Storage, Installed, CI runner, Files);
+**Sessions**; **Jobs** (Jobs, Schedules); **People** (Users, Roles);
+**You** (Profile); and **Help**. A group with several pages shows them as a sub-nav at the top of
 its page. A page an account's grants forbid is not drawn: People only for
 an account that may read accounts, the Controller group only for one that
 may read the controller. Every page has an address (`#/containers`,
@@ -74,11 +74,11 @@ lacks what it needs (no Docker, no Android tools, no CI runner yet).
 
 **Every page's top reads in one order**, each part there only when the page
 has it: a notice, the page's head (its name, its state as pills and its
-facts), its number tiles, then the control row with the search at the left
+facts), one status line of what it holds now, then the control row with the search at the left
 and the page's buttons at its right, the filter chips under the search
 (the big ones with counts, which narrow a list), and the small jump chips
 directly over the sections they scroll to. A notebook view reads the same,
-its tiles first. A single action sits in its head's top-right corner or
+its status line first. Home alone keeps number tiles. A single action sits in its head's top-right corner or
 beside the words it belongs with, never on a line of its own; on a phone
 the search keeps its buttons on its line while they fit.
 

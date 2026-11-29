@@ -69,9 +69,9 @@ is used, so those save without a question.
 
 **A space's Start agent knows which node it is about.** Where this
 account's session is already running, the press opens the chooser rather
-than jumping to the tab: **Open tab**, a red **Restart** and **End session**
-for the node it runs on (Restart ends the session, asks the model and effort
-as Resume and New conversation do, and resumes the same conversation, so it
+than jumping to the tab: **Open**, **Restart** and **End**
+for the node it runs on (Restart shows the Model and Effort to confirm,
+ends the session and resumes the same conversation, so it
 starts fresh on whatever changed since), and the space's other nodes
 offered beside it, so a session on a
 second node can be started from the same place. Where this account is

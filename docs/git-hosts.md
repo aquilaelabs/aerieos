@@ -26,8 +26,9 @@ Every session is told at its start what the token lets it do and what to
 ask for (`aerie forge whoami` prints the same), and a verb the token cannot
 do is refused with the permission it needs.
 
-The token is linked on the project's settings, Git, or when the project is
-made or linked, where *Which permissions?* opens this page.
+Each person gives their own token, as **Your access token** under Repository in
+the repository's notebook Settings, or when the space is made or linked,
+where *Which permissions?* opens this page.
 
 ## The abilities
 

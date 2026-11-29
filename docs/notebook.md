@@ -4,8 +4,8 @@ Every space has a page of its own, opened from its card on the Spaces
 page or at `#/spaces/NAME`, and the page is the space's **notebook**: the
 one surface here that both you and a session write. This doc covers the
 page's header and its views, grouped on the view strip as **Overview**
-(Overview, Settings), **Plan** (Roadmap, Bugs), **Code** (Git, Tests,
-Analysis), **Ship** (Artifacts, Docker) and **Docs** (Wiki, Design), and what
+(Overview, Sessions, Permissions, Settings), **Plan** (Roadmap, Bugs), **Code** (Git, Tests,
+Analysis), **Ship** (Artifacts, Docker, VMs, Kubernetes, Discord, Signing) and **Docs** (Wiki, Design), and what
 each one keeps.
 
 ## The page and its views
@@ -23,10 +23,10 @@ bug list lands on it.
 
 | Group | Views | What they keep |
 |---|---|---|
-| Overview | Overview, Settings | The code base, the brief, the rules, what Claude remembers and what a session is sent; the space's settings |
+| Overview | Overview, Sessions, Permissions, Settings | The code base, the brief, the rules, what Claude remembers and what a session is sent; your sessions here ([sessions.md](sessions.md)); what a session may do ([projects.md](projects.md#push-rights), [git-hosts.md](git-hosts.md)); the space's settings |
 | Plan | Roadmap, Bugs | The shared list of work and the bug tracker |
 | Code | Git, Tests, Analysis | The repository, the test registry, the scanner's findings |
-| Ship | Artifacts, Docker | What the space built, and its containers |
+| Ship | Artifacts, Docker, VMs, Kubernetes, Discord, Signing | What the space built and its containers; its VMs ([vms.md](vms.md)), its environments on a cluster ([kubernetes.md](kubernetes.md)), its Discord server ([discord.md](discord.md)) and its signing keys ([building.md](building.md#android-signing-keys)) |
 | Docs | Wiki, Design | The space's wiki, and what it looks like |
 
 ## Overview: what Claude remembers here
@@ -407,7 +407,7 @@ left to keep quiet about, which is the next rule.
 The view opens the way every view does, the way the Containers page does
 (R109): one row with the search and **History** at the left and **Reorder**
 and **Add to roadmap** at the right, the box Add unrolls opening under it;
-then what is left to send, shelved and finished as tiles; then a status line
+then what is left to send, shelved and finished, counted on a line; then a status line
 saying whether a session is running and when one last read the list, with
 **Save** and **Revert** at its right while something is staged; then the
 chips that narrow the list, by state and by release, in one band. Reorder and
@@ -558,9 +558,9 @@ run under your author and the space's own credentials: **Fetch**, **Pull**
 (fast-forward only, refused with uncommitted changes) and **Push** (through
 the same path `aerie git push` takes, offered only to a space with push
 rights) at the right of the view's control row, the branch picker at its
-left, what is to push or pull counted in the tiles under it; **Commit all** with a message at the
-top of Changes and **Discard** on each file; **New branch** at the top of
-Branches, **Merge into main** on a branch (from any branch, the way a pull
+left, what is to push or pull counted on the line under it; **Commit all** with a message at the
+top of Changes and **Discard** on each file; a new branch from the branch picker (type a name it does not have) or
+**Branch here** on a commit in History, **Merge into main** on a branch (from any branch, the way a pull
 request's button merges: it lands in a temporary worktree on `main`, so the
 tree does not move and the owner's session need not end; a clash is
 abandoned whole and Send to Claude is what finishes it; nothing touches the

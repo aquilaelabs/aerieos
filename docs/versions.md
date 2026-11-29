@@ -37,13 +37,14 @@ publishes: a tag `vX.Y.Z-dev.N`, or a pre-release of another name
 (`vX.Y.Z-rc.N`), built by the same workflow
 as a release, marked a pre-release and never the latest, with the same
 files (the controller bundle, the OS image, the stick disk, the APK). The
-channel is picked under Controller settings, Updates, on any install, and a
+channel is picked in the Updates section (on This controller, or under
+Controller settings on an install with no machine of its own), and a
 dev build follows the dev channel until another is picked. Aerie Workshop
 follows its image's tag instead: `:dev` for the dev builds, `:latest` for the
 releases once there is one. Until AerieOS has a stable release, dev is the one
 channel with anything on it.
 On
-the dev channel Check now, Update and the update window take the newest
+the dev channel Check for updates, Update and the update window take the newest
 of the releases and the dev builds by rank (a release stands above every
 dev build heading for it, a dev build by its ordinal), so a dev build
 moves to a later dev build or to the release it was heading for. A dev
@@ -53,7 +54,7 @@ such a tag (no bump) and pushes it, which is what a session's release from a
 branch other than main is unless `--stable` says otherwise; `--pre NAME`
 cuts a pre-release of any other name, `vX.Y.Z-rc.N` or `-beta.N`, numbered by
 the commit as a dev build is, so one number orders every pre-release whatever
-it is called. The dev channel takes a pre-release of any name, Check now and
+it is called. The dev channel takes a pre-release of any name, Check for updates and
 the stick maker's `--channel dev` alike, and Release makes its page on the
 forge marked a pre-release, where the space's CI does not make it;
 the stick maker's `--latest` takes the normal channel unless `--channel dev`
