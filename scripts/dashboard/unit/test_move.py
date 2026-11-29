@@ -735,6 +735,35 @@ class Move(unittest.TestCase):
         self.assertNotEqual(q["proof"], q["tproof"])
         self.assertLess(abs(int(q["at"]) - time.time()), 5)
 
+    def test_a_pulled_landing_knows_the_address_it_pulled_from(self):
+        # A controller on a local network names no address of its own (no
+        # hostname set), so its bundle says none: the new home, which just
+        # pulled from an address, keeps that one as where it came from.
+        def landed(url, pulled, backup=False):
+            state = self.tmp / f"old-{len(list(self.tmp.iterdir()))}"
+            shutil.copytree(self.state, state, ignore=shutil.ignore_patterns("move.json", "move"))
+            self.configure(state, bare=False, url=url)
+            if backup:
+                r = move.backup_bundle("user:ann", repos=False, carry_key=False)
+                path = move.backup_path(r["bundle"])
+            else:
+                r = move.prepare("user:ann", "")
+                key, th, now = move.key_of(r["token"]), move.token_hash(r["token"]), int(time.time())
+                path, why, st = move.serve_fetch({"hash": th, "nonce": "p1", "at": now, "tproof": move.fetch_proof(key, "p1", now)})
+                self.assertEqual(st, 200, why)
+            new_state = self.tmp / f"new-{len(list(self.tmp.iterdir()))}"
+            new_state.mkdir()
+            self.configure(new_state, bare=True, url="")
+            got = move.restore(str(path), r["token"], state_dir=new_state, workspace_dir=new_state / "ws",
+                               secrets_dir=new_state / "secrets", pulled_from=pulled)
+            self.assertTrue(got.get("ok"), got)
+            return got.get("from"), json.loads((new_state / "move.json").read_text()).get("came_from"), move.restored().get("from")
+        self.assertEqual(landed("", "http://192.0.2.7:7680/"), ("http://192.0.2.7:7680",) * 3, "the address that answered the pull")
+        self.assertEqual(landed("", ""), ("", "", ""), "a bundle given as a file, from a controller with no address: none to name")
+        self.assertEqual(landed("https://old.example/", "http://192.0.2.7:7680"), ("https://old.example/",) * 3,
+                         "an address the old controller names for itself stands")
+        self.assertEqual(landed("", "http://192.0.2.7:7680", backup=True)[1:], ("", "a backup"), "a backup is never told, wherever it was read from")
+
     def test_the_landing_is_told_both_ways_and_the_pull_is_proved(self):
         r = move.prepare("user:ann", "https://new.example")
         token, key = r["token"], move.key_of(r["token"])

@@ -1564,12 +1564,14 @@ def hooks_aside(state):
 
 
 def restore(path, token="", state_dir=None, workspace_dir=None, secrets_dir=None, build_state_version=None, here_bare_metal=None, key=None,
-            work_root=None):
+            work_root=None, pulled_from=""):
     """The bundle unsealed under the token and put in place of the state here
     (the state as it is moved aside, as a reset does), its stores where the
     records name them, the repositories into the workspace, the secrets into
     theirs, the install key where it is read; held to the version gate first:
     never onto a build whose state version is older than the bundle's.
+    `pulled_from` is the address the bundle was pulled from, which stands
+    as where it came from when the old controller named none of its own.
     Returns {ok, moved_aside, counts} or {error}."""
     state_dir = Path(state_dir or STATE)
     state_dir.mkdir(parents=True, exist_ok=True)
@@ -1780,7 +1782,11 @@ def restore(path, token="", state_dir=None, workspace_dir=None, secrets_dir=None
         except (OSError, ValueError):
             rec = {}
         backup = m.get("kind") in ("backup", "token-backup")
-        rec.update(restored_at=int(time.time()), used=True, came_from=m.get("from", "") if not backup else "",
+        # Where it came from: the address the old controller says its page
+        # is reached at, else the one that just answered the pull (a
+        # controller on a local network names none), so this one can tell it.
+        came = "" if backup else m.get("from", "") or str(pulled_from or "").strip().rstrip("/")
+        rec.update(restored_at=int(time.time()), used=True, came_from=came,
                    source_bare_metal=bool(m.get("bare_metal")),
                    here_bare_metal=bool(here_bare_metal if here_bare_metal is not None else bare_metal()),
                    nodes=list(m.get("nodes") or []))
@@ -1808,7 +1814,7 @@ def restore(path, token="", state_dir=None, workspace_dir=None, secrets_dir=None
             marker.unlink()
         # A bare-metal home keeps its own node and its stick's plan (above).
         here = carry_here(aside, state_dir, source_bare_metal=rec["source_bare_metal"]) if swapped and rec["here_bare_metal"] else []
-        return {"ok": True, "moved_aside": str(aside), "counts": counts, "from": m.get("from", ""),
+        return {"ok": True, "moved_aside": str(aside), "counts": counts, "from": m.get("from", "") or came,
                 "nodes": list(m.get("nodes") or []), "kept_here": here, "said": said}
     finally:
         shutil.rmtree(work, ignore_errors=True)

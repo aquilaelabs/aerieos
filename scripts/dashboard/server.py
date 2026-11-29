@@ -14749,7 +14749,7 @@ class Handler(BaseHTTPRequestHandler):
                 why = move.fetch_bundle(frm, token, str(spool))
                 if why:
                     return None, why
-            r = move.restore(str(spool), token, work_root=work_root)
+            r = move.restore(str(spool), token, work_root=work_root, pulled_from="" if bundle else frm)
         except (OSError, ValueError) as e:
             return None, f"the move did not land: {e}"
         finally:
