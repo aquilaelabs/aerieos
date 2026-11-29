@@ -73,6 +73,7 @@
 - A node that enrolls, is drained or stops answering while Storage, nginx, Files or another page of its group is on show is said so in the group's header there; its picker and state pill kept the old list until the Nodes page was opened (c98e872)
 - A star, group, lock or color set on a space no longer goes back for a moment, and a group's chip pressed meanwhile no longer returns to All, when the page takes on another browser's tabs or closes an ended session's tab before the save is answered (4d33761)
 - New space no longer offers a hosting-only node as the space's own node, as a space's settings never did (5231207)
+- A toolchain whose install fails on a node no longer leaves its folder behind as an install that did not finish: the node agent's version check ends everything it started when a tool does not answer, where a script-based tool such as Flutter left a process running that held the folder open (67ca12f)
 
 ### Security
 
