@@ -12,225 +12,225 @@ Color comes only from these tokens, named once in the stylesheet. The app starts
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#172136` | the page |
-| `--panel` | `#24314b` | a raised box: a card, a pane, a modal |
+| `--bg` | `#0d162b` | the page |
+| `--panel` | `#2e3c56` | a raised box: a card, a pane, a modal |
 | `--ink` | `#edf4ff` | the text, and text on a filled accent |
 | `--dim` | `#b2c2db` | secondary text and field labels |
-| `--line` | `#455e89` | hairlines and borders, 1px |
+| `--line` | `#58729e` | hairlines and borders, 1px |
 | `--accent` | `#00c1fd` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
-| `--note` | `#37a5fb` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
+| `--bad` | `#ff858d` | an error, a destructive verb |
+| `--note` | `#4eafff` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#dde5f2` |
-| `--panel` | `#fbfdff` |
-| `--ink` | `#18212e` |
+| `--bg` | `#d8dde4` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#101925` |
 | `--dim` | `#4c596d` |
-| `--line` | `#adbfd9` |
-| `--accent` | `#005ed2` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#0065be` |
+| `--line` | `#9facbe` |
+| `--accent` | `#0059c8` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#0060b5` |
 
 ### Abyss (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#152428` | the page |
-| `--panel` | `#22353a` | a raised box: a card, a pane, a modal |
+| `--bg` | `#0b1a1e` | the page |
+| `--panel` | `#2c3f45` | a raised box: a card, a pane, a modal |
 | `--ink` | `#e7f7f9` | the text, and text on a filled accent |
 | `--dim` | `#adc6ca` | secondary text and field labels |
-| `--line` | `#3f646e` | hairlines and borders, 1px |
+| `--line` | `#537883` | hairlines and borders, 1px |
 | `--accent` | `#00d3e4` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
-| `--note` | `#eb69df` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
+| `--bad` | `#ff858d` | an error, a destructive verb |
+| `--note` | `#fa77ed` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#dde7e8` |
-| `--panel` | `#fafdfe` |
-| `--ink` | `#1b2223` |
+| `--bg` | `#d8dede` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#131a1b` |
 | `--dim` | `#4e5b5c` |
-| `--line` | `#abc3c8` |
-| `--accent` | `#00717c` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#b804a7` |
+| `--line` | `#9eaeb2` |
+| `--accent` | `#006974` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#ad009d` |
 
 ### Carbon (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#212127` | the page |
-| `--panel` | `#313138` | a raised box: a card, a pane, a modal |
+| `--bg` | `#17161c` | the page |
+| `--panel` | `#3b3b42` | a raised box: a card, a pane, a modal |
 | `--ink` | `#f3f3f5` | the text, and text on a filled accent |
 | `--dim` | `#c0c0c8` | secondary text and field labels |
-| `--line` | `#5c5c69` | hairlines and borders, 1px |
-| `--accent` | `#ff6a6b` | the one color that means this is the one: the active tab, the primary button, a link |
+| `--line` | `#70707e` | hairlines and borders, 1px |
+| `--accent` | `#ff817f` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
+| `--bad` | `#ff858d` | an error, a destructive verb |
 | `--note` | `#00e2cd` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#e4e4eb` |
-| `--panel` | `#fdfdfe` |
-| `--ink` | `#202021` |
+| `--bg` | `#dcdce0` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#181819` |
 | `--dim` | `#57575c` |
-| `--line` | `#bdbcc7` |
-| `--accent` | `#ca002b` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#007368` |
+| `--line` | `#aaaab2` |
+| `--accent` | `#c10029` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#006b61` |
 
 ### Ember (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#281f1a` | the page |
-| `--panel` | `#3a2f28` | a raised box: a card, a pane, a modal |
+| `--bg` | `#1e1510` | the page |
+| `--panel` | `#453932` | a raised box: a card, a pane, a modal |
 | `--ink` | `#fdf1e5` | the text, and text on a filled accent |
 | `--dim` | `#d0bdac` | secondary text and field labels |
-| `--line` | `#705940` | hairlines and borders, 1px |
-| `--accent` | `#ff7f08` | the one color that means this is the one: the active tab, the primary button, a link |
+| `--line` | `#846d53` | hairlines and borders, 1px |
+| `--accent` | `#ff862a` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
+| `--bad` | `#ff858d` | an error, a destructive verb |
 | `--note` | `#00dee8` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#eae3de` |
-| `--panel` | `#fefcfa` |
-| `--ink` | `#251f1a` |
+| `--bg` | `#e0dbd8` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#1d1712` |
 | `--dim` | `#60564d` |
-| `--line` | `#cabbab` |
-| `--accent` | `#ab4500` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#007177` |
+| `--line` | `#b3a99e` |
+| `--accent` | `#a34100` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#00696f` |
 
 ### Ice (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#1a2329` | the page |
-| `--panel` | `#27333c` | a raised box: a card, a pane, a modal |
+| `--bg` | `#10181e` | the page |
+| `--panel` | `#313e47` | a raised box: a card, a pane, a modal |
 | `--ink` | `#ebf5fd` | the text, and text on a filled accent |
 | `--dim` | `#b4c4cb` | secondary text and field labels |
-| `--line` | `#486175` | hairlines and borders, 1px |
+| `--line` | `#5b758a` | hairlines and borders, 1px |
 | `--accent` | `#00cffb` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
-| `--note` | `#a685ff` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
+| `--bad` | `#ff858d` | an error, a destructive verb |
+| `--note` | `#b198ff` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#dee6ea` |
-| `--panel` | `#fafdfe` |
-| `--ink` | `#1d2125` |
+| `--bg` | `#d8dde0` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#15191d` |
 | `--dim` | `#515a5d` |
-| `--line` | `#b1c0cd` |
-| `--accent` | `#006e8c` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
+| `--line` | `#a2acb6` |
+| `--accent` | `#006885` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
 | `--note` | `#6538e5` |
 
 ### Moss (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#192520` | the page |
-| `--panel` | `#26362a` | a raised box: a card, a pane, a modal |
+| `--bg` | `#0e1a15` | the page |
+| `--panel` | `#304134` | a raised box: a card, a pane, a modal |
 | `--ink` | `#edf7ed` | the text, and text on a filled accent |
 | `--dim` | `#b6c6b9` | secondary text and field labels |
-| `--line` | `#496552` | hairlines and borders, 1px |
+| `--line` | `#5d7a66` | hairlines and borders, 1px |
 | `--accent` | `#00de7e` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
-| `--note` | `#ad87ff` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
+| `--bad` | `#ff858d` | an error, a destructive verb |
+| `--note` | `#b89aff` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#dee7e3` |
-| `--panel` | `#fbfefc` |
-| `--ink` | `#1d221d` |
+| `--bg` | `#d8dedb` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#151a15` |
 | `--dim` | `#525b54` |
-| `--line` | `#b2c3b6` |
-| `--accent` | `#00743d` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#7137e4` |
+| `--line` | `#a2aea5` |
+| `--accent` | `#006e3a` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#6f35e2` |
 
 ### Nocturne (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#202030` | the page |
-| `--panel` | `#2f2f45` | a raised box: a card, a pane, a modal |
+| `--bg` | `#151524` | the page |
+| `--panel` | `#393950` | a raised box: a card, a pane, a modal |
 | `--ink` | `#f3f2ff` | the text, and text on a filled accent |
 | `--dim` | `#bfbce0` | secondary text and field labels |
-| `--line` | `#585886` | hairlines and borders, 1px |
-| `--accent` | `#a386ff` | the one color that means this is the one: the active tab, the primary button, a link |
+| `--line` | `#6c6c9b` | hairlines and borders, 1px |
+| `--accent` | `#af98ff` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
+| `--bad` | `#ff858d` | an error, a destructive verb |
 | `--note` | `#00e5b2` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#e2e4ed` |
-| `--panel` | `#fcfcfe` |
-| `--ink` | `#201f28` |
+| `--bg` | `#dbdce1` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#181720` |
 | `--dim` | `#575669` |
-| `--line` | `#babbd8` |
-| `--accent` | `#7339e0` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#007253` |
+| `--line` | `#a8a9bd` |
+| `--accent` | `#7137de` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#006c4f` |
 
 ### Nostromo (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#1d2228` | the page |
-| `--panel` | `#29333c` | a raised box: a card, a pane, a modal |
+| `--bg` | `#13181d` | the page |
+| `--panel` | `#333d46` | a raised box: a card, a pane, a modal |
 | `--ink` | `#ecf5fd` | the text, and text on a filled accent |
 | `--dim` | `#b4c3d2` | secondary text and field labels |
-| `--line` | `#50606e` | hairlines and borders, 1px |
+| `--line` | `#637482` | hairlines and borders, 1px |
 | `--accent` | `#f6a900` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
-| `--note` | `#3da5f9` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
+| `--bad` | `#ff858d` | an error, a destructive verb |
+| `--note` | `#4fafff` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#e3e6de` |
-| `--panel` | `#fdfdfa` |
-| `--ink` | `#1e2123` |
+| `--bg` | `#dbddd8` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#16191b` |
 | `--dim` | `#54595c` |
-| `--line` | `#bbbfb5` |
-| `--accent` | `#ba3900` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#327500` |
+| `--line` | `#a9aca4` |
+| `--accent` | `#af3500` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#2e6d00` |
 
 Nostromo differs from the default in:
 
@@ -262,113 +262,113 @@ This scheme squares all three corner tokens in its dark half; its light half is 
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#271d2e` | the page |
-| `--panel` | `#382c41` | a raised box: a card, a pane, a modal |
+| `--bg` | `#1c1223` | the page |
+| `--panel` | `#42364c` | a raised box: a card, a pane, a modal |
 | `--ink` | `#fbefff` | the text, and text on a filled accent |
 | `--dim` | `#cdb8d7` | secondary text and field labels |
-| `--line` | `#6d507d` | hairlines and borders, 1px |
-| `--accent` | `#da6cef` | the one color that means this is the one: the active tab, the primary button, a link |
+| `--line` | `#826492` | hairlines and borders, 1px |
+| `--accent` | `#e87afd` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
+| `--bad` | `#ff858d` | an error, a destructive verb |
 | `--note` | `#2de78d` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#e8e2eb` |
-| `--panel` | `#fffcff` |
-| `--ink` | `#241e26` |
+| `--bg` | `#dedbe0` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#1c161e` |
 | `--dim` | `#5e5364` |
-| `--line` | `#c8b6d2` |
-| `--accent` | `#9f31b2` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#007439` |
+| `--line` | `#b2a5b9` |
+| `--accent` | `#992aac` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#006e36` |
 
 ### Rust (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#291f1c` | the page |
-| `--panel` | `#3a2e2a` | a raised box: a card, a pane, a modal |
+| `--bg` | `#1e1512` | the page |
+| `--panel` | `#453934` | a raised box: a card, a pane, a modal |
 | `--ink` | `#fef0ed` | the text, and text on a filled accent |
 | `--dim` | `#cfbcb7` | secondary text and field labels |
-| `--line` | `#755450` | hairlines and borders, 1px |
-| `--accent` | `#ff6738` | the one color that means this is the one: the active tab, the primary button, a link |
+| `--line` | `#8a6864` | hairlines and borders, 1px |
+| `--accent` | `#ff8662` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
+| `--bad` | `#ff858d` | an error, a destructive verb |
 | `--note` | `#35e3b9` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#ebe2e0` |
-| `--panel` | `#fefcfb` |
-| `--ink` | `#251f1d` |
+| `--bg` | `#e0dbda` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#1d1715` |
 | `--dim` | `#5f5653` |
-| `--line` | `#cdb8b5` |
-| `--accent` | `#b53806` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#007256` |
+| `--line` | `#b6a7a5` |
+| `--accent` | `#ae3300` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#006c51` |
 
 ### Sepia (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#262118` | the page |
-| `--panel` | `#373125` | a raised box: a card, a pane, a modal |
+| `--bg` | `#1b160e` | the page |
+| `--panel` | `#413b2f` | a raised box: a card, a pane, a modal |
 | `--ink` | `#fef2dd` | the text, and text on a filled accent |
 | `--dim` | `#cebfa6` | secondary text and field labels |
-| `--line` | `#6b5b3f` | hairlines and borders, 1px |
+| `--line` | `#806f52` | hairlines and borders, 1px |
 | `--accent` | `#ebb000` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
+| `--bad` | `#ff858d` | an error, a destructive verb |
 | `--note` | `#00e2ce` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#e8e4dd` |
-| `--panel` | `#fefcfa` |
-| `--ink` | `#252016` |
+| `--bg` | `#dedcd8` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#1c180e` |
 | `--dim` | `#5f574a` |
-| `--line` | `#c6bdac` |
-| `--accent` | `#865e00` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#007064` |
+| `--line` | `#b0aa9e` |
+| `--accent` | `#7d5800` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#006c61` |
 
 ### Slate (dark)
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#1d222b` | the page |
-| `--panel` | `#2b323e` | a raised box: a card, a pane, a modal |
+| `--bg` | `#131720` | the page |
+| `--panel` | `#353c48` | a raised box: a card, a pane, a modal |
 | `--ink` | `#eef4fb` | the text, and text on a filled accent |
 | `--dim` | `#bac2cb` | secondary text and field labels |
-| `--line` | `#525f6f` | hairlines and borders, 1px |
-| `--accent` | `#569aff` | the one color that means this is the one: the active tab, the primary button, a link |
+| `--line` | `#657383` | hairlines and borders, 1px |
+| `--accent` | `#6fa9ff` | the one color that means this is the one: the active tab, the primary button, a link |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
-| `--bad` | `#ff6b79` | an error, a destructive verb |
+| `--bad` | `#ff858d` | an error, a destructive verb |
 | `--note` | `#97dd24` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#e1e5eb` |
-| `--panel` | `#fcfdff` |
-| `--ink` | `#1e2124` |
+| `--bg` | `#dadce0` |
+| `--panel` | `#ffffff` |
+| `--ink` | `#16191c` |
 | `--dim` | `#54595d` |
-| `--line` | `#b6bfc9` |
-| `--accent` | `#1461c7` |
-| `--warn` | `#796200` |
-| `--bad` | `#cb0017` |
-| `--note` | `#467200` |
+| `--line` | `#a5acb3` |
+| `--accent` | `#0b5bc1` |
+| `--warn` | `#725c00` |
+| `--bad` | `#c10015` |
+| `--note` | `#416a00` |
 
 ## Type
 
@@ -410,7 +410,7 @@ terminal's bottom bar opens: tinted towards the accent, with an accent edge
 and a shadow, so it never reads as part of the bar or the page), edge `--line`, text `--ink`
 and `--dim`, status `--accent` / `--warn` / `--bad` / `--note`, buttons
 `--btn` / `--btn-hi`. Twelve schemes repaint the page by swapping the rest of
-them, so a hardcoded hex is a spot the schemes cannot reach. **Good, warning and error are not a scheme's** (`--pass`, `--warn`, `--bad`): one set for every dark scheme and one for every light one, each shade chosen for its half's contrast, so a warning reads the same on any theme. The warning is a warm gold, `#fbbf24` in the dark half (the operator, 23 Nov: warmer than the lemon yellow it was) and a darker gold, `#7d6608`, in the light, AA against the page in both. **A surface tinted with one of the three is mixed over `--ground`**, a neutral no scheme and no space's color moves, with `--ground-ink` on it: mixed over a space's panel, the warning's band read as a dirty olive. A warning's own surface (a band, a banner, the new build's bar) is `--warn-wash` with `--warn-wash-ink` and a `--warn-edge`: in the dark half a faint yellow over `--ground` that the page shows through, the yellow carried by its words and its edge (the operator, 17 Nov: see-through, after a solid yellow had replaced a tint over the space's color that read dirty), and a pale wash in the light half. `test/uniform.mjs` holds the three the same on every scheme in each half and a band's words at AA on its wash, a space's color under it.
+them, so a hardcoded hex is a spot the schemes cannot reach. **Good, warning and error are not a scheme's** (`--pass`, `--warn`, `--bad`): one set for every dark scheme and one for every light one, each shade chosen for its half's contrast, so a warning reads the same on any theme. The warning is a warm gold, `#fbbf24` in the dark half (the operator, 23 Nov: warmer than the lemon yellow it was) and a darker gold, `#725c00`, in the light, AA against the page in both. **A surface tinted with one of the three is mixed over `--ground`**, a neutral no scheme and no space's color moves, with `--ground-ink` on it: mixed over a space's panel, the warning's band read as a dirty olive. A warning's own surface (a band, a banner, the new build's bar) is `--warn-wash` with `--warn-wash-ink` and a `--warn-edge`: in the dark half a faint yellow over `--ground` that the page shows through, the yellow carried by its words and its edge (the operator, 17 Nov: see-through, after a solid yellow had replaced a tint over the space's color that read dirty), and a pale wash in the light half. `test/uniform.mjs` holds the three the same on every scheme in each half and a band's words at AA on its wash, a space's color under it.
 
 **A filled lit surface is `--accent-deep` (mixed from the second color, `--lit`, since 16 Oct), and what sits on it is `--ink`,
 never `--dim`.** The active tab, a primary button, a button that is on, a
@@ -438,11 +438,13 @@ The edge of a filled accent surface, and the tick of a checkbox, is `--accent-mi
 
 **The default scheme fills what is pressed in copper (the operator, 1 Nov: not blue on blue).** Its `--lit` is #ff8f4a, #b8470f in the light half, apart from `--note`, so words, links and information stay blue and never read as a warning; every other scheme's `--lit` is its second color. The mark keeps cerulean wings, in the header too.
 
-**A pass is one green in every scheme (the operator, 16 Oct).** The doctor's dot and its passing checks wear `--pass`, which no scheme swaps (#3fb950, #1a7f37 in the light half), as a warning stays `--warn` and a failure `--bad`: an accent can be orange or purple, and a verdict must not change color with the scheme.
+**A pass is one green in every scheme (the operator, 16 Oct).** The doctor's dot and its passing checks wear `--pass`, which no scheme swaps (#47c056, #00622a in the light half), as a warning stays `--warn` and a failure `--bad`: an accent can be orange or purple, and a verdict must not change color with the scheme.
 
 **In the light half a lit control is a tint, not a block (the operator, 16 Oct: too dark).** `--accent-deep` there is the panel with 16% of the second color, `--accent-mid` (its edge) the color itself and `--on-fill` the ink, which clears AA on the tint in every scheme; the second color as text is the lightest of its hue that holds AA on the page and the panel. **A state that can be good or bad never wears the accent (the operator, 17 Oct: a healthy container read red in a scheme whose accent is red).** Healthy, running, passed, on, a meter with room: `--pass`, the same green in every scheme (darkened in a light half), as the doctor's checks are; a warning `--warn` and a failure `--bad`. The accent and the second color are for what is chosen and what is pressed, never for how a thing is.
 
 **What floats over the page wears `--float` (the operator, 18 Nov: a tour's card read as part of the page).** The tour, the header's pop-outs (the bell's, the doctor's, the gear's), a row's ⋯ menu, a help pop, the phone's More sheet and a toast: the panel a step brighter with a breath of the second color in the dark half, so each scheme keeps its own, and white in the light half, each with `--float-edge`, a firmer edge than `--line`. What sits on it is re-pointed with it (`--btn`, `--btn-hi`, `--sunk` and `--panel` inside it are the float's), so a button still stands off the surface it is on. A dialog is not a float: it has its backdrop, and on a phone it is the whole screen. `test/uniform.mjs` holds it brighter than the panel (white in the light half), the ink and the quiet words on it at AA, and a button on it its own color, on every scheme.
+
+**A card stands on the page, a button stands off its card, and a field is set into it (the operator, 29 Nov: components did not stand off their backgrounds in the dark halves, and the light halves did not look good).** A document's sheet is the page's own color (`--bg`), never the panel's, so a card, a section and a table (`--panel`) are in front of it: 1.6:1 in every dark half (the page at OKLCH lightness .205, the panel at .355, each scheme keeping its hue), and white panels on a cool gray page in every light half (the page at .895 with a breath of the scheme's hue, 1.37:1), with a firmer edge (`--line` at 2.2:1 or better on the panel) and darker ink. A resting button is the panel lightened by 12% in the dark half and darkened by 8% in the light (`--btn`, 18% and 13% under the pointer); a field or a well (`--sunk`) is the panel darkened by 34% and by 7%, and what floats keeps the same steps on its own surface. The page's bars are the page's color: a step darker in the dark half, and in the light half lightened toward the panel, where the page's color over the pane's black had made a gray slab. The marks every scheme shares moved with the surfaces to keep 4.6:1 on every page and panel: `--pass` #47c056 and `--bad` #ff858d in the dark half, `--warn` #725c00 and `--bad` #c10015 in the light. Text stays 7:1 or better on page and panel, and the quiet voice, the accent and the second color 4.5:1 or better on both, in every scheme.
 
 ### shape
 

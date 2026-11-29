@@ -2779,9 +2779,8 @@ body.firstrun #panes{display:none}
 .panes.dockdown .pane.dock .stack{display:block}
 .panes.docked{background:var(--bg)}
 /* ...and the ground the dock uncovers as it slides up is the page's on show
-   (a darker box under the rising dock): a flush page
-   or a notebook stands on the panel, Nostromo's pages on their glass. */
-.panes.docked:has(#pane0 .stack > .doc.on:is(.nbhost,.flush)){background:var(--panel)}
+   (a darker box under the rising dock): every page stands on the page's
+   own color, Nostromo's on their glass. */
 html[data-theme="nostromo"] .panes.docked:has(#pane0 .stack > .doc.on){background:var(--glass)}
 body.booting .panes.dockup .pane.dock{animation:none}
 .panes.dockup .pane.dock .stack{display:block}

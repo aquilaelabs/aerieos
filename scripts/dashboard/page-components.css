@@ -1485,7 +1485,13 @@ details.guards>summary{font:var(--f-note);color:var(--note);cursor:pointer;width
    Scoped through .pane, or `.pane .doc` further down the sheet wins on
    source order at equal specificity and the inset comes back. */
 .pane .doc.nbhost,.pane .doc.flush{padding:0}
-.pane .stack:has(> .doc.on:is(.nbhost,.flush)){background:var(--panel)}
+/* ...and it stands on the page's own color, so what is on it stands off it:
+   painted the panel's, a card and the sheet under it were one color with a
+   hairline between them, in every scheme and both halves, and nothing read
+   as in front of anything. A card, a section and a table are the panel on
+   the page; a button is lighter than its card and a field darker (the
+   skin's --btn and --sunk). */
+.pane .stack:has(> .doc.on:is(.nbhost,.flush)){background:var(--bg)}
 /* The same reading width the notebook's bands take, so a row's controls do
    not end up an ultrawide pane away from the name they act on. */
 .projtab,.dmtab,.fxtab,.doctab{display:block;max-width:var(--doc-w);margin-inline:auto}
@@ -2816,6 +2822,10 @@ body.booting .pane>.skel{margin:0;width:100%;align-self:stretch}
   background:color-mix(in srgb, var(--bg) 92%, transparent);
   border-bottom:var(--hair) solid var(--line);
   font:11px/1.6 var(--mono);color:var(--dim);flex:0 0 auto}
+/* In the light half the page's color over the pane's black made the bar a
+   gray slab darker than anything under it; there it is the page's color
+   lightened toward the panel, a band a step above the page. */
+html[data-mode="light"] .pane .bar{background:color-mix(in srgb, var(--bg) 70%, var(--panel))}
 .pane .bar .x{margin-left:auto;cursor:pointer;padding:2px 7px;border-radius:var(--r-small)}
 .pane .bar button{min-height:22px;padding:2px 8px;font-size:11px}
 /* The terminal's own background color, on the frame itself.

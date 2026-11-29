@@ -988,14 +988,14 @@ await openSect('themes');   // one section open at a time
 await page.selectOption(`${NB} #dsThemePick`, '0');
 await page.waitForSelector(`${NB} [data-dstheme="0"]`, { timeout: 5000 });
 await page.selectOption(`${NB} [data-dstheme="0"] [data-dst="from"]`, 'default');
-await page.waitForFunction(() => document.querySelector('.nb #dst-0-hex-0')?.value === '#172136', null, { timeout: 5000 });
+await page.waitForFunction(() => document.querySelector('.nb #dst-0-hex-0')?.value === '#0d162b', null, { timeout: 5000 });
 await page.selectOption(`${NB} #dsThemePick`, '1');
 await page.waitForSelector(`${NB} [data-dstheme="1"]`, { timeout: 5000 });
 await page.click(`${NB} [data-dstheme="1"] [data-dstrm]`);
 await page.waitForFunction(() => document.querySelector('.nb #dsThemePick')?.options.length === 1, null, { timeout: 5000 });
 await saved();
 const gone = await api(`/api/design?project=${P}`);
-ok(gone.pages.length === 0 && gone.language.themes.length === 1 && gone.language.themes[0].colors[0].hex === '#172136',
+ok(gone.pages.length === 0 && gone.language.themes.length === 1 && gone.language.themes[0].colors[0].hex === '#0d162b',
    'Remove page and Save take the page out, and the language goes back to one theme filled from Default');
 // A project read-only to you reads its design with nothing to press that
 // would change it: the editing buttons are not drawn, the fields are there
