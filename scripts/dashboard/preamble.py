@@ -374,7 +374,16 @@ def design_line(project):
               "(`aerie design file > docs/design-language.md`); the notebook never writes it into the tree by itself. What the "
               "design leaves open and you had to decide (a color it does not name, a page it does not have, "
               "a choice of its language nobody has made) "
-              f"goes back into it with `aerie design save` so it is complete; under the space's dial, {fill}.")
+              f"goes back into it with `aerie design save` so it is complete; under the space's dial, {fill}. "
+              # The design is what keeps a space's pages alike, so both kinds
+              # of ask about a look end in it: one that is out of step is put
+              # right by its rule, and one a person wants different is kept
+              # as that page's own, which no later pass then puts back in line.
+              "When the person points at something out of step with the rest of the space (a gap, an inset, "
+              "a control unlike its siblings: an inconsistency, not a choice of theirs), fix it everywhere it "
+              "stands and read the design for it: follow the rule it has, write the one it lacks, and say "
+              "which it was. When they ask for one page to differ on purpose, that is a rule of that page's "
+              "own: save it under the page in the design, so it is kept and never put back in line.")
 
 
 def _design_dial(project):

@@ -428,6 +428,9 @@ await section("A choice nobody made promises nothing", async () => {
   const told = execFileSync('bash', [`${REPO}/scripts/aerie`, 'preamble'], { encoding: 'utf8',
     env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws`, BB_PROJECT: P } });
+  ok(/something out of step with the rest of the space[^.]*: an inconsistency, not a choice of theirs\), fix it everywhere it stands and read the design for it/.test(told)
+     && /one page to differ on purpose, that is a rule of that page's own: save it under the page in the design/.test(told),
+     `a session on a space with a design is told what an inconsistency ends in (the design's rule, followed or written) and what a page's wanted difference does (that page's own rule)`);
   ok(/This space's notebook holds a design already:/.test(told) && !/Design view is empty/.test(told),
      'aerie preamble, which is what a session is started with, says the same of a designed space');
   await page.selectOption(`${NB} #dst-0-font`, 'system');
