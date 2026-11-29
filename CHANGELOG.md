@@ -129,6 +129,13 @@
 - Flutter installs on a node whose toolchain store is a network share: the node keeps it on its own disk, mounted at its place in the store, where its install waited fifteen minutes and failed because the share refuses the lock Flutter takes (8f5f0c5)
 - Analysis shows a node's scanner findings on an install that still has old reports in the host's /reports folder: an old report of the same file name took the node's out with it, and the page said no report parses (1311ac3)
 - A controller moved by pulling its bundle from the old one's address says where it came from and tells the old controller it landed, where the old controller has no hostname of its own (bf34081)
+- On a phone, the Images and volumes status line is set in with its buttons, a mount's state on a node's Storage is a pill with its reason said once, and an opened line in the Containers list has room over its card (56ef0eb)
+- An install, an update or a removal pressed on the Library or on Installed goes to the node that page shows, where the two pages had been left on different nodes (4b8dea8)
+- aerie map find and show answer for a method named with its class, and who-calls names the right caller after a template nested inside another's (05fe7ef, 2cf0571)
+- The address #/build/entry with no entry named lands on the Library, where it left the page that was on show (e25e023)
+- Secrets still sealed in the older format (git tokens, the settings' secrets, two-factor secrets) are sealed again in the current one at the first start on this release; before, only signing keys were (a38cce1)
+- A browser that drops its connection in the middle of a request no longer writes a traceback into the dashboard's log (aa50b21)
+- A session on a node can use Flutter: it lists and runs it, and what Flutter writes as it runs lands in the session's own layer (7310225)
 
 ### Security
 
