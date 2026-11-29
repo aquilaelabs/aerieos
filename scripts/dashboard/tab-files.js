@@ -42,7 +42,12 @@ function loadFiles(){
     const got = await getJSON("/api/node-files?" + flQuery());
     // A folder asked for since (a click deeper) is what is drawn next.
     if (overtaken()) return false;
-    if (got.error){ fl = {error: got.error}; return; }
+    // A refusal with nothing to draw beside it (no such node, not an
+    // administrator) is the page's one line. A folder that could not be
+    // listed keeps the node's places and the way back up beside what it
+    // says: with only the line, a folder deleted under the page left no
+    // way off it.
+    if (got.error && !got.roots?.length){ fl = {error: got.error}; return; }
     // A root no longer there (a pool exported) gives way to the first one,
     // read next (reading() makes the read this one asks for once it lands).
     if (!root && got.roots?.length){ flRoot = got.roots[0].path; flPath = ""; loadFiles(); return; }
@@ -182,7 +187,7 @@ function renderFilesInto(i){
   const ticked = [...flSel], trash = flInTrash();
   // One bar over the listing: where you are at its left, and at its right
   // the filter and the folder's two actions, or what the ticked rows take.
-  const right = ticked.length
+  const right = fl.error ? "" : ticked.length
     ? `<div class="actbar fxselbar"><span class="said">${ticked.length} selected</span>
         ${ticked.length === 1 && !trash ? `<button type="button" data-fxact="rename">Rename</button>` : ""}
         <button type="button" data-fxact="move">${flTrashTop() ? "Put back" : "Move"}</button>
@@ -201,7 +206,10 @@ function renderFilesInto(i){
   const shown = (fl.entries || []).filter(e => !(flPath === "" && e.name === FL_TRASH) && !(flTrashTop() && e.name.endsWith(FL_NOTE)));
   const nd = shown.filter(e => e.kind === "dir").length, nf = shown.length - nd;
   const count = `${nd} folder${nd === 1 ? "" : "s"}, ${nf} file${nf === 1 ? "" : "s"}`;
-  const body = fl.error ? `<div class="fxnote"><div class="notice bad">${esc(fl.error)}</div></div>`
+  // A folder that is gone (deleted or moved since it was opened) is said as
+  // an empty one is, not as a failure: the crumbs over it lead back up.
+  const body = fl.gone ? `<div class="fxempty">This folder is no longer there.</div>`
+    : fl.error ? `<div class="fxnote"><div class="notice bad">${esc(fl.error)}</div></div>`
     : rows.length ? tblWrap(flTrashTop() ? FL_COLS.map(c => c.label === "Modified" ? {...c, label: "Deleted"} : c) : FL_COLS, rows.map(flLine).join(""), "fxtbl")
     : `<div class="fxempty">${flFilter ? "Nothing here matches the filter." : trash ? "Nothing has been deleted from this place." : "This folder is empty."}</div>`;
   const foot = fl.error ? "" : `<div class="fxfoot">${flTrashTop() ? "What was deleted from this place. Put back returns what is ticked to where it was. " : ""}${

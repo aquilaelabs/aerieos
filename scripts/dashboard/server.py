@@ -9373,7 +9373,9 @@ class Handler(BaseHTTPRequestHandler):
         if root:
             got, status = fileexplorer.act(self._principal(), True, nid, root, "list", path=q.get("path", [""])[0])
             if status != 200:
-                return self._json({**out, "error": got.get("error") or f"the agent answered {status}"}, 200)
+                # `gone`: the folder asked for is not there (deleted or
+                # moved since), which the page says beside the way back up.
+                return self._json({**out, "error": got.get("error") or f"the agent answered {status}", "gone": status == 404}, 200)
             out.update(got)
         return self._json(out)
 

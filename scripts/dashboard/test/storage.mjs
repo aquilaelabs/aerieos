@@ -141,6 +141,49 @@ await section("The group's header follows the nodes on a page that only wears it
   await page.evaluate(() => openStorageTab());
   ok(marked && await says(/^draining/, false), `...and one put back online behind another page reads so when Storage is opened again (${await pill()}, the list marked stale: ${marked})`);
 });
+// The Files page, a folder deleted under it: the listing's refusal came with
+// the node's places and the page dropped them, leaving one red line and no
+// way off it.
+await section("A folder gone under the Files page leaves its places and the way back", async () => {
+  const roots = [{ path: '/mnt/tank', label: 'tank', kind: 'pool' }];
+  const head = { node: minted.id, name: 'diskbox', roots, serves: true, live: true };
+  await page.route('**/api/node-files?*', r => {
+    const q = new URL(r.request().url()).searchParams, path = q.get('path') || '';
+    const body = !q.get('root') ? head
+      : path === 'old' ? { ...head, error: 'no such folder', gone: true }
+      : path === 'shut' ? { ...head, error: 'diskbox did not answer' }
+      : { ...head, entries: [{ name: 'old', kind: 'dir', size: 0, mtime: 1700000000, mode: 'drwxr-xr-x', owner: 'root' }], truncated: false };
+    return r.fulfill({ json: body });
+  });
+  try {
+    await page.evaluate(() => openFilesTab());
+    await page.waitForSelector('.filestab [data-fxopen="old"]', { timeout: 15000, tell: 'the Files page lists the stubbed place, its one folder a row' });
+    const look = () => page.evaluate(() => ({
+      places: [...document.querySelectorAll('.filestab .fxplaces [data-fxroot]')].map(b => b.dataset.fxroot),
+      up: !!document.querySelector('.filestab .fxcrumbs [data-fxgo=""]'),
+      said: document.querySelector('.filestab .fxmain .fxempty, .filestab .fxmain .notice')?.textContent.trim() || '',
+      red: !!document.querySelector('.filestab .fxmain .notice.bad'),
+      acts: document.querySelectorAll('.filestab .flbarend button, .filestab .flbarend input').length,
+      lone: !!document.querySelector('.filestab .doclist > .field > .notice.bad'),
+    }));
+    await page.evaluate(() => flGo(flRoot, 'old'));
+    await page.waitForFunction(() => fl?.error && !readBusy('files'), null, { timeout: 15000 });
+    await page.waitForSelector('.filestab .fxmain .fxempty', { timeout: 15000 });
+    const gone = await look();
+    ok(gone.places.length === 1 && gone.up && /no longer there/.test(gone.said) && !gone.red && !gone.lone && gone.acts === 0,
+       `a folder that is gone is said in its place, the places and the way up still there and nothing offered to do in it (${JSON.stringify(gone)})`);
+    await page.click('.filestab .fxcrumbs [data-fxgo=""]');
+    const back = await page.waitForSelector('.filestab [data-fxopen="old"]', { timeout: 15000 }).then(() => true, () => false);
+    ok(back, '...and the crumb over it leads back to the place');
+    await page.evaluate(() => flGo(flRoot, 'shut'));
+    await page.waitForSelector('.filestab .fxmain .notice.bad', { timeout: 15000 });
+    const shut = await look();
+    ok(shut.places.length === 1 && shut.up && /did not answer/.test(shut.said) && shut.red,
+       `a listing refused for another reason says it in red beside the same places (${JSON.stringify(shut)})`);
+  } finally {
+    await page.unroute('**/api/node-files?*');
+  }
+});
 // The array's parity check: offered where the machine's
 // agent has it, its progress on the running pill, its result a fact.
 await section("The array's parity check", async () => {
