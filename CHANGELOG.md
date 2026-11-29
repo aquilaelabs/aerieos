@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Check for updates on This controller shows what it found at once: the Updates section stayed on its old line, with Update dead, until the page was loaded again (580107e)
+- A controller installed on its own machine knows the newest release again two minutes after a restart: it used to forget it and not ask until its weekly check, so Updates said not checked yet, the bell had no row and the update window nothing to apply (2330382)
+- On the dev channel Updates no longer says no published release beside the dev build it names (e9e5fb2)
+- aerie version follow answers from a session on a node: it ended without a word there, having asked for the space's repositories in a way only the controller could answer (2340502)
+
 ## 0.9.0-dev.6645: 2026-11-29
 
 ### Added
