@@ -14,7 +14,7 @@ each one keeps.
 branch and the node, the session's state as a dot and a word, and its
 actions: **Start agent** (**Open** and the agent's name, in green, while your session
 runs) with the chooser under it, **Shell**, and the rest behind one menu,
-the same menu its card has ([projects.md](projects.md#a-projects-card-and-its-menu)).
+the same menu its card has ([projects.md](projects.md#a-space-s-card)).
 
 **The view strip** under it is two rows: the five groups, and the views of
 the group picked, each group coming back to the view last picked in it.
@@ -33,7 +33,7 @@ bug list lands on it.
 
 **Overview** is the page's first view: the code base, the brief the space
 started from, the rules, what a session is sent (described in
-[sessions.md](sessions.md#telling-a-projects-sessions-about-this-environment)),
+[sessions.md](sessions.md#telling-a-space-s-sessions-about-this-environment)),
 and the **Memories**, what Claude remembers here.
 
 Claude Code keeps memories in `~/.claude/projects/<slug>/memory/`:
@@ -69,7 +69,7 @@ running session is holding what it read then, which is what Save tells it,
 in the one line it spends.
 
 **Settings**, beside Overview in its group, is the space's settings,
-described in [projects.md](projects.md#a-projects-settings).
+described in [projects.md](projects.md#a-space-s-settings).
 
 ## Working in the notebook
 

@@ -128,7 +128,7 @@ in: for one with **no remote at all** it is **Link to a git host**, and
 for one that already has a remote it is the host's settings (**GitHub
 settings**, say): the access token, which credential git reaches for, the
 repository's address, and **Unlink**, all described under
-[An access token for one space](#an-access-token-for-one-project),
+[An access token for one space](#an-access-token-for-one-space),
 [A new address for the same repository](#a-new-address-for-the-same-repository) and
 [Unlinking](#unlinking).
 Linking looks like the bottom of the clone form: the repository's address
