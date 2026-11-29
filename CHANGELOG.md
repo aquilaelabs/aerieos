@@ -24,6 +24,7 @@
 - An approved ask's row in History opens what it okayed: a push's flagged lines, a container's compose file or a release's new notes (e457254)
 - aerie forge owed lists what a repository's git host settings owe its own workflows (a required reviewer on each environment a job is gated by, no repository-level secret standing in for an environment's, a tag ruleset, outside contributors' runs approved first), and aerie version release refuses while one is owed (913cd44)
 - aerie diag log reads the controller's own log whole: the dashboard's output, the boot log or Docker's, this start's or an earlier one, the last lines or those holding some words, redacted as the rest of the diagnostics; on a node, aerie logs reads it the same way (92cc568)
+- A tool pack can say it cannot run from a network share (install.local_disk, one sentence): a node whose toolchain store is a share keeps that tool on its own disk, and an install that times out on such a store names the field (3d9db43)
 
 ### Changed
 
