@@ -122,7 +122,7 @@
 - Dismiss on the bell holds for a release missing its files, a space left beside its repository and a space whose git access went, where those came back on the next read (7038df4)
 - The Containers and VMs pages group by space: a space of several repositories is one group and one chip, each row naming its repository beside the space, where each repository stood apart and was called a space (538b294)
 - A session in a space of several repositories runs the aerie verbs its space allows in another repository's tree too, where the coding agent's own check had refused them (a357339)
-- A folder deleted or moved while the Files page shows it leaves the node's places and the way back up, and says the folder is no longer there, where the page showed one red line and nothing to press (a3f4604)
+- Trash on the Files page, pressed in a place nothing was deleted from yet, says nothing has been deleted there, where it said the files could not be read and left nothing to press; a folder deleted or moved while it is on show keeps the places and the way back up too (415214b, a3f4604)
 
 ### Security
 
