@@ -6517,9 +6517,12 @@ version_follow() {
             || die "$tag is not published yet, so nothing follows it: once its release is out, aerie version follow ($pub)"
         case "$pub" in *"/releases/tag/$tag"*) ;; *) die "$tag is still a draft, so nothing follows it yet: once it is published, aerie version follow" ;; esac
     fi
-    local repos
-    repos="$(BB_PROJECT="$proj" BB_SETTINGS_JSON=1 cmd_settings --json 2>/dev/null \
-        | python3 -c 'import json, sys
+    # Asked as a session asks it, so a node hears the controller's answer:
+    # the space's repositories are the controller's to say.
+    local repos conf
+    conf="$(BB_PROJECT="$proj" "$0" settings --json 2>/dev/null)" \
+        || die "the space's repositories could not be read (aerie settings --json gave no answer), so nothing was done for $tag"
+    repos="$(printf '%s' "$conf" | python3 -c 'import json, sys
 try:
     print("\n".join(json.load(sys.stdin).get("space_repos") or []))
 except ValueError:

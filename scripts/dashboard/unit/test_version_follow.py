@@ -65,6 +65,18 @@ class Follow(unittest.TestCase):
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("no tag v9.9.9 here", p.stdout + p.stderr)
 
+    def test_a_node_the_controller_does_not_answer_says_so(self):
+        # On a node the space's repositories are the controller's to say; when
+        # it gives no answer the verb says that, never ending without a word.
+        env = {"PATH": os.environ["PATH"], "HOME": tempfile.mkdtemp(), **GIT_ENV, "WORKSPACE": str(self.ws),
+               "BUILDERBOT_ROLE": "node", "BB_PROJECT": "alpha", "BB_VERSION_PROJECT": "alpha",
+               "BB_CONTROLLER": "http://127.0.0.1:1", "BB_CONTROLLER_WAIT": "0"}
+        p = subprocess.run(["bash", str(AERIE), "version", "follow", "v1.0.0", "--check"], cwd=str(self.ws / "alpha"),
+                           capture_output=True, text=True, env=env, check=False)
+        self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
+        self.assertIn("the space's repositories could not be read", p.stdout + p.stderr)
+        self.assertNotIn("owes v1.0.0", p.stdout)
+
     def test_the_space_lists_its_repositories_for_the_verb(self):
         p = subprocess.run(["python3", str(HERE.parent.parent / "lib" / "settings-verbs.py"), "show", str(HERE.parent), "alpha"],
                            env={**os.environ, "DASHBOARD_STATE": str(self.state), "BB_SETTINGS_JSON": "1",
