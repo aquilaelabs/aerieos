@@ -124,6 +124,7 @@
 - A session in a space of several repositories runs the aerie verbs its space allows in another repository's tree too, where the coding agent's own check had refused them (a357339)
 - Trash on the Files page, pressed in a place nothing was deleted from yet, says nothing has been deleted there, where it said the files could not be read and left nothing to press; a folder deleted or moved while it is on show keeps the places and the way back up too (415214b, a3f4604)
 - A space's chat no longer shows a coding agent's own subagent report as something you asked: its hand-back was posted under your name, 800 characters of it, and became the session's task line (9bbac5d)
+- Flutter installs on a node whose toolchain store is a network share: the node keeps it on its own disk, mounted at its place in the store, where its install waited fifteen minutes and failed because the share refuses the lock Flutter takes (8f5f0c5)
 
 ### Security
 
