@@ -5318,6 +5318,7 @@ import releasecheck                                              # noqa: E402
 # Update checks on one clock (checks.py): each check's cadence a
 # setting, when it last ran read off its own module, and Check now.
 import checks                                                    # noqa: E402
+import count                                                     # noqa: E402
 
 
 def _own_os():
@@ -5784,6 +5785,7 @@ def _snapshot(who):
         # ...and each update check's cadence and last run, for
         # Controller settings' Update checks.
         "checks": _tpart("status:checks", checks.view) if users.is_admin(who) else None,
+        "count": count.view() if users.is_admin(who) else None,
         "catalog_mirror": catalogmirror.held() if users.is_admin(who) else None,
         # When the catalog's index in use was made and read, said beside it.
         "catalog_index": catalogindex.said(settings.get("catalog_url") or None) if users.is_admin(who) else None,
@@ -15863,6 +15865,13 @@ def wire():
                            channel=lambda: settings.channel_picked() or ("dev" if "-dev." in (image_stamp().get("version") or "") else "normal"),
                            debug=settings.debug_available,
                            draft_token=lambda: _builderbot_repo_token())
+    # This install counted (count.py): its edition, the switch, and whether
+    # this boot went back from an update, as the machine's own node says it.
+    count.configure(state=STATE, version=lambda: image_stamp().get("version") or "",
+                    edition=lambda: "os" if _own_os().get("version") else "bare" if BARE_METAL else "workshop",
+                    on=lambda: settings.get("count_install") is not False,
+                    fell_back=lambda: bool(_own_os().get("fell_back")))
+    give(nodes, update_asked=lambda tag: count.update_asked(tag or releasecheck.newer()))
     checks.configure(state=STATE, settings_mod=settings,
                      last={"images": imagecheck.last_at,
                            "catalog": lambda: int(toolchains._tc_checked or 0)},
@@ -16013,6 +16022,8 @@ def main():
     if BARE_METAL and "internet" not in featuresoff.off():
         releasecheck.start()      # a newer release, asked of GitHub a while after the start, then daily
         backup.start()            # a copy of the state onto the pools after every change
+    if "internet" not in featuresoff.off():
+        count.start()             # this install counted: the release it runs, weekly, and nothing that names it
     artifacts.start()         # every project's dist/ to its newest builds, every few minutes
     if not NODES_DOWN:
         threading.Thread(target=_room_loop, name="room", daemon=True).start()

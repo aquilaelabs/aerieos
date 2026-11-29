@@ -1,8 +1,9 @@
 # Data and privacy
 
 AerieOS is software you run yourself. Everything it keeps stays on your
-controller and your nodes, and nothing is ever sent to AerieOS's authors:
-there is no telemetry, no usage reporting and no account with us. This page
+controller and your nodes, and there is no usage reporting and no account
+with us. One thing is told to AerieOS's authors, unless you switch it off:
+which release an install runs, as a count ([below](#the-count)). This page
 says what an install keeps about the people who use it, what it contacts on
 their behalf, and how to remove it, so whoever runs one can tell their own
 users.
@@ -52,6 +53,29 @@ Only when something is used, and only from your own machines:
   apps, and **the git hosts** you add spaces from.
 - **Each toolchain's vendor**, when one is installed or checked for updates.
 - **Cloudflare's API**, only if you turn on the controller's outside tunnel.
+- **AerieOS's own site**, for the count below, unless it is switched off.
+
+## The count
+
+So that its authors know how many installs a release reaches, and whether
+an update came up, a controller asks one address on `aerieos.org`:
+
+- once a week, with the release it runs and its edition (AerieOS, a
+  controller on a Linux machine, or Aerie Workshop);
+- once on its first start on a release, with the release it came from;
+- once where an update did not come up and the machine went back, with the
+  release that did not come up.
+
+That is all that is sent: no name, no id, nothing of its people, spaces or
+machines, and nothing is read back. The site keeps one line for each ask
+(when, which of the three, the releases and the edition), and its authors
+see the lines as counts. The address an ask comes from reaches the site as
+any request's does and is not kept: the counter writes none, and the
+server in front of it keeps no log of requests. Nothing ties two asks to
+one install.
+
+**Count this install**, under Controller settings, Update checks, switches
+it off, and then nothing is asked. First run says the same before Finish.
 
 ## Removing it
 

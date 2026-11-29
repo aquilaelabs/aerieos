@@ -63,6 +63,10 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
   }
   ok(await page.evaluate(n => document.getElementById('setupFinish').disabled === !n, nodeDone),
      `Finish ${nodeDone ? 'is live with a node answering' : 'waits for a node'} ${where}`);
+  // The one thing an install tells its makers is said before Finish, with where it is switched off.
+  const counted = await page.evaluate(() => document.querySelector('#setupPanel .setfinish .setcount')?.textContent.replace(/\s+/g, ' ') || '');
+  ok(/This install is counted/.test(counted) && /nothing that names it/.test(counted) && /Update checks/.test(counted),
+     `first run says this install is counted, and where that is switched off ${where} (${counted.slice(0, 60)})`);
 
   // ---- the name and email: Save wakes on both, and the profile has them --------
   if (frame.steps[1].state !== 'done'){

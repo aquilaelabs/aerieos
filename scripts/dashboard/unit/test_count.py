@@ -1,0 +1,116 @@
+"""This install counted (count.py): what is asked of the site and when, that
+nothing which names an install rides an ask, that off asks nothing, and
+that the source tree counts nowhere unless a test says where."""
+import http.server
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.parse
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import count  # noqa: E402
+
+DAY = 86400
+
+
+class Site(http.server.BaseHTTPRequestHandler):
+    """A stand-in for the site: every ask kept, answered 204 or as told."""
+    asks = []
+    answer = 204
+
+    def do_GET(self):   # noqa: N802 (the handler's name)
+        Site.asks.append((self.path, dict(self.headers)))
+        self.send_response(Site.answer)
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+class Counted(unittest.TestCase):
+    def setUp(self):
+        Site.asks, Site.answer = [], 204
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+        self.state = tempfile.mkdtemp()
+        self.was = os.environ.get("BB_COUNT_URL")
+        os.environ["BB_COUNT_URL"] = f"http://127.0.0.1:{self.srv.server_address[1]}/cgi-bin/here"
+        self.addCleanup(lambda: os.environ.pop("BB_COUNT_URL", None) if self.was is None else os.environ.__setitem__("BB_COUNT_URL", self.was))
+        self.on, self.fell, self.version = True, False, "0.9.0-dev.6700+abc1234"
+        count.configure(state=self.state, version=lambda: self.version, edition=lambda: "os",
+                        on=lambda: self.on, fell_back=lambda: self.fell)
+
+    def asked(self):
+        return [dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(p).query)) for p, _ in Site.asks]
+
+    def test_a_first_start_arrives_and_then_checks_in_weekly(self):
+        self.assertEqual(count.pass_(now=1000), [("arrived", "0.9.0-dev.6700")])
+        self.assertEqual(self.asked(), [{"what": "arrived", "v": "0.9.0-dev.6700", "e": "os"}])
+        # The arrival stands for that week: nothing more is said for seven days, a restart or not.
+        self.assertEqual(count.pass_(now=1000 + 6 * DAY), [])
+        self.assertEqual(count.pass_(now=1000 + 7 * DAY), [("here", "0.9.0-dev.6700")])
+        self.assertEqual(count.pass_(now=1000 + 8 * DAY), [])
+        self.assertEqual(self.asked()[-1], {"what": "here", "v": "0.9.0-dev.6700", "e": "os"})
+        self.assertEqual(len(Site.asks), 2)
+
+    def test_an_update_arrives_with_the_release_it_came_from(self):
+        count.pass_(now=1000)
+        count.update_asked("v0.9.0-dev.6800")
+        self.version = "0.9.0-dev.6800+def5678"
+        self.assertEqual(count.pass_(now=2000), [("arrived", "0.9.0-dev.6800")])
+        self.assertEqual(self.asked()[-1], {"what": "arrived", "v": "0.9.0-dev.6800", "e": "os", "from": "0.9.0-dev.6700"})
+        with open(os.path.join(self.state, "count.json")) as f:
+            self.assertNotIn("asked", json.load(f))
+
+    def test_an_update_that_went_back_is_said_once_for_the_release_that_did_not_come_up(self):
+        count.pass_(now=1000)
+        count.update_asked("v0.9.0-dev.6800")
+        # Asked for and not yet restarted into: nothing to say.
+        self.assertEqual(count.pass_(now=1500), [])
+        self.fell = True
+        self.assertEqual(count.pass_(now=2000), [("fell-back", "0.9.0-dev.6800")])
+        self.assertEqual(self.asked()[-1], {"what": "fell-back", "v": "0.9.0-dev.6800", "e": "os", "from": "0.9.0-dev.6700"})
+        self.assertEqual(count.pass_(now=3000), [])
+
+    def test_nothing_that_names_an_install_rides_an_ask(self):
+        count.pass_(now=1000)
+        path, headers = Site.asks[0]
+        self.assertEqual(sorted(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(path).query))), ["e", "v", "what"])
+        self.assertEqual(headers.get("User-Agent"), "aerieos-count")
+        self.assertFalse({k.lower() for k in headers} & {"cookie", "authorization", "referer", "x-forwarded-for"})
+        # ...and the commit a build is of is not part of its release.
+        self.assertNotIn("abc1234", path)
+
+    def test_off_asks_nothing_and_keeps_nothing(self):
+        self.on = False
+        count.update_asked("v0.9.0-dev.6800")
+        self.assertEqual(count.pass_(now=1000), [])
+        self.assertEqual(Site.asks, [])
+        self.assertFalse(os.path.exists(os.path.join(self.state, "count.json")))
+
+    def test_an_ask_that_does_not_get_through_is_made_again(self):
+        Site.answer = 503
+        self.assertEqual(count.pass_(now=1000), [])
+        Site.answer = 204
+        self.assertEqual(count.pass_(now=1100), [("arrived", "0.9.0-dev.6700")])
+
+    def test_a_build_that_names_no_release_and_the_tree_without_a_seam_count_nowhere(self):
+        self.version = "an unstamped build"
+        self.assertEqual(count.pass_(now=1000), [])
+        self.version = "0.9.0-dev.6700+abc1234"
+        os.environ.pop("BB_COUNT_URL")
+        self.assertEqual(count.pass_(now=1000), [])
+        self.assertEqual(Site.asks, [])
+
+    def test_the_view_says_on_and_when_it_last_checked_in(self):
+        count.pass_(now=1000)
+        self.assertEqual(count.view(), {"on": True, "release": "0.9.0-dev.6700", "at": 1000})
+
+
+if __name__ == "__main__":
+    unittest.main()

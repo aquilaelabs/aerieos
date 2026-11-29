@@ -866,8 +866,12 @@ const SETTING_GROUPS = [
      return off ? `${off} off` : Object.keys(c).length ? "on" : ""; },
    // The release check is an install that updates itself: not
    // offered on the container edition.
-   fields: CHECK_KINDS.map(([k, label, hint]) => ({key: `check_${k}`, label, type: "select", hint, when: k === "release" ? () => !!state?.bare_metal : undefined,
-     options: [["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["off", "Off: only Check for updates"]]}))},
+   fields: [...CHECK_KINDS.map(([k, label, hint]) => ({key: `check_${k}`, label, type: "select", hint, when: k === "release" ? () => !!state?.bare_metal : undefined,
+     options: [["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["off", "Off: only Check for updates"]]})),
+    // This install counted on AerieOS's site (count.py): said whole here,
+    // since it is the one thing an install tells its makers.
+    {key: "count_install", label: "Count this install", type: "bool",
+     hint: "Once a week this controller tells aerieos.org which release it runs, and once when an update arrives or does not come up, so its makers know how many installs a release reaches. Nothing that names this install, its people or its spaces is sent, and the site keeps no address. Off, nothing is asked."}]},
   // The vetted catalog: where its signed index is read, and a mirror
   // of it imported for a controller that cannot reach it (step 6).
   {key: "catalog", title: "Vetted catalog", intro: catalogIntro, status: catalogStatus,

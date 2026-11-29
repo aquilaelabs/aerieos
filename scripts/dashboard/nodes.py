@@ -5325,6 +5325,9 @@ def node_machine(principal, node_id, hostname="", timezone="", spindown=None):
 # itself and the update is taken from that folder (server._draft_update);
 # None where the tag is no draft it can see. Configured by the server.
 draft_update = lambda principal, node_id, tag, os_image: None  # noqa: E731
+# An update of the controller's own machine asked for, said to the count
+# (count.update_asked, server's): the release named, "" for the newest.
+update_asked = lambda tag: None  # noqa: E731
 
 # How many pushed-out versions stay on the boot menu: settings.os_keep.
 keep_versions = lambda: 3  # noqa: E731
@@ -5380,8 +5383,11 @@ def node_os_update(principal, node_id, release="", from_dir=""):
         d = draft_update(principal, node_id, tag, True)
         if d is not None:
             return d
-    return _queue_system(principal, n, "os-update", {**({"release": tag} if tag else {"from": src}), "keep": keep_versions()}, 3600,
-                         "os-update", {"release": tag, "from": src})
+    r = _queue_system(principal, n, "os-update", {**({"release": tag} if tag else {"from": src}), "keep": keep_versions()}, 3600,
+                      "os-update", {"release": tag, "from": src})
+    if tag and not r.get("error"):
+        update_asked(tag)
+    return r
 
 
 def on_stick():
@@ -5533,8 +5539,11 @@ def node_controller_update(principal, node_id, release=""):
         d = draft_update(principal, node_id, tag, False)
         if d is not None:
             return d
-    return _queue_system(principal, n, "controller-update", {"release": tag} if tag else {}, 3600,
-                         "controller-update", {"release": tag})
+    r = _queue_system(principal, n, "controller-update", {"release": tag} if tag else {}, 3600,
+                      "controller-update", {"release": tag})
+    if not r.get("error"):
+        update_asked(tag)
+    return r
 
 
 def node_lockdown(principal, node_id):

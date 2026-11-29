@@ -192,4 +192,6 @@ The machines that do the work ([machines.md](machines.md), [nodes.md](nodes.md))
 - **Upgrades** between releases carried forward automatically, with a backup
   first and a clear refusal on an unsupported jump ([install.md](install.md#upgrading)).
 - **Settings**, logs and diagnostics on the Controller group's Settings page.
-- **Nothing is sent to us**: no telemetry ([privacy.md](privacy.md)).
+- **Nothing of yours is sent to us**: no usage reporting and no account. An
+  install is counted (the release it runs, once a week, nothing that names
+  it) unless you switch that off ([privacy.md](privacy.md#the-count)).

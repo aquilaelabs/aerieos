@@ -154,6 +154,9 @@ KEYS = {
     # an administrator says otherwise; Check now beside each runs it at once.
     **{f"check_{k}": {"default": "weekly", "kind": "choice", "applied": "now", "choices": ["daily", "weekly", "monthly", "off"]}
        for k in checks.KINDS},
+    # This install counted on AerieOS's site (count.py): the release it runs,
+    # once a week, and nothing that names it. On unless switched off.
+    "count_install": {"default": True, "kind": "bool", "applied": "now"},
     "update_hour": {"default": 4, "kind": "number", "min": 0, "max": 23, "applied": "now"},
     # How many versions an update pushes out of its slot stay on the boot
     # menu, 0 for none; AerieOS alone.
