@@ -25,6 +25,7 @@ subject_fn = None       # ...and its subject: what is signed with a value of the
 audit_fn = None         # db.audit(principal, what, detail, params)
 SCREEN_PORT = 7684
 OPS = ("list", "read", "write", "mkdir", "rename", "delete")
+TRASH = ".aerieos-trash"    # where a place's deletes go, as the agent's files.TRASH names it
 
 
 def configure(*, node, host, key, audit, screen_port=7684, connect=None, subject=None):
@@ -203,6 +204,11 @@ def act(principal, admin, node_id, root, op, path="", name="", dest=""):
         return {"error": "a name is needed, without a slash"}, 400
     spec = {"op": op, "root": str(root).rstrip("/"), "path": str(path or ""), "name": str(name or ""), "dest": str(dest or "")}
     out, status = call(tg, spec)
+    # A place's trash before anything was deleted there: the folder is made
+    # by the first delete, so none yet is an empty trash, not a folder gone
+    # (the Trash button showed "no such folder" on every place until one).
+    if op == "list" and status == 404 and spec["path"].strip("/") == TRASH:
+        return {"entries": [], "truncated": False}, 200
     if op != "list" and status == 200 and audit_fn:
         audit_fn(principal, f"files-{op}", f"{(tg.get('node') or {}).get('name')}:{root}/{str(path).lstrip('/')}"[:120],
                  {"name": name, "dest": dest})

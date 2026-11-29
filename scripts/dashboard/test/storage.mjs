@@ -152,6 +152,7 @@ await section("A folder gone under the Files page leaves its places and the way 
     const body = !q.get('root') ? head
       : path === 'old' ? { ...head, error: 'no such folder', gone: true }
       : path === 'shut' ? { ...head, error: 'diskbox did not answer' }
+      : path === '.aerieos-trash' ? { ...head, entries: [], truncated: false }
       : { ...head, entries: [{ name: 'old', kind: 'dir', size: 0, mtime: 1700000000, mode: 'drwxr-xr-x', owner: 'root' }], truncated: false };
     return r.fulfill({ json: body });
   });
@@ -175,6 +176,13 @@ await section("A folder gone under the Files page leaves its places and the way 
     await page.click('.filestab .fxcrumbs [data-fxgo=""]');
     const back = await page.waitForSelector('.filestab [data-fxopen="old"]', { timeout: 15000 }).then(() => true, () => false);
     ok(back, '...and the crumb over it leads back to the place');
+    // Trash where nothing was deleted yet: the controller answers an empty
+    // one (fileexplorer.act), and the page says so.
+    await page.click('.filestab .fxplaces .fxtrash');
+    await page.waitForFunction(() => flInTrash() && !fl?.error && !readBusy('files'), null, { timeout: 15000 });
+    const bin = await look();
+    ok(/Nothing has been deleted from this place/.test(bin.said) && !bin.red && bin.places.length === 1,
+       `Trash in a place nothing was deleted from says so (${JSON.stringify(bin)})`);
     await page.evaluate(() => flGo(flRoot, 'shut'));
     await page.waitForSelector('.filestab .fxmain .notice.bad', { timeout: 15000 });
     const shut = await look();

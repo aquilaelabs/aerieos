@@ -109,6 +109,19 @@ class Files(unittest.TestCase):
             up.close()
             self.assertEqual((status, rest, hdr["x-size"]), (200, want, "11"))
 
+    def test_a_place_nothing_was_deleted_from_has_an_empty_trash(self):
+        self.assertEqual(fileexplorer.TRASH, self.files.TRASH, "the controller and the agent name the trash alike")
+        self.assertFalse(os.path.exists(os.path.join(self.pool, fileexplorer.TRASH)))
+        self.assertEqual(self.act("list", path=fileexplorer.TRASH), ({"entries": [], "truncated": False}, 200))
+        # ...and any other folder that is not there is still said gone.
+        got, status = self.act("list", path="media/never")
+        self.assertEqual((status, got.get("error")), (404, "no such folder"))
+        # Once something is deleted the trash is the folder itself.
+        self.assertEqual(self.act("delete", path="media/a.txt")[1], 200)
+        got, status = self.act("list", path=fileexplorer.TRASH)
+        self.assertEqual(status, 200, got)
+        self.assertEqual(len([e for e in got["entries"] if not e["name"].endswith(".aerieos-from")]), 1)
+
     def test_an_upload_a_folder_a_rename_and_a_delete(self):
         tg = fileexplorer._target(True, "n_1", self.pool)
         body = os.urandom(3 << 20)
