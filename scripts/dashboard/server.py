@@ -2338,12 +2338,29 @@ _ARG_OWNER = re.compile(r"^u:[^:]*:")
 # picked for this session. Read here and taken off before the proxy,
 # since bb-tty on the node reads the argument's tail by suffix (:r:, :b:)
 # and would take the node for part of the project's name.
-_ARG_NODE = re.compile(r":n:([A-Za-z0-9_-]+)")
+# A suffix and nothing else: at the argument's end or before another
+# one-letter suffix. Found anywhere, `claude:n:x:victim` was checked as the
+# space n and sent on, with `:n:x` taken off, as the space victim.
+_ARG_NODE = re.compile(r":n:([A-Za-z0-9_-]+)(?=$|:[a-z]:)")
 
 
 def _arg_node(arg):
     m = _ARG_NODE.search(arg or "")
     return m.group(1) if m else ""
+
+
+def term_args_refused(args):
+    """Why a terminal request's `arg`s are not one argument the door can
+    hold to, or "": more than one (the door reads the first and each was
+    stamped and sent, a session token minted for the space each named), or
+    one whose space is another once its node is taken off, which is how it
+    is sent."""
+    if len(args) > 1:
+        return "a terminal takes one argument"
+    arg = _ARG_OWNER.sub("", args[0]) if args else ""
+    if arg and _arg_project(_ARG_NODE.sub("", arg)) != _arg_project(arg):
+        return "that terminal's argument names a node where its space belongs"
+    return ""
 
 
 # `ctr:NAME:INSTANCE:CONTAINER`: a shell inside one container of a dev
@@ -7997,6 +8014,8 @@ class Handler(BaseHTTPRequestHandler):
         dims = {k: termws.term()._dim((q.get(k) or [""])[0], d) for k, d in (("cols", 80), ("rows", 24))}
         if self._ws_refused():
             return None
+        if (odd := term_args_refused(q.get("arg", []))):
+            return self._json({"error": odd}, 400)
         # A log, read-only and followed: no program runs.
         if _term_arg(args).startswith("log:"):
             return self._log_own(_term_arg(args), args, dims)
