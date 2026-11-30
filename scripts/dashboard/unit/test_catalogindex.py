@@ -99,6 +99,23 @@ class Index(unittest.TestCase):
         catalogindex.FRESH_PUB_FILE = os.path.join(self.d, "none.pub")
         self.assertEqual(catalogindex.doctor_lines("https://mirror.example/", now=until + 60), [], "an install shipping no freshness key asks for none")
 
+    def test_the_doctor_says_a_catalog_that_could_not_be_taken(self):
+        # No answer, or a signature that does not hold: the Library shows
+        # what was kept, or nothing, so the Doctor is where the why is said.
+        was = dict(catalogindex._cache)
+        self.addCleanup(lambda: (catalogindex._cache.clear(), catalogindex._cache.update(was)))
+        catalogindex._cache.update(at=0.0, index=None, error="", missed={})
+        self.assertEqual(catalogindex.doctor_lines("https://down.example/"), [])
+
+        def nothing(u):
+            raise OSError("no route to host")
+        got = catalogindex.index("https://down.example/", fresh=True, opener=nothing)
+        self.assertIn("did not answer", got["error"])
+        lines = catalogindex.doctor_lines("https://down.example/")
+        self.assertEqual([ln["level"] for ln in lines], ["warn"])
+        self.assertIn("the vetted catalog could not be taken: the catalog did not answer", lines[0]["text"])
+        self.assertEqual(catalogindex.doctor_lines("https://other.example/"), [], "another address's trouble is not this one's")
+
     def test_an_older_signed_index_is_refused_and_the_kept_one_still_answers(self):
         # Whoever can answer at the catalog's address can serve an index the
         # maintainers signed once and have replaced since: its signature is

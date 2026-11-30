@@ -148,15 +148,27 @@ def doctor_lines(url=None, now=None):
     (fresh_until), on an install that ships the freshness key: a mirror or
     something on the way may be holding a newer one back. [] otherwise, and
     for an imported mirror's, which is offline by its nature."""
+    # The last ask of this address that failed (no answer, a signature that
+    # does not hold, an index made before the one kept): said once here for
+    # the install, since the Library shows what was kept, or nothing, with no
+    # place of its own for why.
+    out = []
+    base = (url or DEFAULT_URL).rstrip("/") + "/"
+    with _lock:
+        miss = dict(_cache.get("missed") or {})
+    if miss.get("base") == base and miss.get("error"):
+        out.append({"level": "warn", "text": f"the vetted catalog could not be taken: {miss['error']}"[:300],
+                    "detail": "the Library offers what the last index that held listed, or nothing where none was kept; "
+                              "Check under Controller settings asks again"})
     idx = known(url)
     if not _fresh_keys() or not idx or not int(idx.get("fetched_at") or 0):
-        return []
+        return out
     until = int(idx.get("fresh_until") or ((made(idx) or 0) + FRESH_GRACE_S))
     now = time.time() if now is None else now
     if now <= until:
-        return []
-    return [{"level": "warn", "text": f"the vetted catalog has not said its index is current since {time.strftime('%d %b', time.gmtime(until))}",
-             "detail": "a mirror or something between this install and the catalog may be holding a newer index back; Check under Controller settings asks again"}]
+        return out
+    return [*out, {"level": "warn", "text": f"the vetted catalog has not said its index is current since {time.strftime('%d %b', time.gmtime(until))}",
+                   "detail": "a mirror or something between this install and the catalog may be holding a newer index back; Check under Controller settings asks again"}]
 
 
 def _pin(p, own=True):
