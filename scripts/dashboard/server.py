@@ -15877,6 +15877,9 @@ def wire():
     # What a space's environments deploy on a push and on a release.
     give(gitrelay, after_push=lambda project, refs, uid: _deploy_on(project, "push", refs, uid, _name_of_uid(uid) if uid else "", True))
     give(version, RELEASED=lambda project, tag, sha: _deploy_on(project, "release", {tag: sha}, "", "", False))
+    # In this process a space's tree is a session's to write: every git the
+    # version and release code asks goes through the guard.
+    give(version, GUARD=gitview)
     pushscan.configure(state=STATE, write_json=write_json)
     bbrelay.configure(users=users, projects=projects, prefs=prefs, gitrelay=gitrelay, registry=registry,
                       WORKSPACE=WORKSPACE, STATE=STATE, phone=phone, pushscan=pushscan, forgeaccess=forgeaccess)

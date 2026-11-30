@@ -277,6 +277,80 @@ def _git_stamp(tree):
         return None
 
 
+# The controller's guarded git (git.py), given by the server alone. With it,
+# nothing here runs git in a tree: a read goes through the controller's own
+# git dir and a write through its write dir, so the tree's hooks, programs
+# and rewrites, which a session of the space writes, are not the dashboard's
+# to obey. Without it this is a session's own process (aerie version asked
+# from its tree, as its own account), and git runs in the tree as it always
+# has: the tree's config is the asker's own.
+GUARD = None
+
+# What changes the repository or reaches a remote to change one, by git's
+# own word for it; everything else is a read.
+_WRITES = frozenset(("add", "commit", "merge", "checkout", "cherry-pick", "fetch", "reset", "rm", "mv", "init",
+                     "branch", "push"))
+# ...and of those, the ones with no business in the tree's index.
+_NO_INDEX = frozenset(("fetch", "push", "tag", "branch"))
+
+
+def _verb(args):
+    """git's own word in `args`, past any leading -c KEY=VALUE."""
+    a = list(args)
+    while len(a) >= 2 and a[0] == "-c":
+        a = a[2:]
+    return a[0] if a else ""
+
+
+def _writes(args):
+    v = _verb(args)
+    if v == "tag":
+        return not ({"-l", "--list", "--points-at"} & set(args))
+    return v in _WRITES
+
+
+def _ran(tree, args, timeout=10, env=None):
+    """One git about `tree` as subprocess leaves it (returncode, stdout,
+    stderr), or None where none was run: through the guard where the server
+    gave one, in the tree itself in a session's own process."""
+    if GUARD is None:
+        try:
+            return subprocess.run(["git", "-C", str(tree), *args], capture_output=True, text=True, timeout=timeout,
+                                  check=False, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", **(env or {})})
+        except (OSError, subprocess.SubprocessError):
+            return None
+    if _verb(args) == "worktree":
+        return None                       # the guard's own to make (worktree_make): never a checkout by the tree's rules
+    if _writes(args):
+        r = GUARD.run(tree, *args, env=env, timeout=timeout, index=_verb(args) not in _NO_INDEX)
+        return subprocess.CompletedProcess(list(args), r["code"], r["out"], r["out"] if r["code"] else "")
+    return GUARD.read_run(tree, *args, timeout=timeout, env=env)
+
+
+def yes(project, *args, timeout=30):
+    """Whether a git question answers yes (exit 0), asked once: a no is an
+    answer, not a failure to try again."""
+    r = _ran(root(project), args, timeout=timeout)
+    return r is not None and r.returncode == 0
+
+
+def _cfg(project, key, value=None, unset=False):
+    """A key of the repository's own config read (its value or ""), set, or
+    taken out: a file's words, where the server gave the guard."""
+    tree = root(project)
+    if GUARD is None:
+        if unset:
+            return _git(project, "config", "--unset", key) is not None
+        if value is None:
+            return (_git(project, "config", key) or "").strip()
+        return _git(project, "config", key, value) is not None
+    if unset:
+        return GUARD.config_unset(tree, key)["code"] == 0
+    if value is None:
+        return (GUARD.config_get(tree, key) or "").strip()
+    return GUARD.config_set(tree, key, value)["code"] == 0
+
+
 def _git(project, *args, timeout=10, env=None):
     """One git command in the project, or None if it failed.
 
@@ -305,13 +379,7 @@ def _git(project, *args, timeout=10, env=None):
     # A read about history that fails is tried once more: a push landing in
     # the tree that moment fails it, and once was said as no history at all.
     for attempt in range(2 if keep else 1):
-        try:
-            r = subprocess.run(["git", "-C", tree, *args],
-                               capture_output=True, text=True,
-                               timeout=timeout, check=False,
-                               env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", **(env or {})})
-        except (OSError, subprocess.SubprocessError):
-            r = None
+        r = _ran(tree, args, timeout=timeout, env=env)
         if r is not None and r.returncode == 0:
             out = r.stdout.strip()
             break
@@ -451,7 +519,7 @@ def line(project):
     b = branch_of(project)
     if not b:
         return ""
-    said = (_git(project, "config", f"branch.{b}.bbline") or "").strip()
+    said = _cfg(project, f"branch.{b}.bbline")
     if _VER.fullmatch(said):
         return said
     m = LINE_RE.search(b)
@@ -460,7 +528,7 @@ def line(project):
 
 def line_of(project, branch):
     """The line another branch works toward, as line() reads this one's."""
-    said = (_git(project, "config", f"branch.{branch}.bbline") or "").strip()
+    said = _cfg(project, f"branch.{branch}.bbline")
     if _VER.fullmatch(said):
         return said
     m = LINE_RE.search(branch)
@@ -585,9 +653,9 @@ def set_line(project, version):
     if v and not _VER.fullmatch(v):
         return {"error": f"{version!r} is not a version: a line is X.Y.Z, as 0.7.0"}
     if v:
-        ok = _git(project, "config", f"branch.{b}.bbline", v) is not None
+        ok = _cfg(project, f"branch.{b}.bbline", v)
     else:
-        _git(project, "config", "--unset", f"branch.{b}.bbline")
+        _cfg(project, f"branch.{b}.bbline", unset=True)
         ok = True
     return {"ok": ok, "branch": b, "line": line(project)} if ok else {"error": "git would not keep it"}
 
@@ -1109,14 +1177,12 @@ def _judged(project, env=None, remote=True):
     branch = branch_of(project)
     if not remote or _git(project, "remote", "get-url", "origin") is None:
         return sha, branch, ""
-    try:
-        r = subprocess.run(["git", "-C", str(root(project)), *_creds_c(project), "ls-remote", "--heads", "origin"],
-                           capture_output=True, text=True, timeout=60, check=False,
-                           env={**os.environ, **(env or {})})
+    r = _ran(root(project), [*_creds_c(project), "ls-remote", "--heads", "origin"], timeout=60, env=env)
+    if r is None:
+        said, failed = "git could not be run here", True
+    else:
         said = "" if r.returncode == 0 else (r.stderr or r.stdout or "").strip()
         failed = r.returncode != 0
-    except (OSError, subprocess.SubprocessError) as e:
-        said, failed = str(e), True
     if failed:
         # Never a credential: a URL with one in it is cut to its host.
         said = re.sub(r"(https?://)[^@/\s]*@", r"\1", said)[-300:]
@@ -1143,9 +1209,7 @@ def _judged(project, env=None, remote=True):
     # Which is ahead of which: origin's commit is fetched first where this
     # tree has never heard of it, so "moved past" is not said as "apart".
     if _git(project, "cat-file", "-e", f"{there}^{{commit}}") is None:
-        with contextlib.suppress(OSError, subprocess.SubprocessError):
-            subprocess.run(["git", "-C", str(root(project)), *_creds_c(project), "fetch", "--quiet", "origin", branch],
-                           capture_output=True, text=True, timeout=120, check=False, env={**os.environ, **(env or {})})
+        _ran(root(project), [*_creds_c(project), "fetch", "--quiet", "origin", branch], timeout=120, env=env)
     if _git(project, "merge-base", "--is-ancestor", there, sha) is not None:
         n = int(_git(project, "rev-list", "--count", f"{there}..{sha}") or 0)
         return "", "", (f"{n} commit{'s' if n != 1 else ''} here {'are' if n != 1 else 'is'} not pushed to origin's {branch}: "
@@ -1169,24 +1233,32 @@ def _commit_tree(project, sha, branch):
     main = WORKSPACE / project
     d = Path(tempfile.mkdtemp(prefix="aerie-release-"))
     tree = d / "tree"
-    run = dict(capture_output=True, text=True, check=False, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
     try:
-        try:
-            r = subprocess.run(["git", "-C", str(main), "-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach",
-                                "--force", str(tree), sha], timeout=600, **run)
-        except (OSError, subprocess.SubprocessError) as e:
-            raise _NoTree(str(e)) from e
-        if r.returncode != 0:
-            raise _NoTree((r.stderr or r.stdout or "git made no worktree").strip()[-300:])
+        if GUARD is not None:
+            # The guard's own way: the repository is told of the worktree
+            # with nothing checked out, and its files are written through
+            # the controller's git dir, so no filter or hook the space's
+            # repository names is run to make it.
+            made = GUARD.worktree_make(main, tree, sha)
+            if made["code"] != 0:
+                raise _NoTree((made["out"] or "git made no worktree").strip()[-300:])
+        else:
+            r = _ran(main, ["-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", "--force", str(tree), sha], timeout=600)
+            if r is None:
+                raise _NoTree("git could not be run in this space's repository")
+            if r.returncode != 0:
+                raise _NoTree((r.stderr or r.stdout or "git made no worktree").strip()[-300:])
         _judging.tree = (project, tree, branch)
         yield tree
     finally:
         _judging.tree = None
-        with contextlib.suppress(OSError, subprocess.SubprocessError):
-            subprocess.run(["git", "-C", str(main), "worktree", "remove", "--force", str(tree)], timeout=120, **run)
-        shutil.rmtree(d, ignore_errors=True)
-        with contextlib.suppress(OSError, subprocess.SubprocessError):
-            subprocess.run(["git", "-C", str(main), "worktree", "prune"], timeout=60, **run)
+        if GUARD is not None:
+            shutil.rmtree(d, ignore_errors=True)
+            GUARD.worktree_prune(main)
+        else:
+            _ran(main, ["worktree", "remove", "--force", str(tree)], timeout=120)
+            shutil.rmtree(d, ignore_errors=True)
+            _ran(main, ["worktree", "prune"], timeout=60)
 
 
 def _of_the_commit(fn, project, env, remote, *a, **k):
@@ -1457,13 +1529,8 @@ def _creds_c(project):
 
 def _remote_has_tag(project, name, env=None):
     """Whether origin carries the tag `name`."""
-    try:
-        r = subprocess.run(["git", "-C", str(root(project)), *_creds_c(project), "ls-remote", "--tags", "origin",
-                            f"refs/tags/{name}"],
-                           capture_output=True, text=True, timeout=60, check=False, env={**os.environ, **(env or {})})
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return r.returncode == 0 and f"refs/tags/{name}" in r.stdout
+    r = _ran(root(project), [*_creds_c(project), "ls-remote", "--tags", "origin", f"refs/tags/{name}"], timeout=60, env=env)
+    return r is not None and r.returncode == 0 and f"refs/tags/{name}" in r.stdout
 
 
 def release(project, comp="", env=None, may_push=True, push=True, dev=False, pre=""):
@@ -1678,12 +1745,9 @@ def _push_branch(project, env=None):
     branch = branch_of(project)
     if not branch:
         return "this tree is on no branch"
-    try:
-        r = subprocess.run(["git", "-C", str(root(project)), *_creds_c(project), "push", "origin",
-                            f"HEAD:refs/heads/{branch}"], capture_output=True, text=True, timeout=120,
-                           check=False, env={**os.environ, **(env or {})})
-    except (OSError, subprocess.SubprocessError) as e:
-        return str(e)
+    r = _ran(root(project), [*_creds_c(project), "push", "origin", f"HEAD:refs/heads/{branch}"], timeout=120, env=env)
+    if r is None:
+        return "git could not be run here"
     if r.returncode == 0:
         return ""
     return re.sub(r"(https?://)[^@/\s]*@", r"\1", (r.stderr or r.stdout or "the push failed").strip())[-300:]
@@ -1697,14 +1761,12 @@ def _push_tag(project, name, out, env=None):
     cfg = _creds_c(project)
     # git's own words when it fails: "the push failed" alone left the
     # person guessing between the network, the credential and the remote.
-    try:
-        r = subprocess.run(["git", "-C", str(root(project)), *cfg, "push", "origin", f"refs/tags/{name}"],
-                           capture_output=True, text=True, timeout=120, check=False,
-                           env={**os.environ, **(env or {})})
+    r = _ran(root(project), [*cfg, "push", "origin", f"refs/tags/{name}"], timeout=120, env=env)
+    if r is None:
+        said, failed = "git could not be run here", True
+    else:
         said = "" if r.returncode == 0 else (r.stderr or r.stdout or "").strip()
         failed = r.returncode != 0
-    except (OSError, subprocess.SubprocessError) as e:
-        said, failed = str(e), True
     if failed:
         # Never a credential: a URL with one in it is cut to its host.
         said = re.sub(r"(https?://)[^@/\s]*@", r"\1", said)[-400:]

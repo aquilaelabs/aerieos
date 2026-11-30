@@ -35,6 +35,7 @@ _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.insert(0, _here)
 import devapp  # noqa: E402
+import git as gitview  # noqa: E402
 import relocate  # noqa: E402
 import statefile  # noqa: E402
 
@@ -135,15 +136,16 @@ def sync_work_tree(project, instance):
         if not ours:
             return f"{at.name} is a folder of its own here, not {instance}'s build tree: rename the instance or that folder"
         shutil.rmtree(at, ignore_errors=True)
-        devapp._run(["git", "-C", str(repo), "worktree", "prune"], timeout=60)
+        gitview.worktree_prune(repo)
+    # Through the guarded git, never git in the space's tree: a checkout
+    # there runs the filters and hooks the tree's own config names, as the
+    # dashboard's account.
     if not at.exists():
-        r = devapp._run(["git", "-C", str(repo), "worktree", "add", "--force",
-                         "--detach", str(at), ref], timeout=120)
+        r = gitview.worktree_make(repo, at, ref, timeout=600)
         if r["code"] != 0:
             return f"could not make a worktree at {ref}: " + devapp._why_not(r["out"])
     else:
-        r = devapp._run(["git", "-C", str(at), "checkout", "--force", "--detach", ref],
-                        timeout=120)
+        r = gitview.worktree_put(at, ref, timeout=600)
         if r["code"] != 0:
             return f"could not put the build tree on {ref}: " + devapp._why_not(r["out"])
     try:

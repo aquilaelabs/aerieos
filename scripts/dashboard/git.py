@@ -236,8 +236,6 @@ def _own(repo, write=False):
     try:
         import gitrelay                                    # noqa: PLC0415
         common, gitdir = _layout(repo)
-        if write and gitdir != common:
-            raise Unsafe(f"{repo} is a worktree, which the dashboard reads and does not write")
         d = _mirrors() / (hashlib.sha256(str(gitdir).encode()).hexdigest()[:16] + (".w" if write else ""))
         for sub in ("refs/heads", "refs/tags", "objects/info", "hooks"):
             (d / sub).mkdir(parents=True, exist_ok=True)
@@ -249,7 +247,9 @@ def _own(repo, write=False):
             for sub in ("heads", "tags", "remotes"):
                 shutil.rmtree(d / "refs" / sub, ignore_errors=True)
             (d / "refs" / "heads").mkdir(parents=True, exist_ok=True)
-            _carry(common, d)
+            # A merge in progress is the tree's own: a worktree's is in its
+            # own folder of the repository, not in the repository's.
+            _carry(gitdir, d)
         # The tree's remotes and upstreams, which the view reports and which sit
         # in config beside the dangerous keys. `git config --file` is a plain
         # file read that runs nothing. Only these two prefixes: every other key
@@ -431,11 +431,11 @@ def _in_tree(repo, hooks, *args, stdin=None):
     `reference-transaction` hook on an update, and that hook is the tree's.
     """
     try:
-        r = subprocess.run(["git", f"--git-dir={Path(repo) / '.git'}",
+        r = subprocess.run(["git", f"--git-dir={_layout(repo)[1]}",
                             "-c", f"core.hooksPath={hooks}", *args],
                            input=stdin, capture_output=True, text=True,
                            timeout=30, check=False)
-    except (OSError, subprocess.SubprocessError) as e:
+    except (OSError, subprocess.SubprocessError, Unsafe) as e:
         return str(e)
     return "" if r.returncode == 0 else ((r.stderr or r.stdout or "").strip() or "git failed")
 
@@ -453,7 +453,7 @@ def _apply(repo, d, before, head_before, ups_before=None):
             # `git config --file` edits a file and runs nothing, which is why
             # the tree's config is safe to write even though it is not safe to
             # obey.
-            subprocess.run(["git", "config", "--file", str(Path(repo) / ".git" / "config"),
+            subprocess.run(["git", "config", "--file", str(_layout(repo)[0] / "config"),
                             key, val], capture_output=True, timeout=10, check=False)
     after = _refs_of(d)
     lines = [f"update {n} {oid} {before.get(n, ZERO)}"
@@ -467,7 +467,7 @@ def _apply(repo, d, before, head_before, ups_before=None):
         said.append(_in_tree(repo, d / "hooks",
                              *(["symbolic-ref", "HEAD", head_after] if head_after.startswith("refs/")
                                else ["update-ref", "--no-deref", "HEAD", head_after])))
-    _carry(d, Path(repo) / ".git")
+    _carry(d, _layout(repo)[1])
     return "; ".join(s for s in said if s)
 
 
@@ -480,10 +480,10 @@ def _tree_drivers(repo, merging=False):
     git-lfs lives in the system config, which is not a tree's to write.
     """
     try:
-        got = subprocess.run(["git", "config", "--file", str(Path(repo) / ".git" / "config"),
+        got = subprocess.run(["git", "config", "--file", str(_layout(repo)[0] / "config"),
                               "--name-only", "--get-regexp", r"^(filter|merge)\."],
                              capture_output=True, text=True, timeout=10, check=False)
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, Unsafe):
         return []
     return sorted({k for k in (got.stdout or "").split()
                    if FILTERS.match(k) or (merging and MERGERS.match(k))})
@@ -572,12 +572,22 @@ def unsafe(repo):
     return ""
 
 
+def _config_path(repo):
+    """The repository's config as a plain file to read, or None: a tree's
+    own .git/config, and for a worktree its repository's."""
+    try:
+        f = _layout(repo)[0] / "config"
+    except Unsafe:
+        return None
+    return None if f.is_symlink() or not f.is_file() else f
+
+
 def config_get(repo, key, every=False):
     """A key of the tree's own .git/config, read as a file: nothing of the
     repository is evaluated and nothing it names is run. "" (or []) where
     it is not set or there is no such file."""
-    f = Path(repo) / ".git" / "config"
-    if f.is_symlink() or not f.is_file():
+    f = _config_path(repo)
+    if f is None:
         return [] if every else ""
     try:
         r = subprocess.run(["git", "config", "--file", str(f), "--no-includes", "--get-all" if every else "--get", key],
@@ -594,7 +604,7 @@ def _config_file(repo):
     Unsafe where there is one this process does not write into."""
     if _own(repo) is None:
         return None
-    f = Path(repo) / ".git" / "config"
+    f = _layout(repo)[0] / "config"
     if f.is_symlink() or (f.exists() and not f.is_file()):
         raise Unsafe("its config is not a plain file")
     return f
@@ -631,10 +641,17 @@ def config_set(repo, key, *values):
     return r
 
 
+def config_unset(repo, key):
+    """A key of the tree's own config taken out, every value of it; a key
+    that was not there is no failure. {code, out}."""
+    r = _config_edit(repo, "--unset-all", key)
+    return {"code": 0, "out": ""} if r["code"] == 5 else r
+
+
 def remotes(repo):
     """The names of the remotes the tree's config holds, read as a file."""
-    f = Path(repo) / ".git" / "config"
-    if f.is_symlink() or not f.is_file():
+    f = _config_path(repo)
+    if f is None:
         return []
     try:
         r = subprocess.run(["git", "config", "--file", str(f), "--no-includes", "--name-only", "--get-regexp", r"^remote\..+\.url$"],
@@ -675,6 +692,62 @@ def remote_remove(repo, name):
             _config_edit(repo, "--unset-all", key)
             _config_edit(repo, "--unset-all", key[:-len("remote")] + "merge")
     return {"code": 0, "out": ""}
+
+
+def _tree_git(repo, *args, timeout=120):
+    """One of the few commands run in the TREE's own git dir, each of which
+    only keeps the repository's books (a worktree's entry made or pruned)
+    and checks nothing out: {code, out}. No hook of the tree's and no
+    program its config names for watching files."""
+    try:
+        if _own(repo) is None:
+            return {"code": 128, "out": "not a git repository"}
+        common = _layout(repo)[0]
+        hooks = _mirrors() / "no-hooks"
+        hooks.mkdir(parents=True, exist_ok=True)
+    except Unsafe:
+        return {"code": 1, "out": UNSAFE}
+    try:
+        r = subprocess.run(["git", f"--git-dir={common}", "-c", f"core.hooksPath={hooks}", "-c", "core.fsmonitor=false", *args],
+                           capture_output=True, text=True, timeout=timeout, check=False,
+                           env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"})
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"code": 1, "out": str(e)}
+    return {"code": r.returncode, "out": ((r.stdout or "") + (r.stderr or "")).strip()[-2000:]}
+
+
+def worktree_make(repo, path, ref, timeout=600):
+    """A worktree of `repo` at `path`, detached at `ref`, its files the
+    commit's: {code, out}. In two halves, since a checkout is where a tree's
+    own config gets programs run (a filter, a hook). The repository is told
+    of the worktree with nothing checked out, which is bookkeeping; then
+    the files are written through the controller's own git dir, as any
+    write here is. So the worktree is the repository's own (a tag made in
+    it is the repository's tag) and nothing the tree names was run to fill
+    it."""
+    ref = str(ref or "")
+    if not ref or ref.startswith("-"):
+        return {"code": 64, "out": "not a commit to stand a tree on"}
+    r = _tree_git(repo, "worktree", "add", "--no-checkout", "--detach", "--force", str(path), ref, timeout=120)
+    if r["code"] != 0:
+        return r
+    return _run(path, "reset", "--hard", "--quiet", timeout=timeout)
+
+
+def worktree_put(path, ref, timeout=600):
+    """A worktree already made, put on `ref` with its files the commit's and
+    its branch given back (detached): {code, out}, through the controller's
+    own git dir."""
+    ref = str(ref or "")
+    if not ref or ref.startswith("-"):
+        return {"code": 64, "out": "not a commit to stand a tree on"}
+    return _run(path, "checkout", "--force", "--detach", ref, timeout=timeout)
+
+
+def worktree_prune(repo):
+    """The repository's entries for worktrees whose folders are gone, taken
+    off its books: {code, out}."""
+    return _tree_git(repo, "worktree", "prune", timeout=60)
 
 
 def is_repo(repo):
@@ -1246,9 +1319,10 @@ def _run_locked(repo, *args, env=None, timeout=30, index=True, register=None):
     if own:
         # The tree's object store, so a commit's objects land where the
         # session looks for them rather than in a directory of ours.
-        e["GIT_OBJECT_DIRECTORY"] = str(Path(repo) / ".git" / "objects")
+        common, gitdir = _layout(repo)
+        e["GIT_OBJECT_DIRECTORY"] = str(common / "objects")
         if index:
-            e["GIT_INDEX_FILE"] = str(Path(repo) / ".git" / "index")
+            e["GIT_INDEX_FILE"] = str(gitdir / "index")
     try:
         if register is None:
             r = subprocess.run(argv, capture_output=True,

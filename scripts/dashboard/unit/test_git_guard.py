@@ -84,7 +84,7 @@ class Guard(unittest.TestCase):
         self.assertIsNone(git.read(there, "status", "--porcelain"))
         self.assertFalse(self.ran.exists())
 
-    def test_a_worktree_is_read_and_not_written(self):
+    def test_a_worktree_is_read_and_written_as_itself(self):
         wt = self.tmp / "wt"
         sh("git", "-C", str(self.repo), "-c", "core.fsmonitor=false", "worktree", "add", "-q", "-b", "side", str(wt))
         self.ran.unlink(missing_ok=True)
@@ -92,8 +92,23 @@ class Guard(unittest.TestCase):
         self.assertIn("b.txt", git.read(wt, "status", "--porcelain"))
         self.assertEqual(git.read(wt, "rev-parse", "--abbrev-ref", "HEAD").strip(), "side")
         self.assertEqual(git.read(self.repo, "rev-parse", "--abbrev-ref", "HEAD").strip(), "main", "each its own HEAD")
-        self.assertEqual(git.run(wt, "add", "-A")["out"], git.UNSAFE)
-        self.assertFalse(self.ran.exists())
+        # A write there stages in the worktree's own index and moves its own
+        # branch: nothing of the main tree's, and no hook or program of the
+        # repository's.
+        main_was = sh("git", "-C", str(self.repo), "-c", "core.fsmonitor=false", "rev-parse", "main").strip()
+        self.assertEqual(git.run(wt, "add", "-A")["code"], 0)
+        staged = sh("git", "-C", str(wt), "-c", "core.fsmonitor=false", "diff", "--cached", "--name-only").split()
+        self.assertEqual(staged, ["b.txt"], "in the worktree's own index")
+        self.assertEqual(sh("git", "-C", str(self.repo), "-c", "core.fsmonitor=false", "diff", "--cached", "--name-only").strip(), "",
+                         "and not in the main tree's")
+        r = git.run(wt, *ME, "commit", "-q", "-m", "side's own")
+        self.assertEqual(r["code"], 0, r)
+        log = lambda where, ref: sh("git", "-C", str(where), "-c", "core.fsmonitor=false", "log", "-1", "--format=%s", ref).strip()  # noqa: E731
+        self.assertEqual(log(wt, "HEAD"), "side's own")
+        self.assertEqual(log(self.repo, "side"), "side's own", "the branch moved in the repository")
+        self.assertEqual(sh("git", "-C", str(self.repo), "-c", "core.fsmonitor=false", "rev-parse", "main").strip(), main_was)
+        self.assertEqual(git.read(wt, "status", "--porcelain").strip(), "")
+        self.assertFalse(self.ran.exists(), "neither the hook nor the fsmonitor program")
 
     def test_a_folder_with_no_repository_is_asked_nothing_but_init(self):
         bare = self.tmp / "plain"

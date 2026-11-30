@@ -1,7 +1,6 @@
 {
- "scripts/dashboard/devactions.py": 3,
  "scripts/dashboard/git.py": 1,
  "scripts/dashboard/toolpacks.py": 4,
- "scripts/dashboard/version.py": 9,
+ "scripts/dashboard/version.py": 1,
  "scripts/dashboard/wiki.py": 1
 }
