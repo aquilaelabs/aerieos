@@ -3563,6 +3563,14 @@ if (runs('c')) await section("a form's buttons stand clear of its fields and end
             && (home.matches('details.sect > .body') || !f.closest('details.sect')));
           if (fs.length >= 2 && !fs.some(f => f.closest('.fgrid'))) out.push([home.closest('details.sect')?.dataset.sect || 'dialog', `${fs.length} fields off the form grid`]);
         }
+        // A switch's pill keeps its word whole: beside a label that wraps on
+        // a phone it was squeezed until "default" broke across two lines.
+        for (const pill of [...root.querySelectorAll('.fcell .ndcap > .pill')].filter(vis)){
+          // Its words as the lines they are laid on: more than one is a break.
+          const words = document.createRange(); words.selectNodeContents(pill);
+          const lines = new Set([...words.getClientRects()].map(r => Math.round(r.top)));
+          if (lines.size > 1) out.push([whose(pill), `a switch's pill breaks its word across lines (${pill.textContent.trim()})`]);
+        }
         return out;
       });
       for (const [k, why] of got){

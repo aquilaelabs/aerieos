@@ -2535,6 +2535,9 @@ body.firstrun #panes{display:none}
 .ndsettings>.fbox{padding:6px var(--row-x) 0}
 /* A switch is one line of the grid, its words beside its tick. */
 .fcell>.ndcap{display:flex;min-height:var(--tap)}
+/* Its default pill keeps its word whole where the label wraps beside it: the
+   label gives way on a phone, never the pill. */
+.fcell>.ndcap>.pill{flex:0 0 auto;white-space:nowrap}
 /* A field that is a set of ticks (a VM's CPU threads, what a way of
    reaching you takes, the spaces a service serves): wrapped with room
    between them, never a row that scrolls as a filter's chips do. */
