@@ -723,9 +723,11 @@ esac
         with tarfile.open(os.path.join(d, "aerieos-controller-1.2.3-dev.4.tar.gz")) as t:
             names = t.getnames()
             rev = t.extractfile("builderbot-1.2.3-dev.4/.release-rev").read().decode().strip()
+            said = t.extractfile("builderbot-1.2.3-dev.4/.release-version").read().decode()
             signed = t.extractfile("builderbot-1.2.3-dev.4/scripts/agent/agent.sig").read()
         self.assertIn("builderbot-1.2.3-dev.4/scripts/dashboard/server.py", names)
         self.assertEqual(rev, sh("git", "rev-parse", "HEAD").stdout.strip())
+        self.assertEqual(said, "1.2.3-dev.4\n", "the bundle says which build it is, which its VERSION file cannot")
         self.assertEqual(signed, b'{"sig": "made by this run"}\n', "a signature in no commit rides in the bundle")
         with open(os.path.join(d, "aerieos-controller-1.2.3-dev.4.tar.gz.sha256")) as f:
             self.assertTrue(f.read().endswith("  aerieos-controller-1.2.3-dev.4.tar.gz\n"))

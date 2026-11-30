@@ -21,6 +21,11 @@ class Order(unittest.TestCase):
         order = ["0.8.2", "0.9.0-dev.6054", "0.9.0-dev.6168", "0.9.0-dev.6312", "0.9.0", "v0.9.1-dev.1", "0.10.0"]
         self.assertEqual(sorted(order, key=key), order)
 
+    def test_a_checkouts_commit_is_not_part_of_the_order(self):
+        self.assertEqual(key("0.9.0-dev.6665+abc1234"), key("0.9.0-dev.6665"))
+        self.assertLess(key("0.9.0-dev.6665+abc1234"), key("0.9.0-dev.6700"))
+        self.assertLess(key("0.9.0-dev.6645"), key("0.9.0-dev.6665+abc1234"))
+
     def test_the_update_refuses_an_older_one(self):
         src = open(INSTALLER).read()
         self.assertIn('[[ "$(ver_key "$ver")" < "$(ver_key "$cur")" ]]', src)

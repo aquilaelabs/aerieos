@@ -166,8 +166,12 @@ load_core() {
 
 # ---- what this tree is ------------------------------------------------------
 # tree_stamp TREE: "VERSION REV" the way CI stamps an image: a tag's own
-# version, else VERSION-dev.N+SHORT from the checkout, else VERSION alone
+# version, else VERSION-dev.N+SHORT from the checkout, else what a release's
+# bundle says of itself (.release-version, .release-rev), else VERSION alone
 # with the commit a release archive names in its header, else unstamped.
+# The bundle's own word comes before the VERSION file because every dev
+# build of a release carries that release's number there: two of them read
+# as one version, and as the release they lead to.
 tree_stamp() {
     local t="$1" target ordinal short tag rev=""
     target="$(head -1 "$t/VERSION" 2>/dev/null | tr -d '[:space:]')"
@@ -183,7 +187,24 @@ tree_stamp() {
         return 0
     fi
     [ -r "$t/.release-rev" ] && rev="$(tr -d '[:space:]' < "$t/.release-rev")"
+    if [ -s "$t/.release-version" ]; then
+        tag="$(tr -d '[:space:]' < "$t/.release-version")"
+        case "${tag#v}" in ''|*[!A-Za-z0-9.+-]*) ;; *) target="${tag#v}" ;; esac
+    fi
     printf '%s %s' "${target:-unstamped}" "${rev:-unstamped}"
+}
+
+# stamp_cannot_say CUR VER: whether the running release's stamp is one that
+# cannot tell which build it is. An installer that read a bundle's VERSION
+# file alone stamped every dev build of a release with that release's
+# number, and wrote no BB_STAMP line; such a stamp sorts after each of those
+# dev builds and names the folder the next would be laid out in. So a dev
+# build of that same number is taken over it, where the order would refuse.
+stamp_cannot_say() {
+    local cur="$1" ver="$2"
+    [ -z "$(sed -n 's/^BB_STAMP=//p' "$OPT/build.env" 2>/dev/null)" ] || return 1
+    case "$cur" in ''|*-*) return 1 ;; esac
+    [ "$ver" != "$cur" ] && [ "${ver%%-*}" = "$cur" ]
 }
 
 # ---- the release, laid out as the image lays it out -------------------------
@@ -260,6 +281,10 @@ lay_out() {
     {
         printf '# Written by install-controller.sh: which build this release is, as the image says it in its ENV.\n'
         printf 'BB_VERSION=%s\nBB_IMAGE_REV=%s\nBB_IMAGE_BUILT=%s\n' "$ver" "$rev" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        # The stamp's own format: 2 is a version read from the tag, the
+        # checkout or the bundle's own word, never from VERSION alone
+        # (stamp_cannot_say).
+        printf 'BB_STAMP=2\n'
         printf 'NODE_PATH=%s\n' "$( (npm root -g 2>/dev/null) || echo /usr/lib/node_modules)"
     } > "$dir.partial/build.env"
     chown -R 0:0 "$dir.partial" 2>/dev/null || true
@@ -891,6 +916,9 @@ fetch_tree() {
     # The commit, from the header git writes on every archive.
     python3 -c 'import sys, tarfile; print(tarfile.open(sys.argv[1]).pax_headers.get("comment", ""))' \
         "$d/release.tar.gz" > "$top/.release-rev" 2>/dev/null || true
+    # The version, from the tag whose signed list named this bundle, where
+    # the bundle does not say its own.
+    [ -s "$top/.release-version" ] || printf '%s\n' "$ver" > "$top/.release-version"
     printf '%s' "$top"
 }
 
@@ -929,7 +957,9 @@ cmd_update() {
     # Never back to an older release (no roll
     # back): a signed older one still carries the holes later ones closed.
     # The way back after a failed update is back_to_previous, never this.
-    if [ -n "$cur" ] && [[ "$(ver_key "$ver")" < "$(ver_key "$cur")" ]]; then
+    if stamp_cannot_say "$cur" "$ver"; then
+        printf '   %s was stamped here by its number alone, which says no build: %s is taken\n' "$cur" "$ver"
+    elif [ -n "$cur" ] && [[ "$(ver_key "$ver")" < "$(ver_key "$cur")" ]]; then
         die "${ver} is older than ${cur}, which runs here: an update never moves back to an older release"
     fi
     if [ "$ver" = "$cur" ] && [ "$(sed -n 's/^BB_IMAGE_REV=//p' "$OPT/build.env")" = "$rev" ]; then
@@ -975,9 +1005,11 @@ cmd_update() {
 }
 
 # ver_key VERSION: a string that sorts as versions do: X.Y.Z, then a dev
-# build (-dev.N) before the release it leads to, by its number.
+# build (-dev.N) before the release it leads to, by its number; a
+# checkout's +SHORT is not part of the order.
 ver_key() {
     local v="${1#v}" base rel=1 n=0 a b c
+    v="${v%%+*}"
     base="${v%%-*}"
     if [ "$v" != "$base" ]; then
         rel=0

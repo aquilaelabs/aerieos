@@ -143,6 +143,50 @@ class LaidOutAsTheImage(unittest.TestCase):
         r = sh(f'tree_stamp "{t}"')
         self.assertEqual(r.stdout.split(), ["0.9.0", "f" * 40])
 
+    def test_a_bundle_that_says_its_own_version_is_stamped_with_it(self):
+        # Two dev builds of one release carry the same VERSION file; what
+        # tells them apart is the bundle's own word.
+        stamps = []
+        for n, build in enumerate(("0.9.0-dev.6645", "v0.9.0-dev.6665")):
+            t = os.path.join(self.root, f"bundle{n}")
+            os.makedirs(t)
+            for name, text in (("VERSION", "0.9.0"), (".release-rev", str(n) * 40), (".release-version", build)):
+                with open(os.path.join(t, name), "w") as f:
+                    f.write(text + "\n")
+            stamps.append(sh(f'tree_stamp "{t}"').stdout.split())
+        self.assertEqual(stamps, [["0.9.0-dev.6645", "0" * 40], ["0.9.0-dev.6665", "1" * 40]])
+        # ...and a word that is no version is not taken for one.
+        with open(os.path.join(t, ".release-version"), "w") as f:
+            f.write("0.9.0; rm -rf /\n")
+        self.assertEqual(sh(f'tree_stamp "{t}"').stdout.split()[0], "0.9.0")
+
+    def test_a_stamp_that_says_no_build_gives_way_to_a_dev_build_of_its_number(self):
+        opt = os.path.join(self.root, "opt", "aerieos")
+        os.makedirs(opt, exist_ok=True)
+        env = os.path.join(opt, "build.env")
+
+        def says(cur, ver, stamp=""):
+            with open(env, "w") as f:
+                f.write(f"BB_VERSION={cur}\n{stamp}")
+            return sh(f'stamp_cannot_say "{cur}" "{ver}"', root=self.root).returncode == 0
+
+        # Laid out by an installer that read VERSION alone: no BB_STAMP line.
+        self.assertTrue(says("0.9.0", "0.9.0-dev.6700"))
+        # The same number from another commit is still not laid out over itself,
+        self.assertFalse(says("0.9.0", "0.9.0"))
+        # a dev build of another release is held to the order,
+        self.assertFalse(says("0.9.0", "0.8.2-dev.5"))
+        self.assertFalse(says("0.9.0", "0.9.1-dev.3"))
+        # a stamp that names its build is believed,
+        self.assertFalse(says("0.9.0-dev.6665", "0.9.0-dev.6700"))
+        # and so is one this installer wrote: 0.9.0 itself never moves back to its dev builds.
+        self.assertFalse(says("0.9.0", "0.9.0-dev.6700", "BB_STAMP=2\n"))
+
+    def test_the_stamp_written_here_says_its_format(self):
+        src = open(INSTALLER, encoding="utf-8").read()
+        self.assertIn("printf 'BB_STAMP=2\\n'", src)
+        self.assertIn('if stamp_cannot_say "$cur" "$ver"; then', src)
+
     def test_novnc_is_laid_out_from_the_file_the_trees_table_pins(self):
         # lay_out with the tree's pin-fetch stood in: what it is asked for
         # is noVNC's row of the tree's own table, the version it prints

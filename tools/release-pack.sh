@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # A release's controller bundle, packed the one way a tag's run and the
 # rehearsal both pack it: the tree at REF as the release
-# carries it, with the commit's hash where the installer reads it
-# (tree_stamp's .release-rev), and the agent's signature this run made,
+# carries it, with the commit's hash and the version where the installer
+# reads them (tree_stamp's .release-rev and .release-version), and the
+# agent's signature this run made,
 # which is in no commit, beside the agent's sources where the controller
 # reads it (scripts/agent/agent.sig, where it is here and not empty).
 #
@@ -22,6 +23,11 @@ git archive --format=tar --prefix="${top}/" "$ref" > "$work/tree.tar"
 mkdir -p "$work/$top"
 git rev-parse "$ref^{commit}" > "$work/$top/.release-rev"
 tar -rf "$work/tree.tar" -C "$work" "$top/.release-rev"
+# ...and the version, which the tree's VERSION file cannot say for a dev
+# build: every dev build of a release carries that release's number there
+# (tree_stamp's .release-version).
+printf '%s\n' "$ver" > "$work/$top/.release-version"
+tar -rf "$work/tree.tar" -C "$work" "$top/.release-version"
 if [ -s scripts/agent/agent.sig ]; then
     mkdir -p "$work/$top/scripts/agent"
     cp scripts/agent/agent.sig "$work/$top/scripts/agent/"
