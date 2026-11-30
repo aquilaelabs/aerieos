@@ -9,6 +9,8 @@
 ### Fixed
 
 - A bare-metal install updates from one dev build to the next: every dev build of 0.9.0 said it was 0.9.0, so the update took the new one for the release already running and refused. An install made from 6645's or 6665's bundle shows 0.9.0 as its version until its next update (fcc12b0)
+- A startup hook of your own that finishes inside a second no longer stops the controller from starting when it is the last one (fcf96aa)
+- Stopping the controller after its dashboard had been restarted once saves the open sessions and asks the dashboard to finish, where it waited to be killed (f4c4192)
 
 ### Upgrading
 
@@ -23,6 +25,8 @@
 - A password change signs the account's phone app out with its browsers, shuts its key store whichever way the password was changed, and aerie users passwd drops the account's sign-ins as the page does (0c454b8)
 - The second factor asked on the Profile page counts wrong codes as the sign-in page does, and an authenticator secret the controller cannot open no longer stops a recovery code or a passkey from being tried (1bbdb0b)
 - A session sees the nodes its own space runs on, where it could read every node's record; an account holding Accounts and roles: Write through a role of its own can give and write into a role only what it holds itself (3537a12)
+- At start, the controller makes and writes its logs and its home's folders as its own account, where root did and followed any link that account had put there; on a machine of its own that made the account root (c4a572f)
+- The install key and the publishing tokens are handed to the one startup hook that needs them and kept in no file, where every hook ran with them and a file nothing read held them (32d1f23)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
