@@ -1,10 +1,14 @@
 # Changelog
 
-## 0.9.0-dev.6661: 2026-11-30
+## Unreleased
 
 ### Added
 
 - An install is counted, unless you switch it off: once a week a controller tells aerieos.org which release it runs and its edition, once on its first start on a release, and once where an update did not come up. Nothing that names the install, its people or its spaces is sent, and no address is kept. Count this install, under Controller settings, Update checks, switches it off; first run says so and docs/privacy.md says exactly what is asked. Upgrading: an install that updates to this release is first counted a day after its first start on it; switch Count this install off within that day and nothing is ever asked (433aea7)
+
+### Changed
+
+- A first boot whose controller does not answer prints the service's last lines on the machine's console, where it had only named the command that would say why (442ab7c)
 
 ### Fixed
 
@@ -17,6 +21,7 @@
 - The Updates head says up to date on the dev channel too, where it stayed empty (3343446)
 - An aerie verb typed on a node with no sign-in says so and ends, where it went on to wait up to ninety seconds for the controller's refusal (4dbbf71)
 - On a phone a yes or no setting's default pill sits beside its label, where it had stretched across the form on a line of its own, and the Vetted catalog's address takes the whole row (20ad232)
+- A new machine's controller starts on its first boot every time: now and then it refused to, at that start and every one after, taking its own empty state folder for an old build's, and the dashboard never answered (689c857)
 
 ## 0.9.0-dev.6645: 2026-11-29
 
