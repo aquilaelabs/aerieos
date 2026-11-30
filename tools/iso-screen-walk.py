@@ -140,8 +140,11 @@ def keep(q, out, name, say=True):
     share = ground_share(w, h, rows)
     os.remove(raw)
     if say:
+        # Small enough that a few of them fit a log's last lines: every
+        # other pixel, each color to sixteen steps, which the page's flat
+        # ground and its words survive.
         small = os.path.join(out, name + ".small.png")
-        png(small, w, h, rows, every=2)
+        png(small, w, h, [bytes(b & 0xF0 for b in r) for r in rows], every=2)
         with open(small, "rb") as f:
             b = base64.b64encode(f.read()).decode()
         print(f"-----BEGIN SCREEN {name}-----")

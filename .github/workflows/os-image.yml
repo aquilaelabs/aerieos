@@ -44,6 +44,7 @@ on:
       - "nodes/install-controller.sh"
       - "config/controller-packages.tsv"
       - "scripts/lib/controller-packages.sh"
+      - "tools/iso-screen-walk.py"
       - ".github/workflows/os-image.yml"
 
 permissions:
