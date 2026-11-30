@@ -106,7 +106,7 @@ const held = await page.evaluate(sel => { const r = document.querySelector(sel +
   return { text: r.textContent.replace(/\s+/g, ' '), take: !!r.querySelector('[data-usbtake]'), give: !!r.querySelector('[data-usbgive]') }; }, ROW);
 ok(new RegExp(`alpha/${VMN} has it now, and at its next start`).test(held.text) && held.take && !held.give,
    `held by the VM, the row says so with now and at its next start, and offers Take back (${held.text.slice(0, 100)})`);
-await page.evaluate(() => openVmsTab());
+await page.evaluate(id => openVmsTab(id), minted.id);
 await page.waitForFunction(k => /USB: SanDisk Ultra Fit/.test(document.querySelector(`.vmtab [data-vm-key="alpha/${k}"]`)?.textContent || ''), VMN, { timeout: 15000 });
 ok(true, "the VM's row on the VMs page names the device it holds");
 

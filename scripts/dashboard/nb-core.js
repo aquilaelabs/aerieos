@@ -1317,7 +1317,9 @@ function nbCoreDrawVms(nb){
   add.hidden = !may;
   add.disabled = !(vmsData.hosts || []).length;
   add.onclick = () => openNewVm(project);
-  $("nvOpen").onclick = () => openVmsTab();
+  // The page opens on the node this view is about: the one its VMs are
+  // on, or the one its chips narrowed it to.
+  $("nvOpen").onclick = () => openVmsTab(on.length === 1 ? on[0] : "");
   // What the view is for, as its empty state.
   drawHTML($("nvList"), rows.length ? vmGroupsHtml(rows)
     : `<div class="field"><div class="hint nbempty">${!(vmsData.hosts || []).length

@@ -21,7 +21,10 @@ const VM_COLS = [{label: "VM"}, {label: "State", w: "8.5rem"}, {label: "Node", w
 // rather than leaving Stop looking broken.
 const vmStopAsked = {};
 
-function openVmsTab(){
+// On `node` where an opener names one (a notebook whose VMs are there):
+// the page is that node's, and the group's picker follows it.
+function openVmsTab(node = ""){
+  if (node && node !== vmsNode) vmsNode = node;
   openTab({kind: "vms", arg: "__vms", label: "VMs"});
 }
 

@@ -225,6 +225,18 @@ if (process.env.BB_SHOT_DIR){
   await page.evaluate(() => openNotebook('alpha', 'vms'));
   await page.waitForTimeout(600);
 }
+// ...and its VMs page button opens the page on that node, the group's picker with it.
+const nvGo = await page.evaluate(async id => {
+  groupPick(railGroups().find(g => g.key === 'containers'), (nodesList || []).map(n => n.id).find(v => v !== id && v !== 'local') || id);
+  document.querySelector('.nbview[data-view="vms"] #nvOpen').click();
+  await new Promise(r => setTimeout(r, 1500));
+  const got = { kind: tabOf(panes[0])?.kind, node: vmsNode, pick: document.querySelector('.pane .bar #ndPick')?.value, row: !!document.querySelector('.vmtab [data-vm-key="alpha/db"]') };
+  openNotebook('alpha', 'vms');
+  return got;
+}, minted.id);
+ok(nvGo.kind === 'vms' && nvGo.node === minted.id && nvGo.pick === minted.id && nvGo.row,
+   `the view's VMs page button opens the page on the node its VMs are on, whatever the group had picked (${JSON.stringify(nvGo)})`);
+await page.waitForFunction(() => document.querySelector('.nbview[data-view="vms"] #nvSeg [data-vmview]'), null, { timeout: 15000 });
 ok(/^on kvmbox · a session here/.test(nvShape.said) && nvShape.seg.join() === 'cards*,list' && nvShape.list.tbl && nvShape.list.on && nvShape.list.kept === 'list'
    && nvShape.cards && nvShape.kept === 'cards',
    `the notebook's VMs view says its node and switches between cards and a list, as its Docker view does (${JSON.stringify(nvShape)})`);
