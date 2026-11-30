@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+
+- The Doctor says when the vetted catalog could not be taken (no answer, or a signature that does not hold), where the Library showed what it had kept with no word of why (ec2c21d)
+- An install's weekly check-in comes a week after the last, half a day either way, and the site keeps the day of it, not the second (fb8cad9)
+
 ### Removed
 
 - The migrations and upgrade snapshots for releases before 0.9.0-dev.6645, which no install can come from now (653d7a8)
@@ -27,6 +32,7 @@
 - A session sees the nodes its own space runs on, where it could read every node's record; an account holding Accounts and roles: Write through a role of its own can give and write into a role only what it holds itself (3537a12)
 - At start, the controller makes and writes its logs and its home's folders as its own account, where root did and followed any link that account had put there; on a machine of its own that made the account root (c4a572f)
 - The install key and the publishing tokens are handed to the one startup hook that needs them and kept in no file, where every hook ran with them and a file nothing read held them (32d1f23)
+- A node's agent holds every space name and file path its controller sends to the node's own workspace, so a controller that was taken over cannot have root on the node make or hand over a folder outside it (e19abf1)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
