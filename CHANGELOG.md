@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The ISO installs AerieOS: booted on a machine with a screen, its Install entry shows one page there that asks which disk AerieOS goes on, lays it out and restarts the machine; the page is served to that screen alone, and a machine with no screen is installed from the console as before (7f02c45, a991341)
+
 ### Changed
 
 - The Doctor says when the vetted catalog could not be taken (no answer, or a signature that does not hold), where the Library showed what it had kept with no word of why (ec2c21d)
