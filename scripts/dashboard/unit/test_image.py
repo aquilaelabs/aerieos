@@ -334,20 +334,62 @@ class Workflow(unittest.TestCase):
         g = read(IMG, "iso-grub.cfg")
         self.assertIn("boot=live components", g)
         self.assertIn("/live/vmlinuz", g)
-        # The ISO is what a running machine updates from and not an installer:
-        # its menu starts nothing by itself and no
-        # entry of it starts the console installer, which stays in the image
-        # for the build's check (bbinstaller=1 on the kernel's line).
-        self.assertNotIn("bbinstaller", "".join(ln for ln in g.splitlines(True) if not ln.lstrip().startswith("#")))
-        self.assertIn("set timeout=-1", g)
-        self.assertIn("nothing is installed, nothing is kept", g)
-        self.assertIn("Not an installer", read(ROOT, "docs", "release-notes", "downloads.md"))
+        # The ISO installs from the machine's own screen: its first entry,
+        # which starts by itself after a count, carries the word the page
+        # and the screen are held to, and no entry starts the console
+        # installer, which stays in the image for a machine with no screen
+        # and the build's check (bbinstaller=1 on the kernel's line).
+        code = "".join(ln for ln in g.splitlines(True) if not ln.lstrip().startswith("#"))
+        self.assertNotIn("bbinstaller", code)
+        self.assertNotIn("aerie_install_to", code)
+        entries = re.findall(r'menuentry "([^"]+)" \{\n\s+linux ([^\n]+)', code)
+        self.assertEqual([e[0] for e in entries], ["Install AerieOS on this machine",
+                                                  "Run AerieOS from this medium: nothing is installed, nothing is kept"])
+        self.assertIn(" aerie_install=1", entries[0][1])
+        self.assertNotIn("aerie_install", entries[1][1], "a look at AerieOS from the medium installs nothing")
+        self.assertIn("set timeout=10", code)
+        self.assertIn("set default=0", code)
+        self.assertIn("The installer:", read(ROOT, "docs", "release-notes", "downloads.md"))
         conf = read(IMG, "mkosi.conf")
         for p in ("live-boot", "live-boot-initramfs-tools", "whiptail"):
             self.assertIn(p, conf, p)
         wf = workflows()
         self.assertIn("xorriso mtools", wf)
         self.assertIn("out/aerieos-os-*.iso", wf)
+
+    def test_the_page_on_the_machines_screen_starts_only_for_the_install_entry_with_a_screen(self):
+        unit = read(EXTRA, "usr", "lib", "systemd", "system", "aerieos-os-kiosk.service")
+        self.assertIn("ConditionKernelCommandLine=aerie_install=1", unit)
+        self.assertIn("ExecCondition=/usr/lib/aerieos-os/kiosk display", unit)
+        # Never as root, on a terminal of its own, and the console's login is not taken from the first.
+        self.assertIn("User=aerieos-kiosk", unit)
+        self.assertIn("PAMName=aerieos-kiosk", unit)
+        self.assertIn("TTYPath=/dev/tty7", unit)
+        self.assertNotIn("Conflicts=", unit)
+        self.assertNotIn("tty1", unit)
+        self.assertIn("pam_systemd.so", read(EXTRA, "etc", "pam.d", "aerieos-kiosk"))
+        post = read(IMG, "mkosi.postinst")
+        self.assertIn("useradd --system --no-create-home --home-dir /run/aerieos-kiosk --shell /usr/sbin/nologin aerieos-kiosk", post)
+        self.assertIn("systemctl enable aerieos-os-kiosk.service", post)
+        conf = read(IMG, "mkosi.conf")
+        for p in ("cage", "cog", "libgl1-mesa-dri", "libpam-systemd", "fonts-dejavu-core"):
+            self.assertRegex(conf, rf"(?m)^\s+{re.escape(p)}$", p)
+        # The page it opens is this machine's own, and nothing else's.
+        kiosk = read(EXTRA, "usr", "lib", "aerieos-os", "kiosk")
+        self.assertIn('url="http://127.0.0.1:${port:-7680}/"', kiosk)
+        self.assertIn('exec cage -s -- cog --platform=wl "$url"', kiosk)
+        with tempfile.TemporaryDirectory() as d:
+            run = lambda: subprocess.run(["bash", os.path.join(EXTRA, "usr", "lib", "aerieos-os", "kiosk"), "display"],  # noqa: E731
+                                         env={**os.environ, "BB_DRM_DIR": d}, capture_output=True, check=False).returncode
+            self.assertEqual(run(), 1, "no screen, nothing starts")
+            os.makedirs(os.path.join(d, "card0-HDMI-A-1"))
+            with open(os.path.join(d, "card0-HDMI-A-1", "status"), "w") as f:
+                f.write("disconnected\n")
+            self.assertEqual(run(), 1, "a connector with nothing on it is no screen")
+            os.makedirs(os.path.join(d, "card0-Virtual-1"))
+            with open(os.path.join(d, "card0-Virtual-1", "status"), "w") as f:
+                f.write("connected\n")
+            self.assertEqual(run(), 0)
 
     def test_the_first_boot_turns_on_the_features_the_installer_was_asked_for(self):
         inst = read(ROOT, "nodes", "install-controller.sh")

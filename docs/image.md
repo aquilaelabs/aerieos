@@ -396,20 +396,43 @@ have, and it is never the default.
 
 ## Setting up a new machine
 
-A new machine is set up from the USB edition: the stick's image, written
-with the USB maker or `tools/aerieos-stick.py`, booted on the machine, and
-the dashboard's first page at `http://ITS-ADDRESS:7680` on the LAN, which
-makes the owner, names the machine and sets up its disks as a pool or an
-array ([On a stick](#on-a-stick-run-from-memory), [The stick maker](#the-stick-maker)).
+A new machine is set up one of two ways. From the USB edition: the stick's
+image, written with the USB maker or `tools/aerieos-stick.py`, booted on the
+machine, which then runs from the stick ([On a stick](#on-a-stick-run-from-memory),
+[The stick maker](#the-stick-maker)). Or from the ISO, which installs
+AerieOS onto a disk of the machine. Either way the dashboard's first page,
+at `http://ITS-ADDRESS:7680` on the LAN, makes the owner, names the machine
+and sets up its disks as a pool or an array.
 
-`aerieos-os-VERSION.iso` is not an installer. It is the file a machine
-already running AerieOS updates from ([Updating](#updating)): the same root,
-kernel and initrd under `live/`. Booted by itself (UEFI or BIOS) its menu
-starts nothing on its own; its one entry runs AerieOS from the medium with
-nothing installed and nothing kept, for a look or a rescue, and the other
-says where a new machine starts. An installer on the machine's own screen,
-which puts this system on a disk and sets up the machine's disks there, is
-being built; until it is, no release offers one.
+`aerieos-os-VERSION.iso` installs AerieOS onto a disk of the machine it is
+booted on (UEFI or BIOS). Its menu's first entry, which starts by itself
+after a count, runs AerieOS from the medium and shows one page on the
+machine's own screen: the disk AerieOS goes on, each with what it holds
+now, the features turned on at the first start, and a box to tick that
+says everything on the disk is lost. The medium itself and a disk in use
+are never offered. The page then lays the disk out with the script that
+made the image (`lay-disk`: two root slots and a data partition grown to
+the disk), says to take the medium out and restarts the machine, whose
+first page makes the owner and sets up its disks as on a stick. No account
+is made from the medium, and the page is served to that screen alone: a
+browser elsewhere on the network is told where the install is happening.
+
+The screen is a compositor holding one window (cage) and a small browser
+(cog) on a terminal of its own, started only by that menu entry and only
+where a screen is connected (`usr/lib/aerieos-os/kiosk`,
+`aerieos-os-kiosk.service`); the console's login stays on the first
+terminal, Ctrl+Alt+F1 away. The work is a job of the machine's own node
+(`os-install`), which its agent refuses on any start but that entry's. A
+machine with no screen is installed from the console instead:
+`bbinstaller=1` on the kernel's line opens the text installer on the
+console, and `aerie_install_to=/dev/X` beside it asks nothing, which is
+what the build's own check runs. Both read one list of disks
+(`usr/lib/aerieos-os/install-disks`).
+
+The menu's second entry runs AerieOS from the medium with nothing installed
+and nothing kept, for a look or a rescue. The same file is what a machine
+already running AerieOS updates from ([Updating](#updating)): the same
+root, kernel and initrd under `live/`.
 
 The console installer that the ISO used to open is still in the image, for
 the build's check and for what replaces it: with `bbinstaller=1` on the

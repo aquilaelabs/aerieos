@@ -33,6 +33,11 @@ mkosi-chroot systemctl disable nut-server.service nut-monitor.service nut-driver
 # the first boot, the installer, which its condition keeps to the ISO, and
 # the health check that marks a trial slot good.
 mkosi-chroot systemctl enable aerieos-os-firstboot.service aerieos-os-installer.service aerieos-os-health.service aerieos-os-env.service aerieos-os-system-pool.service aerieos-os-restore.service
+# The page on the machine's own screen: an account that owns nothing and
+# logs in nowhere, and its unit, which its conditions keep to a boot the
+# ISO's menu asked the installer of, with a screen connected.
+mkosi-chroot useradd --system --no-create-home --home-dir /run/aerieos-kiosk --shell /usr/sbin/nologin aerieos-kiosk
+mkosi-chroot systemctl enable aerieos-os-kiosk.service
 # Every interface takes DHCP until the Network page says otherwise.
 mkosi-chroot install -d -m 0755 /etc/systemd/network
 cat > "$BUILDROOT/etc/systemd/network/80-dhcp.network" <<'NET'

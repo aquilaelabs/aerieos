@@ -1,0 +1,38 @@
+[Unit]
+Description=AerieOS's own page on this machine's screen
+# Only where the ISO's menu asked for the installer (aerie_install=1 on the
+# kernel's command line), and only with a screen connected: a serial line, a
+# machine with no display and every boot from a disk keep the console alone.
+ConditionKernelCommandLine=aerie_install=1
+After=systemd-user-sessions.service systemd-logind.service aerieos-controller.service
+
+[Service]
+# An account with nothing of its own, on a terminal of its own: the
+# console's login on the first is left as it is, and a session logind gives
+# the screen and the keyboard to is what lets it draw with no root.
+User=aerieos-kiosk
+PAMName=aerieos-kiosk
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+# What the compositor and the browser say goes to the console as well: a
+# screen that stays dark is read there, and on a serial line.
+StandardOutput=journal+console
+StandardError=journal+console
+UtmpIdentifier=tty7
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland XDG_SEAT=seat0 XDG_VTNR=7
+# Nothing it keeps outlasts the boot: what the browser stores is under /run.
+RuntimeDirectory=aerieos-kiosk
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
+Environment=HOME=/run/aerieos-kiosk XDG_CACHE_HOME=/run/aerieos-kiosk/cache XDG_DATA_HOME=/run/aerieos-kiosk/data XDG_CONFIG_HOME=/run/aerieos-kiosk/config
+ExecCondition=/usr/lib/aerieos-os/kiosk display
+ExecStart=/usr/lib/aerieos-os/kiosk run
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

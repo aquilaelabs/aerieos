@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# AerieOS's own page on this machine's own screen: a compositor that shows
+# one window full screen (cage) and a small browser in it (cog, WPE WebKit),
+# opened on the dashboard this machine serves. No second program draws an
+# installer or a setup: the page a phone on the LAN gets is the page here.
+#
+#   kiosk display   whether a screen is connected (exit 0), for the unit's
+#                   condition: with none, nothing starts and the console is
+#                   what it was
+#   kiosk run       wait for the dashboard to answer, then the browser alone
+#
+# It runs on a terminal of its own (the unit's), so the console's login on
+# the first one is never taken: Ctrl+Alt+F1 is the way there.
+set -euo pipefail
+ENV="${BB_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
+DRM="${BB_DRM_DIR:-/sys/class/drm}"
+
+display() {
+    local s
+    for s in "$DRM"/card*-*/status; do
+        [ -r "$s" ] && [ "$(cat "$s" 2>/dev/null)" = connected ] && return 0
+    done
+    return 1
+}
+
+run() {
+    local port url
+    port="$(sed -n 's/^DASHBOARD_PORT=//p' "$ENV" 2>/dev/null | tail -n 1 | tr -dc '0-9' || true)"
+    url="http://127.0.0.1:${port:-7680}/"
+    # The controller is a few seconds behind this on a disk and a minute or
+    # two on a medium read for the first time: the screen keeps the boot's
+    # own lines until the page answers.
+    for _ in $(seq 1 900); do
+        curl -s -o /dev/null --max-time 3 "$url" && break
+        sleep 2
+    done
+    # A machine with no card a driver draws with still shows the page, drawn
+    # by the processor; and its pointer is drawn with the page, since a
+    # virtual screen's own pointer plane is often not there.
+    export WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1
+    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    # A start that ended (the unit starts it again) is tried the other way
+    # the next time: the compositor drawing with no card's help at all, then
+    # the first way again, so a screen neither way draws on is said on the
+    # console by both and one that either draws on comes up.
+    local tries="${HOME:-/run/aerieos-kiosk}/starts" n=0
+    n="$(cat "$tries" 2>/dev/null || echo 0)"
+    echo "$(( n + 1 ))" > "$tries" 2>/dev/null || true
+    if [ "$(( n % 2 ))" = 1 ]; then
+        echo "aerieos-kiosk: start $(( n + 1 )), drawing without the card"
+        export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1
+    fi
+    exec cage -s -- cog --platform=wl "$url"
+}
+
+case "${1:-}" in
+    display) display ;;
+    run) run ;;
+    *) echo "usage: kiosk display|run" >&2; exit 64 ;;
+esac

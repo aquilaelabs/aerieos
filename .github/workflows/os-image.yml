@@ -260,7 +260,7 @@ jobs:
   appliance-boot:
     needs: appliance
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, pinned by commit (R206)
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
@@ -548,6 +548,54 @@ jobs:
           tr -d '\r' < serial-iso-installed.log | sed 's/\x1b\[[0-9;=?]*[A-Za-z]//g' | grep -av '^[[:space:]]*$' | tail -n 200
           echo "the disk the ISO laid out did not reach its dashboard"
           exit 1
+      # The same install as a person at the machine does it: the medium's
+      # Install entry with a screen, a keyboard and a blank disk, the page
+      # that asks for the disk photographed off the VM's screen, the loss
+      # ticked and Install pressed with the keyboard, Restart pressed, and
+      # the disk that made started by the firmware (tools/iso-screen-walk.py).
+      - name: Install from the ISO at the machine's own screen and boot it
+        shell: bash
+        run: |
+          set -euo pipefail
+          iso="$(find out -maxdepth 1 -name 'aerieos-os-*.iso' | head -1)"
+          kvm=""; qkvm=""; [ -w /dev/kvm ] && { kvm="--kvm"; qkvm="-enable-kvm -cpu host"; }
+          truncate -s 24G screen.raw
+          # shellcheck disable=SC2086
+          python3 tools/iso-screen-walk.py "$iso" screen.raw screen-walk $kvm
+          cp screen-walk/serial.log serial-iso-screen.log
+          at="screen.raw@@$(( $(sfdisk -J screen.raw | jq -r '.partitiontable.partitions[] | select(.name == "esp") | .start') * 512 ))"
+          mcopy -n -i "$at" ::/grub/grubenv grubenv-screen
+          grub-editenv grubenv-screen set aerie_args="console=ttyS0,115200 loglevel=6"
+          mcopy -o -i "$at" grubenv-screen ::/grub/grubenv
+          # shellcheck disable=SC2086
+          qemu-system-x86_64 $qkvm -m 6144 -smp 2 -machine q35 \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive file=screen.raw,format=raw,if=virtio \
+            -netdev user,id=n0,hostfwd=tcp:127.0.0.1:7682-:7680 -device virtio-net-pci,netdev=n0 \
+            -display none -serial file:serial-iso-screen-installed.log -daemonize -pidfile qemu-screen.pid
+          for i in $(seq 1 120); do
+            body="$(curl -s -m 5 http://127.0.0.1:7682/ || true)"
+            # The installed machine's first page, which makes the owner: no
+            # longer the installer's, which was the medium's alone.
+            if printf '%s' "$body" | grep -q "Make the first account"; then
+              kill "$(cat qemu-screen.pid)" || true
+              echo "installed from the ISO at the machine's own screen: its first page answered after $((i * 5)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if grep -aq "end Kernel panic" serial-iso-screen-installed.log 2>/dev/null; then break; fi
+            sleep 5
+          done
+          kill "$(cat qemu-screen.pid)" || true
+          tr -d '\r' < serial-iso-screen-installed.log | sed 's/\x1b\[[0-9;=?]*[A-Za-z]//g' | grep -av '^[[:space:]]*$' | tail -n 200
+          echo "the disk installed from the screen did not reach its first page"
+          exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (R206)
+        if: always()
+        with:
+          name: aerieos-os-screen
+          path: screen-walk/*.png
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (R206)
         if: always()
         with:

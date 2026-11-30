@@ -824,6 +824,24 @@ so storage is built once; the console installer stays in the image behind
 the kernel's command line, for a serial line and for the build's check that
 the ISO lays out a blank disk.
 
+**The ISO installs from the machine's own screen (the operator, 30 Nov
+2026).** That installer is built: the medium's Install entry runs AerieOS
+from the medium and shows one page on the machine's screen, in a compositor
+that holds one window and a small browser, on a terminal of its own so the
+console's login is never taken. The page is the dashboard's, served to that
+screen alone and to nobody on the network, and it asks one thing, the disk
+AerieOS goes on; the work is a job of the machine's own node, which lays
+the disk out with the script that made the image and which its agent
+refuses on any other start. No account is made from the medium: what was
+made there would be gone at the restart, and a first page open on the
+network while every disk of the machine is attached is the one thing the
+console installer was kept from. The owner, the machine's name and its
+disks stay the installed machine's first page's, so they are built once.
+The entry starts by itself after a count, since a medium put in a machine
+is there to be installed from and nothing is written until a disk is
+picked and the loss ticked. The console installer stays for a machine with
+no screen and for the build's check.
+
 **The root is sealed with dm-verity, and the seal's hash rides in the initrd
 (28 Nov 2026).** A slot's root was a squashfs the kernel mounted as it
 found it: a failing disk, a write to the wrong partition or a root edited

@@ -359,10 +359,10 @@ puts it back on them. `--remove --purge` takes all but the spaces.
 installed edition from the appliance image instead: Debian pinned to a
 snapshot with the controller staged in, a read-only root in two slots so an
 update is a whole image and a bad one falls back, and the machine its own
-node at its first boot. Each release carries it as a USB stick's image, which is how a new
-machine is set up today, and as an ISO that a machine already running it updates from (the ISO
-is not an installer: one on the machine's own screen is being built); [image.md](image.md) says
-what it is, how the stick is written and how it is built.
+node at its first boot. Each release carries it as a USB stick's image, which a machine runs
+from, and as an ISO, which installs it onto a disk of the machine from a page on the machine's
+own screen and is what a machine already running it updates from; [image.md](image.md) says
+what it is, how the stick is written, how the ISO installs and how it is built.
 
 ## Checking a download yourself
 
