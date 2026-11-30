@@ -56,7 +56,15 @@ def open_readonly(state):
     For `aerie nodes` and anything else that looks without being the boot: a
     read-only caller mutating the store on its way in would make "look at
     the list" a write, and two processes racing the boot's.
+
+    A store that is not there yet is not made by a look: opening one makes
+    its file, and a boot hook's look at a new machine's /config, landing
+    before the controller's first start read that folder, left a database
+    there for the state gate to take as an old build's, so the controller
+    never started on that machine. Raises FileNotFoundError instead.
     """
+    if not (Path(state) / "builderbot.db").is_file():
+        raise FileNotFoundError(f"{Path(state) / 'builderbot.db'} is not there yet: the controller makes it at its first start")
     globals()["STATE"] = Path(state)
     globals()["_audit_key"] = None
     _open()
