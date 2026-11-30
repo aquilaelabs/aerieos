@@ -193,10 +193,12 @@ def snapshot_at(project, ref):
         return {"error": f"{project} is not a git repository"}
     if not ref or ref.startswith("-") or not re.fullmatch(r"[\w./@^~+-]{1,200}", ref):
         return {"error": "pick a branch, a tag or a commit"}
+    # Never git in the tree itself: with no git dir of the controller's own
+    # for it, nothing is read.
     own = own_git(root) if own_git else None
-    if own_git and not own:
+    if not own:
         return {"error": f"{project}'s repository could not be read safely"}
-    git = ["git", f"--git-dir={own}"] if own else ["git", "-C", str(root)]
+    git = ["git", f"--git-dir={own}"]
 
     def commit_of(name):
         try:

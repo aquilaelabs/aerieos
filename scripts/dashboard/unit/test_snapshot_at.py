@@ -34,6 +34,11 @@ class SnapshotAt(unittest.TestCase):
         self.git("commit", "-qm", "one")
         self.git("tag", "v1")
         workspace.configure(workspace=self.tmp / "ws", state=self.tmp / "state")
+        # The controller's own git dir for a tree, which the server gives
+        # (git.own_dir): here the tree's own stands in for it.
+        was = workspace.own_git
+        workspace.own_git = lambda root: str(Path(root) / ".git")
+        self.addCleanup(setattr, workspace, "own_git", was)
 
     def git(self, *a):
         return subprocess.run(["git", "-C", str(self.tree), *a], env=os.environ | GIT, check=True,
@@ -75,6 +80,11 @@ class SnapshotAt(unittest.TestCase):
             self.assertIn("error", workspace.snapshot_at("shop", bad), bad)
         (self.tmp / "ws" / "plain").mkdir()
         self.assertIn("not a git repository", workspace.snapshot_at("plain", "main")["error"])
+
+    def test_with_no_git_dir_of_the_controllers_own_nothing_is_read(self):
+        for own in (None, lambda root: None):
+            workspace.own_git = own
+            self.assertIn("could not be read safely", workspace.snapshot_at("shop", "main").get("error", ""))
 
 
 if __name__ == "__main__":

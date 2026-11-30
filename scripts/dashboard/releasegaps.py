@@ -23,12 +23,13 @@ A bug is answered when a changelog line names one of its fix commits, or when
 its notes carry a line beginning `Changelog:` (written by `aerie changelog
 add --bug` and `aerie changelog skip`).
 
-Path-pure apart from git, which is asked through version._git.
+Path-pure apart from git, which is asked through version._git and the
+guarded reader beside it (git.read_run), never in the tree itself.
 """
-import os
 import re
-import subprocess
 import threading
+
+import git as gitview
 
 version = None
 bugs = None
@@ -58,11 +59,8 @@ def _yes(project, *args):
     """Whether a git question answers yes (exit 0). Asked directly: _git tries
     a failed read again after a pause, and a no here is an answer, not a
     failure."""
-    try:
-        return subprocess.run(["git", "-C", str(version.root(project)), *args], capture_output=True,
-                              timeout=30, check=False, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+    r = gitview.read_run(version.root(project), *args, timeout=30)
+    return r is not None and r.returncode == 0
 
 
 # What git said about history, kept for the length of one walk over the
