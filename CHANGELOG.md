@@ -19,6 +19,10 @@
 - The controller no longer runs git inside a space's tree for its status poll, the Containers rows, aerie work and the notebook's lookups, where a session's own git config could name a program for it to run; where a repository cannot be read safely the dashboard says so and runs nothing (d5d2cf1)
 - A space made from an uploaded archive keeps the archive's history and drops its git hooks and every config key that names a program, which ran as the dashboard's account at the first commit (9c584e5)
 - Push in the Git view sends the branch you are on and nothing else, whatever the repository's own config says a push sends, and a session's push is held back from main and master by name (9c584e5)
+- A session's token keeps its account when it is renewed, lasts as long as it was given for, is renewed for a month at most, and stops when the account's password changes; a renewed one had come back held to nobody, which no account's roles limited and no account's removal ended (0c454b8)
+- A password change signs the account's phone app out with its browsers, shuts its key store whichever way the password was changed, and aerie users passwd drops the account's sign-ins as the page does (0c454b8)
+- The second factor asked on the Profile page counts wrong codes as the sign-in page does, and an authenticator secret the controller cannot open no longer stops a recovery code or a passkey from being tried (1bbdb0b)
+- A session sees the nodes its own space runs on, where it could read every node's record; an account holding Accounts and roles: Write through a role of its own can give and write into a role only what it holds itself (3537a12)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
