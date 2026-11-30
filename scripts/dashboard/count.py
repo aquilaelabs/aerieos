@@ -23,6 +23,7 @@ nowhere: only a test's seam names an address there.
 """
 import json
 import re
+import secrets
 import threading
 import time
 import urllib.parse
@@ -34,6 +35,10 @@ import statefile
 
 URL = "https://aerieos.org/cgi-bin/here"
 WEEK_S = 7 * 86400
+# A check-in comes a week after the last give or take half a day, drawn anew
+# each time: at a fixed week from its first, an install's asks fell on the
+# same second every week, which with few installs strings its lines together.
+JITTER_S = 86400
 GRACE_S = 86400      # before an install's very first ask: time to read that it is counted, and switch it off
 BOOT_DELAY = 300     # after the start: an update on trial has been marked good, or the machine has gone back
 NAP_S = 3600
@@ -125,9 +130,15 @@ def owed(rec, me, now, fell):
     asked = str(rec.get("asked") or "")
     if asked and asked != me and fell:
         out.append(("fell-back", asked, me))
-    if rec.get("arrived") == me and now - int(rec.get("here_at") or 0) >= WEEK_S:
+    if rec.get("arrived") == me and now - int(rec.get("here_at") or 0) >= int(rec.get("here_wait") or WEEK_S):
         out.append(("here", me, ""))
     return out
+
+
+def _next_wait():
+    """How long until the next weekly check-in: a week, half a day either
+    way."""
+    return WEEK_S - JITTER_S // 2 + secrets.randbelow(JITTER_S)
 
 
 def pass_(now=None):
@@ -149,13 +160,13 @@ def pass_(now=None):
                 break
             said.append((what, rel))
             if what == "arrived":
-                rec.update(arrived=me, here_at=now)
+                rec.update(arrived=me, here_at=now, here_wait=_next_wait())
                 if rec.get("asked") == me:
                     rec.pop("asked")
             elif what == "fell-back":
                 rec.pop("asked", None)
             else:
-                rec["here_at"] = now
+                rec.update(here_at=now, here_wait=_next_wait())
         if said:
             _keep(rec)
     return said

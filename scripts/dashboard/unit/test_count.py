@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -62,7 +63,24 @@ class Counted(unittest.TestCase):
         self.version = "0.9.0-dev.6800+def5678"
         self.assertEqual(count.pass_(now=1000 + DAY + 60), [("arrived", "0.9.0-dev.6800")])
 
+    def test_the_week_between_check_ins_is_drawn_anew_half_a_day_either_way(self):
+        # At a fixed week from the first, an install's asks fell on the same
+        # second every week, which strings its lines together on the site.
+        self.begin()
+        draws = iter([0, count.JITTER_S - 1, count.JITTER_S // 2])
+        with mock.patch.object(count.secrets, "randbelow", lambda n: next(draws)):
+            self.assertEqual(count.pass_(now=1000), [("arrived", "0.9.0-dev.6700")])
+            early = 1000 + count.WEEK_S - count.JITTER_S // 2
+            self.assertEqual(count.pass_(now=early - 1), [])
+            self.assertEqual(count.pass_(now=early), [("here", "0.9.0-dev.6700")], "half a day under the week at the least")
+            late = early + count.WEEK_S + count.JITTER_S // 2 - 1
+            self.assertEqual(count.pass_(now=late - 1), [])
+            self.assertEqual(count.pass_(now=late), [("here", "0.9.0-dev.6700")], "and half a day over at the most")
+
     def test_a_first_start_arrives_and_then_checks_in_weekly(self):
+        held = mock.patch.object(count.secrets, "randbelow", lambda n: n // 2)     # a week exactly
+        held.start()
+        self.addCleanup(held.stop)
         self.begin()
         self.assertEqual(count.pass_(now=1000), [("arrived", "0.9.0-dev.6700")])
         self.assertEqual(self.asked(), [{"what": "arrived", "v": "0.9.0-dev.6700", "e": "os"}])
