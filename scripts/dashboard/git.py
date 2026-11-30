@@ -127,7 +127,11 @@ def configure(*, workspace, worktrees=None, tell=None, tmux_name=None, state=Non
 # and the ones a fetch or a push needs. An allowlist rather than a prefix,
 # because `remote.<name>.uploadpack` and `receivepack` name a PROGRAM git runs
 # for a local-path remote and they sit under the same prefix as the address.
-CONFIG_KEEP = {"remote": ("url", "pushurl", "fetch", "push", "mirror", "prune", "tagopt"),
+# Not `push` and not `mirror`: those decide what a bare `git push` SENDS, and
+# the tree is a session's to write, so a person's Push would force over the
+# default branch or prune the remote on a session's say. Push names its
+# refspec itself (act's push).
+CONFIG_KEEP = {"remote": ("url", "pushurl", "fetch", "prune", "tagopt"),
                "branch": ("remote", "pushremote", "merge", "rebase")}
 # ext:: and fd:: are not addresses: they are commands git runs to reach one.
 RUNS_A_COMMAND = re.compile(r"^\s*(ext|fd)::", re.I)
@@ -270,6 +274,15 @@ def _own(repo, write=False):
                 # start: writes here land in the tree's object store, and an
                 # auto gc would repack and prune it on our schedule.
                 "[gc]", "\tauto = 0",
+                # A submodule is a repository with a config of its own under
+                # the tree's .git/modules, and a status or a diff that looks
+                # inside one runs git there, under that config. The view
+                # reports the commit a submodule is recorded at and never
+                # whether its own tree is dirty.
+                "[diff]", "\tignoreSubmodules = all",
+                "[status]", "\tsubmoduleSummary = false",
+                "[submodule]", "\trecurse = false",
+                "[fetch]", "\trecurseSubmodules = false",
                 '[protocol "ext"]', "\tallow = never",
                 '[protocol "fd"]', "\tallow = never"]
         for (kind, name), pairs in sorted(sections.items()):
@@ -1212,8 +1225,16 @@ def act(repo, action, args, env=None, may_push=True):
         branch = st.get("branch") or ""
         if not branch or branch == "(detached)":
             return {"error": "not on a branch"}
-        r = (_run(repo, "push", env=env, timeout=NET_TIMEOUT) if st.get("upstream")
-             else _run(repo, "push", "-u", "origin", branch, env=env, timeout=NET_TIMEOUT))
+        # Named in full, both ends: this branch to the branch it follows, or
+        # to its own name on origin. A bare push sends what the config says
+        # to send, and never more than this one branch is meant here.
+        here = f"refs/heads/{branch}"
+        remote = (_git(repo, "config", "--get", f"branch.{branch}.remote") or "").strip()
+        there = (_git(repo, "config", "--get", f"branch.{branch}.merge") or "").strip()
+        if st.get("upstream") and remote and remote != "." and there.startswith("refs/heads/"):
+            r = _run(repo, "push", remote, f"{here}:{there}", env=env, timeout=NET_TIMEOUT)
+        else:
+            r = _run(repo, "push", "-u", "origin", f"{here}:{here}", env=env, timeout=NET_TIMEOUT)
         return _done(r, "pushed", repo)
     if action == "branch":
         name = _ok_branch(args.get("name"))

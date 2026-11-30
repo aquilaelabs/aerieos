@@ -304,11 +304,15 @@ def run(me, req, project):
                     else "sends tags, and a tag is a release's name here")
             return {"error": f"{flag} {what}; a session pushes the branches it has, "
                              f"one at a time. Name {head} instead"}, 403
+        held = gitrelay.protected(project, cwd)
         for dest in plan["dests"]:
-            if dest == main:
+            if gitrelay.odd_dest(dest):
+                return {"error": f"{dest} names a ref by its path, which a session's push does not: "
+                                 f"name the branch plainly. Push {head} and say what you want done with it"}, 403
+            if dest == main or dest in held:
                 if pol.get("main") != "allow":
                     return {"error": f"this space's git policy does not let a session "
-                                     f"push to {main}; push your branch and say so, "
+                                     f"push to {dest}; push your branch and say so, "
                                      "and the operator merges from the Git view"}, 403
             elif dest not in local and (dest.startswith("refs/tags/")
                                         or dest in gitrelay.tree_tags(project, cwd)):

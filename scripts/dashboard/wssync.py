@@ -709,6 +709,15 @@ def git_guard(rel, link):
         return "git hooks run on the controller; a node does not write them"
     if link:
         return "a link inside .git is not synced from a node"
+    # What names ANOTHER place as this repository's own: a commondir or a
+    # gitdir at the repository's top sends git to a config, refs and objects
+    # no check here ever read, and an alternates file borrows another
+    # object store. A worktree's own two (worktrees/NAME/commondir, gitdir)
+    # are how a worktree is found, and are not the repository's.
+    if inside[-1] in ("commondir", "gitdir") and "worktrees" not in inside[:-1]:
+        return f"{inside[-1]} names another directory as the repository; not synced from a node"
+    if inside[-3:-1] == ["objects", "info"] and inside[-1] in ("alternates", "http-alternates"):
+        return "an alternates file borrows another repository's objects; not synced from a node"
     return ""
 
 
@@ -753,14 +762,17 @@ def put(nid, project, q, stream, length):
     gone = q.get("gone", [""])[0] == "1"
     link = q.get("link", [""])[0]
     try:
-        mode = int(q.get("mode", ["420"])[0]) & 0o7777
+        # The permission bits and no more: a setuid or setgid file a node
+        # sends would be the controller's account's, in a tree other
+        # accounts can run from.
+        mode = int(q.get("mode", ["420"])[0]) & 0o777
     except ValueError:
         mode = 0o644
     if _is_dev(nid) and "mode" not in q:
         # A device on a system without POSIX modes sends none: the file
         # keeps its own (a script stays executable), a new one is 644.
         with contextlib.suppress(OSError):
-            mode = (root / rel).stat().st_mode & 0o7777
+            mode = (root / rel).stat().st_mode & 0o777
     if link and os.path.isabs(link):
         return {"error": "a link out of the space is not synced"}, 400
     if (why := git_guard(rel, link)):

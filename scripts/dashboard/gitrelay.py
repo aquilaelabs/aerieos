@@ -457,6 +457,40 @@ def tree_refs(project, cwd):
     return here, next((b for b in ("main", "master") if b in local), "main"), local
 
 
+def protected(project, cwd):
+    """The branch names a session's push is held back from unless the space's
+    policy allows the default branch: main and master always, and what the
+    remote's own HEAD names where the tree records it.
+
+    Both names, whichever the tree holds: the tree is the session's to write,
+    and "the first of main and master among its local branches" let a session
+    on a repository whose default is master make a branch called main and
+    push master. What the tree records of the remote's HEAD only ever adds a
+    name here, so rewriting it lifts nothing.
+    """
+    names = {"main", "master"}
+    try:
+        common, _ = _tree(project, cwd)
+        for remote in sorted((common / "refs" / "remotes").iterdir())[:16]:
+            f = remote / "HEAD"
+            if f.is_file() and not f.is_symlink():
+                v = f.read_text(errors="replace").strip()
+                pre = f"ref: refs/remotes/{remote.name}/"
+                if v.startswith(pre) and len(v) < 300:
+                    names.add(v[len(pre):])
+    except (OSError, Refused):
+        pass
+    return names
+
+
+def odd_dest(dest):
+    """Whether a push's destination names a ref by a path the policy does not
+    read: `heads/main` and `refs/remotes/x` resolve on the remote to refs a
+    plain branch name never spells, so they are refused rather than judged."""
+    return dest.startswith(("heads/", "remotes/", "tags/")) or (
+        dest.startswith("refs/") and not dest.startswith(("refs/heads/", "refs/tags/")))
+
+
 def tree_tags(project, cwd):
     """The tags the tree a relayed verb would run in holds: a push naming one
     is a tag's, and is refused as one rather than as a branch the tree lacks.

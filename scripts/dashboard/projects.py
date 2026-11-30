@@ -1520,7 +1520,12 @@ _mkdir_lock = threading.Lock()
 
 
 def _init(dest, name, about, version="", env=None):
-    r = run(["git", "init", "-b", "main", str(dest)], timeout=30)
+    # Through the Git view's guarded runs: the tree may be an archive
+    # somebody uploaded, and git run in a tree obeys what its .git names. An
+    # archive that brought its own history keeps it, made plain on the way in.
+    import git as gitview                                   # noqa: PLC0415
+    r = ({"code": 0, "out": ""} if gitview.is_repo(dest)
+         else gitview.run(dest, "init", "-b", "main", timeout=30))
     if r["code"] != 0:
         shutil.rmtree(dest, ignore_errors=True)             # made a moment ago
         _unmade(name)
@@ -1535,10 +1540,9 @@ def _init(dest, name, about, version="", env=None):
     # it with no history and no version at all.
     version = str(version or "").strip()
     if version and first_version:
-        r = run(["git", "-C", str(dest), "add", "-A"], timeout=60)
+        r = gitview.run(dest, "add", "-A", timeout=60)
         if r["code"] == 0:
-            r = run(["git", "-C", str(dest), "commit", "-q", "--allow-empty", "-m", f"Start {name}"],
-                    timeout=60, env=env)
+            r = gitview.run(dest, "commit", "-q", "--allow-empty", "-m", f"Start {name}", timeout=60, env=env)
         if r["code"] != 0:
             note = f"{note or 'ready'}; not committed: {r['out'].strip()[-300:] or 'git commit failed'}"
         else:
@@ -1710,7 +1714,62 @@ def unpack_archive(aid, dest):
             (SPOOL / f"{aid}.name").unlink()
     if n == 0:
         return {"error": f"{name} holds no files"}
+    _plain_git(dest)
     return {"files": n, "name": name}
+
+
+# What of an archive's own .git/config is kept: what says how the repository
+# is stored and where it came from. Everything else in that file is something
+# its writer wanted git to obey, and git obeys a program's name by running it.
+_GIT_KEEP = re.compile(r"core\.repositoryformatversion|extensions\.objectformat|"
+                       r"remote\.[^\n]+\.(url|fetch)|branch\.[^\n]+\.(remote|merge)")
+_GIT_RUNS = re.compile(r"^\s*(ext|fd)::|^-", re.I)
+
+
+def _plain_git(dest):
+    """An unpacked archive's own .git made plain: its history kept, and
+    nothing left in it that git would run or follow.
+
+    An archive is somebody else's folder, and a zip of a repository carries
+    its .git: hooks, a config that may name a program for every status
+    (core.fsmonitor) or a driver, git dirs of submodules with configs of
+    their own, pointers to another object store. The objects, the refs, the
+    index and where it was cloned from are data and stay; the rest goes
+    before any git meets the tree, here or in a session.
+    """
+    dot = Path(dest) / ".git"
+    if not os.path.lexists(dot):
+        return
+    if dot.is_symlink() or not dot.is_dir():
+        with contextlib.suppress(OSError):
+            dot.unlink()
+        return
+    for name in ("hooks", "modules", "worktrees"):
+        sub = dot / name
+        if sub.is_symlink():
+            sub.unlink()
+        else:
+            shutil.rmtree(sub, ignore_errors=True)
+    for name in ("commondir", "gitdir", "config.worktree", "objects/info/alternates", "objects/info/http-alternates"):
+        with contextlib.suppress(OSError):
+            (dot / name).unlink()
+    cfg = dot / "config"
+    kept = []
+    if cfg.is_file() and not cfg.is_symlink():
+        got = subprocess.run(["git", "config", "--file", str(cfg), "--no-includes", "--list", "-z"],
+                             capture_output=True, text=True, timeout=10, check=False)
+        for item in (got.stdout or "").split("\0") if got.returncode == 0 else []:
+            key, _, val = item.partition("\n")
+            if _GIT_KEEP.fullmatch(key.lower()) and not _GIT_RUNS.search(val):
+                kept.append((key, val))
+    with contextlib.suppress(OSError):
+        cfg.unlink()
+    new = dot / "config.plain"
+    new.write_text("[core]\n\tbare = false\n\tfilemode = true\n", encoding="utf-8")
+    for key, val in kept:
+        subprocess.run(["git", "config", "--file", str(new), "--add", key, val],
+                       capture_output=True, timeout=10, check=False)
+    os.replace(new, cfg)
 
 
 class _Refused(Exception):
