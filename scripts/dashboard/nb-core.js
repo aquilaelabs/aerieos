@@ -1302,9 +1302,16 @@ function nbCoreDrawVms(nb){
   // about VMs, so those two are never on a line of their own
   // (on a phone).
   const dial = (state?.projects || []).find(x => x.name === project)?.prefs?.makevms || "deny";
+  // ...and where they are, said first as the Docker view says its
+  // containers' node: the one node's name, or how many.
+  const on = [...new Set(rows.map(v => v.node || ""))];
+  const where = !rows.length ? "" : on.length === 1 ? `on ${rows[0].node_name || "no node"} · ` : `on ${on.length} nodes · `;
   viewGlance($("nvHint"), rows.length ? [{label: "running", value: up, sub: `of ${rows.length} VM${rows.length === 1 ? "" : "s"}`}] : [],
-             dial === "auto" ? "a session here makes VMs on its own" : dial === "ask" ? "a session here asks before it makes a VM"
-               : "a session here may not make VMs");
+             esc(where) + (dial === "auto" ? "a session here makes VMs on its own" : dial === "ask" ? "a session here asks before it makes a VM"
+               : "a session here may not make VMs"));
+  // Cards or a list, the VMs page's own choice, where there is a VM to draw.
+  patch($("nvSeg"), rows.length ? vmViewSeg() : "");
+  vmViewWire($("nvSeg"), () => nbCoreDrawVms(nb));
   const may = (vmsData.can || {})[project] === "write";
   const add = $("nvNew");
   add.hidden = !may;

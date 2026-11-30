@@ -120,7 +120,15 @@ const PAGE_KINDS = {
       const ns = typeof dockerList !== "undefined" && dockerList?.nodes;
       return Array.isArray(ns) && ns.length && !ns.some(x => x.id === nid) ? "this node does not run Docker" : "";
     }},
-  vms: {group: "containers", label: "VMs", open: () => openVmsTab()},
+  // The VMs page is a node's, as the Containers page is: the group's
+  // picker and its state pill stand over both, and one pick drives both.
+  vms: {group: "containers", label: "VMs", open: () => openVmsTab(),
+    node: () => vmsNode, setNode: v => { vmsNode = v; },
+    load: () => loadVms(),
+    off: (n, nid) => {
+      const hs = typeof vmsData !== "undefined" && vmsData?.hosts;
+      return Array.isArray(hs) && hs.length && !hs.some(h => h.id === nid) ? "VM host is not installed on this node" : "";
+    }},
 
   // This machine: a bare-metal install's own, drawn only
   // where the install has one; the container edition shows Settings first.

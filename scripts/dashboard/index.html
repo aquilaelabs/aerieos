@@ -434,9 +434,11 @@
     <!-- This project's VMs as the VMs page draws them, scoped to it:
          its card, with New VM and the VMs page in its head. -->
     <div class="nbview vmtab" data-view="vms" hidden>
-      <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span>
+      <div class="field nbhead vbar docbarrow"><span id="nvSeg"></span><span class="nbsaidslot"></span><span class="sp"></span>
         <span class="actbar"><button type="button" id="nvOpen">VMs<span class="lng"> page</span></button><button type="button" id="nvNew" class="primary" hidden>New VM</button></span></div>
-      <!-- The glance: what runs of the project's VMs. -->
+      <!-- The glance: what runs of the project's VMs; their node is said
+           in the control row's slot above (viewGlance), as the Docker
+           view says its containers'. -->
       <div class="nbglance" id="nvHint" data-tiles="1" data-said></div>
       <!-- Narrowing it to one node, where its VMs are on more than one. -->
       <div class="field lfilter" hidden><div class="chips" id="nvChips"></div></div>

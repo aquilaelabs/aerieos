@@ -12,6 +12,8 @@ import { join } from 'node:path';
 const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJ0ZXN0a2V5Zm9ydGhldm1tYW5hZ2VydGVzdHMx test';
 
 const browser = await launch();
+// Pictures of the page for a look by eye, where a folder is named for them.
+const shot = async (p, name) => { if (process.env.BB_SHOT_DIR) await p.screenshot({ path: `${process.env.BB_SHOT_DIR}/${name}-${process.env.DASHBOARD_TEST_ENGINE || 'chromium'}.png` }); };
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
 await page.goto(URL);
 await ready(page);
@@ -46,6 +48,35 @@ const hello = vms => agent('hello', { census: { ...CENSUS, vms }, version: shipp
 await hello([]);
 ok(en.ok, 'a node with VM host installed is enrolled');
 await call('/api/prefs', { project: 'alpha', nodes: [minted.id], node: minted.id });
+
+// The page is a node's, as the Containers page is: the group's picker and
+// its state pill stand over it, it carries no picker of its own, a node
+// without VM host says so with the way to it, and one pick drives both pages.
+await section('The header picks the node, as on Containers', async () => {
+  await page.evaluate(async () => { await loadVms(); drawPanes(); });
+  await page.waitForFunction(id => [...document.querySelectorAll('.pane .bar #ndPick option')].some(o => o.value === id), minted.id, { timeout: 20000 });
+  const picks = await page.$$eval('.pane .bar #ndPick option', os => os.map(o => [o.value, o.textContent]));
+  ok(picks.some(([v]) => v === minted.id) && !await page.$('#vmPickNode') && !await page.$('.pane .bar .pname'),
+     `the VMs page wears the group's node picker, not the group's name, and has no picker of its own (${picks.map(p => p[1]).join(', ')})`);
+  const other = picks.find(([v]) => v && v !== minted.id);
+  if (other){
+    await page.selectOption('.pane .bar #ndPick', other[0]);
+    await page.waitForSelector('.vmtab .vmnohost', { timeout: 15000 });
+    const said = await page.evaluate(() => ({ page: document.querySelector('.vmtab .vmnohost').textContent.replace(/\s+/g, ' ').trim(),
+      tab: document.querySelector('.pane .bar [data-subnav="vms"]')?.className || '', why: saidOf(document.querySelector('.pane .bar [data-subnav="vms"]')),
+      link: document.querySelector('.vmtab .vmnohost a')?.getAttribute('href') || '' }));
+    await shot(page, 'vms-no-host');
+    ok(/VM host is not installed on this node/.test(said.page) && /kvmbox has it/.test(said.page) && /\boff\b/.test(said.tab)
+       && /VM host is not installed/.test(said.why) && said.link.includes(encodeURIComponent(other[0])),
+       `a node without VM host says so on the page and on its sub-tab, with the way to install it and who has it (${JSON.stringify(said)})`);
+  }
+  await page.selectOption('.pane .bar #ndPick', minted.id);
+  await page.waitForFunction(() => document.querySelector('#bVmNew') && !document.querySelector('#bVmNew').disabled && !document.querySelector('.vmtab .vmnohost'), null, { timeout: 15000 });
+  const head = await page.evaluate(() => ({ pill: document.querySelector('.pane .bar .ndstate')?.textContent.trim() || '',
+    vms: vmsNode, docker: dockerNode, off: /\boff\b/.test(document.querySelector('.pane .bar [data-subnav="vms"]')?.className || '') }));
+  ok(head.pill && head.vms === minted.id && head.docker === minted.id && !head.off,
+     `picked, the header says the node's state beside it and the Containers page follows the same node (${JSON.stringify(head)})`);
+});
 
 // New VM, from the page's dialog.
 await page.evaluate(async () => { await loadVms(); });
@@ -151,6 +182,18 @@ const ignored = await page.evaluate(() => {
 ok(/asked to shut down .* still running/.test(ignored) && /Force stop/.test(ignored),
    `a Stop the VM's system ignored is said on its row, with Force stop named (${(ignored.match(/asked to shut down[^.]*/) || [''])[0]})`);
 
+await shot(page, 'vms-page');
+if (process.env.BB_SHOT_DIR){
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.waitForTimeout(600);
+  await shot(page, 'vms-page-393');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => openDocker());
+  await page.waitForTimeout(1500);
+  await shot(page, 'containers-page');
+  await page.evaluate(() => openVmsTab());
+  await page.waitForTimeout(800);
+}
 // The notebook's VMs view: the project's own VMs, beside Docker in
 // its Ship group, drawn from the page's rows, with New VM in its head.
 await page.evaluate(() => openNotebook('alpha', 'vms'));
@@ -162,6 +205,29 @@ const nv = await page.evaluate(() => {
 });
 ok(nv.ship === 'artifacts,docker,vms,kubernetes,discord,signing' && nv.row && nv.newVm,
    `a space's notebook has VMs beside Docker in Ship, its own VM's row and New VM in its head (${JSON.stringify(nv)})`);
+// ...in the Docker view's shape: Cards and List at the head of its control
+// row, the one choice the VMs page keeps, and the node its VMs are on said
+// there before what a session may do.
+const nvShape = await page.evaluate(() => {
+  const v = document.querySelector('.nbview[data-view="vms"]');
+  const said = v.querySelector('.nbhead .nbsaidslot')?.textContent.replace(/\s+/g, ' ').trim() || '';
+  const seg = [...v.querySelectorAll('.nbhead #nvSeg [data-vmview]')].map(b => b.dataset.vmview + (b.classList.contains('on') ? '*' : ''));
+  v.querySelector('#nvSeg [data-vmview="list"]').click();
+  const list = { tbl: !!v.querySelector('#nvList .tbl [data-vm-key="alpha/db"]'), on: v.querySelector('#nvSeg [data-vmview="list"]').classList.contains('on'), kept: vmView };
+  v.querySelector('#nvSeg [data-vmview="cards"]').click();
+  return { said, seg, list, cards: !v.querySelector('#nvList .tbl') && !!v.querySelector('#nvList [data-vm-key="alpha/db"]'), kept: vmView };
+});
+await shot(page, 'notebook-vms');
+if (process.env.BB_SHOT_DIR){
+  await page.evaluate(() => openNotebook('alpha', 'docker'));
+  await page.waitForTimeout(1500);
+  await shot(page, 'notebook-docker');
+  await page.evaluate(() => openNotebook('alpha', 'vms'));
+  await page.waitForTimeout(600);
+}
+ok(/^on kvmbox · a session here/.test(nvShape.said) && nvShape.seg.join() === 'cards*,list' && nvShape.list.tbl && nvShape.list.on && nvShape.list.kept === 'list'
+   && nvShape.cards && nvShape.kept === 'cards',
+   `the notebook's VMs view says its node and switches between cards and a list, as its Docker view does (${JSON.stringify(nvShape)})`);
 // Its VMs may be on more than one node: one band of chips narrows the view
 // to a node, as the Docker view's does, and on one
 // node there is no band.

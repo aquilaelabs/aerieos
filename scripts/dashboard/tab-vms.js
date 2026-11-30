@@ -9,7 +9,7 @@
 let vmsData = null;             // the last /api/vms answer, null before the first
 let vmsErr = "";
 let vmsSearch = "";
-let vmsNode = "";               // the node picked in the bar, "" for every one
+let vmsNode = "";               // the node the page is about: the Containers group's, picked in its header
 let vmsChip = "";               // the project chip pressed, "" for All (a view, never saved)
 // Cards or a list, as Containers has them: the same card either way, whole
 // as a row or behind one line that opens into it. This browser's choice.
@@ -198,16 +198,28 @@ function vmGroupsHtml(rows){
       esc(vmOwner(k))}</b></div>${group(k)}</section>`).join("");
 }
 
-// The bar, as Containers' is: the node switcher, every
-// VM host and Every node first, the search, Cards and List, and New VM.
+// Cards or a list, this browser's choice: the page's and a notebook's VMs
+// view's, which keep the one choice between them, as Containers' do.
+function vmViewSeg(dead = ""){
+  return viewSeg("vmview", vmView, "each VM as a card", "one line per VM, opening into its card", dead);
+}
+// The press on it, then `redraw`; kept for the next open.
+function vmViewWire(el, redraw){
+  el.querySelectorAll("[data-vmview]").forEach(b => b.onclick = () => {
+    vmView = b.dataset.vmview === "list" ? "list" : "cards";
+    try{ localStorage.setItem("bb.vmview", vmView); }catch(e){ /* private mode */ }
+    redraw();
+  });
+}
+
+// The bar, as Containers' is: the search, Cards and List, and New VM. The
+// node is the group's, picked in the header over the page, never here.
 function vmBar(ghost){
   const dead = ghost ? " disabled" : "";
   const any = !ghost && Object.values(vmsData?.can || {}).includes("write");
-  const hosts = ghost ? null : vmsData?.hosts || [];
-  return `<div class="field docbarrow dmpick">${
-      hosts && hosts.length < 2 ? "" : nodePick("vmPickNode", hosts && [{id: "", name: "Every node"}, ...hosts], vmsNode)}<input${ghost ? "" : ` id="vmSearch"`} type="search"
+  return `<div class="field docbarrow dmpick"><input${ghost ? "" : ` id="vmSearch"`} type="search"
       placeholder="name, OS or space" data-ph-short="search" autocomplete="off" aria-label="narrow the VMs: name, OS or space" value="${esc(vmsSearch)}"${dead}><span class="sp"></span>
-      ${viewSeg("vmview", vmView, "each VM as a card", "one line per VM, opening into its card", dead)}${
+      ${vmViewSeg(dead)}${
       (any || ghost) && !featureOff("vms") ? `<span class="actbar"><button type="button"${ghost ? "" : ` id="bVmNew"`} class="primary"${
         dead || !(vmsData?.hosts || []).length ? " disabled" : ""}>${barSaid("New VM", "New")}</button></span>` : ""}</div>`;
 }
@@ -246,10 +258,13 @@ function renderVmsInto(i){
     return;
   }
   const q = vmsSearch.trim().toLowerCase();
-  if (vmsNode && !(vmsData.hosts || []).some(h => h.id === vmsNode)) vmsNode = "";
-  // The node picked narrows everything under the bar, the tiles and the
-  // chips counting what it hosts; a chip and the search narrow the rows.
-  const onNode = (vmsData.vms || []).filter(v => !vmsNode || v.node === vmsNode);
+  // The header's node is the page's: everything under the bar is that
+  // node's, the tiles and the chips counting what it hosts; a chip and the
+  // search narrow the rows. With no node picked yet (none enrolled, the
+  // list not read) nothing is narrowed.
+  // A VM whose record names no node is shown whichever is picked: it is on
+  // none, and a page a node at a time would otherwise never list it.
+  const onNode = (vmsData.vms || []).filter(v => !vmsNode || !v.node || v.node === vmsNode);
   const chips = vmChipGroups(onNode);
   if (vmsChip && !chips.some(c => c.key === vmsChip)) vmsChip = "";
   const rows = onNode.filter(v => !vmsChip || vmKey(v) === vmsChip).filter(v => !q || [v.name, v.os, v.os_name, v.node_name, projLabel(v.project), vmOwner(vmKey(v)), v.ip]
@@ -261,6 +276,14 @@ function renderVmsInto(i){
   const empty = off ? `<div class="field">${deadWhy(off)}</div>`
     : vmsErr ? `<div class="hint bad">${esc(vmsErr)}</div>`
     : !hosts.length ? `<div class="empty vmnone">No node has VM host yet: its Features section on the ${pageLink("nodes", "Nodes page")} installs it, where the machine has /dev/kvm.</div>`
+    // The node picked has none, and another does: said as the sub-tab says
+    // it, with the one thing that makes it available here.
+    : vmsNode && !hosts.some(h => h.id === vmsNode) ? `<div class="empty vmnone vmnohost">VM host is not installed on this node: its Features section on the ${
+        pageLink("nodes", "Nodes page", `#/machines/nodes/${encodeURIComponent(vmsNode)}`)} installs it, where the machine has /dev/kvm. ${
+        esc(hosts.map(h => h.name).join(", "))} ${hosts.length === 1 ? "has" : "have"} it.</div>`
+    : vmsNode && !onNode.length && (vmsData.vms || []).length ? `<div class="empty vmnone">No VM on this node yet. ${Object.values(vmsData.can || {}).includes("write")
+        ? "Press <b>New VM</b>, or ask the agent in a session for one: <code>aerie vm new NAME --os debian</code>."
+        : "A space's sessions make them with <code>aerie vm new</code> where its settings allow it."}</div>`
     : !(vmsData.vms || []).length ? `<div class="empty vmnone">No VM yet. ${Object.values(vmsData.can || {}).includes("write")
         ? "Press <b>New VM</b>, or ask the agent in a session for one: <code>aerie vm new NAME --os debian</code>."
         : "A space's sessions make them with <code>aerie vm new</code> where its settings allow it."}</div>`
@@ -293,15 +316,9 @@ function wireVms(el){
   }
   el.querySelectorAll("[data-vmchip]").forEach(c => c.onclick = () => chipMove(
     () => el, ".row, .sect", () => { vmsChip = c.dataset.vmchip; drawPanes(); }));
-  const np = el.querySelector("#vmPickNode");
-  if (np) np.onchange = () => { vmsNode = np.value; drawPanes(); };
-  el.querySelectorAll("[data-vmview]").forEach(b => b.onclick = () => {
-    vmView = b.dataset.vmview === "list" ? "list" : "cards";
-    try{ localStorage.setItem("bb.vmview", vmView); }catch(e){ /* private mode */ }
-    // Each VM's box tweening to its new size as its drawing fades through,
-    // as the Containers page's switch does.
-    morphThrough(".pane .doc.on .vmtab [data-vm-key]", () => drawPanes(), e => e.dataset.vmKey);
-  });
+  // Each VM's box tweening to its new size as its drawing fades through,
+  // as the Containers page's switch does.
+  vmViewWire(el, () => morphThrough(".pane .doc.on .vmtab [data-vm-key]", () => drawPanes(), e => e.dataset.vmKey));
   const nb = el.querySelector("#bVmNew");
   if (nb) nb.onclick = () => openNewVm();
   el.querySelectorAll("[data-vm-key]").forEach(row => {
@@ -385,6 +402,8 @@ function openNewVm(forProject = ""){
   const projects = Object.entries(vmsData?.can || {}).filter(([, l]) => l === "write").map(([p]) => p).sort();
   const imgs = (vmsData?.images || []).filter(i => !i.person);
   const hosts = vmsData?.hosts || [];
+  // On the node the page is about, where that one hosts VMs.
+  const at = hosts.some(h => h.id === vmsNode) ? vmsNode : hosts[0]?.id || "";
   // What a VM is made from: a catalog image, or an installer's ISO
   // already on the picked node, or one to fetch there first.
   const fromOptions = nid => {
@@ -400,8 +419,8 @@ function openNewVm(forProject = ""){
     <div class="field">${formBox({fields: [
       formField("vmName", "Name", `<input id="vmName" maxlength="31" autocomplete="off" spellcheck="false" placeholder="db">`),
       formField("vmProject", "Belongs to", `<select id="vmProject">${optionList(projects.map(p => [p, p === "machine" ? vmOwner(p) : dmOwnerSaid(p)]), forProject)}</select>`, {help: "a space, whose sessions reach it; or this machine's own, an administrator's alone"}),
-      formField("vmNode", "Node", `<select id="vmNode">${optionList(hosts.map(h => [h.id, h.name]))}</select>`, {help: "a node with VM host installed"}),
-      formField("vmOs", "From", `<select id="vmOs">${fromOptions(hosts[0]?.id || "")}</select>`,
+      formField("vmNode", "Node", `<select id="vmNode">${optionList(hosts.map(h => [h.id, h.name]), at)}</select>`, {help: "a node with VM host installed"}),
+      formField("vmOs", "From", `<select id="vmOs">${fromOptions(at)}</select>`,
         {help: "a publisher's cloud image, checked against its checksums and set up by cloud-init; or an installer's ISO on the node, which you install on the VM's Screen yourself, the way Windows or your own system goes on"}),
       `<div class="fcell fwide" id="vmIsoAdd" hidden><div class="fgrid">${[
         formField("vmIsoUrl", "The ISO's address", `<input id="vmIsoUrl" type="url" spellcheck="false" autocomplete="off" placeholder="https://releases.ubuntu.com/…/ubuntu-26.04-live-server-amd64.iso" data-ph-short="ISO address">`, {help: "an https link to the installer's .iso", wide: true}),
