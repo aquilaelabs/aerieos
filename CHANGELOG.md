@@ -11,6 +11,7 @@
 - The Doctor says when the vetted catalog could not be taken (no answer, or a signature that does not hold), where the Library showed what it had kept with no word of why (ec2c21d)
 - An install's weekly check-in comes a week after the last, half a day either way, and the site keeps the day of it, not the second (fb8cad9)
 - The VMs page follows the node picked in the Containers group's header, with its state beside it, as the Containers page does, and a space's VMs view in its notebook has Cards and List and says the node its VMs are on (1f979ca)
+- The node picked in the header carries across Machines, Build and Containers and stays picked from tab to tab: every node is offered on every page, and a page whose feature the node lacks says so instead of switching to another node (86d27b6)
 
 ### Removed
 
@@ -21,6 +22,7 @@
 - A bare-metal install updates from one dev build to the next: every dev build of 0.9.0 said it was 0.9.0, so the update took the new one for the release already running and refused. An install made from 6645's or 6665's bundle shows 0.9.0 as its version until its next update (fcc12b0)
 - A startup hook of your own that finishes inside a second no longer stops the controller from starting when it is the last one (fcf96aa)
 - Stopping the controller after its dashboard had been restarted once saves the open sessions and asks the dashboard to finish, where it waited to be killed (f4c4192)
+- A node's Agent log tab reads the log for a person with the Debug grant, where it always said the log could not be read (2649804)
 
 ### Upgrading
 
