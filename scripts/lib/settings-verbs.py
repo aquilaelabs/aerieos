@@ -276,8 +276,13 @@ def set_node():
             sys.exit(f"[builderbot] ERROR: {proj} has containers: change its node on its Settings page, "
                      "which keeps them on the machine they run on")
     nodes = dash.load("nodes", dash.beside(os.path.join(here, "nodes.py")))
-    nodes.db.open_readonly(state)
-    hit = [n for n in nodes.node_list() if n.get("kind") == "agent" and n.get("state") != "retired"
+    # No store yet is no node yet: the first enrollment token makes it.
+    try:
+        nodes.db.open_readonly(state)
+        rows = nodes.node_list()
+    except FileNotFoundError:
+        rows = []
+    hit = [n for n in rows if n.get("kind") == "agent" and n.get("state") != "retired"
            and want in (n.get("id"), n.get("name"))]
     if not hit:
         sys.exit(f"[builderbot] ERROR: no node called {want}: aerie nodes lists them")

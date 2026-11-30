@@ -31,6 +31,13 @@ class ScriptedSetup(unittest.TestCase):
         b = self.run_lib("users-verbs.py", "claim", os.path.join(DASH, "users.py"), "second", BB_USERS_PW="longenough1")
         self.assertNotEqual(b.returncode, 0)
 
+    def test_a_node_asked_for_before_any_has_enrolled_is_refused_in_words(self):
+        n = self.run_lib("settings-verbs.py", "node", DASH, "seeded", BB_SET_VALUE="box1")
+        self.assertNotEqual(n.returncode, 0)
+        self.assertIn("no node called box1", n.stderr)
+        self.assertNotIn("Traceback", n.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "builderbot.db")))
+
     def test_a_token_a_project_and_its_node(self):
         t = self.run_lib("nodes-verbs.py", "enroll-token", os.path.join(DASH, "nodes.py"), "box1", "--user", "builder")
         self.assertEqual(t.returncode, 0, t.stderr)
