@@ -3203,28 +3203,34 @@ def turn_limit(node_id):
 
 
 def node_log_read(principal, asking_id, target_id, stream="agent", lines=200,
-                  debug_on=False, grants=(), project=""):
-    """A machine log off `target_id`, for a session running on `asking_id`.
+                  debug_on=False, grants=(), project="", person=False):
+    """A machine log off `target_id`, for a session running on `asking_id`,
+    or for a `person` reading it from the node's row.
 
     The gate, in order, each refusal saying what would change it: the
-    controller's debug switch, then the project's grant for that node
-    (`grants`, its settings' Debug, per project since 6 Oct). Past
-    both it is root_wait: the same job, the same log in the Jobs page, the
-    same refusal on a machine that did not enroll as a sandbox. What stands
-    in for the approval is the grant, and the job's log says so.
+    controller's debug switch, then for a session the project's grant for
+    that node (`grants`, its settings' Debug, per project since 6 Oct). A
+    person's grant is their role's Debug, which the caller has held them
+    to: they are on no node and in no space, and were refused as a session
+    on neither is. Past the gate it is root_wait: the same job, the same
+    log in the Jobs page, the same refusal on a machine that did not enroll
+    as a sandbox. What stands in for the approval is the grant, and the
+    job's log says so.
     """
     if not debug_on:
-        return {"error": "debug mode is off, so a machine's logs are not offered "
+        return {"error": "debug mode is off, so a machine's logs are not read from here. Controller settings turns it on"
+                         if person else
+                         "debug mode is off, so a machine's logs are not offered "
                          "to any session. Controller settings turns it on, and "
                          "each space is then granted the nodes it may read"}
-    if not asking_id:
+    if not person and not asking_id:
         return {"error": "this session is not on a node, and the grant is a "
                          "node's; a controller session reads its own log with "
                          "`aerie logs`"}
     tgt = node(target_id)
     if not tgt:
         return {"error": "no such node"}
-    if target_id not in (grants or ()):
+    if not person and target_id not in (grants or ()):
         return {"error": f"{project or 'this space'} has not been granted {tgt['name']}'s "
                          "machine logs: Debug in its settings grants them"}
     spec = LOG_STREAMS.get(stream)
@@ -3256,7 +3262,9 @@ def node_log_read(principal, asking_id, target_id, stream="agent", lines=200,
                              f"which is where that log is kept"}
         fills["data"] = str(path).rstrip("/")
     argv = [x.format(**fills) for x in spec["argv"]]
-    why = (f"{project or asking_id} reads {tgt['name']}'s "
+    why = (f"{principal} reads {tgt['name']}'s {stream} log from its row, by the Debug grant of their role, not asked for here"
+           if person else
+           f"{project or asking_id} reads {tgt['name']}'s "
            f"{stream} log, granted in its settings' Debug, not asked for here")
     # Light: a read of a few hundred lines, beside whatever holds the
     # node's slot, rather than behind it.
@@ -9333,11 +9341,12 @@ def tab_view(rows, admin):
             "systems": systems.offered() if admin else []}
 
 
-def log_read_named(principal, asking_id, want, stream, lines, debug_on, grants=(), project=""):
+def log_read_named(principal, asking_id, want, stream, lines, debug_on, grants=(), project="", person=False):
     """node_log_read with the target named by id or by name, for a session
-    the server has placed on `asking_id`, whose project may read `grants`.
+    the server has placed on `asking_id`, whose project may read `grants`,
+    or for a `person` the server has held to their role's Debug grant.
     {..} or {error}."""
     tgt = node(want) or next((n for n in node_list() if n["name"] == want), None)
     return node_log_read(principal, asking_id, (tgt or {}).get("id") or want,
                          stream or "agent", lines or 200, debug_on=debug_on,
-                         grants=grants, project=project)
+                         grants=grants, project=project, person=person)

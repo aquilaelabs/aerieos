@@ -8173,7 +8173,7 @@ class Handler(BaseHTTPRequestHandler):
             def read():
                 if time.time() - held["at"] >= 10:
                     held["at"] = time.time()
-                    r = nodes.log_read_named(self._principal(), "", nid, stream, 400, bool(settings.get("debug_mode")))
+                    r = nodes.log_read_named(self._principal(), "", nid, stream, 400, bool(settings.get("debug_mode")), person=True)
                     if r.get("error"):
                         raise ValueError(r["error"])
                     held["text"] = str(r.get("out") or "")
