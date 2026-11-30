@@ -170,6 +170,20 @@ class Steps(unittest.TestCase):
             self.assertNotIn("ran-off", r.stdout)
             self.assertIn("skipping 30-root.root.sh (needs root", r.stdout)
 
+    def test_a_quick_hook_of_ones_own_that_runs_last_does_not_end_the_start(self):
+        # The hooks' last line was a test that is false for a hook done
+        # inside a second, so the step answered 1, and a start under set -e
+        # ended there: a state folder whose last hook was quick never came up.
+        with tempfile.TemporaryDirectory() as d:
+            hooks = os.path.join(d, "startup.d")
+            os.mkdir(hooks)
+            with open(os.path.join(hooks, "90-quick.sh"), "w") as f:
+                f.write("#!/bin/sh\necho ran-quick\n")
+            r = sh('run_hooks; echo "the start went on"', {"DASHBOARD_STATE": d})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("ran-quick", r.stdout)
+            self.assertIn("the start went on", r.stdout)
+
     def test_logs_and_ledger_follow_the_state(self):
         r = sh("bb_log_dir; echo; bb_image_log", {"DASHBOARD_STATE": "/var/lib/x/config", "BB_LOG_DIR": ""})
         self.assertEqual(r.stdout.split("\n")[:2], ["/var/lib/x/config/logs", "/var/lib/x/config/image-log.tsv"])

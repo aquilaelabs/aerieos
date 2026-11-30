@@ -684,7 +684,9 @@ run_hooks() {
             # Only when it is worth reading. A hook that finishes inside a
             # second is not the one anybody is waiting for, and a line per
             # hook saying "0s" is noise over the ones that matter.
-            [ "$took" -ge 1 ] && log "  ...$name took ${took}s"
+            if [ "$took" -ge 1 ]; then
+                log "  ...$name took ${took}s"
+            fi
         done
     done
 }
