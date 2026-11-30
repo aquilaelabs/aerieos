@@ -10,6 +10,7 @@
 
 - The Doctor says when the vetted catalog could not be taken (no answer, or a signature that does not hold), where the Library showed what it had kept with no word of why (ec2c21d)
 - An install's weekly check-in comes a week after the last, half a day either way, and the site keeps the day of it, not the second (fb8cad9)
+- The VMs page follows the node picked in the Containers group's header, with its state beside it, as the Containers page does, and a space's VMs view in its notebook has Cards and List and says the node its VMs are on (1f979ca)
 
 ### Removed
 
@@ -38,6 +39,7 @@
 - The install key and the publishing tokens are handed to the one startup hook that needs them and kept in no file, where every hook ran with them and a file nothing read held them (32d1f23)
 - A node's agent holds every space name and file path its controller sends to the node's own workspace, so a controller that was taken over cannot have root on the node make or hand over a folder outside it (e19abf1)
 - Linking, unlinking, moving a remote's address, switching a space's credential and testing its access no longer run git in the space's own tree: a session of the space could have had the controller run a program, or send a person's check to another address, through the tree's own git config (a72735b, 69b6100)
+- A version read, a bump from the notebook, a release and a dev instance's build no longer run git in a space's own tree as the dashboard: a session of the space could have had a program run there through the tree's own git config, hooks or filters (6d2cbbf)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
