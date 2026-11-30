@@ -57,8 +57,9 @@ KEEP = 3
 
 # The oldest state this build reads, and the state the first migration in
 # the tree runs from: a /config under it is refused, and one at it runs every
-# migration there is. A move from a controller at this state lands.
-SUPPORTED_FROM = 29
+# migration there is. A move from a controller at this state lands. It is
+# the state v0.9.0-dev.6645 wrote, the oldest release there is.
+SUPPORTED_FROM = 44
 
 # What the copy before a migration leaves out: what grows and is not state
 # (each kind paths.py lets the Settings page move: logs, the trees jobs ran
@@ -132,14 +133,17 @@ def migrations():
     """[(number, path)] of statemigrations/NNNN_*.py and NNNN_*.sql, in
     order: one numbered sequence for /config's files and the database's
     schema."""
+    if not MIGRATIONS.is_dir():
+        return []
     return sorted((int(p.name[:4]), p) for p in MIGRATIONS.iterdir()
                   if re.fullmatch(r"\d{4}_[A-Za-z0-9_]+\.(?:py|sql)", p.name))
 
 
 def current():
-    """The state this build writes: its newest migration's number."""
+    """The state this build writes: its newest migration's number, or the
+    floor's where no migration is past it."""
     ms = migrations()
-    return ms[-1][0] if ms else 0
+    return max(ms[-1][0], SUPPORTED_FROM) if ms else SUPPORTED_FROM
 
 
 def build_version():

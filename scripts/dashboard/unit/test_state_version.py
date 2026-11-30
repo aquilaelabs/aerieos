@@ -48,20 +48,43 @@ class Gate(unittest.TestCase):
         return db
 
     def test_this_build_writes_its_newest_migration(self):
-        self.assertEqual(self.cur, sv.migrations()[-1][0])
+        ms = sv.migrations()
+        self.assertEqual(self.cur, ms[-1][0] if ms else sv.SUPPORTED_FROM)
         self.assertLessEqual(sv.SUPPORTED_FROM, self.cur)
-        self.assertGreater(sv.migrations()[0][0], sv.SUPPORTED_FROM, "a migration at or under the floor never runs")
+        self.assertEqual([n for n, _ in ms if n <= sv.SUPPORTED_FROM], [], "a migration at or under the floor never runs")
+
+    def test_with_no_migration_past_the_floor_the_floor_is_the_state(self):
+        # A tree whose migrations were all folded into the floor still
+        # writes a state, the floor's, and the next migration is one past it.
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(sv, "MIGRATIONS", Path(d)):
+            self.assertEqual(sv.migrations(), [])
+            self.assertEqual(sv.current(), sv.SUPPORTED_FROM)
+            (Path(d) / f"{sv.SUPPORTED_FROM + 1:04d}_next.py").write_text("def run(ctx):\n    pass\n")
+            self.assertEqual(sv.current(), sv.SUPPORTED_FROM + 1)
 
     def test_a_fresh_config_is_stamped_current_with_nothing_copied(self):
         self.assertEqual(sv.gate(self.state, "0.5.0"), self.cur)
         self.assertEqual(sv.read(self.state), (self.cur, "0.5.0"))
         self.assertFalse((self.state / "backups").exists())
 
+    def a_migration_ahead(self):
+        """A tree with one migration past the floor, so a /config at the
+        floor is a step behind it."""
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / f"{sv.SUPPORTED_FROM + 1:04d}_next.py").write_text("def run(ctx):\n    pass\n")
+        held = mock.patch.object(sv, "MIGRATIONS", d)
+        held.start()
+        self.addCleanup(held.stop)
+        self.cur = sv.current()
+        self.assertEqual(self.cur, sv.SUPPORTED_FROM + 1)
+
     def test_a_config_a_step_behind_is_copied_before_it_moves(self):
+        self.a_migration_ahead()
         db = self.lived_in()
         self.addCleanup(db.close)
         self.stamp(self.cur - 1, "0.8.0")
-        with mock.patch.object(sv, "SUPPORTED_FROM", self.cur - 1), redirect_stdout(io.StringIO()):
+        with redirect_stdout(io.StringIO()):
             self.assertEqual(sv.gate(self.state, "0.9.0"), self.cur - 1)
         dest = self.state / "backups" / "before-0.9.0"
         self.assertTrue((dest / "users.json").is_file())
@@ -74,9 +97,10 @@ class Gate(unittest.TestCase):
         self.assertEqual(sv.read(self.state), (self.cur - 1, "0.8.0"), "the stamp moves when the migrations have run")
 
     def test_a_second_try_keeps_the_first_copy(self):
+        self.a_migration_ahead()
         self.lived_in().close()
         self.stamp(self.cur - 1, "0.8.0")
-        with mock.patch.object(sv, "SUPPORTED_FROM", self.cur - 1), redirect_stdout(io.StringIO()):
+        with redirect_stdout(io.StringIO()):
             sv.gate(self.state, "0.9.0")
             (self.state / "users.json").write_text('{"half": "migrated"}')
             sv.gate(self.state, "0.9.0")

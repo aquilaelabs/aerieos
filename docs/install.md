@@ -372,7 +372,7 @@ by a key `config/release-signers` names: `aerieos-dev` for a pre-release
 Anybody can check a file with nothing but OpenSSH and the release's page:
 
 ```bash
-TAG=v0.9.0-dev.6168                       # the release you downloaded from
+TAG=v0.9.0-dev.6665                       # the release you downloaded from
 REL=https://github.com/aquilaelabs/aerieos/releases/download/$TAG
 curl -fLO "$REL/SHA256SUMS" -fLO "$REL/SHA256SUMS.sig"
 curl -fL "https://raw.githubusercontent.com/aquilaelabs/aerieos/$TAG/config/release-signers" -o release-signers
@@ -415,7 +415,7 @@ carry a build attestation, which says which workflow built them from which
 commit; with the GitHub CLI:
 
 ```bash
-gh attestation verify aerieos-controller-0.9.0-dev.6168.tar.gz --repo aquilaelabs/aerieos \
+gh attestation verify aerieos-controller-0.9.0-dev.6665.tar.gz --repo aquilaelabs/aerieos \
   --signer-workflow aquilaelabs/aerieos/.github/workflows/build-image.yml --source-ref "refs/tags/$TAG"
 ```
 

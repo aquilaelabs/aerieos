@@ -3,7 +3,6 @@ nginx's config and a compose file with everything inline; a certificate is
 checked as nginx would load it, kept 0600, and never shown back."""
 import contextlib
 import json
-import importlib
 import os
 import shutil
 import subprocess
@@ -162,18 +161,6 @@ class Certificate(unittest.TestCase):
         npx.set_cert("n1", self.cert, self.key)
         self.assertEqual(len(npx.record("n1")["certs"]), 2, "the same names again are a renewal, not a third")
         self.assertEqual(npx.domain_of("*.example.com, example.com"), "example.com")
-        # A default from before: its summary under rec["cert"] and its files
-        # at the node's own directory become a listed pair under its domain.
-        st = npx._load(); st["n1"]["cert"] = dict(st["n1"]["certs"]["www.example.com"]); npx._save(st)
-        d = npx._cert_dir("n1"); d.mkdir(parents=True, exist_ok=True)
-        (d / "cert.pem").write_text(self.cert); (d / "key.pem").write_text(self.key)
-        npx.drop_cert("n1", host="www.example.com")
-        # ...by migration 0042, once, where a read moved it before.
-        importlib.import_module("statemigrations.0042_nginx_certs_listed").run({"state": str(npx.STATE)})
-        rec = npx.record("n1")
-        self.assertNotIn("cert", rec)
-        self.assertTrue(rec["certs"]["www.example.com"]["set"], "read in under its domain")
-        self.assertTrue((npx._cert_dir("n1", "www.example.com") / "key.pem").is_file(), "its files moved")
         npx.drop_cert("n1", host="www.example.com"); npx.drop_cert("n1", host="aquilae.test")
 
     def test_a_domains_certificate_covers_its_subdomains(self):

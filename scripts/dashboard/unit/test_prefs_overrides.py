@@ -108,15 +108,13 @@ class Overrides(unittest.TestCase):
         self.assertEqual((prefs.get("server")["test_change"], prefs.get("server")["overrides"]), ("wait", ["test_change"]))
         self.assertIn("not a dial", prefs._set_prefs("server", overrides={"node": True}).get("error", ""))
 
-    def test_a_record_from_before_the_list_keeps_what_its_notebook_set(self):
-        # A released install's repository record: its gate values stored,
-        # no overrides list. Each stays that repository's own, once migration
-        # 0037 has written the list.
+    def test_a_stored_record_keeps_what_its_notebook_set(self):
+        # A repository record as it is stored: its own gate values, and the
+        # list of the dials it sets apart. Each stays that repository's own.
         f = Path(self.tmp) / "claude-prefs.json"
         d = json.loads(f.read_text()) if f.is_file() else {"projects": {}}
-        d.setdefault("projects", {})["server"] = {"gate": {"bugs": "deny"}, "pc": "auto"}
+        d.setdefault("projects", {})["server"] = {"gate": {"bugs": "deny"}, "pc": "auto", "overrides": ["gate.bugs", "pc"]}
         f.write_text(json.dumps(d))
-        __import__("importlib").import_module("statemigrations.0037_overrides_written").run({"state": self.tmp})
         prefs._cache.update(mtime=None, data=None) if hasattr(prefs, "_cache") else None
         prefs.set_prefs("app", scope="project", pc="deny", gate={"bugs": "auto"})
         got = prefs.get("server")
