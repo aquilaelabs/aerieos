@@ -32,7 +32,7 @@ function loadApps(){
 // Check for updates shows what it found.
 function settingsLive(){
   return JSON.stringify([state?.settings?.settings, state?.settings?.tunnel, state?.idle, state?.logs, state?.paths, readRev("settings"), readRev("apps"), state?.checks,
-    state?.doctor?.when, state?.doctor?.running, state?.release]);
+    state?.doctor?.when, state?.doctor?.running, state?.release, state?.count]);
 }
 
 // The controller at a glance, the page's first section (Perch): what would
@@ -883,7 +883,9 @@ const SETTING_GROUPS = [
   // of it imported for a controller that cannot reach it (step 6).
   {key: "catalog", title: "Vetted catalog", intro: catalogIntro, status: catalogStatus,
    heading: s => `${/aquilaelabs\/(aerieos|builderbot)-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
-   fields: [{key: "catalog_url", label: "Address", type: "text", placeholder: "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/",
+   // An address is as long as an address is: the whole row, so it reads
+   // whole and the form's buttons end where its one field does.
+   fields: [{key: "catalog_url", label: "Address", type: "text", wide: true, placeholder: "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/",
      hint: "where the Library reads the catalog's index.json and index.sig, checked against the maintainers' key this install ships"},
     {key: "sideload_agents", label: "Offer coding agents from packs added here", type: "bool",
      hint: "A pack you added yourself may bring a coding agent. Off, its program installs and its agent is not offered: an agent's adapter decides what runs in every session of it, and nobody vetted this one. On, for trying an agent of your own before you submit it to the catalog."}]},
@@ -1052,7 +1054,16 @@ function checksIntro(){
   const c = state?.checks || {};
   const said = CHECK_KINDS.filter(([k]) => c[k]).map(([k, label]) =>
     `${esc(label)} ${c[k].at ? esc(ago(c[k].at)) : "never"}`);
-  return said.length ? `<div class="sub">Last checked: ${said.join(" · ")}. Check for updates is on each one's own page.</div>` : "";
+  return (said.length ? `<div class="sub">Last checked: ${said.join(" · ")}. Check for updates is on each one's own page.</div>` : "") + countSaid();
+}
+// What this install tells its makers, said on the page and not behind a
+// help mark alone: counted or not, what is told, and when it last was.
+function countSaid(){
+  const c = state?.count;
+  if (!c) return "";
+  return `<div class="sub setcounted">${!c.on ? "This install is not counted: nothing is told to aerieos.org."
+    : `This install is counted: once a week it tells aerieos.org the release it runs, and nothing that names it. ${
+        c.at ? `It last did ${esc(ago(c.at))}.` : "It has not yet: the first time is a day after its first start."}`}</div>`;
 }
 function checksStatus(){
   const c = state?.checks || {};
@@ -1309,7 +1320,7 @@ function settingsSections(){
               const value = esc(f.type === "secret" ? "" : sdVal(id, v || ""));
               const ph = esc(f.type === "secret" ? (isSet ? "set: paste a new one to replace it" : "paste it") : (f.placeholder || ""));
               return formField(id, f.label, `<input id="${id}" type="${f.type === "secret" ? "password" : "text"}" data-set="${f.key}"${f.type === "secret" ? ' data-secret="1"' : ""} value="${value}" placeholder="${ph}" autocomplete="off" spellcheck="false">${
-                f.type === "secret" && isSet ? `<label class="ndcap"><input type="checkbox" data-clear="${f.key}"> take it off</label>` : ""}`, {help: f.hint, tail});
+                f.type === "secret" && isSet ? `<label class="ndcap"><input type="checkbox" data-clear="${f.key}"> take it off</label>` : ""}`, {help: f.hint, tail, wide: !!f.wide});
             }
             // A pick among a few (the connection's mode).
             if (f.type === "select"){
@@ -1326,8 +1337,11 @@ function settingsSections(){
             // Every other setting is a switch: a checkbox inside its label,
             // the way the Tests bar's are, with what the label cannot say on
             // the ? (docs/design-language.md, Controls), a line of the grid.
+            // Its default pill rides the label's own line, as a field's
+            // does beside its label: after the label, a cell's column
+            // stretched it across a line of its own.
             return `<div class="fcell fwide"><label class="ndcap">
-                <input id="${id}" type="checkbox" data-set="${f.key}"${sdVal(id, !!v) ? " checked" : ""}> ${esc(f.label)}${f.dev ? devMark() : ""}${helpIcon(f.hint)}</label>${src(f.key)}
+                <input id="${id}" type="checkbox" data-set="${f.key}"${sdVal(id, !!v) ? " checked" : ""}> ${esc(f.label)}${f.dev ? devMark() : ""}${helpIcon(f.hint)}${src(f.key)}</label>
               </div>`;
     };
     // A group whose feature this install switched off: its sentence

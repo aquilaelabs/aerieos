@@ -696,6 +696,10 @@ are actions, not settings, and act on the press.
 
 **A row's settings are a form with one Apply (R210).** It is formBox, as every form is (the forms rule): a cell per setting, the label above its control (formField), two across where there is room and one on a phone; a read-only cell (`.ro`) says a setting kept elsewhere with the way there; an action that belongs beside a setting (Add route) sits in the cell's `.ctl` and acts on the press. The one Apply is at the foot, asleep until a control differs from what is saved, and writes every staged setting in turn. A container row was five settings each with its own Apply or Move (the operator, 13 Oct). **On a card the settings are read first (the operator, 17 Oct):** `factPills([[label, value]])`, one wrapping line of pills, each its label in the quiet voice and its value (a pill with no label is a state on its own, Starts on boot), so every setting is on show at a glance; Edit settings, the first thing behind the card's ⋯, opens the form in a dialog titled with the card's name, Cancel and the one filled Apply at its foot, Escape its Cancel; a card with a setting staged keeps it open. A Containers card is this.
 
+**A setting never saved says so on its label's line.** Its `default` pill sits beside the label: a field's in the label's row above its control (formField's tail), a switch's inside its label, after the help mark. Never a child of the cell itself: a cell is a column, and a pill dropped into it was stretched across the cell on a line of its own, which every switch showed on a phone (29 Nov). `test/uniform.mjs` holds it: no `.fcell > .pill`.
+
+**What a setting tells somebody else is said on the page.** A setting whose point is what the install says to anyone outside it (Count this install) says what is told, and when it last was, in its section's own line, in the plain voice: the help mark carries the reasons, never the disclosure alone.
+
 ### files
 
 Applies to: scripts/dashboard/index.html, scripts/dashboard/page-*.css, scripts/dashboard/page-boot.js; script, module, file, load, stylesheet, layer

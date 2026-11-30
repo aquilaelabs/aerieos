@@ -1065,6 +1065,12 @@ for (const kind of kinds){
     .filter(b => !b.disabled || !/[a-z]{3}/i.test(b.dataset.running || ''))
     .map(b => `${(b.textContent.trim() || b.tagName).slice(0, 24)} (data-running="${b.dataset.running}")`));
   ok(!rings.length, `[${kind}] a button wears the running ring only while it is dead and says what runs${rings.length ? `; not: ${[...new Set(rings)].join(', ')}` : ''}`);
+  // A pill in a form cell rides its label's line. A cell is a column, so a
+  // pill dropped into it as a child of its own was stretched across the
+  // cell on a line by itself (every switch's default pill, on a phone).
+  const widePills = await page.evaluate(() => [...document.querySelectorAll('#pane0 .doc.on .fcell > .pill')]
+    .map(p => `${p.textContent.trim()} after ${(p.previousElementSibling?.textContent || '').trim().slice(0, 30)}`));
+  ok(!widePills.length, `[${kind}] no pill is a form cell's own child, stretched across it${widePills.length ? `; found: ${[...new Set(widePills)].slice(0, 4).join('; ')}` : ''}`);
   // A search box in a page's bar keeps a search's room at a desk: the
   // pickers beside it take their own width, never the whole bar.
   const narrow = await page.evaluate(() => [...document.querySelectorAll('#pane0 input[type=search]')]
