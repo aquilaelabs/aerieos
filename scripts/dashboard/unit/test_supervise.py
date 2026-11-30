@@ -4,6 +4,7 @@ test harness's copy answers to as well, and wrote its saved-sessions file
 with printf, so a folder's name with a quote in it spoiled the file. The
 server leaves its pid beside its lock now, and scripts/lib/supervise.sh
 reads it and escapes what it writes."""
+import contextlib
 import json
 import os
 import shutil
@@ -13,6 +14,7 @@ import tempfile
 import unittest
 
 LIB = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib", "supervise.sh"))
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 
 
 def sh(body, **env):
@@ -75,6 +77,60 @@ class Json(unittest.TestCase):
             self.assertEqual(rc, 0)
             want = "".join(c for c in name if c >= " " or c == "\t")
             self.assertEqual(json.loads(out)["cwd"], want, name)
+
+
+class StopAfterARestart(unittest.TestCase):
+    """The supervisor starts a dead dashboard again through its hook, which
+    leaves the server running behind it. Started through a pipe, the server
+    kept the pipe open, the line never ended, and a TERM was not heard."""
+
+    LOOP = """
+trap 'echo stopped; exit 0' TERM
+restarted=0
+while :; do
+    sleep 0.2 &
+    wait $! 2>/dev/null || true
+    if [ "$restarted" = 0 ]; then
+        restarted=1
+        echo restarting
+        %s
+    fi
+done
+"""
+    HOOK = "sleep 30 &"          # what the hook leaves behind, holding its output
+
+    def run_loop(self, line):
+        import signal
+        import tempfile
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            hook = os.path.join(d, "hook.sh")
+            with open(hook, "w") as f:
+                f.write("#!/bin/bash\n" + self.HOOK + "\n")
+            p = subprocess.Popen(["bash", "-c", self.LOOP % line.replace("HOOK", hook)], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+            try:
+                time.sleep(1.0)
+                p.send_signal(signal.SIGTERM)
+                try:
+                    p.wait(timeout=3)
+                    return True
+                except subprocess.TimeoutExpired:
+                    return False
+            finally:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+
+    def test_a_stop_is_heard_after_the_dashboard_was_started_again(self):
+        src = open(os.path.join(ROOT, "scripts", "supervisor.sh"), encoding="utf-8").read()
+        new = "bash /opt/aerieos/scripts/startup.d/15-dashboard.sh 2>&1 &\n            wait $! 2>/dev/null || true"
+        self.assertIn(new, src)
+        self.assertNotIn("15-dashboard.sh 2>&1 | sed", src)
+        # The shape it has now hears the stop; the one it had did not.
+        self.assertTrue(self.run_loop("bash HOOK 2>&1 &\n        wait $! 2>/dev/null || true"))
+        self.assertFalse(self.run_loop("bash HOOK 2>&1 | sed 's/^/[dashboard] /' || true"),
+                         "through a pipe the line waits on what the hook left running")
 
 
 if __name__ == "__main__":

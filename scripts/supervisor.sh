@@ -160,7 +160,14 @@ while :; do
         if [ "$restarts" -lt 5 ]; then
             restarts=$((restarts + 1))
             warn "the dashboard is not running; starting it again (${restarts}/5 this hour)"
-            bash /opt/aerieos/scripts/startup.d/15-dashboard.sh 2>&1 | sed 's/^/[dashboard] /' || true
+            # In the background and waited on, its output this script's
+            # own: through a pipe, the server the hook starts kept the pipe
+            # open for as long as it lived, so this line never ended, and a
+            # stop asked of this script after its first restart was not
+            # heard until it was killed (the sessions unsaved, the dashboard
+            # never asked to finish).
+            bash /opt/aerieos/scripts/startup.d/15-dashboard.sh 2>&1 &
+            wait $! 2>/dev/null || true
         elif [ "$restarts" -eq 5 ]; then
             restarts=6
             warn "the dashboard died five times in an hour and is left down: read $(bb_log_dir)/dashboard.log"
