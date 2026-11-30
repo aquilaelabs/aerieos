@@ -27,7 +27,6 @@ out to be worth looking at.
 """
 import json
 import os
-import subprocess
 import sys
 import threading
 import time
@@ -54,18 +53,13 @@ def _file():
 
 
 def _git(cwd, *args):
-    try:
-        # GIT_OPTIONAL_LOCKS=0: a status here is a read, and without it git
-        # refreshes the index and writes it, which on a synced project is a
-        # change the node's own next index then conflicted with.
-        r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True,
-                           text=True, timeout=20, check=False,
-                           env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
-    except (OSError, subprocess.SubprocessError):
-        return []
-    if r.returncode != 0:
-        return []
-    return [ln for ln in r.stdout.splitlines() if ln.strip()]
+    # Through the Git view's guarded read: these trees are a session's to
+    # write, a relayed verb asks this for one, and git run in the tree obeys
+    # the tree's own config. It reads without the optional locks, so the
+    # index is not rewritten under a synced project.
+    import git as gitview                                   # noqa: PLC0415
+    out = gitview.read(cwd, *args)
+    return [ln for ln in (out or "").splitlines() if ln.strip()]
 
 
 def trees(project, worktrees):

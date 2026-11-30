@@ -1509,20 +1509,18 @@ await section("a branch is its session's", async () => {
   page.errors = [];                     // the 403s and the 409 above are refusals by design
 });
 
-// The protection degrades QUIETLY by design: where the controller cannot
-// build a git dir of its own it falls back to the tree, because a Git view
-// that goes blank is worse than one still doing what it always did. That is
-// the right default and a terrible thing to leave untested: the fallback runs
-// the tree's hooks, so a transient failure turns every guarantee above into a
-// coin toss, and the only trace is a line in the log. Read it here, which is
-// how a hook firing in the container was told from a test being wrong.
-await section("B153's protection degrades QUIETLY by design", async () => {
+// Where the controller cannot build a git dir of its own for a repository
+// it runs no git there at all, and says so once in the log: it used to fall
+// back to git in the tree, which runs the tree's hooks. Nothing in this run
+// should have met that refusal, so the log is read here: a mirror that
+// failed for a moment is a view that went blank for a moment.
+await section("the controller's own git dir was made for every read and write", async () => {
   const log = (() => { try { return readFileSync(`${DIR}/server.log`, 'utf8'); }
                        catch { return ''; } })();
-  const fell = log.split('\n').filter(l => /falling back to the tree/.test(l));
+  const fell = log.split('\n').filter(l => /own git dir for .* could not be made|falling back to the tree/.test(l));
   ok(fell.length === 0,
-     `the controller never fell back to running git in the tree (${
-       fell.length ? fell[0].slice(0, 400) : 'no fallback'})`);
+     `no read or write was refused for want of the controller's own git dir (${
+       fell.length ? fell[0].slice(0, 400) : 'none refused'})`);
 });
 // ---- a project with no repository gets one from the view ----------------
 // gamma is the fixture's directory-only project. It could be adopted,

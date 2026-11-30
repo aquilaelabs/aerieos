@@ -52,10 +52,18 @@ def push_state(state, proj):
     url = helper = ""
     try:
         import subprocess
-        url = subprocess.run(["git", "-C", tree, "remote", "get-url", "origin"], capture_output=True, text=True,
-                             timeout=10, check=False).stdout.strip()
-        helper = subprocess.run(["git", "-C", tree, "config", "--local", "--get-all", "credential.helper"],
-                                capture_output=True, text=True, timeout=10, check=False).stdout
+        # Read from the tree's config as a file, which evaluates nothing: a
+        # session writes that config, and git run in the tree obeys what it
+        # names.
+        cfg = os.path.join(tree, ".git", "config")
+
+        def conf(*ask):
+            if os.path.islink(cfg) or not os.path.isfile(cfg):
+                return ""
+            return subprocess.run(["git", "config", "--file", cfg, "--no-includes", *ask], capture_output=True,
+                                  text=True, timeout=10, check=False).stdout
+        url = conf("--get", "remote.origin.url").strip()
+        helper = conf("--get-all", "credential.helper")
     except (OSError, subprocess.SubprocessError):
         pass
     # A token is the controller's credential helper on the space's token

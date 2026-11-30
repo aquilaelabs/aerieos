@@ -30,7 +30,6 @@ import fnmatch
 import hashlib
 import json
 import os
-import subprocess
 import threading
 import time
 from pathlib import Path
@@ -84,10 +83,9 @@ def wanted(project, tag):
     root = WORKSPACE / project
     text = ""
     for ref in (tag, "HEAD"):
-        try:
-            r = subprocess.run(["git", "-C", str(root), "show", f"{ref}:{MANIFEST}"],
-                               capture_output=True, text=True, timeout=20, check=False)
-        except (OSError, subprocess.SubprocessError):
+        import git as gitview                               # noqa: PLC0415
+        r = gitview.read_run(root, "show", f"{ref}:{MANIFEST}", timeout=20)
+        if r is None:
             return []
         if r.returncode == 0:
             text = r.stdout

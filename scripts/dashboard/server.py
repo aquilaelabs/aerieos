@@ -1047,15 +1047,14 @@ def _git_facts(d):
         # Asking git rather than trusting the directory's existence: a
         # half-copied or corrupt .git looks identical from out here, and a
         # repo git cannot read is not one anything can act on.
-        git_ok = run(["git", "-C", str(d), "rev-parse", "--is-inside-work-tree"],
-                     timeout=10)["out"].strip() == "true"
+        git_ok = gitview.is_repo(d)
     if git_ok:
         # Asked of git, not read out of .git/config: a worktree or a
         # submodule keeps its config elsewhere, and these drive visible
         # controls (the chain on the row; the GitHub command card's
         # ghosting), so a wrong guess here offers an action that cannot
         # work. -v for the URLs, which is what says which host it is on.
-        remotes = run(["git", "-C", str(d), "remote", "-v"], timeout=10)["out"]
+        remotes = gitview.read(d, "remote", "-v", timeout=10) or ""
         linked = bool(remotes.strip())
         # Which forge, for the chain's own words, and `github` still on its
         # own, because the command card runs `gh` and that is GitHub's and
@@ -1063,10 +1062,7 @@ def _git_facts(d):
         fhost = _remote_host(remotes) if linked else ""
         forge = forges.forge_of(fhost)
         github = fhost.lower().split(":")[0] == "github.com"
-        r = run(["git", "-C", str(d), "symbolic-ref", "--short", "-q", "HEAD"], timeout=10)
-        # `out` carries stderr too, so a detached HEAD would otherwise put a
-        # `fatal:` line where the branch name goes.
-        branch = (r["out"].strip() or "(detached)") if r["code"] == 0 else "(detached)"
+        branch = (gitview.read(d, "symbolic-ref", "--short", "-q", "HEAD", timeout=10) or "").strip() or "(detached)"
     facts = (git_ok, linked, fhost, forge, github, branch)
     if stamp is not None:
         _git_facts_kept[str(d)] = (stamp, time.time(), facts)
@@ -15485,7 +15481,7 @@ def wire():
                       token_line=lambda repo, uid: gitcreds.read_line(repo, uid, why="deploy") or "",
                       job_add=nodes.job_add, job=nodes.job, tree=lambda repo: WORKSPACE / repo,
                       compose_of=lambda repo: devapp.compose_file(repo), tools_of=toolchains.node_has)
-    give(workspace, own_git=gitview._own)
+    give(workspace, own_git=gitview.own_dir)
     nodes.on_done("exec:deploy", deploys.done)
     give(phone,
          deployer=_session_deploy,

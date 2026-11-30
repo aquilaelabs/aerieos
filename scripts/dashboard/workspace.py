@@ -100,10 +100,10 @@ def _files(root):
     names = None
     if (root / ".git").exists():
         try:
-            p = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached",
-                                "--others", "--exclude-standard"],
-                               capture_output=True, timeout=120, check=False)
-            if p.returncode == 0:
+            import git as gitview                           # noqa: PLC0415
+            p = gitview.read_run(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                                 timeout=120, text=False)
+            if p is not None and p.returncode == 0:
                 names = [n for n in p.stdout.decode("utf-8", "surrogateescape").split("\0") if n]
         except (OSError, subprocess.SubprocessError):
             names = None

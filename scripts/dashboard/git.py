@@ -148,23 +148,91 @@ ZERO = "0" * 40
 MAP_DIR = ".bb-map/"
 
 
-def _own(repo, write=False):
-    """A git dir of the controller's for reading `repo`, or None.
+class Unsafe(Exception):
+    """A repository is there and the controller's own git dir could not be
+    made for it, so no git is run on it: the tree's own config, hooks and
+    drivers are a session's to write, and git run in the tree obeys them."""
 
-    None means "could not build one", and the caller falls back to the tree: a
-    Git view that goes blank is worse than one still doing what it always did.
-    The refusal says so in the log rather than passing quietly.
+
+UNSAFE = ("this repository cannot be read safely from the dashboard (its .git is not a plain folder, "
+          "or its HEAD and refs could not be read), so no git is run in it here: use a terminal there")
+
+
+def _mirrors():
+    """Where the controller's own git dirs are kept: the state's gitview
+    store; for a process that was handed no state (a relayed verb, a test), a
+    folder of this account's alone under the system's temporary folder."""
+    if paths and STATE is not None:
+        return paths.of("gitview")
+    state = STATE or os.environ.get("DASHBOARD_STATE") or ""
+    if state and Path(state).is_dir():
+        return Path(state) / "gitview"
+    import tempfile                                        # noqa: PLC0415
+    d = Path(tempfile.gettempdir()) / f"aerieos-gitview-{os.getuid()}"
+    d.mkdir(mode=0o700, exist_ok=True)
+    st = os.lstat(d)
+    import stat as _stat                                   # noqa: PLC0415
+    if not _stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        raise Unsafe(f"{d} is not this account's own private folder")
+    return d
+
+
+def _layout(repo):
+    """(common, gitdir) of the repository at `repo`: its .git folder twice
+    over, or for a worktree (a .git file naming GITDIR/worktrees/NAME) the
+    repository's folder and the worktree's own, where its HEAD and index are.
+    Both are only ever read as data, so whose they are does not matter; what
+    is refused is a shape that is neither (Unsafe)."""
+    dot = Path(repo) / ".git"
+    if dot.is_symlink():
+        raise Unsafe(f"{dot} is a link")
+    if dot.is_dir():
+        both = dot.resolve()
+        return both, both
+    if not dot.is_file():
+        raise Unsafe(f"{dot} is neither a folder nor a worktree's file")
+    try:
+        first = dot.read_text(encoding="utf-8", errors="replace").splitlines()[:1]
+    except OSError as e:
+        raise Unsafe(f"{dot} could not be read") from e
+    named = re.fullmatch(r"gitdir: (.+)", first[0].strip()) if first else None
+    if not named:
+        raise Unsafe(f"{dot} names no git folder")
+    gitdir = Path(named[1])
+    gitdir = gitdir if gitdir.is_absolute() else Path(repo) / gitdir
+    if gitdir.is_symlink() or not gitdir.is_dir() or gitdir.parent.name != "worktrees":
+        raise Unsafe(f"{dot} does not name a worktree's folder")
+    gitdir = gitdir.resolve()
+    common = gitdir.parent.parent
+    if common.is_symlink() or not common.is_dir():
+        raise Unsafe(f"{common} is not a plain folder")
+    return common, gitdir
+
+
+def _index_of(repo):
+    """The index of the tree at `repo`, which is data git reads: the
+    worktree's own for a worktree."""
+    return str(_layout(repo)[1] / "index")
+
+
+def _own(repo, write=False):
+    """A git dir of the controller's for reading `repo`; None where `repo`
+    holds no repository at all.
+
+    Raises Unsafe where there is a repository and its mirror could not be
+    made (a .git that is a file or a link, a HEAD or a ref list that cannot
+    be read): the caller then runs nothing there. It used to fall back to
+    git in the tree, which a session could bring about by writing a HEAD the
+    reader refuses, and git in the tree runs what the tree's config names.
     """
-    if STATE is None:
+    if not os.path.lexists(Path(repo) / ".git"):
         return None
     try:
         import gitrelay                                    # noqa: PLC0415
-        common = Path(repo) / ".git"
-        if common.is_symlink() or not common.is_dir():
-            return None
-        common = common.resolve()
-        d = ((paths.of("gitview") if paths else STATE / "gitview")
-             / (hashlib.sha256(str(common).encode()).hexdigest()[:16] + (".w" if write else "")))
+        common, gitdir = _layout(repo)
+        if write and gitdir != common:
+            raise Unsafe(f"{repo} is a worktree, which the dashboard reads and does not write")
+        d = _mirrors() / (hashlib.sha256(str(gitdir).encode()).hexdigest()[:16] + (".w" if write else ""))
         for sub in ("refs/heads", "refs/tags", "objects/info", "hooks"):
             (d / sub).mkdir(parents=True, exist_ok=True)
         _atomic(d / "objects" / "info" / "alternates", f"{common / 'objects'}\n")
@@ -229,14 +297,30 @@ def _own(repo, write=False):
                 + "".join(f"{tree_refs[n]} {n}\n" for n in sorted(tree_refs)))
         # gitrelay's shape: a symbolic ref needs the `ref: ` prefix, and git
         # rejects the whole directory without it.
-        h = gitrelay.head(common) or "refs/heads/main"
+        h = gitrelay.head(gitdir) or "refs/heads/main"
         _atomic(d / "HEAD", f"ref: {h}\n" if h.startswith("refs/") else f"{h}\n")
         return d
+    except Unsafe as e:
+        _say_unsafe(repo, e)
+        raise
     except Exception as e:                                  # noqa: BLE001
-        print(f"dashboard: reading {repo} through the controller's own git dir failed "
-              f"({e}); falling back to the tree, which runs what the tree carries (B153)",
-              flush=True)
-        return None
+        _say_unsafe(repo, e)
+        raise Unsafe(str(e)) from e
+
+
+_unsafe_said = set()
+
+
+def _say_unsafe(repo, why):
+    """One log line per tree and reason: the reads that meet it are polls."""
+    key = (str(repo), str(why))
+    if key in _unsafe_said:
+        return
+    if len(_unsafe_said) > 512:
+        _unsafe_said.clear()
+    _unsafe_said.add(key)
+    print(f"dashboard: the controller's own git dir for {repo} could not be made ({why}): "
+          f"no git is run in that tree", flush=True)
 
 
 def _atomic(path, text):
@@ -393,8 +477,11 @@ def _tree_drivers(repo, merging=False):
 def _no_drivers(repo, merging=False):
     """Why this repository's files are not the controller's to write, or None."""
     keys = _tree_drivers(repo, merging)
-    if not keys or _own(repo) is None:
-        return None
+    try:
+        if not keys or _own(repo) is None:
+            return None
+    except Unsafe:
+        return {"error": UNSAFE}
     named = ", ".join(keys[:3]) + (f" and {len(keys) - 3} more" if len(keys) > 3 else "")
     return {"error": f"this repository defines {named} in its own .git/config. Git runs the "
                      f"programs those name, the dashboard does not run a tree's own programs, "
@@ -408,21 +495,81 @@ def _git(repo, *args, timeout=20):
     Through the controller's own git dir where one can be built, so the tree's
     hooks, fsmonitor and diff drivers are not this process's to run.
     """
-    own = _own(repo)
-    argv = (["git", f"--git-dir={own}", f"--work-tree={repo}", *args] if own
-            else ["git", "-C", str(repo), *args])
-    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
-    if own:
-        # The tree's index, so what somebody staged in their own checkout is
-        # what status reports. An index is data git reads, not a place it is
-        # told to run anything.
-        env["GIT_INDEX_FILE"] = str(Path(repo) / ".git" / "index")
+    r = _read(repo, *args, timeout=timeout)
+    return r.stdout if r is not None and r.returncode == 0 else None
+
+
+def _read(repo, *args, timeout=20, text=True):
+    """One git READ of `repo` as subprocess leaves it, or None where nothing
+    was run: no repository there, one that cannot be read safely (Unsafe),
+    or git itself not starting. Never git in the tree."""
     try:
-        r = subprocess.run(argv, capture_output=True,
-                           text=True, timeout=timeout, check=False, env=env)
-    except (OSError, subprocess.SubprocessError):
+        own = _own(repo)
+    except Unsafe:
         return None
-    return r.stdout if r.returncode == 0 else None
+    if own is None:
+        return None
+    argv = ["git", f"--git-dir={own}", f"--work-tree={repo}", *args]
+    # The tree's index, so what somebody staged in their own checkout is
+    # what status reports. An index is data git reads, not a place it is
+    # told to run anything.
+    try:
+        env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_INDEX_FILE": _index_of(repo)}
+        return subprocess.run(argv, capture_output=True, text=text, timeout=timeout, check=False, env=env)
+    except (OSError, subprocess.SubprocessError, Unsafe):
+        return None
+
+
+def read(repo, *args, timeout=20):
+    """stdout of one git read of a space's tree, for the modules beside this
+    one, or None where it failed or was not run: every git the controller
+    runs on a tree a session can write goes through here or through `run`,
+    so the tree's own config, hooks and drivers are never this process's to
+    obey."""
+    return _git(repo, *args, timeout=timeout)
+
+
+def read_run(repo, *args, timeout=20, text=True):
+    """The same read as subprocess leaves it (returncode, stdout, stderr),
+    for a caller that tells a refusal from an empty answer or wants bytes;
+    None where nothing was run."""
+    return _read(repo, *args, timeout=timeout, text=text)
+
+
+def own_dir(repo):
+    """The controller's own git dir for `repo`, for a caller that runs its
+    own plumbing against it and refuses on None: no repository there, or one
+    that cannot be read safely."""
+    try:
+        return _own(repo)
+    except Unsafe:
+        return None
+
+
+def unsafe(repo):
+    """Why no git is run in `repo`, or "": a repository is there and its
+    mirror cannot be made."""
+    try:
+        _own(repo)
+    except Unsafe:
+        return UNSAFE
+    return ""
+
+
+def config_get(repo, key, every=False):
+    """A key of the tree's own .git/config, read as a file: nothing of the
+    repository is evaluated and nothing it names is run. "" (or []) where
+    it is not set or there is no such file."""
+    f = Path(repo) / ".git" / "config"
+    if f.is_symlink() or not f.is_file():
+        return [] if every else ""
+    try:
+        r = subprocess.run(["git", "config", "--file", str(f), "--no-includes", "--get-all" if every else "--get", key],
+                           capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return [] if every else ""
+    out = (r.stdout or "").splitlines() if r.returncode == 0 else []
+    return out if every else (out[-1] if out else "")
 
 
 def is_repo(repo):
@@ -942,6 +1089,12 @@ def _run(repo, *args, env=None, timeout=30, index=True):
         return _run_locked(repo, *args, env=env, timeout=timeout, index=index)
 
 
+def run(repo, *args, env=None, timeout=30, index=True):
+    """{code, out} of one git WRITE on a space's tree, for the modules beside
+    this one: `_run`, by the name they call it."""
+    return _run(repo, *args, env=env, timeout=timeout, index=index)
+
+
 # One write at a time per repository. The write directory is ONE directory per
 # tree, emptied and mirrored afresh at the start of every write and carried
 # back at the end, so two writes overlapping is the second deleting the refs
@@ -959,14 +1112,21 @@ def _writing(repo):
 
 
 def _run_locked(repo, *args, env=None, timeout=30, index=True):
-    own = _own(repo, write=True)
+    try:
+        own = _own(repo, write=True)
+    except Unsafe:
+        return {"code": 1, "out": UNSAFE}
     before, head_before, ups_before = {}, "", {}
     if own:
         before, head_before = _refs_of(own), _head_of(own)
         ups_before = _upstreams_of(own)
         argv = ["git", f"--git-dir={own}", f"--work-tree={repo}", *args]
-    else:
+    elif args[:1] == ("init",):
+        # No repository here yet, so nothing of a tree's own to obey: the
+        # one command that is run in the folder itself.
         argv = ["git", "-C", str(repo), *args]
+    else:
+        return {"code": 128, "out": "not a git repository"}
     # ...and the credential, which the mirror deliberately does not carry.
     cred = _creds(repo)
     if cred:

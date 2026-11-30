@@ -265,13 +265,11 @@ def source_zip(project):
         return None
     files, sha = [], ""
     if (root / ".git").exists():
-        p = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "-co", "--exclude-standard"],
-                           capture_output=True, timeout=60, check=False)
-        if p.returncode == 0:
+        import git as gitview                               # noqa: PLC0415
+        p = gitview.read_run(root, "ls-files", "-z", "-co", "--exclude-standard", timeout=60, text=False)
+        if p is not None and p.returncode == 0:
             files = [f for f in p.stdout.decode("utf-8", "replace").split("\0") if f]
-        q = subprocess.run(["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
-                           capture_output=True, text=True, timeout=10, check=False)
-        sha = q.stdout.strip() if q.returncode == 0 else ""
+        sha = (gitview.read(root, "rev-parse", "--short", "HEAD", timeout=10) or "").strip()
     if not files:
         skip = {".git", DIST, "node_modules", "build", ".gradle", "__pycache__", ".venv", "target", ".dart_tool"}
         for dp, dns, fns in os.walk(root):

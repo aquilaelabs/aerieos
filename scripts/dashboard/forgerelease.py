@@ -41,7 +41,6 @@ import json
 import mimetypes
 import os
 import re
-import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -263,10 +262,9 @@ BUILD_SHA = re.compile(r"-([0-9a-f]{7,12})(?=[-.])")
 def _commit_time(project, sha):
     """When commit `sha` was made (its committer's time), 0 when unknown."""
     try:
-        r = subprocess.run(["git", "-C", str(WORKSPACE / project), "show", "-s", "--format=%ct", sha],
-                           capture_output=True, text=True, timeout=10)
-        return int(r.stdout.strip() or 0) if r.returncode == 0 else 0
-    except (OSError, subprocess.SubprocessError, ValueError):
+        import git as gitview                               # noqa: PLC0415
+        return int((gitview.read(WORKSPACE / project, "show", "-s", "--format=%ct", sha, timeout=10) or "").strip() or 0)
+    except ValueError:
         return 0
 
 
@@ -274,12 +272,8 @@ def _same_tree(project, sha, others):
     """Those of `others` (short commit ids from build names) whose commit
     holds the same tree as `sha`: the same files, built before a merge."""
     def tree(c):
-        try:
-            r = subprocess.run(["git", "-C", str(WORKSPACE / project), "rev-parse", "--verify", "--quiet",
-                                f"{c}^{{tree}}"], capture_output=True, text=True, timeout=10)
-        except (OSError, subprocess.SubprocessError):
-            return ""
-        return r.stdout.strip() if r.returncode == 0 else ""
+        import git as gitview                               # noqa: PLC0415
+        return (gitview.read(WORKSPACE / project, "rev-parse", "--verify", "--quiet", f"{c}^{{tree}}", timeout=10) or "").strip()
     want = tree(sha)
     return {c for c in others if want and tree(c) == want} if want else set()
 
@@ -838,11 +832,8 @@ SHOWABLE = re.compile(r"\.(png|jpe?g|gif|webp|svg)$", re.I)
 
 
 def _tree_git(project, *args):
-    try:
-        return subprocess.run(["git", "-C", str(WORKSPACE / project), *args], capture_output=True,
-                               text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return None
+    import git as gitview                                   # noqa: PLC0415
+    return gitview.read_run(WORKSPACE / project, *args, timeout=10)
 
 
 def edit_plan(project, tag, notes=None, attach=()):

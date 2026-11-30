@@ -2749,8 +2749,7 @@ def _build_env(project, instance=MAIN):
     # "cannot change to /workspace/nginx-NODE" in the log on every
     # update (12 Oct), as _head and _dirty already knew not to.
     tree = (WORKSPACE / project).is_dir()
-    r = (_run(["git", "-C", str(WORKSPACE / project), "rev-parse", ref or "HEAD"], timeout=10)
-         if tree else {"code": 1, "out": ""})
+    r = _git_read(project, "rev-parse", ref or "HEAD") if tree else {"code": 1, "out": ""}
     out = {"BB_BUILD_AT": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())}
     if r["code"] == 0 and r["out"].strip():
         out["BB_BUILD_REV"] = r["out"].strip()
@@ -3367,8 +3366,7 @@ def set_ref(project, instance, ref):
         if not (repo / ".git").exists():
             return {"error": f"{project} is not a git repository, so there is "
                              "no branch to build from"}
-        r = _run(["git", "-C", str(repo), "rev-parse", "--verify",
-                  "--quiet", ref + "^{commit}"], timeout=15)
+        r = _git_read(project, "rev-parse", "--verify", "--quiet", ref + "^{commit}", timeout=15)
         if r["code"] != 0:
             return {"error": f"{project} has no branch or commit called {ref}"}
     set_field(project, instance, "ref", ref, create=True)
@@ -3749,9 +3747,8 @@ def refs_of(project):
     for the picker on the row. Local branches only: a remote-tracking one
     would be a build of something nobody here has fetched."""
     def run():
-        r = _run(["git", "-C", str(WORKSPACE / project), "for-each-ref",
-                  "--sort=-committerdate", "--format=%(refname:short)",
-                  "refs/heads/"], timeout=15)
+        r = _git_read(project, "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)",
+                      "refs/heads/", timeout=15)
         return [b.strip() for b in (r["out"] or "").splitlines() if b.strip()][:60]
     return list(_git_memoed(project, "refs", run))
 
@@ -4765,10 +4762,18 @@ def _head(project, instance=None):
         return ""                      # no tree to ask (as _dirty)
 
     def run():
-        r = _run(["git", "-C", str(WORKSPACE / project), "rev-parse", "--short=7",
-                  ref or "HEAD"], timeout=10)
+        r = _git_read(project, "rev-parse", "--short=7", ref or "HEAD")
         return r["out"].strip() if r["code"] == 0 else ""
     return _git_memoed(project, "head:" + ref, run)
+
+
+def _git_read(project, *args, timeout=10):
+    """{code, out} of one git read of a space's tree, through the Git view's
+    guarded read: these run on the rows' polls in trees a session writes,
+    and git run in the tree obeys the tree's own config."""
+    import git as gitview                                   # noqa: PLC0415
+    r = gitview.read_run(WORKSPACE / project, *args, timeout=timeout)
+    return {"code": 1, "out": ""} if r is None else {"code": r.returncode, "out": r.stdout or ""}
 
 
 def _dirty(project):
@@ -4780,6 +4785,5 @@ def _dirty(project):
     # git to a directory that is not there on every poll.
     if not (WORKSPACE / project).is_dir():
         return False
-    r = _run(["git", "-C", str(WORKSPACE / project), "status", "--porcelain"],
-             timeout=10, env_extra={"GIT_OPTIONAL_LOCKS": "0"})
+    r = _git_read(project, "status", "--porcelain")
     return r["code"] == 0 and bool(r["out"].strip())

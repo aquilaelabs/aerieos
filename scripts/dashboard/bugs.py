@@ -36,7 +36,6 @@ import agents
 import json
 import os
 import re
-import subprocess
 import sys
 
 # `aerie` execs this module by path (spec_from_file_location), so its directory
@@ -563,13 +562,10 @@ def _resolve(project, sha):
     s = str(sha or "").strip().lower()
     if not _HEX.match(s):
         return None
-    try:
-        r = subprocess.run(["git", "-C", str(Path(WORKSPACE) / project), "rev-parse", "--verify", "--quiet",
-                            "--short=7", s + "^{commit}"], capture_output=True, text=True, timeout=15)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    out = r.stdout.strip()
-    return out[:7] if r.returncode == 0 and out else None
+    import git as gitview                                   # noqa: PLC0415
+    out = (gitview.read(Path(WORKSPACE) / project, "rev-parse", "--verify", "--quiet",
+                        "--short=7", s + "^{commit}", timeout=15) or "").strip()
+    return out[:7] if out else None
 
 
 def fixed_by(project, bug_id, add=(), drop=(), by="you"):

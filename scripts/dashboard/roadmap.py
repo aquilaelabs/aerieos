@@ -956,10 +956,10 @@ def releases(project):
     # is the next version's. The day's end where there is no tag.
     tagged = {}
     try:
-        p = subprocess.run(["git", "-C", str(Path(os.environ.get("WORKSPACE", "/workspace")) / project), "for-each-ref",
-                            "--format=%(refname:short) %(creatordate:unix)", "refs/tags"],
-                           capture_output=True, text=True, timeout=10, check=False)
-        for line in p.stdout.splitlines():
+        import git as gitview                               # noqa: PLC0415
+        said = gitview.read(Path(os.environ.get("WORKSPACE", "/workspace")) / project, "for-each-ref",
+                            "--format=%(refname:short) %(creatordate:unix)", "refs/tags", timeout=10) or ""
+        for line in said.splitlines():
             name, _, at = line.rpartition(" ")
             if at.isdigit():
                 tagged[name.rsplit("-v", 1)[-1].removeprefix("v")] = int(at)
