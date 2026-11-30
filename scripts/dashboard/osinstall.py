@@ -17,6 +17,8 @@ import os
 import re
 from html import escape
 
+import seams
+
 WORD = "aerie_install=1"
 FEATURES = (("vmhost", "VM host: KVM through libvirt, for the VMs page"),
             ("iommu", "IOMMU on the kernel's command line, for PCI and USB passthrough"))
@@ -29,7 +31,7 @@ _asked = None
 
 def configure(*, nodes, cmdline=None):
     global _asked
-    _deps.update(nodes=nodes, cmdline=cmdline or os.environ.get("BB_CMDLINE") or "/proc/cmdline")
+    _deps.update(nodes=nodes, cmdline=cmdline or seams.get("BB_CMDLINE") or "/proc/cmdline")
     _asked = None
 
 
@@ -201,6 +203,10 @@ def away_fields(v):
     if v["state"] == "failed":
         return ("install", f"AerieOS{ver} is being installed",
                 '<p class="note">The install on this machine did not finish. Its own screen says why, and is where it is tried again.</p>', 15)
+    if v["state"] == "running":
+        return ("install", f"AerieOS{ver} is being installed",
+                '<p class="note">A disk of this machine is being laid out now, asked for at its own screen. '
+                'Once it has restarted from its disk, its first page is at this address.</p>', 15)
     return ("install", f"AerieOS{ver} is being installed",
             '<p class="note">This machine was started from AerieOS\'s medium to be installed, and that is done at its own screen. '
             'Once it has restarted from its disk, its first page is at this address.</p>', 15)

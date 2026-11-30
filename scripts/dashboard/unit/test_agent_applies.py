@@ -43,6 +43,7 @@ APPLIES = {
     "machine": ("_apply_machine", "cfg"),
     "system-pool": ("_apply_system_pool", "cfg"),
     "os-kept": ("_apply_os_kept", "cfg"),
+    "os-install": ("_apply_os_install", "cfg"),
     "projects-folder": ("_apply_projects_folder", "cfg"),
     "os-update": ("_apply_os_update", "cfg"),
 }

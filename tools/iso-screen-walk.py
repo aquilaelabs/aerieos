@@ -9,10 +9,10 @@ keys reached it. The image workflow runs it and then boots the disk it made.
 
     tools/iso-screen-walk.py ISO DISK.raw OUTDIR [--port N] [--kvm]
 
-Leaves in OUTDIR: screen-1-asks.png, screen-2-installed.png (the VM's
-screen, as QEMU's own monitor dumps it), serial.log, and prints each picture
-small as base64 between marker lines, so a run's log carries what the screen
-showed where its artifacts cannot be fetched.
+Leaves in OUTDIR: screen-1-asks-N.png before each press, screen-2-installed.png
+(the VM's screen, as QEMU's own monitor dumps it) and serial.log, and prints
+the pictures that matter small, as base64 between marker lines, so a run's
+log carries what the screen showed where its artifacts cannot be fetched.
 """
 import base64
 import json
@@ -25,10 +25,11 @@ import time
 import urllib.request
 import zlib
 
-# The page's ground in the Default scheme's dark half (the sign-in card's
-# own --bg): what most of the screen is once the page is on it, and nothing
-# a text console draws.
-GROUND = (0x0f, 0x19, 0x2e)
+# The page's ground is the Default scheme's dark half (the sign-in card's
+# own --bg, #0f192e, under a grid and two glows): a dark blue over most of
+# the screen once the page is on it, which nothing a text console draws is.
+def ground(r, g, b):
+    return r < 80 and g < 100 and 30 <= b < 130 and b > r + 8
 
 
 class Qmp:
@@ -113,7 +114,7 @@ def ground_share(w, h, rows):
         r = rows[y]
         for x in range(0, w, 8):
             n += 1
-            hit += all(abs(r[x * 3 + i] - GROUND[i]) <= 10 for i in range(3))
+            hit += ground(r[x * 3], r[x * 3 + 1], r[x * 3 + 2])
     return hit / max(n, 1)
 
 
@@ -125,8 +126,9 @@ def page(port):
         return ""
 
 
-def keep(q, out, name):
-    """The screen now, kept as a PNG and said small in the log."""
+def keep(q, out, name, say=True):
+    """The screen now, kept as a PNG and, unless `say` is off, said small
+    in the log."""
     raw = os.path.join(out, name + ".ppm")
     if os.path.exists(raw):
         os.remove(raw)
@@ -135,17 +137,18 @@ def keep(q, out, name):
         return 0.0
     w, h, rows = ppm(raw)
     png(os.path.join(out, name + ".png"), w, h, rows)
-    small = os.path.join(out, name + ".small.png")
-    png(small, w, h, rows, every=2)
-    with open(small, "rb") as f:
-        b = base64.b64encode(f.read()).decode()
-    print(f"-----BEGIN SCREEN {name}-----")
-    for i in range(0, len(b), 76):
-        print(b[i:i + 76])
-    print(f"-----END SCREEN {name}-----")
-    os.remove(raw)
-    os.remove(small)
     share = ground_share(w, h, rows)
+    os.remove(raw)
+    if say:
+        small = os.path.join(out, name + ".small.png")
+        png(small, w, h, rows, every=2)
+        with open(small, "rb") as f:
+            b = base64.b64encode(f.read()).decode()
+        print(f"-----BEGIN SCREEN {name}-----")
+        for i in range(0, len(b), 76):
+            print(b[i:i + 76])
+        print(f"-----END SCREEN {name}-----")
+        os.remove(small)
     print(f"{name}: {w}x{h}, {share:.0%} of it the page's ground")
     return share
 
@@ -185,8 +188,8 @@ def main(argv):
         print(f"FAILED: {why}")
         try:
             with open(serial, "rb") as f:
-                tail = f.read()[-6000:].decode("utf-8", "replace")
-            print("\n".join(ln for ln in tail.replace("\r", "").splitlines() if ln.strip()))
+                tail = f.read()[-40000:].decode("utf-8", "replace")
+            print("\n".join([ln for ln in tail.replace("\r", "").splitlines() if ln.strip()][-160:]))
         except OSError:
             pass
         vm.kill()
@@ -205,26 +208,31 @@ def main(argv):
         return fail("the page offered the install to a browser that is not the machine's own screen")
     # ...then the screen: the page's ground over most of it, the disk asked for.
     t1 = time.time()
-    while keep(q, out, "screen-1-asks") < 0.5:
+    while keep(q, out, "screen-0-boot", say=False) < 0.4:
         if vm.poll() is not None or time.time() - t1 > 600:
+            keep(q, out, "screen-0-dark")
             return fail("the machine's own screen did not show the page")
         time.sleep(15)
-    # The node's disks reach the page a little after the page itself: the
-    # box that says what is lost has the keys once they are listed (one
-    # disk, picked already), so Space ticks it, Tab goes to Install.
-    time.sleep(45)
-    keep(q, out, "screen-1-asks")
-    q.key("spc")
-    q.key("tab")
-    q.key("ret")
-    t2 = time.time()
-    while "is installed" not in page(port):
-        if "did not finish" in page(port):
+    # The node's disks reach the page a little after the page itself, and
+    # the box that says what is lost has the keys once they are listed (one
+    # disk, picked already): Space ticks it, Tab goes to Install, Enter
+    # presses it. Pressed again every while until the page says a disk is
+    # being laid out, since keys sent before the disks were listed went to
+    # a page with nothing to press.
+    t2, pressed = time.time(), 0
+    while "is installed" not in (now := page(port)):
+        if "did not finish" in now:
             keep(q, out, "screen-2-failed")
             return fail("the install the screen asked for did not finish")
-        if vm.poll() is not None or time.time() - t2 > 1800:
+        if vm.poll() is not None or time.time() - t2 > 2400:
             keep(q, out, "screen-2-stuck")
             return fail("the keys did not start an install, or it did not end")
+        if "being laid out now" not in now and time.time() - t2 > 40 + pressed * 45 and pressed < 12:
+            keep(q, out, f"screen-1-asks-{pressed + 1}", say=pressed in (0, 3))
+            q.key("spc")
+            q.key("tab")
+            q.key("ret")
+            pressed += 1
         time.sleep(10)
     time.sleep(6)
     keep(q, out, "screen-2-installed")

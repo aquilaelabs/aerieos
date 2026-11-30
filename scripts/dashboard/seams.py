@@ -43,7 +43,7 @@ SEAMS = {
     "BB_ACME_DIRECTORY": "the ACME directory certificates are asked of (a staging one), Let's Encrypt's in an install's place",
     "BB_RELEASE_IMAGE": "AerieOS's own image as a registry names it, held to the signed release's digest",
     "BB_SECRETS_CARRY": "the root helper a move asks for root's secrets, run with no sudo and on any machine",
-    "BB_CMDLINE": "the kernel's command line Safe mode is read from, /proc/cmdline's in an install's place",
+    "BB_CMDLINE": "the kernel's command line Safe mode and the installer's word are read from, /proc/cmdline's in an install's place",
 }
 # ...and one a coding agent: where its newest release is asked, a file://
 # stand-in for its registry's answer (BB_CLAUDE_LATEST_URL and the like).

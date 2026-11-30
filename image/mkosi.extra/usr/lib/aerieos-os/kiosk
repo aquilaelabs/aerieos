@@ -38,7 +38,11 @@ run() {
     # by the processor; and its pointer is drawn with the page, since a
     # virtual screen's own pointer plane is often not there.
     export WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1
-    export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    # Where the compositor keeps its socket: the session's own folder where
+    # logind made one, this unit's otherwise.
+    if [ ! -d "${XDG_RUNTIME_DIR:-}" ] || [ ! -w "${XDG_RUNTIME_DIR:-}" ]; then
+        export XDG_RUNTIME_DIR="${HOME:-/run/aerieos-kiosk}"
+    fi
     # A start that ended (the unit starts it again) is tried the other way
     # the next time: the compositor drawing with no card's help at all, then
     # the first way again, so a screen neither way draws on is said on the

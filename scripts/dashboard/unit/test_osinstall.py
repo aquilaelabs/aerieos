@@ -192,6 +192,7 @@ class Card(unittest.TestCase):
         nodes = world(READY)
         osinstall.start("/dev/sda", True, [])
         self.assertIn("is being installed", osinstall.away_fields(osinstall.view())[1])
+        self.assertIn("being laid out now", osinstall.away_fields(osinstall.view())[2])
         nodes.jobs[0]["state"] = "failed"
         self.assertIn("did not finish", osinstall.away_fields(osinstall.view())[2])
         nodes.jobs[0]["state"] = "succeeded"
