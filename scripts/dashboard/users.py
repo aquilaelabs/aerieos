@@ -1462,6 +1462,9 @@ def set_password(name, password):
         if name not in d["users"]:
             return {"error": f"no account called {name}"}
         d["users"][name]["password"] = hash_password(password)
+        # When, for what was signed in under the old one and holds no
+        # cookie to stop verifying: a phone's device token (devices.py).
+        d["users"][name]["password_at"] = int(time.time())
         _smb_follow(d["users"][name], password)
         uid = d["users"][name].get("uid") or ""
         _save(d)

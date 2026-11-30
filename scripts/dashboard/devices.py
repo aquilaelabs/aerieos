@@ -87,6 +87,16 @@ def _account(uid):
     return None
 
 
+def _cut(account, d):
+    """Whether this device's sign-in ended with its account's password: a
+    phone's token is the whole person, as a browser's cookie is, so one
+    made before the password last changed is signed out with the browsers.
+    A PC's and an editor's speak to their own door alone and stay until
+    Disconnect. The second matters: a phone signed in again in the same
+    second as the change is the new password's."""
+    return d["kind"] == "phone" and int(d["created"] or 0) < int((account or {}).get("password_at") or 0)
+
+
 def mint_for(account, name, kind):
     """A new device for this account: (its row, the token to hand the app
     once). The name is what the app says it is (the machine's), cut to
@@ -116,7 +126,7 @@ def authenticate(bearer):
         return {"error": "this device is signed out: sign in again"}
     d = rows[0]
     account = _account(d["uid"])
-    if not account:
+    if not account or _cut(account, d):
         return {"error": "this device is signed out: sign in again"}
     now = int(time.time())
     if not d["seen"] or now - d["seen"] >= SEEN_EVERY:
@@ -131,7 +141,7 @@ def listed(account):
         return []
     rows = _rows("SELECT id, name, kind, created, seen FROM devices WHERE uid = ? AND revoked = 0 "
                  "ORDER BY COALESCE(seen, created) DESC", (uid,))
-    return [dict(r) for r in rows]
+    return [dict(r) for r in rows if not _cut(account, r)]
 
 
 def revoke(account, did, by=""):
