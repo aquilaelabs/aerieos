@@ -27,7 +27,13 @@ BROWSERS="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
 STORE="$(sdk_root)/playwright"
 
 mkdir -p "$STORE" 2>/dev/null || { warn "cannot write ${STORE}; leaving browsers in the image"; exit 0; }
-chown "$PUID:$PGID" "$STORE" 2>/dev/null || true
+# The store is under a folder the account writes: a link put where the
+# store goes would have this hook, which is root, give away what it names.
+if [ -L "$STORE" ] || [ ! -d "$STORE" ]; then
+    warn "${STORE} is a link or not a folder; leaving browsers in the image"
+    exit 0
+fi
+chown -h "$PUID:$PGID" "$STORE" 2>/dev/null || true
 
 # An image that still ships browsers (or a session that installed some into
 # the real directory) is adopted rather than discarded: the bytes are

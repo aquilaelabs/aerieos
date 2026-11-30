@@ -54,8 +54,8 @@ class Order(unittest.TestCase):
 
     def test_the_container_boots_as_it_always_has(self):
         self.assertEqual(steps(os.path.join(SCRIPTS, "entrypoint.sh")), [
-            "stash_secrets", "BOOT_READY_FILE", "state_gate", "setup_logging", "banner",
-            "setup_timezone", "remap_user", "seed_home", "persist_android_downloads", "setup_ssh_agent",
+            "stash_secrets", "BOOT_READY_FILE", "state_gate", "remap_user", "setup_logging", "banner",
+            "setup_timezone", "seed_home", "persist_android_downloads", "setup_ssh_agent",
             "record_image", "run_hooks", "boot_ready", "unset", "exec"])
 
     def test_a_bare_metal_boot_takes_the_same_steps_without_the_containers_own(self):

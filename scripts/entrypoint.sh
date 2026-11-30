@@ -83,12 +83,16 @@ main() {
     rm -f "$BOOT_READY_FILE" 2>/dev/null || true
     # /config's state version, before anything writes to it.
     state_gate
+    # The account at its own ids before the log is opened: the log is
+    # written as the account (setup_logging), into a folder that is its own.
+    if [ "$privileged" -eq 1 ]; then
+        remap_user
+    fi
     setup_logging
     banner
 
     if [ "$privileged" -eq 1 ]; then
         setup_timezone
-        remap_user
         seed_home
         persist_android_downloads
         setup_ssh_agent
