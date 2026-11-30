@@ -2,9 +2,17 @@
 
 ## Unreleased
 
+### Removed
+
+- The migrations and upgrade snapshots for releases before 0.9.0-dev.6645, which no install can come from now (653d7a8)
+
 ### Fixed
 
 - A bare-metal install updates from one dev build to the next: every dev build of 0.9.0 said it was 0.9.0, so the update took the new one for the release already running and refused. An install made from 6645's or 6665's bundle shows 0.9.0 as its version until its next update (fcc12b0)
+
+### Upgrading
+
+- An install updates from 0.9.0-dev.6645 or later. One older than that, from a release that no longer exists, is told at start to install fresh with a new /config, and nothing of it is changed (653d7a8)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
