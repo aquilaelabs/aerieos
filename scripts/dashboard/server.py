@@ -509,6 +509,15 @@ LOGIN_HTML = """<!doctype html>
   .note b{color:var(--ink)}
   .note a{color:var(--note)}
   label.tick{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--dim);font-size:13px}
+  /* The installer's card: what a disk holds under its name, and the lines
+     of the job that lays it out. */
+  .moveask label .note{display:block}
+  /* ...wider than the sign-in's, for a disk's name and what it holds on a
+     line each, and still: it asks again by itself every few seconds while
+     it waits, and a card that rose each time would never sit. */
+  form[action="/install"]{width:min(520px,100%);animation:none}
+  .tail{margin:6px 0 10px;padding:8px 10px;list-style:none;border-radius:var(--r);background:var(--sunk);
+    color:var(--dim);font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
   label.tick input{width:auto;margin:0}
   button.alt{background:transparent;border-color:var(--line);color:var(--ink);font-weight:500;margin-top:10px}
   .qr{display:flex;justify-content:center;margin:6px 0}
@@ -5396,6 +5405,7 @@ import held                                                      # noqa: E402
 # A prepared configuration a stick's first boot handed over
 # (firstboot.py): applied once, here, before anybody can sign in or claim.
 import firstboot                                                 # noqa: E402
+import osinstall                                                 # noqa: E402
 import adoptapps                                                 # noqa: E402
 import backup                                                    # noqa: E402
 # Moving this controller to another home (move.py): the bundle
@@ -7031,6 +7041,50 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _install_page(self, error=""):
+        """The installer's card, where this start is the medium's Install
+        entry (osinstall): the disk AerieOS goes on for the machine's own
+        screen, and for any other browser where the install is happening."""
+        v = osinstall.view()
+        here = osinstall.at_screen(self.client_address[0] if self.client_address else "", self.headers)
+        title, said, fields, again = osinstall.fields(v, error) if here else osinstall.away_fields(v)
+        body = (LOGIN_HTML
+                .replace("<!--TITLE-->", title)
+                .replace("<!--SAID-->", html_escape(said))
+                .replace("<!--ACTION-->", "/install")
+                .replace("<!--FIELDS-->", fields)
+                .replace("<!--BANNER-->", "")).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Security-Policy", csp.header(body))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        # A page that waits (the machine still starting, a disk being laid
+        # out) asks again by itself, with no script.
+        if again and not error:
+            self.send_header("Refresh", f"{again}; url=/")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _install_post(self):
+        """POST /install and /install/restart: the disk picked on the
+        machine's own screen laid out, and the restart after it. Taken from
+        that screen alone, and never from another site's page; every other
+        door of a first run answers with the card while the installer was
+        asked for."""
+        path = self.path.split("?")[0]
+        form = self._read_form()
+        if form is None:
+            return None
+        if path not in ("/install", "/install/restart") or self._post_cross_site() \
+                or not osinstall.at_screen(self.client_address[0] if self.client_address else "", self.headers):
+            return self._install_page()
+        if path == "/install/restart":
+            return self._install_page(osinstall.restart())
+        return self._install_page(osinstall.start(form.get("disk", [""])[0], form.get("sure", [""])[0] == "1",
+                                                  form.get("feature", [])))
+
     def _content_length(self, bad=-1, missing=0):
         """How long the request says its body is: `missing` where it says
         nothing, `bad` where what it says is no number. The limits, and
@@ -8507,6 +8561,10 @@ class Handler(BaseHTTPRequestHandler):
             # The other controller's door: a proof under the move
             # key, never a credential of either side.
             return self._move_peer()
+        # Started from the medium's Install entry: one page until the
+        # machine restarts from its disk, and no account made meanwhile.
+        if osinstall.asked() and path not in ("/favicon.ico", "/favicon.svg"):
+            return self._install_page()
         # An accounts file that cannot be read is not a fresh install.
         if users.unreadable() and path not in ("/favicon.ico", "/favicon.svg"):
             return self._login_page(ACCOUNTS_UNREADABLE)
@@ -9920,6 +9978,8 @@ class Handler(BaseHTTPRequestHandler):
     def _post(self):
         # Before the credential check, because there is nothing to check
         # against yet, and closed by its own effect the moment there is.
+        if osinstall.asked() and self.path.split("?")[0].startswith(("/install", "/setup", "/login")):
+            return self._install_post()
         if self.path.split("?")[0] == "/setup":
             return self._setup_post()
         if self.path.split("?")[0] == "/setup/move":
@@ -15925,6 +15985,7 @@ def wire():
     give(nodes, keep_versions=lambda: int(settings.get("os_keep") or 0))
     held.configure(state=STATE, bare_metal=lambda: BARE_METAL, write_json_fn=write_json)
     firstboot.configure(state=STATE, write_json_fn=write_json, users_mod=users, settings_mod=settings, hold_first_fn=held.arm_first)
+    osinstall.configure(nodes=nodes)
     adoptapps.configure(state=STATE)
     if BARE_METAL:
         try:

@@ -2116,6 +2116,23 @@ def _c_os_kept(c, out):
                                        for x in (vs if isinstance(vs, list) else [])[:16] if isinstance(x, dict) and x.get("version")]}
 
 
+def _c_os_install(c, out):
+    # A boot the ISO's menu asked the installer of: the disks AerieOS may go
+    # on, each with what it holds now, for the page on the machine's screen.
+    i = c.get("os_install")
+    if not isinstance(i, dict) or i.get("asked") is not True:
+        return
+    num = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0  # noqa: E731
+    out["os_install"] = {
+        "asked": True, "version": str(i.get("version") or "")[:40], "vmhost": i.get("vmhost") is True,
+        "disks": [{"name": d["name"], "size": num(d.get("size")), "model": str(d.get("model") or "")[:40], "tran": str(d.get("tran") or "")[:16],
+                   "holds": [{"name": str(h.get("name") or "")[:64], "size": num(h.get("size")),
+                              "fstype": str(h.get("fstype") or "")[:32], "label": str(h.get("label") or "")[:64]}
+                             for h in (d.get("holds") if isinstance(d.get("holds"), list) else [])[:32] if isinstance(h, dict)]}
+                  for d in (i.get("disks") if isinstance(i.get("disks"), list) else [])[:64]
+                  if isinstance(d, dict) and re.fullmatch(r"/dev/[A-Za-z0-9/_-]{1,60}", str(d.get("name") or ""))]}
+
+
 def _c_os_stick(c, out):
     # A stick boot: its system pool, whether docker and the
     # VMs may run yet, what still lives on the stick, what it has written.
@@ -2648,6 +2665,7 @@ CENSUS = (
     (("os_image",), _c_os_image),
     (("os_kept",), _c_os_kept),
     (("os_stick",), _c_os_stick),
+    (("os_install",), _c_os_install),
     (("vms_other",), _c_vms_other),
     (("vms",), _c_vms),
     (("vm_pool",), _c_vm_pool),
@@ -5718,6 +5736,22 @@ def node_power(principal, node_id, what):
     if r.get("ok") and busy:
         r["waits"] = f"{POWER_WAITS[busy[0]]} is running on {n['name']}: it {verb}s once that has finished"
     return r
+
+
+def os_install(n, disk, features):
+    """AerieOS laid out on a disk of the controller's own machine, from the
+    medium it started from: the job the installer's page asks for
+    (osinstall), which the node's agent holds to a boot the medium's menu
+    asked the installer of and to a disk its own list offers."""
+    return _queue_system("installer", n, "os-install", {"disk": disk, "features": list(features or [])}, 2 * 3600 + 600,
+                         "os-install", {"disk": disk})
+
+
+def os_install_restart(n):
+    """...and the restart from that disk, which the page asks for once the
+    medium is out. The own machine's, where node_power refuses: nothing is
+    signed in or running on a machine that is only being installed."""
+    return _queue_system("installer", n, "reboot", {}, 60, "os-install-restart")
 
 
 def system_job_for(node_id, skip=""):

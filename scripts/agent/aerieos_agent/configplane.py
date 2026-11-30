@@ -118,6 +118,8 @@ class ConfigPlaneMixin:
         "system-pool": ("_apply_system_pool", False, "cfg"),
         # An older version kept: boot it once, or remove it.
         "os-kept": ("_apply_os_kept", False, "cfg"),
+        # AerieOS onto a disk of this machine, from the medium it booted.
+        "os-install": ("_apply_os_install", False, "cfg"),
         # A folder on the machine's disks as the projects folder.
         "projects-folder": ("_apply_projects_folder", False, "cfg"),
         # AerieOS: the next image into the other slot (osimage.py).

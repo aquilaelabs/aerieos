@@ -39,39 +39,10 @@ SQ="$(find "$LIVE/live" -maxdepth 1 -name '*.squashfs' | head -1)"
 [ -f "$SQ" ] || bye "No root image on the medium (live/*.squashfs)."
 VER="$(sed -n 's/^BUILDERBOT_OS_VERSION=//p' "$LIVE/live/release" 2>/dev/null | head -1)"
 
-# Every disk this medium sits on, left out of the offer: through a dm
-# mapping (Ventoy) by lsblk's inverse tree, and through a loop device (an
-# ISO file on a stick) by its backing file's own filesystem.
-medium_dev="$(findmnt -no SOURCE "$LIVE" 2>/dev/null | sed 's/\[.*//')"
-case "$medium_dev" in /dev/loop*)
-    back="$(losetup -nO BACK-FILE "$medium_dev" 2>/dev/null | head -1)"
-    [ -n "$back" ] && medium_dev="$(findmnt -no SOURCE -T "$back" 2>/dev/null | sed 's/\[.*//')" ;;
-esac
-medium_disks="$(basename "${medium_dev:-none}")"
-[ -n "$medium_dev" ] && medium_disks="$medium_disks $(lsblk -nsrpo NAME,TYPE "$medium_dev" 2>/dev/null | awk '$2 == "disk" {sub(".*/", "", $1); print $1}' | tr '\n' ' ')"
-
-# The disks to offer, one "NAME<tab>what it is" a line: read from lsblk's
-# JSON, since a model with spaces or none at all shifted read's columns and
-# left a machine's own disks out. A disk with anything mounted is in
-# use and never offered.
-disk_rows() {
-    lsblk -J -b -p -o NAME,SIZE,MODEL,TRAN,TYPE,MOUNTPOINTS 2>/dev/null | python3 -c '
-import json, sys
-skip = set(sys.argv[1].split())
-def mounted(d):
-    return any(m for m in d.get("mountpoints") or [] if m) or any(mounted(c) for c in d.get("children") or [])
-for d in json.load(sys.stdin).get("blockdevices") or []:
-    n = str(d.get("name") or "")
-    if d.get("type") != "disk" or n.rsplit("/", 1)[-1] in skip or mounted(d):
-        continue
-    if n.startswith(("/dev/loop", "/dev/ram", "/dev/zram", "/dev/sr")):
-        continue
-    model = " ".join(str(d.get("model") or "").replace("_", " ").split())[:40]
-    tran = str(d.get("tran") or "")
-    gb = int(d.get("size") or 0) / 1e9
-    print(f"{n}\t{gb:.0f} GB {model}" + (f" · {tran}" if tran else ""))
-' "$medium_disks"
-}
+# The disks to offer, one "NAME<tab>what it is" a line: the list the page on
+# the machine's own screen offers too (install-disks beside this file), which
+# leaves out the medium and a disk with anything mounted.
+disk_rows() { "$LIB/install-disks"; }
 
 # AerieOS's logo over the welcome, the one the console shows at
 # every boot.

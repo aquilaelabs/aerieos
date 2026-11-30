@@ -715,6 +715,63 @@ def stick_status():
                            if isinstance(d.get("other_marks"), dict) else {}}
 
 
+# The installer on the machine's own screen: the tools the image carries
+# beside the console installer, which reads the same list of disks and lays
+# a disk out with the same script.
+INSTALL_DISKS = "/usr/lib/aerieos-os/install-disks"
+LAY_DISK = "/usr/lib/aerieos-os/lay-disk"
+LIVE_MEDIUM = "/run/live/medium"
+INSTALL_WORD = "aerie_install=1"
+INSTALL_FEATURES = ("vmhost", "iommu")
+
+
+def install_asked():
+    """Whether this boot is the ISO's Install entry: its word on the
+    kernel's command line, which no disk's menu carries."""
+    try:
+        with open(env_or("BB_CMDLINE", "/proc/cmdline"), encoding="utf-8", errors="replace") as f:
+            return INSTALL_WORD in f.read().split()
+    except OSError:
+        return False
+
+
+def install_disks():
+    """The disks AerieOS may go on from this medium, as the image's own
+    tool lists them (never the medium, never one in use): [] where it does
+    not answer."""
+    try:
+        r = subprocess.run([env_or("BB_OS_INSTALL_DISKS", INSTALL_DISKS), "--json"], capture_output=True, text=True, timeout=40, check=False)
+        rows = json.loads(r.stdout or "[]")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+    out = []
+    for d in rows if isinstance(rows, list) else []:
+        if not isinstance(d, dict) or not re.fullmatch(r"/dev/[A-Za-z0-9/_-]{1,60}", str(d.get("name") or "")):
+            continue
+        out.append({"name": d["name"], "size": int(d.get("size") or 0), "model": str(d.get("model") or "")[:40],
+                    "tran": str(d.get("tran") or "")[:16],
+                    "holds": [{"name": str(h.get("name") or "")[:64], "size": int(h.get("size") or 0),
+                               "fstype": str(h.get("fstype") or "")[:32], "label": str(h.get("label") or "")[:64]}
+                              for h in (d.get("holds") or [])[:32] if isinstance(h, dict)]})
+    return out[:64]
+
+
+def install_medium():
+    """A boot the ISO's menu asked the installer of: {asked, version, disks,
+    vmhost} for the page on the machine's own screen; {} on every other
+    boot, so nothing of it is read or reported there."""
+    if not install_asked():
+        return {}
+    live = env_or("BB_LIVE_MEDIUM", LIVE_MEDIUM)
+    try:
+        with open(env_or("BB_CPUINFO", "/proc/cpuinfo"), encoding="utf-8", errors="replace") as f:
+            virt = bool(re.search(r"^flags\s*:.*\s(vmx|svm)(\s|$)", f.read(), re.M))
+    except OSError:
+        virt = False
+    return {"asked": True, "version": release_version(os.path.join(live, "live", "release")) or "",
+            "disks": install_disks(), "vmhost": virt or os.path.exists("/dev/kvm")}
+
+
 # Where this machine's pools, its array and the disks it adopted are mounted
 # (pools.MOUNT_ROOT, array.MOUNT and its neighbors): the one place a system
 # pool or a folder of spaces is named in.
@@ -879,6 +936,62 @@ class OsImageMixin:
         rc = self._sh(job, [*pre, "bash", tool, "set", path, *(["--aside"] if cfg.get("aside") is True else [])], timeout=6 * 3600)
         self.hello_again("the system pool was set")
         return ("succeeded", 0) if rc == 0 else ("failed", rc)
+
+    def _apply_os_install(self, job, cfg):
+        """AerieOS laid out on a disk of this machine, from the medium it
+        booted: what the console installer does, asked by the page on the
+        machine's own screen. Only on a boot the ISO's menu asked the
+        installer of, and only onto a disk the image's own list offers now
+        (never the medium, never one with anything mounted), which is asked
+        again here whatever the page showed."""
+        if os.geteuid() != 0:
+            job.say("refused: laying a disk out is root's, and this agent does not run as root\n")
+            return "failed", 77
+        if not install_asked():
+            job.say("refused: this machine was not started from the installer on AerieOS's medium\n")
+            return "failed", 77
+        disk = str(cfg.get("disk") or "")
+        tool = env_or("BB_OS_INSTALL_DISKS", INSTALL_DISKS)
+        if not re.fullmatch(r"/dev/[A-Za-z0-9/_-]{1,60}", disk) or subprocess.run(
+                [tool, "--check", disk], capture_output=True, timeout=40, check=False).returncode != 0:
+            job.say(f"refused: {disk or 'no disk'} is not one AerieOS can be installed onto here: the medium itself and a disk in use are never taken\n")
+            return "failed", 64
+        live = os.path.join(env_or("BB_LIVE_MEDIUM", LIVE_MEDIUM), "live")
+        try:
+            sq = sorted(os.path.join(live, f) for f in os.listdir(live) if f.endswith(".squashfs"))
+        except OSError:
+            sq = []
+        if not sq:
+            job.say(f"refused: no root image on the medium ({live})\n")
+            return "failed", 66
+        lay = env_or("BB_OS_LAY_DISK", LAY_DISK)
+        job.say(f"laying out {disk}: every partition on it is replaced\n")
+        rc = self._sh(job, ["bash", lay, disk, sq[0], os.path.join(live, "vmlinuz"), os.path.join(live, "initrd"),
+                            os.path.join(live, "release"), os.path.join(os.path.dirname(lay), "grub.cfg"), "--grow"], timeout=2 * 3600)
+        if rc != 0:
+            job.say(f"the disk was not laid out, and nothing is installed; {disk} may be partly written\n")
+            return "failed", rc
+        # The features asked for, onto the data partition of the disk just
+        # laid out: its fifth, as lay-disk numbers it, never found by its
+        # UUID, which every AerieOS disk shares.
+        feats = [f for f in (cfg.get("features") or []) if f in INSTALL_FEATURES]
+        data = f"{disk}p5" if disk[-1].isdigit() else f"{disk}5"
+        mnt = tempfile.mkdtemp(prefix="aerieos-install-")
+        try:
+            if subprocess.run(["mount", data, mnt], capture_output=True, timeout=60, check=False).returncode == 0:
+                try:
+                    os.makedirs(os.path.join(mnt, "lib", "aerieos-os"), exist_ok=True)
+                    write_atomic(os.path.join(mnt, "lib", "aerieos-os", "features"), "".join(f + "\n" for f in feats))
+                finally:
+                    subprocess.run(["umount", mnt], capture_output=True, timeout=60, check=False)
+            elif feats:
+                job.say("the features asked for could not be written, so none is on at the first start: This machine turns them on\n")
+        finally:
+            with contextlib.suppress(OSError):
+                os.rmdir(mnt)
+        subprocess.run(["sync"], timeout=300, check=False)
+        job.say(f"AerieOS is on {disk}\n")
+        return "succeeded", 0
 
     def _apply_projects_folder(self, job, cfg):
         """A folder already on the machine's disks taken as the projects

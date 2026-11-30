@@ -54,7 +54,7 @@ from . import release
 from . import storage
 from . import vmhw
 from .disks import disks_now
-from .osimage import kept_boot, kept_list, os_release, stick_status
+from .osimage import install_medium, kept_boot, kept_list, os_release, stick_status
 from .shares import shares_now
 from .pools import importable_now, pools_now, snapshots_now
 from .array import array_now
@@ -457,6 +457,9 @@ def census(state):
         # ...and a stick boot's: its system pool, what still
         # lives on the stick and what the stick has been written; {} elsewhere.
         "os_stick": stick_status(),
+        # ...and a boot the ISO's menu asked the installer of: the disks
+        # AerieOS may go on; named on no other boot.
+        **({"os_install": inst} if (inst := install_medium()) else {}),
         # The machine's disks: what the Storage page lists
         # for the controller's own machine before anything is written.
         "disks": disks_now(),
