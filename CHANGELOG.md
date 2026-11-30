@@ -14,6 +14,12 @@
 
 - An install updates from 0.9.0-dev.6645 or later. One older than that, from a release that no longer exists, is told at start to install fresh with a new /config, and nothing of it is changed (653d7a8)
 
+### Security
+
+- The controller no longer runs git inside a space's tree for its status poll, the Containers rows, aerie work and the notebook's lookups, where a session's own git config could name a program for it to run; where a repository cannot be read safely the dashboard says so and runs nothing (d5d2cf1)
+- A space made from an uploaded archive keeps the archive's history and drops its git hooks and every config key that names a program, which ran as the dashboard's account at the first commit (9c584e5)
+- Push in the Git view sends the branch you are on and nothing else, whatever the repository's own config says a push sends, and a session's push is held back from main and master by name (9c584e5)
+
 ## 0.9.0-dev.6665: 2026-11-30
 
 ### Added
