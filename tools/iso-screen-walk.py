@@ -188,8 +188,12 @@ def main(argv):
         print(f"FAILED: {why}")
         try:
             with open(serial, "rb") as f:
-                tail = f.read()[-40000:].decode("utf-8", "replace")
-            print("\n".join([ln for ln in tail.replace("\r", "").splitlines() if ln.strip()][-160:]))
+                said = [ln for ln in f.read().decode("utf-8", "replace").replace("\r", "").splitlines() if ln.strip()]
+            # What the screen's own unit said, wherever in the boot it said
+            # it, then the console's last lines.
+            print("\n".join([ln[:300] for ln in said if any(w in ln for w in ("kiosk", "cage", "cog", "wlr", "libseat", "EGL", "WebKit"))][-120:]))
+            print("----- the console's last lines -----")
+            print("\n".join(ln[:300] for ln in said[-60:]))
         except OSError:
             pass
         vm.kill()

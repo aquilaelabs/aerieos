@@ -360,7 +360,12 @@ class Workflow(unittest.TestCase):
     def test_the_page_on_the_machines_screen_starts_only_for_the_install_entry_with_a_screen(self):
         unit = read(EXTRA, "usr", "lib", "systemd", "system", "aerieos-os-kiosk.service")
         self.assertIn("ConditionKernelCommandLine=aerie_install=1", unit)
-        self.assertIn("ExecCondition=/usr/lib/aerieos-os/kiosk display", unit)
+        # The check for a screen and the terminal brought to the front are root's and open no session of their own:
+        # the one session on that terminal is the browser's, and it starts on the terminal in front.
+        self.assertIn("ExecCondition=+/usr/lib/aerieos-os/kiosk display", unit)
+        self.assertIn("ExecStartPre=+/usr/lib/aerieos-os/kiosk ready 7", unit)
+        self.assertIn("ExecStart=/usr/lib/aerieos-os/kiosk run", unit)
+        self.assertIn("ExecStopPost=+/usr/lib/aerieos-os/kiosk console", unit)
         # Never as root, on a terminal of its own, and the console's login is not taken from the first.
         self.assertIn("User=aerieos-kiosk", unit)
         self.assertIn("PAMName=aerieos-kiosk", unit)
@@ -376,7 +381,7 @@ class Workflow(unittest.TestCase):
             self.assertRegex(conf, rf"(?m)^\s+{re.escape(p)}$", p)
         # The page it opens is this machine's own, and nothing else's.
         kiosk = read(EXTRA, "usr", "lib", "aerieos-os", "kiosk")
-        self.assertIn('url="http://127.0.0.1:${port:-7680}/"', kiosk)
+        self.assertIn('echo "http://127.0.0.1:${port:-7680}/"', kiosk)
         self.assertIn('exec cage -s -- cog --platform=wl "$url"', kiosk)
         with tempfile.TemporaryDirectory() as d:
             run = lambda: subprocess.run(["bash", os.path.join(EXTRA, "usr", "lib", "aerieos-os", "kiosk"), "display"],  # noqa: E731

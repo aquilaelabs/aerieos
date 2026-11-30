@@ -4,7 +4,13 @@ Description=AerieOS's own page on this machine's screen
 # kernel's command line), and only with a screen connected: a serial line, a
 # machine with no display and every boot from a disk keep the console alone.
 ConditionKernelCommandLine=aerie_install=1
-After=systemd-user-sessions.service systemd-logind.service aerieos-controller.service
+After=systemd-user-sessions.service systemd-logind.service dbus.socket aerieos-controller.service
+Wants=dbus.socket systemd-logind.service
+ConditionPathExists=/dev/tty0
+# A screen neither way of drawing works on is tried six times and left to
+# the console, which says why.
+StartLimitIntervalSec=300
+StartLimitBurst=6
 
 [Service]
 # An account with nothing of its own, on a terminal of its own: the
@@ -29,10 +35,17 @@ RuntimeDirectory=aerieos-kiosk
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=restart
 Environment=HOME=/run/aerieos-kiosk XDG_CACHE_HOME=/run/aerieos-kiosk/cache XDG_DATA_HOME=/run/aerieos-kiosk/data XDG_CONFIG_HOME=/run/aerieos-kiosk/config
-ExecCondition=/usr/lib/aerieos-os/kiosk display
+# As root and with no session of their own (+): the check for a screen, the
+# wait for the page and the unit's terminal brought to the front, so the one
+# session on it is the browser's and is the one on show as it starts; and
+# the console brought back when it ends.
+ExecCondition=+/usr/lib/aerieos-os/kiosk display
+ExecStartPre=+/usr/lib/aerieos-os/kiosk ready 7
 ExecStart=/usr/lib/aerieos-os/kiosk run
-Restart=always
-RestartSec=3
+ExecStopPost=+/usr/lib/aerieos-os/kiosk console
+TimeoutStartSec=infinity
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
