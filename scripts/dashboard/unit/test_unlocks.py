@@ -81,6 +81,22 @@ class Unlocks(unittest.TestCase):
         self.assertEqual(unlocks.status(UID)["open_tokens"], 0)
         self.assertEqual(unlocks.uses(UID)[0]["why"], "a token removed")
 
+    def test_a_password_changed_anywhere_shuts_the_window(self):
+        # The window is bound to the account's stamp, which moves with its
+        # password: aerie users passwd runs in a process of its own and
+        # cannot reach this one's memory, so the window asks.
+        stamp = ["one"]
+        unlocks.configure(stamp_of=lambda uid: stamp[0])
+        self.addCleanup(unlocks.configure, stamp_of=None)
+        self.assertEqual(accountkeys.forge_line(UID, self.fid, why="push"), LINE)
+        self.assertEqual(unlocks.status(UID)["open_tokens"], 1)
+        stamp[0] = "two"
+        self.assertEqual(unlocks.status(UID)["open_tokens"], 0, "what was opened under the old password is let go")
+        self.assertEqual(unlocks.uses(UID)[0]["why"], "the password changed")
+        # ...and the next use opens it again under the new one.
+        self.assertEqual(accountkeys.forge_line(UID, self.fid, why="pull"), LINE)
+        self.assertEqual(unlocks._open[UID]["stamp"], "two")
+
     def test_a_key_of_the_persons_own(self):
         before = accountkeys.status(UID)["fingerprint"]
         secret = bytes(range(32))

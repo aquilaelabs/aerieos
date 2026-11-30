@@ -95,6 +95,13 @@ def accounts():
         print(f"{name}: created as the owner")
         raise SystemExit(0)
     if sub == "passwd":
+        # The account's sign-ins go with its old password, as they do when
+        # the page changes it: this process holds the same store of them once
+        # it is told where the state is. The running server's key-store
+        # window shuts by itself, bound as it is to the password's stamp.
+        logins = dash.load("logins", dash.beside(py))
+        logins.configure(state=os.environ["DASHBOARD_STATE"])
+        sys.modules["logins"] = logins
         r = users.set_password(name, pw)
     else:
         role = "user"

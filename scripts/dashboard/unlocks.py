@@ -52,6 +52,10 @@ entry_of = None
 own_of = None
 set_for = None
 live = None
+# (uid) -> the account's stamp, which moves with its password: a window
+# opened under one password is shut under the next, whichever process
+# changed it (aerie users passwd runs in its own).
+stamp_of = None
 ts = None
 wipe = None
 
@@ -109,10 +113,20 @@ def _expired(uid, until):
     return (int(time.time()) > until) if until else not _live(uid)
 
 
+def _stamp(uid):
+    try:
+        return str(stamp_of(uid) or "") if stamp_of else ""
+    except Exception:                                           # noqa: BLE001 (the accounts unreadable: no stamp to hold to)
+        return ""
+
+
 def _row(uid):
     r = _open.get(uid)
     if r and _expired(uid, r["until"]):
         lock(uid, why="the window ended" if r["until"] else "signed out everywhere")
+        return None
+    if r and r.get("stamp") and r["stamp"] != _stamp(uid):
+        lock(uid, why="the password changed")
         return None
     return r
 
@@ -193,7 +207,7 @@ def unlock(uid, secret=None, for_s=None):
         r = _open.get(uid) or {"tokens": {}}
         if r.get("key"):
             _wipe(r["key"])
-        r["key"], r["until"] = (bytearray(k) if k else None), until
+        r["key"], r["until"], r["stamp"] = (bytearray(k) if k else None), until, _stamp(uid)
         _open[uid] = r
     _use(uid, "", "", "", "unlocked", "")
     return {"ok": True, "until": until, "for": unlock_for(uid)}
@@ -254,7 +268,7 @@ def token(uid, fid, why="", project="", by="", host="", login=""):
             if not line:
                 return ""
             if r is None:
-                r = _open[uid] = {"key": None, "until": _until(uid), "tokens": {}}
+                r = _open[uid] = {"key": None, "until": _until(uid), "tokens": {}, "stamp": _stamp(uid)}
             r["tokens"][fid] = {"line": line, "until": _until(uid)}
     _use(uid, fid, host, login, why, project, by)
     return line

@@ -941,17 +941,97 @@ def revoke_sessions():
     return {"ok": True}
 
 
-def mint_session(project, ttl=SESSION_TTL, uid=""):
+# How long a session's token can be renewed from the moment its first one was
+# minted: past this the session is opened again, so a token that leaked while
+# in use does not live for as long as somebody keeps using it.
+SESSION_MAX_AGE = 30 * 24 * 3600
+
+
+def stamp_of(uid):
+    """The stamp of the account with this id (what its cookies and its
+    key-store window are bound to), or "" for none."""
+    u = next((rec for rec in load()["users"].values() if isinstance(rec, dict) and rec.get("uid") == uid), None) if uid else None
+    return stamp(u) if u else ""
+
+
+def _session_mark(uid):
+    """What a token minted for an account is bound to, besides its key: the
+    account's stamp, folded down. A password change moves it, so every token
+    that account's sessions hold stops verifying with the browsers' cookies;
+    "" for no account, and for one that is gone."""
+    if not uid:
+        return ""
+    u = next((rec for rec in load()["users"].values() if isinstance(rec, dict) and rec.get("uid") == uid), None)
+    return hashlib.sha256(("session|" + stamp(u)).encode()).hexdigest()[:8] if u else ""
+
+
+def mint_session(project, ttl=SESSION_TTL, uid="", born=None):
     """A token for one project and, when it is for a terminal on a node,
     for one ACCOUNT: `uid` names whose session it is, which is what lets
-    the node fetch that account's Claude login and nobody else's (roadmap
-    #24). A token minted with no account can do what a session on the
-    project can do and nothing personal."""
-    exp = str(int(time.time()) + int(ttl))
-    body = f"{project}|{exp}|{uid}"
+    the node fetch that account's sign-in and nobody else's. A token
+    minted with no account can do what a session on the project can do and
+    nothing personal.
+
+    It carries when its session's first token was minted (`born`, kept
+    across renewals), how long it lasts, and the account's mark: the three
+    a renewal and a revocation are decided from.
+    """
+    now = int(time.time())
+    exp = str(now + int(ttl))
+    more = f"{int(born or now):x}.{int(ttl):x}.{_session_mark(uid)}"
+    body = f"{project}|{exp}|{uid}|{more}"
     sig = hmac.new(_session_key(), body.encode(), hashlib.sha256).hexdigest()[:32]
     return SESSION_PREFIX + base64.urlsafe_b64encode(
         f"{body}|{sig}".encode()).decode().rstrip("=")
+
+
+def _session_read(tok):
+    """What a session token says, once it verifies: {project, exp, uid, born,
+    ttl}, or None for one that is not a token, has run out, was signed with
+    another key, or was minted for an account that is gone or has changed
+    its password since.
+
+    A token from before it carried its own lifetime has four parts: it is
+    read as one born when it ends less twelve hours, bound to no mark, and
+    its renewal is of today's shape.
+    """
+    tok = str(tok or "")
+    if not tok.startswith(SESSION_PREFIX):
+        return None
+    raw = tok[len(SESSION_PREFIX):]
+    try:
+        body = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()
+        parts = body.split("|")
+        if len(parts) not in (4, 5):
+            return None
+        project, exp, uid = parts[:3]
+        more, sig = (parts[3], parts[4]) if len(parts) == 5 else (None, parts[3])
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not exp.isdigit() or int(exp) < time.time():
+        return None
+    signed = "|".join(parts[:-1])
+    want = hmac.new(_session_key(), signed.encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(sig, want):
+        return None
+    born, ttl = int(exp) - SESSION_TTL, SESSION_TTL
+    if more is not None:
+        try:
+            born_x, ttl_x, mark = more.split(".")
+            born, ttl = int(born_x, 16), int(ttl_x, 16)
+        except ValueError:
+            return None
+        # The account's mark as it is now: another password, or no such
+        # account, and the token is no token.
+        if uid and not hmac.compare_digest(mark, _session_mark(uid) or "\0"):
+            return None
+    # A token minted for an account that is gone is no token (a removed
+    # account's session went on working, and renewing, held to nothing but
+    # its space's dials). One minted for nobody is the controller's own
+    # (aerie users token on it, the harness), and stays so.
+    if uid and not any(isinstance(rec, dict) and rec.get("uid") == uid for rec in load()["users"].values()):
+        return None
+    return {"project": project, "exp": int(exp), "uid": uid, "born": born, "ttl": max(1, ttl)}
 
 
 def renewal(tok):
@@ -960,29 +1040,30 @@ def renewal(tok):
 
     A token lasts twelve hours and a conversation does not: one that was
     minted when its tab was opened ran out overnight while the session was
-    still working, and every bb verb stopped with "expired" until the tab
+    still working, and every aerie verb stopped with "expired" until the tab
     was opened again. From the remote view there is no tab to open, so the
     operator ended the session. So every authenticated call from a session
     is an opportunity to renew: past the halfway mark the answer carries a
-    new token for the same project and account, and bb writes it where it
-    looks. A session in use never runs out; only one idle for twelve hours
-    does, and that one is told what to do.
+    new token for the same project and the same account, and aerie writes it
+    where it looks. A session in use does not run out; one idle for its
+    token's whole life does, and that one is told what to do.
+
+    The new token is the old one's in everything but its end: the same
+    account (it once came back minted for nobody, which no account's roles
+    held and no account's removal ended), and the same lifetime, so a
+    half-hour token renews for half an hour and never for twelve. A month
+    from the session's first token it is renewed no more (SESSION_MAX_AGE).
 
     Only a token that still VERIFIES is renewed. An expired one is not, which
-    is what makes twelve hours mean something for a token that leaked.
+    is what makes its lifetime mean something for a token that leaked.
     """
-    p = session_principal(tok)
+    p = _session_read(tok)
     if not p:
         return ""
-    raw = str(tok)[len(SESSION_PREFIX):]
-    try:
-        body = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()
-        exp = int(body.split("|")[1])
-    except (ValueError, IndexError, UnicodeDecodeError):
+    now = time.time()
+    if p["exp"] - now > p["ttl"] / 2 or now - p["born"] > SESSION_MAX_AGE:
         return ""
-    if exp - time.time() > SESSION_TTL / 2:
-        return ""
-    return mint_session(p["session"], uid=p.get("uid", ""))
+    return mint_session(p["project"], ttl=p["ttl"], uid=p["uid"], born=p["born"])
 
 
 # What a session may do to a project it reads: look, and relay the reading
@@ -1006,32 +1087,12 @@ def session_principal(tok):
     Not a stored account: a synthetic principal with `user` rights over the
     one project it was minted for. `session` marks it as one, so an audit row
     can say a session did this rather than naming a person who did not, and
-    `uid` is the account it was minted for, when it was minted for one.
+    `seat` is the account it was minted for, when it was minted for one.
     """
-    tok = str(tok or "")
-    if not tok.startswith(SESSION_PREFIX):
+    p = _session_read(tok)
+    if not p:
         return None
-    raw = tok[len(SESSION_PREFIX):]
-    try:
-        body = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()
-        parts = body.split("|")
-        if len(parts) != 4:
-            return None
-        project, exp, uid, sig = parts
-    except (ValueError, UnicodeDecodeError):
-        return None
-    if not exp.isdigit() or int(exp) < time.time():
-        return None
-    signed = f"{project}|{exp}|{uid}"
-    want = hmac.new(_session_key(), signed.encode(), hashlib.sha256).hexdigest()[:32]
-    if not hmac.compare_digest(sig, want):
-        return None
-    # A token minted for an account that is gone is no token
-    # (a removed account's session went on working, and renewing,
-    # held to nothing but its space's dials). One minted for nobody is the
-    # controller's own (aerie users token on it, the harness), and stays so.
-    if uid and not any(isinstance(rec, dict) and rec.get("uid") == uid for rec in load()["users"].values()):
-        return None
+    project, uid = p["project"], p["uid"]
     # A caller of its own kind: no role's rights and no
     # account's id. `seat` names the person it works for, which the routes a
     # session's table names ask for by name (seat_of, whose).

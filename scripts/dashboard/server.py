@@ -15442,7 +15442,7 @@ def wire():
     # a key of their own opened only while they have unlocked it.
     unlocks.configure(state=STATE, key_under_install=accountkeys.key_under_install, open_entry=accountkeys.open_entry_with,
                       entry_of=accountkeys._entry, own_of=accountkeys.own_of, set_for=accountkeys.set_unlock_for,
-                      live=logins.live, ts=tokenkeys.ts, wipe=hardening.wipe,
+                      live=logins.live, stamp_of=users.stamp_of, ts=tokenkeys.ts, wipe=hardening.wipe,
                       run_dir=os.environ.get("BB_HANDOUT_DIR") or "")
     unlocks.clear_all_handouts()
     # Who is signed in now: the rows the cookies name, and a device
