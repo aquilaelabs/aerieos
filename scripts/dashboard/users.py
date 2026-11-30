@@ -1933,6 +1933,14 @@ def assign(me, name, global_roles=None, project_roles=None, may_join=None):
             if not can["admin"]:
                 return {"error": "Everywhere roles are an administrator's to give"}, 403
             want = [str(r) for r in global_roles if str(r) in known and str(r) != "owner"]
+            # ...and nobody gives an Everywhere role that holds more than
+            # they do: one newly given here is held to the giver's own areas.
+            if not is_admin(me):
+                had = {str(x) for x in (u.get("roles") or [])}
+                for r in want:
+                    if r not in had and (past := roles.beyond(me, r)):
+                        return {"error": f"{r} holds {', '.join(past)}, which you do not hold at that level: "
+                                         "an administrator gives it"}, 403
             # Everywhere roles only: a role on a project is given on it.
             onp = [r for r in want if r not in roles.BUILTIN and known[r].get("scope") != "global"]
             if onp:

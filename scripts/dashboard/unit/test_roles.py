@@ -311,6 +311,40 @@ class R155(unittest.TestCase):
         self.assertEqual(self.users.get("adm")["role"], "admin")
 
 
+    def test_nobody_gives_or_writes_what_they_do_not_hold(self):
+        # Accounts and roles Write through a role of one's own was every
+        # other area's too: its holder wrote them into a role, or gave
+        # themselves a role that held them.
+        roles.set_role("hr", "global", {"accounts": "write"})
+        with self.users._lock:
+            d = self.users.load()
+            d["users"]["hal"] = {"uid": "u_5", "role": "user", "projects": [], "roles": ["hr"]}
+            d["users"]["bea"] = {"uid": "u_7", "role": "user", "projects": [], "roles": []}
+            self.users._save(d)
+        hal, boss = self.users.get("hal"), self.users.get("boss")
+        # What a role would hold past its maker, by area.
+        self.assertEqual(roles.beyond(hal, {"scope": "global", "perms": {"accounts": "write"}}), [])
+        self.assertEqual(roles.beyond(hal, {"scope": "global", "perms": {"accounts": "read", "nodes": "read"}}), ["nodes"])
+        self.assertEqual(roles.beyond(hal, {"scope": "global", "perms": {}, "only": {"nodes": {"n_1": "write"}}}), ["nodes"])
+        self.assertEqual(roles.beyond(hal, "ops"), ["nodes"])
+        self.assertEqual(roles.beyond(boss, {"scope": "global", "perms": {"nodes": "write", "accounts": "write"}}), [])
+        # Giving: ops to somebody who does not hold it, and to oneself.
+        r, st = self.users.assign(hal, "bea", ["ops"], None)
+        self.assertEqual(st, 403, r)
+        self.assertIn("nodes", r["error"])
+        r, st = self.users.assign(hal, "hal", ["hr", "ops"], None)
+        self.assertEqual(st, 403, r)
+        self.assertEqual(self.users.get("hal")["roles"], ["hr"])
+        # What they hold, they give; and an administrator gives anything.
+        r, st = self.users.assign(hal, "bea", ["hr"], None)
+        self.assertEqual(st, 200, r)
+        r, st = self.users.assign(boss, "bea", ["hr", "ops"], None)
+        self.assertEqual(st, 200, r)
+        # Somebody who holds ops already keeps it through an edit by hal.
+        r, st = self.users.assign(hal, "bea", ["hr", "ops"], None)
+        self.assertEqual(st, 200, r)
+
+
 class SessionAndAccount(unittest.TestCase):
     """A session does no more than the account behind it:
     its own rules, and its account's roles on the project."""

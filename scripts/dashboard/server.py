@@ -12302,6 +12302,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": f"{', '.join(held)} {'holds' if len(held) == 1 else 'hold'} "
                                                 f"{field(req, 'name')}: take it off first, or make a new role "
                                                 "of the other kind"}, 400)
+            # Nobody writes into a role what they do not hold: Accounts and
+            # roles Write through a role of one's own is this door too, and
+            # was every other area's with it.
+            me = self._who() or {}
+            perms = req.get("perms") if isinstance(req.get("perms"), dict) else {}
+            only = req.get("only") if isinstance(req.get("only"), dict) else {}
+            if not users.is_admin(me) and (past := roles.beyond(me, {"scope": want, "perms": perms, "only": only})):
+                return self._json({"error": f"a role is given no area its maker does not hold, and you do not hold "
+                                            f"{', '.join(past)} at that level: an administrator sets those"}, 403)
             return self._result(roles.set_role(field(req, "name"), want,
                                                req.get("perms") if isinstance(req.get("perms"), dict) else {},
                                                field(req, "note"),

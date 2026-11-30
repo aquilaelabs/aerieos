@@ -366,6 +366,23 @@ def set_role(name, scope="projects", perms=None, note="", only=None):
     return {"ok": True, "name": name, "scope": r["scope"], "perms": r["perms"], "only": r["only"]}
 
 
+def beyond(u, role):
+    """The areas a role holds past what the account `u` holds everywhere
+    itself, by name: what `u` would be giving that it does not have. A role
+    of its own with Accounts and roles Write let its holder write every
+    other area into a role and take it; nobody gives what they do not hold.
+    `role` is a role's name or a record of one as set_role takes it."""
+    r = role if isinstance(role, dict) else (all_roles().get(str(role)) or {})
+    r = _clean({"scope": r.get("scope") or "projects", "perms": r.get("perms") or {}, "only": r.get("only") or {}})
+
+    def under(have, want):
+        return (LEVELS.index(have) if have in LEVELS else -1) < LEVELS.index(want)
+    out = {a for a, lvl in r["perms"].items() if lvl in LEVELS and under(level_of(u, a, everywhere=True), lvl)}
+    for a, per in r["only"].items():
+        out |= {a for inst, lvl in per.items() if lvl in LEVELS and under(level_of(u, a, everywhere=True, instance=inst), lvl)}
+    return sorted(out)
+
+
 def remove(name):
     name = str(name or "")
     if name in BUILTIN:
