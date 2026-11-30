@@ -66,7 +66,7 @@ class Verdicts(unittest.TestCase):
     def test_every_check_is_one_the_dispatcher_knows(self):
         self.assertEqual(set(checks.CHECKS), {"runner", "xml", "settings", "layout", "hosted", "pinned", "channels", "shipped",
                                               "formats", "packs", "unraid", "changelog", "dupes", "releasekey",
-                                              "releasesigners", "selectors", "forms", "cites", "unsaid"})
+                                              "releasesigners", "selectors", "forms", "cites", "treegit", "unsaid"})
 
     def test_a_field_written_outside_formField_only_ever_gets_rarer(self):
         # A form is formBox and formField; the fields page code writes
@@ -121,6 +121,30 @@ class Verdicts(unittest.TestCase):
         rc, said = self.run_check("cites")
         self.assertEqual(rc, 1, said)
         self.assertIn("scripts/gone.py is in tools/cites-baseline.json and is no tracked source file", said)
+
+    def test_git_run_in_a_tree_only_ever_gets_rarer(self):
+        # git -C runs under the tree's own config and hooks, which a session
+        # writes: counted per dashboard module against a baseline that falls.
+        os.makedirs(os.path.join(self.d, "scripts", "dashboard", "unit"))
+        os.makedirs(os.path.join(self.d, "tools"), exist_ok=True)
+        self.put("tools/treegit-baseline.json", '{"scripts/dashboard/old.py": 2}\n')
+        self.put("scripts/dashboard/old.py", 'a = ["git", "-C", d, "status"]\nb = ["git", "-C", d, "log"]\n')
+        self.put("scripts/dashboard/new.py", 'import git\nout = git.read(d, "status")\nrun(["git", "config", "--file", f])\n')
+        self.put("scripts/dashboard/unit/test_x.py", 'sh(["git", "-C", d, "init"])   # a test makes its own repository\n')
+        self.git("add", "-A")
+        rc, said = self.run_check("treegit")
+        self.assertEqual(rc, 0, said)
+        self.assertIn("2 left in 1 files", said)
+        self.put("scripts/dashboard/new.py", 'out = run(["git", "-C", d, "status"])\n')
+        rc, said = self.run_check("treegit")
+        self.assertEqual(rc, 1, said)
+        self.assertIn("scripts/dashboard/new.py: 1 runs of git -C, 0 allowed", said)
+        self.assertIn("git.read", said)
+        self.put("scripts/dashboard/new.py", "out = 1\n")
+        self.put("scripts/dashboard/old.py", 'a = ["git", "-C", d, "status"]\n')
+        rc, said = self.run_check("treegit")
+        self.assertEqual(rc, 1, "a count that fell is written down: " + said)
+        self.assertIn("scripts/dashboard/old.py: 1 runs of git -C, 2 in tools/treegit-baseline.json: lower it to 1", said)
 
     def test_a_name_the_repository_does_not_say_is_found_however_it_is_joined(self):
         # Held as hashes, so the check does not say the names either: tried

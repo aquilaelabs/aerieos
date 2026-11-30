@@ -5092,6 +5092,12 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
         section "comments that cite the notebook (a file's count only ever falls)"
         python3 "$BB_LIB/lint-checks.py" cites || rc=1
     fi
+    # Git run in a space's tree obeys what the tree's own .git names: the
+    # dashboard's runs of git -C only ever get rarer.
+    if _lint_own_tree && grep -qF '"treegit": treegit' "$BB_LIB/lint-checks.py"; then
+        section "git run in a tree (a module's count of git -C only ever falls)"
+        python3 "$BB_LIB/lint-checks.py" treegit || rc=1
+    fi
     # Another project of its maker's is never named here: where a bug was
     # met is said in words, and a sample takes a made-up name.
     if _lint_own_tree && grep -qF '"unsaid": unsaid' "$BB_LIB/lint-checks.py"; then

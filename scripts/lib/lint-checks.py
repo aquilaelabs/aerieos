@@ -692,6 +692,49 @@ def cites():
     return 1 if bad else 0
 
 
+# Git run in a folder obeys that folder's own .git: its config names
+# programs (a filesystem monitor for every status, drivers, a credential
+# helper), its hooks are scripts. A space's tree is a session's to write, so
+# the dashboard's python reads and writes one through git.py's own git dir
+# (git.read, git.read_run, git.run, git.config_get) and never with `git -C`.
+# What still does is counted per file in tools/treegit-baseline.json, where a
+# file not named has none, and a count only falls.
+TREEGIT_BASELINE = pathlib.Path("tools/treegit-baseline.json")
+_TREEGIT = re.compile(r'''\[\s*["']git["']\s*,\s*["']-C["']''')
+
+
+def treegit():
+    """Each dashboard module's count of `git -C` runs, held to
+    tools/treegit-baseline.json: a new one is refused with what to call
+    instead, and one taken out lowers the file's line so it stays down."""
+    import json
+    import subprocess
+    base = json.loads(TREEGIT_BASELINE.read_text(encoding="utf-8")) if TREEGIT_BASELINE.exists() else {}
+    listed = subprocess.run(["git", "ls-files", "scripts/dashboard/*.py"], capture_output=True, text=True, check=False).stdout.split("\n")
+    bad, seen = [], set()
+    for f in listed:
+        if not f or "/unit/" in f or "/roottier/" in f or "/statemigrations/" in f:
+            continue
+        try:
+            n = len(_TREEGIT.findall(pathlib.Path(f).read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError):
+            continue
+        seen.add(f)
+        was = int(base.get(f, 0))
+        if n > was:
+            bad.append(f"{f}: {n} runs of git -C, {was} allowed: git run in a tree obeys the tree's own config and hooks, "
+                       "so read with git.read or git.read_run, write with git.run, and read its config with git.config_get")
+        elif n < was:
+            bad.append(f"{f}: {n} runs of git -C, {was} in {TREEGIT_BASELINE}: lower it to {n}, so it stays down")
+    for f in sorted(set(base) - seen):
+        bad.append(f"{f} is in {TREEGIT_BASELINE} and is no dashboard module: take its line out")
+    for b in bad:
+        print(f"  [FAIL] {b}")
+    if not bad:
+        print(f"  [ok]   no dashboard module runs git -C past {TREEGIT_BASELINE.name} ({sum(base.values())} left in {len(base)} files)")
+    return 1 if bad else 0
+
+
 # Names this repository does not say: other projects of its maker's, which a
 # reader of it cannot follow and which are not its to name. Held as hashes
 # (sha256 of the name in lowercase letters and digits run together, its first
@@ -768,7 +811,7 @@ def unsaid():
     return 1 if bad else 0
 
 
-CHECKS = {"runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
+CHECKS = {"runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
           "channels": channels, "shipped": shipped, "formats": formats, "packs": packs, "unraid": unraid,
           "changelog": changelog, "dupes": dupes, "releasekey": releasekey, "releasesigners": releasesigners}
 
