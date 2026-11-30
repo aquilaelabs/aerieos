@@ -693,10 +693,13 @@ const GROUP_HEADS = {
   containers: {},
 };
 // The nodes a page is offered: every machine there is but the controller's
-// container, and not the controller's own machine on a page not built for
-// one (NOT_ON_OWN).
+// container, the same on every page of every group, so a node picked on one
+// is there on the next and is never changed by going there. A page whose
+// feature a node lacks (no Docker, no VM host, not yet enrolled, the
+// controller's own machine on a page not built for one) says so for that
+// node and marks its sub-tab; it does not leave the node out.
 function machinesLive(kind = ""){
-  const all = (nodesList || []).filter(n => n.state !== "retired" && n.kind !== "local" && !(state?.bare_metal && n.config?.own && NOT_ON_OWN.has(kind)));
+  const all = (nodesList || []).filter(n => n.state !== "retired" && n.kind !== "local");
   // A reader the Nodes listing gives no node (no Nodes Read) is offered the
   // nodes the page itself read (Configure Read on a node's services),
   // where the header said "No node yet" over a page showing one.
@@ -741,6 +744,11 @@ function primaryNodes(own = ""){
 // as if it were still there.
 function keptNode(kind, {have = liveAgents(), idOf = n => n.id, cur = PAGE_KINDS[kind].node(), also = "", fallback} = {}){
   const there = id => have.some(n => idOf(n) === id);
+  // The node the page shows now is kept while it is a node at all, whether
+  // or not this page has anything of it (`have` is what the page's own read
+  // holds): the header picked it, and a page that swapped it for one of its
+  // own would move every other page with it. The page says what it lacks.
+  if (cur && machinesLive(kind).some(n => n.id === cur)) return cur;
   let want = cur;
   if (!there(want)){
     try{ want = localStorage.getItem(PAGE_KINDS[kind].keep) || (also && localStorage.getItem(also)) || ""; }catch(e){ want = ""; }
@@ -773,18 +781,32 @@ function openKindOn(kind, id){
 // what the page holds now. Kept in this browser per group.
 const GROUP_CUR = {}, PAGE_SEEN = {};
 function groupKept(g){ try{ return localStorage.getItem("bb.group." + g.key) || ""; }catch(e){ return ""; } }
-function groupKeep(g, nid){
+// The node picked last, in whichever group: one pick carries from Machines
+// to Build to Containers, so the node a person was looking at is the one
+// the next group opens on. Kept in the browser, as each group's own is; a
+// group falls back to its own where a page of it does not offer that node
+// (the containers' pages leave the controller's own machine out).
+let NODE_CUR = (() => { try{ return localStorage.getItem("bb.node") || ""; }catch(e){ return ""; } })();
+// `picked` is a person's pick or a door that opened a page on a node: it is
+// the one every group follows. A group settling on a node of its own, the
+// first one there or its fallback, moves no other group.
+function groupKeep(g, nid, picked = false){
   GROUP_CUR[g.key] = nid;
   try{ localStorage.setItem("bb.group." + g.key, nid); }catch(e){ /* private */ }
+  if (picked && nid){
+    NODE_CUR = nid;
+    try{ localStorage.setItem("bb.node", nid); }catch(e){ /* private */ }
+  }
 }
 function groupNode(g, kind){
   const live = machinesLive(kind);
   const ok = id => !!id && live.some(n => n.id === id);
   const page = machinesNode(kind);
-  let cur = ok(GROUP_CUR[g.key]) ? GROUP_CUR[g.key] : groupKept(g);
-  if (kind in PAGE_SEEN && ok(page) && page !== PAGE_SEEN[kind]) cur = page;
+  let cur = ok(NODE_CUR) ? NODE_CUR : ok(GROUP_CUR[g.key]) ? GROUP_CUR[g.key] : groupKept(g);
+  const sent = kind in PAGE_SEEN && ok(page) && page !== PAGE_SEEN[kind];
+  if (sent) cur = page;
   if (!ok(cur)) cur = ok(page) ? page : live[0]?.id || "";
-  if (cur !== GROUP_CUR[g.key]) groupKeep(g, cur);
+  if (cur !== GROUP_CUR[g.key] || (sent && cur !== NODE_CUR)) groupKeep(g, cur, sent);
   if (cur && page !== cur && NODE_SET[kind]){
     NODE_SET[kind](cur);
     // Read for its node after this draw, not inside it.
@@ -795,7 +817,7 @@ function groupNode(g, kind){
   return cur;
 }
 function groupPick(g, nid){
-  groupKeep(g, nid);
+  groupKeep(g, nid, true);
   (g.tools || []).forEach(([k]) => {
     if (NODE_SET[k]) NODE_SET[k](nid);
     PAGE_SEEN[k] = nid;
@@ -811,7 +833,25 @@ function groupPick(g, nid){
 // there: a list not read yet marks nothing).
 function toolOff(kind, nid){
   const n = (nodesList || []).find(x => x.id === nid);
-  return n && PAGE_KINDS[kind]?.off ? PAGE_KINDS[kind].off(n, nid) : "";
+  if (!n) return "";
+  // The controller's own machine, on a page not built for one.
+  if (state?.bare_metal && n.config?.own && NOT_ON_OWN.has(kind)) return "not offered on the controller's own machine";
+  return PAGE_KINDS[kind]?.off ? PAGE_KINDS[kind].off(n, nid) : "";
+}
+// What a page says where the node picked has nothing of its own for it: the
+// sub-tab's reason where there is one, that the node has not enrolled yet
+// where that is why, else that nothing of `what` is read from it. One
+// sentence in the page's empty state, the node named.
+function nodeLacks(kind, nid, what){
+  const n = (nodesList || []).find(x => x.id === nid);
+  if (!n) return "";
+  const why = toolOff(kind, nid);
+  const said = why === "not offered on the controller's own machine"
+      ? `${what} ${/s$/.test(what) ? "are" : "is"} not offered on ${n.name}, the controller's own machine: what runs there holds root over the controller. Pick another node`
+    : why ? `${n.name}: ${why}`
+    : n.state === "pending" ? `${n.name} has not enrolled yet: ${what} ${/s$/.test(what) ? "are" : "is"} read once its agent has dialed in`
+    : `Nothing of ${what} is read from ${n.name}`;
+  return `<div class="empty nodelacks">${esc(said)}.</div>`;
 }
 function groupHeader(t, g){
   if (nodesList === null){

@@ -428,11 +428,14 @@ function renderNginxInto(i){
     wireReadAgain(d.list, () => loadNginx());
     return;
   }
-  const n = nginxPick();
+  // The controller's own machine is in the header's picker as every node
+  // is, and this page is not built for it: said, where its row would be.
+  const own = toolOff("nginx", nginxNode) === "not offered on the controller's own machine";
+  const n = own ? null : nginxPick();
   const pnodes = nginxList.map(x => ({id: x.node, name: x.name, live: x.live}));
   d.setBar(nginxBar(pnodes, n));
   patch(d.list, n ? nginxBody(n)
-    : noNodeYet("nginx runs on a node"));
+    : nodeLacks("nginx", nginxNode, "nginx") || noNodeYet("nginx runs on a node"));
   wireNginxTab(d.el);
 }
 

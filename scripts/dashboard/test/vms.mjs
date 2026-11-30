@@ -78,6 +78,37 @@ await section('The header picks the node, as on Containers', async () => {
      `picked, the header says the node's state beside it and the Containers page follows the same node (${JSON.stringify(head)})`);
 });
 
+// One pick carries across the rail's groups: the node picked on Containers
+// is the one Build and Machines open on, a pick there comes back here, and
+// a reload keeps it.
+await section('The node picked carries from one group of the rail to the next', async () => {
+  const at = async (group, tool) => {
+    await page.evaluate(([g, t]) => railGo(g, t), [group, tool]);
+    await page.waitForFunction(k => tabOf(panes[0])?.kind === k && document.querySelector('.pane .bar #ndPick'), tool, { timeout: 20000 });
+    await page.waitForTimeout(400);
+    return page.$eval('.pane .bar #ndPick', s => s.value);
+  };
+  const build = await at('build', 'library'), machines = await at('machines', 'nodes');
+  ok(build === minted.id && machines === minted.id,
+     `the node picked on Containers is the one Build and Machines open on (${JSON.stringify({ build, machines, picked: minted.id })})`);
+  const other = await page.$$eval('.pane .bar #ndPick option', (os, id) => os.map(o => o.value).find(v => v && v !== id) || '', minted.id);
+  if (other){
+    await page.selectOption('.pane .bar #ndPick', other);
+    const back = await at('containers', 'vms'), lib = await at('build', 'library');
+    ok(back === other && lib === other, `a pick on Machines comes back to Containers and to Build (${JSON.stringify({ back, lib, other })})`);
+  }
+  await at('containers', 'vms');
+  await page.selectOption('.pane .bar #ndPick', minted.id);
+  await page.reload();
+  await ready(page);
+  const kept = await at('build', 'library');
+  ok(kept === minted.id && await page.evaluate(() => localStorage.getItem('bb.node')) === minted.id,
+     `the pick is kept in the browser for every group, across a reload (${kept})`);
+  await at('containers', 'vms');
+  await page.evaluate(async () => { await loadVms(); drawPanes(); });
+  await page.waitForFunction(() => document.querySelector('#bVmNew') && !document.querySelector('#bVmNew').disabled, null, { timeout: 15000 });
+});
+
 // New VM, from the page's dialog.
 await page.evaluate(async () => { await loadVms(); });
 await page.waitForFunction(() => document.querySelector('#bVmNew') && !document.querySelector('#bVmNew').disabled, null, { timeout: 15000 });

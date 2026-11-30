@@ -963,7 +963,7 @@ function renderStorageInto(i){
   // the page's own bar has nothing to carry.
   d.setBar("");
   patch(d.list, n ? storageBody(n, where)
-    : noNodeYet("the disks measured here are a node's"));
+    : nodeLacks("storage", storageNode, "its disks, pools and shares") || noNodeYet("the disks measured here are a node's"));
   wireStorageTab(d.el);
   if (n) wireStorageShares(d.el, n);
   if (n) wireStoragePools(d.el, n);
