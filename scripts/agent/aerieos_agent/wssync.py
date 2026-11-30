@@ -94,7 +94,31 @@ def foreign_mount(path, mounts="/proc/self/mounts"):
 WT_UNIT = re.compile(r"\.worktrees/([A-Za-z0-9][A-Za-z0-9._-]*)/(u_[0-9a-f]{8})(?:-[a-z]+)?(?:-[2-9])?")
 
 
+# A space's own folder under the workspace, as the controller names one. The
+# agent holds a name to this itself: the folders are made and handed to their
+# owner by root, and a name is the controller's word, which a controller that
+# was taken over, or one with a fault, could spell `../etc`.
+NAME_OK = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+
+
+def name_held(name):
+    """Whether `name` is a folder of the workspace's own: a space's name, or
+    a worktree's unit under .worktrees. Nothing with a path in it."""
+    name = str(name or "")
+    return bool(NAME_OK.fullmatch(name) or WT_UNIT.fullmatch(name))
+
+
+def rel_held(rel):
+    """Whether a path the controller names stays inside its tree: relative,
+    with no empty part, no `.` and no `..`."""
+    rel = str(rel or "")
+    return bool(rel) and "\0" not in rel and not rel.startswith("/") and all(
+        part not in ("", ".", "..") for part in rel.split("/"))
+
+
 def skipped(rel):
+    if not rel_held(rel):
+        return True                      # not a path inside the tree: never read, written or removed
     parts = rel.split("/")
     if any(p in SKIP_DIRS for p in parts[:-1]) or parts[-1] in SKIP_DIRS:
         return True
@@ -401,6 +425,15 @@ class WorkspaceSync:
             # ...and the projects those read, read-only: a session sees them
             # at /workspace/NAME and writes none of them.
             reads = r.get("reads") if isinstance(r.get("reads"), dict) else {}
+            # Held to names of the workspace's own before anything is made
+            # of one: a folder by that name is made by root.
+            odd = sorted(n for n in (*want, *reads) if not name_held(n))
+            if odd and odd != getattr(self, "odd_said", None):
+                self.odd_said = odd
+                log(f"sync: the controller named {len(odd)} space(s) by what is no folder of the workspace "
+                    f"({', '.join(repr(n)[:40] for n in odd[:3])}): not synced")
+            want = {n: v for n, v in want.items() if name_held(n)}
+            reads = {n: v for n, v in reads.items() if name_held(n)}
             ro = {n for n in reads if n not in want}
             # ...and the worktrees of the bound ones made here and not yet
             # on the controller, which it does not list.
@@ -557,6 +590,11 @@ class WorkspaceSync:
         own = self.owner()
         if not own or not os.path.isdir(top) or os.path.islink(top):
             return 0
+        # Under the workspace's own folder as it really is, and not the
+        # folder itself: nothing else is this sync's to hand to anybody.
+        root, real = os.path.realpath(self.root).rstrip("/"), os.path.realpath(top)
+        if not real.startswith(root + "/"):
+            return 0
         took = 0
         try:
             for _d, dirs, files, dfd in os.fwalk(top, follow_symlinks=False):
@@ -648,6 +686,8 @@ class WorkspaceSync:
     # -- down ---------------------------------------------------------------------------
     def fetch(self, p, top, rel, sha, mode):
         """One file from the controller into place. Its hash as it arrived."""
+        if not rel_held(rel):
+            raise OSError(f"{rel!r} is not a path inside the tree")
         d, _, name = rel.rpartition("/")
         self.mkdirs(top, d)
         tmp = os.path.join(top, d, f"{TMP}{name}")
@@ -678,6 +718,8 @@ class WorkspaceSync:
         return got
 
     def place_link(self, top, rel, target):
+        if not rel_held(rel):
+            raise OSError(f"{rel!r} is not a path inside the tree")
         d, _, _ = rel.rpartition("/")
         self.mkdirs(top, d)
         dest = os.path.join(top, rel)
