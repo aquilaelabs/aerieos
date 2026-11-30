@@ -114,6 +114,20 @@ class Guard(unittest.TestCase):
         self.assertIn("a.txt", git.read(self.repo, "ls-files"))
         self.assertFalse(self.ran.exists())
 
+    def test_a_verbs_process_reaches_the_guarded_read_through_a_module_it_loaded_by_path(self):
+        # aerie work loads overlap.py by its path, from a process whose path
+        # holds no dashboard folder; overlap reaches for git.py as it reads.
+        lib = os.path.join(os.path.dirname(__file__), "..", "..", "lib")
+        dash = os.path.join(os.path.dirname(__file__), "..")
+        (self.repo / "a.txt").write_text("two\n")
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import dash; "
+                "o = dash.load('overlap', sys.argv[2]); print(sorted(o.changed(sys.argv[3])))")
+        r = subprocess.run([sys.executable, "-I", "-c", code, lib, dash, str(self.repo)], capture_output=True, text=True,
+                           env={"PATH": os.environ["PATH"], "DASHBOARD_STATE": str(self.tmp / "state")})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("a.txt", r.stdout)
+        self.assertFalse(self.ran.exists())
+
     def test_the_trees_own_config_is_read_as_a_file(self):
         sh("git", "-C", str(self.repo), "-c", "core.fsmonitor=false", "remote", "add", "origin", "https://example.test/a.git")
         self.ran.unlink(missing_ok=True)

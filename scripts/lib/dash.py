@@ -33,6 +33,12 @@ def load_path(name, path):
     """The module in the file PATH, registered nowhere and executed fresh,
     under NAME: for a file a plain import cannot name (login-list.py) and
     for a dashboard module a caller was handed by its whole path."""
+    # Its own folder on the path first, so what it imports beside itself is
+    # found, at load and later: a module that reaches for a sibling inside a
+    # function (overlap's guarded git) found none from a verb's process.
+    here = os.path.dirname(os.path.abspath(path))
+    if here not in sys.path:
+        sys.path.insert(0, here)
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
