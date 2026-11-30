@@ -16,6 +16,7 @@
 - The nginx AerieOS runs keeps no log of requests, as the privacy page says: nginx's default had written every request, with the address it came from, to the container's log (97d7b4a)
 - The Updates head says up to date on the dev channel too, where it stayed empty (3343446)
 - An aerie verb typed on a node with no sign-in says so and ends, where it went on to wait up to ninety seconds for the controller's refusal (4dbbf71)
+- On a phone a yes or no setting's default pill sits beside its label, where it had stretched across the form on a line of its own, and the Vetted catalog's address takes the whole row (20ad232)
 
 ## 0.9.0-dev.6645: 2026-11-29
 
