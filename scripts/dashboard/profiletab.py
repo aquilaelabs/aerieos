@@ -133,12 +133,33 @@ def _fresh(uid, req, origin):
     """Whether this request carries a fresh second factor: a code from the
     authenticator, an unused recovery code, or a passkey's answer to the
     challenge 2fa-fresh handed out."""
+    # Counted as the sign-in doors count: this one is reached with a cookie
+    # alone, and a six-digit code asked without a count is a code found.
+    key = f"acct:{uid}"
+    if mfa.held(key):
+        return False
     code = str(req.get("code") or "").strip()
-    if code:
-        return mfa.totp_check(uid, code) or mfa.recovery_use(uid, code)
     pk = req.get("passkey") if isinstance(req.get("passkey"), dict) else None
-    return bool(pk) and mfa.passkey_check(uid, origin, str(pk.get("id") or ""), pk.get("client"),
-                                          pk.get("auth"), pk.get("sig"))
+    if code:
+        ok = bool(mfa.totp_check(uid, code) or mfa.recovery_use(uid, code))
+    elif pk:
+        ok = bool(mfa.passkey_check(uid, origin, str(pk.get("id") or ""), pk.get("client"), pk.get("auth"), pk.get("sig")))
+    else:
+        return False
+    if ok:
+        mfa.cleared(key)
+    else:
+        time.sleep(min(3.0, float(mfa.missed(key) or 0)))
+    return ok
+
+
+def _fresh_words(uid):
+    """What a refused fresh factor says: to wait, where wrong codes have put
+    a hold on the account, else what is asked for."""
+    left = mfa.held(f"acct:{uid}")
+    if left:
+        return f"too many wrong codes: try again in {int(left) + 1} seconds"
+    return "that needs your second factor now: a code from your app, a recovery code, or your passkey"
 
 
 # Who proved a factor to add another, until when.
@@ -156,8 +177,7 @@ def two_factor(me, act, req, origin):
     # authenticator in. Asked at the begin, held for the add that follows.
     if act in ("2fa-totp-begin", "2fa-passkey-begin"):
         if not first and not _fresh(uid, req, origin):
-            return {"error": "that needs your second factor now: a code from your app, a recovery code, or your passkey",
-                    "fresh": True}, 403
+            return {"error": _fresh_words(uid), "fresh": True}, 403
         if not first:
             _adding[uid] = time.time() + ADD_S
     if act in ("2fa-totp-confirm", "2fa-passkey-add") and not first and _adding.get(uid, 0) < time.time():
@@ -193,8 +213,7 @@ def two_factor(me, act, req, origin):
         return {"ok": True}, 200
     if act in ("2fa-remove", "2fa-recovery"):
         if not first and not _fresh(uid, req, origin):
-            return {"error": "that needs your second factor now: a code from your app, a recovery code, or your passkey",
-                    "fresh": True}, 403
+            return {"error": _fresh_words(uid), "fresh": True}, 403
         if act == "2fa-recovery":
             audit(who, "2fa-recovery", name, {})
             return {"ok": True, "recovery": mfa.recovery_make(uid)}, 200
@@ -228,7 +247,7 @@ def verb(me, act, req, origin=""):
         # at its next hello, a minute at most. Setting one takes the sign-in
         # password, as a password change does: a separate share password
         # outlives the browser that set it.
-        if str(req.get("password") or "") and not users.authenticate(me["name"], str(req.get("current") or "")):
+        if str(req.get("password") or "") and not users.authenticate(me["name"], str(req.get("current") or ""), where=f"profile:{users.uid_of(me)}"):
             return {"error": "your sign-in password is not right"}, 400, None
         r = users.set_smb_password(me["name"], str(req.get("password") or ""))
         if r.get("ok") and audit:

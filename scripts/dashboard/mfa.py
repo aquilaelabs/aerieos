@@ -213,7 +213,15 @@ def totp_check(uid, code):
         t = r.get("totp") or {}
         if not t.get("on"):
             return False
-        c = _code_ok(_secret_of(t), code, t.get("last"))
+        # A secret this start cannot open (sealed under an install key it
+        # was not given) answers no, as a wrong code does: raising here took
+        # the recovery code and the passkey, which are asked after it, down
+        # with it, and the person could not sign in to put the key back.
+        try:
+            secret = _secret_of(t)
+        except Exception:                                   # noqa: BLE001 (locked, or not what was sealed)
+            return False
+        c = _code_ok(secret, code, t.get("last"))
         if c is None:
             return False
         t["last"] = c
