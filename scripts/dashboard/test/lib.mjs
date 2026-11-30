@@ -932,9 +932,12 @@ export async function closeFold(page, sel){
 // its budget is an option, the third argument. Passed as the second it was
 // the function's argument, and every suite's first wait gave up at
 // Playwright's own thirty seconds, "before its first check".
+// A warning counts as a verdict: the world's catalog is the real one, and
+// what it answers on the day (nothing, or an index its signature does not
+// cover) is a line on the Doctor, not a page that never came up.
 export const ready = page => page.waitForFunction(() => {
   const d = document.getElementById('docDot');
-  return d && !d.hidden && d.className.includes('ok');
+  return d && !d.hidden && /\b(ok|warn)\b/.test(d.className);
 }, null, { timeout: patience(60000) });
 
 // A real touch gesture through Chromium's gesture recognizer (not synthetic

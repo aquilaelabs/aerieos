@@ -304,6 +304,7 @@ class Sites(unittest.TestCase):
                 f.write("x")
         os.symlink(outside, os.path.join(top, "way-out"))
         sync = object.__new__(ws.WorkspaceSync)
+        sync.root = self.d
         sync.owner = lambda: (1001, 1002)
         roots = {"build", "made-by-a-container", "roots", "way-out"}
         real_stat, took = os.stat, []
