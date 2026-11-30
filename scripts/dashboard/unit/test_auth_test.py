@@ -1,7 +1,7 @@
 """projects.auth_test, the project settings' Test:
 whether what a project authenticates with can read and push, and what it is
 missing when it cannot. Real git throughout: the remote is an https URL that
-git's url.insteadOf sends to a local bare repository, so ls-remote and the
+the machine's own git config (url.insteadOf, in a file of the test's) sends to a local bare repository, so ls-remote and the
 dry-run push are asked for real with no network. The host's API is stubbed
 at forges._ask_full, the one place it is asked."""
 import json
@@ -37,11 +37,22 @@ URL = "https://example.test/Owner/app.git"
 
 
 class AuthTest(unittest.TestCase):
+    def machine(self, *a):
+        subprocess.run(["git", "config", "--file", str(self.gitconfig), *a], check=True, capture_output=True)
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         ws, state = self.tmp / "ws", self.tmp / "state"
         ws.mkdir()
         state.mkdir()
+        # The machine's own git config, which sends an address to a local
+        # repository here: the controller's git obeys that and never the
+        # tree's own, which a session writes.
+        self.gitconfig = self.tmp / "gitconfig"
+        self.gitconfig.write_text("")
+        was = os.environ.get("GIT_CONFIG_GLOBAL")
+        os.environ["GIT_CONFIG_GLOBAL"] = str(self.gitconfig)
+        self.addCleanup(lambda: os.environ.pop("GIT_CONFIG_GLOBAL", None) if was is None else os.environ.__setitem__("GIT_CONFIG_GLOBAL", was))
 
         def write_json(path, d):
             Path(path).write_text(json.dumps(d))
@@ -58,7 +69,7 @@ class AuthTest(unittest.TestCase):
         git("remote", "add", "origin", URL, cwd=self.dest)
         self.bare = self.tmp / "app.git"
         git("clone", "-q", "--bare", str(self.dest), str(self.bare))
-        git("config", f"url.{self.bare}.insteadOf", URL, cwd=self.dest)
+        self.machine(f"url.{self.bare}.insteadOf", URL)
         projects.grant_push("app", "example.test", "owner/app", "token")
 
     def test_bb_forge_asks_about_the_projects_own_repository_alone(self):
@@ -86,7 +97,7 @@ class AuthTest(unittest.TestCase):
         self.assertNotIn("builderbot-access-check", heads)
 
     def test_a_push_the_host_refuses_is_named_as_missing_write_access(self):
-        git("config", f"url.{self.tmp / 'nowhere.git'}.pushInsteadOf", URL, cwd=self.dest)
+        self.machine(f"url.{self.tmp / 'nowhere.git'}.pushInsteadOf", URL)
         j, _ = projects.auth_test("app")
         self.assertTrue(j["read"])
         self.assertFalse(j["push"])
@@ -94,8 +105,8 @@ class AuthTest(unittest.TestCase):
         self.assertTrue(j["missing"][0].startswith("write access: "), j["missing"])
 
     def test_a_remote_it_cannot_read_is_missing_read_and_push_is_not_tried(self):
-        git("config", "--unset", f"url.{self.bare}.insteadOf", cwd=self.dest)
-        git("config", f"url.{self.tmp / 'nowhere.git'}.insteadOf", URL, cwd=self.dest)
+        self.machine("--unset", f"url.{self.bare}.insteadOf")
+        self.machine(f"url.{self.tmp / 'nowhere.git'}.insteadOf", URL)
         j, _ = projects.auth_test("app")
         self.assertEqual((j["read"], j["push"]), (False, None))
         self.assertTrue(j["missing"][0].startswith("read access: "), j["missing"])
@@ -113,24 +124,25 @@ class AuthTest(unittest.TestCase):
         self.assertEqual(left, set())
 
     def test_a_403_from_git_is_said_in_words(self):
-        saved = projects.run
-        def refused(cmd, **kw):
-            if "ls-remote" in cmd:
-                return {"cmd": "", "code": 128, "out": "", "err": "fatal: unable to access "
-                        "'https://github.com/o/r.git/': The requested URL returned error: 403"}
-            return saved(cmd, **kw)
-        projects.run = refused
+        saved = projects.gitview.read_run
+
+        def refused(repo, *args, **kw):
+            if "ls-remote" in args:
+                return subprocess.CompletedProcess(args, 128, "", "fatal: unable to access "
+                                                   "'https://github.com/o/r.git/': The requested URL returned error: 403")
+            return saved(repo, *args, **kw)
+        projects.gitview.read_run = refused
         try:
             j, _ = projects.auth_test("app")
         finally:
-            projects.run = saved
+            projects.gitview.read_run = saved
         self.assertFalse(j["read"])
         self.assertIn("refused it this repository (403)", j["missing"][0])
         self.assertIn("organization may have to approve", j["missing"][0])
 
     def test_the_hosts_reason_for_a_refused_read_takes_gits_place(self):
-        git("config", "--unset", f"url.{self.bare}.insteadOf", cwd=self.dest)
-        git("config", f"url.{self.tmp / 'nowhere.git'}.insteadOf", URL, cwd=self.dest)
+        self.machine("--unset", f"url.{self.bare}.insteadOf")
+        self.machine(f"url.{self.tmp / 'nowhere.git'}.insteadOf", URL)
         saved = forges.token_access
         forges.token_access = lambda *a, **k: {"missing": ["access to owner/app: no"], "notes": []}
         try:

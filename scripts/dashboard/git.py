@@ -20,8 +20,10 @@ place to read a vendored library's arrival.
 Path-pure like changelog.py: functions take the project's directory,
 configure only knows where the workspace and the worktrees are.
 """
+import contextlib
 import contextvars
 import os
+import signal
 import sys
 import re
 import shutil
@@ -512,10 +514,11 @@ def _git(repo, *args, timeout=20):
     return r.stdout if r is not None and r.returncode == 0 else None
 
 
-def _read(repo, *args, timeout=20, text=True):
+def _read(repo, *args, timeout=20, text=True, env=None):
     """One git READ of `repo` as subprocess leaves it, or None where nothing
     was run: no repository there, one that cannot be read safely (Unsafe),
-    or git itself not starting. Never git in the tree."""
+    or git itself not starting. Never git in the tree. `env` is added to
+    the environment, for a read that reaches a remote under a credential."""
     try:
         own = _own(repo)
     except Unsafe:
@@ -527,7 +530,7 @@ def _read(repo, *args, timeout=20, text=True):
     # what status reports. An index is data git reads, not a place it is
     # told to run anything.
     try:
-        env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_INDEX_FILE": _index_of(repo)}
+        env = {**os.environ, **(env or {}), "GIT_OPTIONAL_LOCKS": "0", "GIT_INDEX_FILE": _index_of(repo)}
         return subprocess.run(argv, capture_output=True, text=text, timeout=timeout, check=False, env=env)
     except (OSError, subprocess.SubprocessError, Unsafe):
         return None
@@ -542,11 +545,11 @@ def read(repo, *args, timeout=20):
     return _git(repo, *args, timeout=timeout)
 
 
-def read_run(repo, *args, timeout=20, text=True):
+def read_run(repo, *args, timeout=20, text=True, env=None):
     """The same read as subprocess leaves it (returncode, stdout, stderr),
     for a caller that tells a refusal from an empty answer or wants bytes;
     None where nothing was run."""
-    return _read(repo, *args, timeout=timeout, text=text)
+    return _read(repo, *args, timeout=timeout, text=text, env=env)
 
 
 def own_dir(repo):
@@ -583,6 +586,95 @@ def config_get(repo, key, every=False):
         return [] if every else ""
     out = (r.stdout or "").splitlines() if r.returncode == 0 else []
     return out if every else (out[-1] if out else "")
+
+
+def _config_file(repo):
+    """The tree's own .git/config where it is a plain file in a plain .git,
+    for an edit of it as a file; None where there is no repository, and
+    Unsafe where there is one this process does not write into."""
+    if _own(repo) is None:
+        return None
+    f = Path(repo) / ".git" / "config"
+    if f.is_symlink() or (f.exists() and not f.is_file()):
+        raise Unsafe("its config is not a plain file")
+    return f
+
+
+def _config_edit(repo, *args):
+    """One edit of the tree's config as a file: {code, out}. `git config
+    --file` reads and writes a file and runs nothing it names, which is why
+    the tree's config is safe to write though it is not safe to obey."""
+    try:
+        f = _config_file(repo)
+    except Unsafe:
+        return {"code": 1, "out": UNSAFE}
+    if f is None:
+        return {"code": 128, "out": "not a git repository"}
+    try:
+        r = subprocess.run(["git", "config", "--file", str(f), *args], capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"code": 1, "out": str(e)}
+    return {"code": r.returncode, "out": ((r.stdout or "") + (r.stderr or "")).strip()[-2000:]}
+
+
+def config_set(repo, key, *values):
+    """A key of the tree's own config set to `values`, in their order,
+    whatever it held: one value is the common case, several a multi-valued
+    key (credential.helper's reset and then its helper)."""
+    if not values:
+        return {"code": 64, "out": "no value"}
+    r = _config_edit(repo, "--replace-all", key, values[0])
+    for v in values[1:]:
+        if r["code"] != 0:
+            break
+        r = _config_edit(repo, "--add", key, v)
+    return r
+
+
+def remotes(repo):
+    """The names of the remotes the tree's config holds, read as a file."""
+    f = Path(repo) / ".git" / "config"
+    if f.is_symlink() or not f.is_file():
+        return []
+    try:
+        r = subprocess.run(["git", "config", "--file", str(f), "--no-includes", "--name-only", "--get-regexp", r"^remote\..+\.url$"],
+                           capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return sorted({ln[len("remote."):-len(".url")] for ln in (r.stdout or "").splitlines() if ln.startswith("remote.") and ln.endswith(".url")})
+
+
+def remote_add(repo, name, url):
+    """A remote added to the tree as `git remote add` writes one: its
+    address and the refspec its branches are fetched by. {code, out}."""
+    if not REMOTE_RE.match(str(name or "")):
+        return {"code": 64, "out": "not a remote's name"}
+    if name in remotes(repo):
+        return {"code": 3, "out": f"error: remote {name} already exists."}
+    r = config_set(repo, f"remote.{name}.url", url)
+    return r if r["code"] != 0 else config_set(repo, f"remote.{name}.fetch", f"+refs/heads/*:refs/remotes/{name}/*")
+
+
+def remote_remove(repo, name):
+    """A remote taken off the tree as `git remote remove` takes one: the
+    branches it tracked (through the controller's own git dir, written back
+    ref by ref), its section of the config, and each local branch's word
+    that it follows it. {code, out}."""
+    if not REMOTE_RE.match(str(name or "")) or name not in remotes(repo):
+        return {"code": 2, "out": f"error: No such remote: '{name}'"}
+    r = _run(repo, "remote", "remove", name, timeout=60, index=False)
+    if r["code"] != 0:
+        return r
+    r = _config_edit(repo, "--remove-section", f"remote.{name}")
+    if r["code"] != 0:
+        return r
+    listed = _config_edit(repo, "--no-includes", "--get-regexp", r"^branch\..+\.remote$")
+    for ln in (listed["out"].splitlines() if listed["code"] == 0 else []):
+        key, _, val = ln.partition(" ")
+        if val.strip() == name and key.endswith(".remote"):
+            _config_edit(repo, "--unset-all", key)
+            _config_edit(repo, "--unset-all", key[:-len("remote")] + "merge")
+    return {"code": 0, "out": ""}
 
 
 def is_repo(repo):
@@ -1089,7 +1181,7 @@ def _creds(repo):
         return []                       # no projects module, its STATE unset (TypeError), or the file unreadable
 
 
-def _run(repo, *args, env=None, timeout=30, index=True):
+def _run(repo, *args, env=None, timeout=30, index=True, register=None):
     """{code, out} of one git command, stderr folded into out.
 
     Through the controller's own git dir where one can be built, so what the
@@ -1099,13 +1191,16 @@ def _run(repo, *args, env=None, timeout=30, index=True):
     stage things under somebody who is working in that checkout.
     """
     with _writing(repo):
-        return _run_locked(repo, *args, env=env, timeout=timeout, index=index)
+        return _run_locked(repo, *args, env=env, timeout=timeout, index=index, register=register)
 
 
-def run(repo, *args, env=None, timeout=30, index=True):
+def run(repo, *args, env=None, timeout=30, index=True, register=None):
     """{code, out} of one git WRITE on a space's tree, for the modules beside
-    this one: `_run`, by the name they call it."""
-    return _run(repo, *args, env=env, timeout=timeout, index=index)
+    this one: `_run`, by the name they call it. `register` is handed the
+    process while it runs and None when it has ended, for a long one (a
+    push) a person may stop; it runs in a session of its own then, so
+    stopping it ends what it started as well."""
+    return _run(repo, *args, env=env, timeout=timeout, index=index, register=register)
 
 
 # One write at a time per repository. The write directory is ONE directory per
@@ -1124,7 +1219,7 @@ def _writing(repo):
         return _write_locks.setdefault(key, threading.RLock())
 
 
-def _run_locked(repo, *args, env=None, timeout=30, index=True):
+def _run_locked(repo, *args, env=None, timeout=30, index=True, register=None):
     try:
         own = _own(repo, write=True)
     except Unsafe:
@@ -1155,8 +1250,23 @@ def _run_locked(repo, *args, env=None, timeout=30, index=True):
         if index:
             e["GIT_INDEX_FILE"] = str(Path(repo) / ".git" / "index")
     try:
-        r = subprocess.run(argv, capture_output=True,
-                           text=True, timeout=timeout, check=False, env=e)
+        if register is None:
+            r = subprocess.run(argv, capture_output=True,
+                               text=True, timeout=timeout, check=False, env=e)
+        else:
+            with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=e,
+                                  start_new_session=True) as p:
+                register(p)
+                try:
+                    so, se = p.communicate(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    with contextlib.suppress(OSError):
+                        os.killpg(p.pid, signal.SIGKILL)
+                    p.communicate()
+                    raise
+                finally:
+                    register(None)
+            r = subprocess.CompletedProcess(argv, p.returncode, so, se)
     except subprocess.TimeoutExpired:
         return {"code": 124, "out": f"git {args[0]} took longer than {timeout}s"}
     except OSError as ex:

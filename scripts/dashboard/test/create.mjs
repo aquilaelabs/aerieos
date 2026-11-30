@@ -942,11 +942,11 @@ ok(tj.gone, 'and forgetting one removes it');
 
 // ---- which credential the remote actually uses -------------------------
 // At the module for the same reason as the store above: the interesting half
-// is what gets written into `git remote set-url`, and a real remote would put
-// GitHub on the other end of a unit test. `run` is stubbed to answer the one
-// question set_auth asks and to record the one command it issues.
+// is what gets written as the remote's address, and a real remote would put
+// GitHub on the other end of a unit test. The space is a real repository in a
+// scratch folder; only the ssh alias's lookup is stubbed.
 const authOut = execFileSync('python3', ['-c', `
-import importlib.util, json, os, sys, tempfile
+import importlib.util, json, os, subprocess, sys, tempfile
 # projects.py imports its peer forges.py, so the directory it lives in has to
 # be importable; loading one file by path does not put its neighbors on the
 # path for it.
@@ -956,33 +956,24 @@ spec = importlib.util.spec_from_file_location('p', ${
   JSON.stringify(new globalThis.URL('../projects.py', import.meta.url).pathname)})
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 d = tempfile.mkdtemp()
-state = {'url': 'git@bb-depkey:Owner/Repo.git'}
+# A real repository for the space: its remote and its credential line are
+# read and written as its config's own words, never by git run in the tree.
+ws = os.path.join(d, 'ws'); tree = os.path.join(ws, 'alpha')
+os.makedirs(tree)
+subprocess.run(['git', 'init', '-q', '-b', 'main', tree], check=True)
+subprocess.run(['git', '-C', tree, 'remote', 'add', 'origin', 'git@bb-depkey:Owner/Repo.git'], check=True)
 issued = []
-state['helper'] = ''
+def origin():
+    return subprocess.run(['git', 'config', '--file', os.path.join(tree, '.git', 'config'), 'remote.origin.url'],
+                          capture_output=True, text=True).stdout.strip()
 def fake_run(cmd, **k):
-    if cmd[3:5] == ['remote', 'get-url']:
-        return {'code': 0, 'out': state['url'], 'err': ''}
-    if cmd[3:5] == ['remote', 'set-url']:
-        issued.append(cmd[-1]); state['url'] = cmd[-1]
-        return {'code': 0, 'out': '', 'err': ''}
-    # The credential helper, remembered: whether the repo is pointed at its own
-    # token is what tells "access token" from "disabled", so a stub that always
-    # answered empty would make every https remote read as disabled.
-    if cmd[3:6] == ['config', '--local', '--replace-all']:
-        state['helper'] = ''
-        return {'code': 0, 'out': '', 'err': ''}
-    if cmd[3:6] == ['config', '--local', '--add']:
-        state['helper'] = cmd[-1]
-        return {'code': 0, 'out': '', 'err': ''}
-    if cmd[3:6] == ['config', '--local', '--get-all']:
-        return {'code': 0, 'out': state['helper'], 'err': ''}
     # What the deploy-key alias actually stands for. ssh reads it out of
     # ~/.ssh/config with no network, and it is the only way back from
     # bb-depkey to a hostname an https remote can name.
     if cmd[:2] == ['ssh', '-G']:
         return {'code': 0, 'out': 'hostname github.com', 'err': ''}
     return {'code': 0, 'out': '', 'err': ''}
-m.configure(run=fake_run, workspace='/tmp',
+m.configure(run=fake_run, workspace=ws,
             agent_keys=lambda: [], gh_authed=lambda: False,
             ensure_deploy_alias=lambda *a: '',
             project_name=None,
@@ -990,22 +981,24 @@ m.configure(run=fake_run, workspace='/tmp',
             write_json=lambda p, v: open(p, 'w').write(json.dumps(v)))
 out = {}
 m.grant_push('alpha', 'github.com', 'owner/repo', 'key')
-out['ssh_seen'] = m.remote_auth('/tmp/alpha')
+out['ssh_seen'] = m.remote_auth(tree)
 # No token yet: the switch has to refuse rather than write a remote that
 # cannot authenticate.
-out['no_token'] = m.set_auth('alpha', '/tmp/alpha', 'https')[1]
-out['bad_mode'] = m.set_auth('alpha', '/tmp/alpha', 'nonsense')[1]
+out['no_token'] = m.set_auth('alpha', tree, 'https')[1]
+out['bad_mode'] = m.set_auth('alpha', tree, 'nonsense')[1]
 m.write_token('alpha', 'ghp_ExampleTokenValue123', 'github.com')
-out['opts_on_key'] = m.auth_options('alpha', '/tmp/alpha')
-out['to_https'] = m.set_auth('alpha', '/tmp/alpha', 'https')
-out['now_https'] = m.remote_auth('/tmp/alpha', 'alpha')
-out['opts_on_token'] = m.auth_options('alpha', '/tmp/alpha')
+out['opts_on_key'] = m.auth_options('alpha', tree)
+out['to_https'] = m.set_auth('alpha', tree, 'https')
+issued.append(origin())
+out['now_https'] = m.remote_auth(tree, 'alpha')
+out['opts_on_token'] = m.auth_options('alpha', tree)
 out['token_kept'] = bool(m.token_helper('alpha'))
-out['back'] = m.set_auth('alpha', '/tmp/alpha', 'ssh')
+out['back'] = m.set_auth('alpha', tree, 'ssh')
+issued.append(origin())
 # ...and off altogether, which is its own answer rather than a broken second
 # one: an https remote with the helper taken off it authenticates with nothing.
-out['off'] = m.set_auth('alpha', '/tmp/alpha', 'none')
-out['now_off'] = m.remote_auth('/tmp/alpha', 'alpha')
+out['off'] = m.set_auth('alpha', tree, 'none')
+out['now_off'] = m.remote_auth(tree, 'alpha')
 out['issued'] = issued
 # A credential is filed under the host it is for. git matches a stored line on
 # the scheme and the host, so one written against the wrong server is a file it

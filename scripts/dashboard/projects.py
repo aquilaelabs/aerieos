@@ -40,6 +40,7 @@ import urllib.parse
 import zipfile
 from pathlib import Path
 
+import git as gitview
 import gitcreds
 import membership
 
@@ -144,8 +145,7 @@ def unscope(dest):
     or fails with a message about a terminal. Reset it and https simply has no
     credential, which is the truth being recorded.
     """
-    run(["git", "-C", str(dest), "config", "--local",
-         "--replace-all", "credential.helper", ""], timeout=15)
+    gitview.config_set(dest, "credential.helper", "")
 
 
 def _scope_to_token(dest, helper):
@@ -156,10 +156,7 @@ def _scope_to_token(dest, helper):
     and the repository quietly authenticates with the shared PAT instead,
     which is the arrangement this exists to get away from.
     """
-    run(["git", "-C", str(dest), "config", "--local",
-         "--replace-all", "credential.helper", ""], timeout=15)
-    run(["git", "-C", str(dest), "config", "--local",
-         "--add", "credential.helper", helper], timeout=15)
+    gitview.config_set(dest, "credential.helper", "", helper)
 
 
 def keyname_ok(req):
@@ -494,8 +491,7 @@ def push_how(project):
 
 def origin_url(dest):
     """The origin remote's URL, or "" if there is no origin to ask about."""
-    r = run(["git", "-C", str(dest), "remote", "get-url", "origin"], timeout=15)
-    return r["out"].strip() if r["code"] == 0 else ""
+    return gitview.config_get(dest, "remote.origin.url").strip()
 
 
 def ci_repo_name(project):
@@ -519,9 +515,8 @@ def scoped_to_token(dest, project):
     """
     if not gitcreds.path(project).is_file():
         return False
-    r = run(["git", "-C", str(dest), "config", "--local",
-             "--get-all", "credential.helper"], timeout=15)
-    return r["code"] == 0 and gitcreds.names_helper(r["out"], project)
+    helpers = gitview.config_get(dest, "credential.helper", every=True)
+    return bool(helpers) and gitcreds.names_helper("\n".join(helpers), project)
 
 
 def remote_auth(dest, project=""):
@@ -719,17 +714,19 @@ def _same_repository(dest, url):
     already has: an owner renamed on the host keeps every commit, while a
     typo or another repository has none of them. A fork shares them too,
     which is why this is the operator's control and says what it checked."""
-    r = run(["git", "-C", str(dest), *gitcreds.git_c(Path(dest).name), "ls-remote", "--heads", "--", url],
-            timeout=60, env=_git_env(), split_err=True)
-    if r["code"] != 0:
-        said = (r["err"] or r["out"]).strip().splitlines()
-        return f"could not reach {url}: " + (said[-1][:200] if said else f"git said nothing (exit {r['code']})")
-    tips = [ln.split()[0] for ln in r["out"].splitlines() if len(ln.split()) == 2]
+    r = gitview.read_run(dest, *gitcreds.git_c(Path(dest).name), "ls-remote", "--heads", "--", url,
+                         timeout=60, env={**_git_env(), "GIT_TERMINAL_PROMPT": "0"})
+    if r is None:
+        return f"could not reach {url}: {gitview.unsafe(dest) or 'this space has no repository to ask from'}"
+    if r.returncode != 0:
+        said = (r.stderr or r.stdout).strip().splitlines()
+        return f"could not reach {url}: " + (said[-1][:200] if said else f"git said nothing (exit {r.returncode})")
+    tips = [ln.split()[0] for ln in r.stdout.splitlines() if len(ln.split()) == 2]
     if not tips:
         return (f"{url} has no branches, so nothing shows it is this repository; "
                 "an empty repository is linked with Unlink and Link instead")
     for sha in tips:
-        if run(["git", "-C", str(dest), "cat-file", "-e", f"{sha}^{{commit}}"], timeout=15)["code"] == 0:
+        if gitview.read(dest, "cat-file", "-e", f"{sha}^{{commit}}", timeout=15) is not None:
             return ""
     return (f"the repository at {url} shares no commit with this space, so it is not "
             "this repository at a new address; a different repository is linked with "
@@ -777,7 +774,7 @@ def set_address(project, dest, url):
     why = _same_repository(dest, moved_to)
     if why:
         return "", why
-    r = run(["git", "-C", str(dest), "remote", "set-url", "origin", moved_to], timeout=15)
+    r = gitview.config_set(dest, "remote.origin.url", moved_to)
     if r["code"] != 0:
         return "", f"could not rewrite the remote: {r['out'].strip()[:200]}"
     d = load_push()
@@ -835,8 +832,7 @@ def set_auth(project, dest, mode):
         # :3000 written here as https://host would authenticate with nothing.
         stored = token_target(project) or {}
         url = f"{stored.get('scheme') or 'https'}://{stored.get('host') or host}/{repo}.git"
-    r = run(["git", "-C", str(dest), "remote", "set-url", "origin", url],
-            timeout=15)
+    r = gitview.config_set(dest, "remote.origin.url", url)
     if r["code"] != 0:
         return "", f"could not rewrite the remote: {r['out'].strip()[:200]}"
     if mode == "https":
@@ -1523,7 +1519,6 @@ def _init(dest, name, about, version="", env=None):
     # Through the Git view's guarded runs: the tree may be an archive
     # somebody uploaded, and git run in a tree obeys what its .git names. An
     # archive that brought its own history keeps it, made plain on the way in.
-    import git as gitview                                   # noqa: PLC0415
     r = ({"code": 0, "out": ""} if gitview.is_repo(dest)
          else gitview.run(dest, "init", "-b", "main", timeout=30))
     if r["code"] != 0:
@@ -1909,10 +1904,9 @@ def link(req):
     if name not in here:
         return {"error": refusals.no_space(name)}, 400
     dest = str(WORKSPACE / name)
-    if run(["git", "-C", dest, "rev-parse", "--is-inside-work-tree"],
-           timeout=10)["out"].strip() != "true":
-        return {"error": f"{name} is not a git repository"}, 400
-    if run(["git", "-C", dest, "remote"], timeout=10)["out"].strip():
+    if not gitview.is_repo(dest):
+        return {"error": gitview.unsafe(dest) or f"{name} is not a git repository"}, 400
+    if gitview.remotes(dest):
         return {"error": f"{name} already has a remote; unlink it first"}, 400
     addr = forges.parse(url)
     if not addr:
@@ -2000,19 +1994,18 @@ def unlink(req):
     dest = WORKSPACE / name
     if not dest.is_dir():
         return {"error": f"{name} is not a space under the workspace"}, 400
-    if run(["git", "-C", str(dest), "rev-parse", "--is-inside-work-tree"],
-           timeout=10)["out"].strip() != "true":
-        return {"error": f"{name} is not a git repository"}, 400
+    if not gitview.is_repo(dest):
+        return {"error": gitview.unsafe(dest) or f"{name} is not a git repository"}, 400
     # A clone or a link is writing this tree right now, and the remote it is
     # about to set is the one this would be removing.
     if busy_name() == name:
         return {"error": f"a job is working on {name}; let it finish or stop "
                          f"it first"}, 409
-    remotes = run(["git", "-C", str(dest), "remote"], timeout=10)["out"].split()
+    remotes = gitview.remotes(dest)
     if "origin" not in remotes:
         return {"error": f"{name} has no origin remote to unlink"}, 400
     was = origin_url(dest)
-    r = run(["git", "-C", str(dest), "remote", "remove", "origin"], timeout=15)
+    r = gitview.remote_remove(dest, "origin")
     if r["code"] != 0:
         return {"error": r["out"].strip()[:200] or "could not remove the "
                                                    "remote"}, 500
@@ -2100,7 +2093,7 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
         return ("that repository is not empty: linking only targets empty "
                 "repositories, so nothing can be overwritten"), ""
 
-    a = run(["git", "-C", dest, "remote", "add", "origin", remote], timeout=10)
+    a = gitview.remote_add(dest, "origin", remote)
     if a["code"] != 0:
         return a["out"].strip() or "remote add failed", ""
     if helper:
@@ -2108,12 +2101,10 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
     # Linked is pushable: the push below is the proof, and the Git view's
     # Push and the Artifacts tab read this record.
     grant_push(name, host, path.lower(), "token" if token else "key")
-    if run(["git", "-C", dest, "rev-parse", "-q", "--verify", "HEAD"],
-           timeout=10)["code"] != 0:
+    if gitview.read(dest, "rev-parse", "-q", "--verify", "HEAD", timeout=10) is None:
         return "", created + "remote set; nothing committed yet, so nothing was pushed"
     _step("pushing")
-    p = run(["git", "-C", dest, *scope, "push", "-u", "origin", "HEAD"],
-            timeout=1800, env=env, register=_register)
+    p = gitview.run(dest, *scope, "push", "-u", "origin", "HEAD", timeout=1800, env=env, register=_register, index=False)
     if _aborted():
         # The remote stays either way: it is correct configuration, and a push
         # is the retryable part, from here or from any shell.
@@ -2121,8 +2112,7 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
     if p["code"] != 0:
         return created + "the remote was set, but the push failed:\n" \
             + p["out"].strip()[-2000:], ""
-    branch = run(["git", "-C", dest, "symbolic-ref", "--short", "-q", "HEAD"],
-                 timeout=10)["out"].strip() or "HEAD"
+    branch = (gitview.read(dest, "symbolic-ref", "--short", "-q", "HEAD", timeout=10) or "").strip() or "HEAD"
     return "", f"{created}pushed {branch}"
 
 
@@ -2626,8 +2616,7 @@ def forge_target(name):
     d = WORKSPACE / name
     if not d.is_dir():
         return {"error": refusals.NO_SPACE}
-    written = run(["git", "-C", str(d), "config", "--get", "remote.origin.url"], timeout=15)
-    url = written["out"].strip() if written["code"] == 0 else ""
+    url = origin_url(d)
     if not url:
         return {"error": "this space has no remote"}
     host, repo = forges.host_of(url), repo_path_of(url)
@@ -2664,6 +2653,14 @@ _GIT_BOILERPLATE = re.compile(
     r"|Failed to add the host to the list of known hosts)", re.I)
 
 
+def _ran(r, repo):
+    """A guarded git read as this module's own runner answers one: {code,
+    out, err}; where nothing was run, why not."""
+    if r is None:
+        return {"code": 128, "out": "", "err": gitview.unsafe(repo) or "this space has no repository"}
+    return {"code": r.returncode, "out": r.stdout or "", "err": r.stderr or ""}
+
+
 def _git_said(r):
     """The line of git's that says why, for a sentence."""
     said = [ln.strip() for ln in (r.get("err", "") + "\n" + r.get("out", "")).splitlines()
@@ -2698,8 +2695,7 @@ def auth_test(name, typed="", uid=None):
         return {"error": "this space has no remote to test"}, 400
     # As written, not as get-url rewrites it through a url.insteadOf: the
     # host and the path are the ones a token is filed and asked under.
-    written = run(["git", "-C", str(d), "config", "--get", "remote.origin.url"], timeout=15)
-    url = written["out"].strip() if written["code"] == 0 and written["out"].strip() else url
+    url = origin_url(d) or url
     host, repo = forges.host_of(url), repo_path_of(url)
     forge = forges.forge_of(host)
     mode = remote_auth(d, name)
@@ -2733,8 +2729,7 @@ def auth_test(name, typed="", uid=None):
     missing, notes = [], []
     env = _git_env()
     try:
-        r = run(["git", "-C", str(d), *scope, "ls-remote", "--heads", "--", remote],
-                timeout=60, env=env, split_err=True)
+        r = _ran(gitview.read_run(d, *scope, "ls-remote", "--heads", "--", remote, timeout=60, env={**env, "GIT_TERMINAL_PROMPT": "0"}), d)
         can_read = r["code"] == 0
         if not can_read:
             said = _git_said(r)
@@ -2749,14 +2744,14 @@ def auth_test(name, typed="", uid=None):
                                "under its Personal access tokens settings")
             else:
                 missing.append(f"read access: {said}")
-        has_head = run(["git", "-C", str(d), "rev-parse", "--verify", "-q", "HEAD"], timeout=15)["code"] == 0
+        has_head = gitview.read(d, "rev-parse", "--verify", "-q", "HEAD", timeout=15) is not None
         can_push = None
         if not has_head:
             notes.append("Nothing is committed yet, so a push could not be tried.")
         elif can_read:
-            r = run(["git", "-C", str(d), *scope, "push", "--dry-run", "--no-verify", "--porcelain",
-                     "--", remote, "HEAD:refs/heads/builderbot-access-check"],
-                    timeout=60, env=env, split_err=True)
+            r = _ran(gitview.read_run(d, *scope, "push", "--dry-run", "--no-verify", "--porcelain",
+                                      "--", remote, "HEAD:refs/heads/builderbot-access-check",
+                                      timeout=60, env={**env, "GIT_TERMINAL_PROMPT": "0"}), d)
             can_push = r["code"] == 0
             if not can_push:
                 said = _git_said(r)
