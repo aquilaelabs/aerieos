@@ -98,13 +98,28 @@ class Steps(unittest.TestCase):
             os.mkdir(sec)
             with open(os.path.join(sec, "npm.env"), "w") as f:
                 f.write("NPM_TOKEN=npm_abcdefghijklmnopqrstu\n")
-            r = sh('stash_secrets; cat "$BB_RUN_DIR/secrets.env"; grep -c REDACTED "$BB_RUN_DIR/redact.sed"; '
-                   'stat -c %a "$BB_RUN_DIR" "$BB_RUN_DIR/secrets.env"',
+            os.mkdir(run)
+            with open(os.path.join(run, "secrets.env"), "w") as f:
+                f.write("NPM_TOKEN=left-by-an-older-start\n")
+            r = sh('stash_secrets; ls "$BB_RUN_DIR"; grep -c REDACTED "$BB_RUN_DIR/redact.sed"; '
+                   'grep -c abcdefghijklmnopqrstu "$BB_RUN_DIR/redact.sed"; stat -c %a "$BB_RUN_DIR" "$BB_RUN_DIR/redact.sed"',
                    {"BB_SECRETS_DIR": sec, "BB_RUN_DIR": run})
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("secrets: loaded 1 value(s) [NPM_TOKEN]", r.stdout)
-            self.assertIn("NPM_TOKEN=npm_abcdefghijklmnopqrstu", r.stdout)
-            self.assertIn("\n700\n600", r.stdout)
+            self.assertNotIn("secrets.env", r.stdout, "the values are written nowhere, and an older start's file goes")
+            self.assertIn("\n700\n600", r.stdout, "the rules that take them out of the log are root's alone")
+
+    def test_only_the_publishing_hook_is_handed_the_secrets(self):
+        with tempfile.TemporaryDirectory() as d:
+            hooks = os.path.join(d, "startup.d")
+            os.mkdir(hooks)
+            with open(os.path.join(hooks, "10-mine.sh"), "w") as f:
+                f.write('#!/bin/sh\necho "mine sees: ${NPM_TOKEN:-nothing} ${INSTALL_KEY:-nothing} ${HOME:+home}"\n')
+            r = sh("run_hooks", {"DASHBOARD_STATE": d, "NPM_TOKEN": "npm_abcdefghijklmnopqrstu", "INSTALL_KEY": "k" * 20})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("mine sees: nothing nothing home", r.stdout)
+            src = open(os.path.join(SCRIPTS, "lib", "boot.sh"), encoding="utf-8").read()
+            self.assertIn("HOOKS_WITH_SECRETS=(35-publishing.sh)", src)
 
     def test_the_log_takes_out_a_github_installation_token_whole(self):
         # A JWT since GitHub's change of 2 Oct 2026 (ghs_ and two dots):

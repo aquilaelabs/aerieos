@@ -7,7 +7,7 @@
 // exists to prove.
 import { URL, launch, newPage, ok, done, ready, sleep, refreshUntil, DIR,
          tmuxNew, tmuxKill, tmuxFmt, tmuxCapture, openSection, quiet as quietFor,
-         api, OWNER, asSession, mint, section, REPO, jobEnd } from './lib.mjs';
+         api, OWNER, asSession, section, REPO, jobEnd, usersPy } from './lib.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, statSync, lstatSync, readlinkSync, writeFileSync, mkdirSync, readdirSync, openSync, rmSync, appendFileSync, realpathSync, copyFileSync, cpSync, chmodSync, symlinkSync } from 'node:fs';
@@ -1083,7 +1083,10 @@ print(json.dumps(sorted(os.listdir(d))))
     // bb prefers whichever of its two expires later.
     {
       const expOf = t => Number(Buffer.from(t.slice(4), 'base64url').toString().split('|')[1]);
-      const short = mint('alpha', '', 3600);
+      // A token eleven hours into its twelve: minted with the clock set
+      // back, since a renewal is for a token past half of its OWN life, and
+      // a token made short is a short token, renewed for as short.
+      const short = usersPy('[setattr(u.time, "time", (lambda t=u.time.time(): t - 11 * 3600)), u.mint_session("alpha")][1]');
       const raw = await fetch(URL.replace(/\/$/, '') + '/api/v1/bb', { method: 'POST',
         headers: asSession(short),
         body: JSON.stringify({ argv: ['roadmap'] }) });

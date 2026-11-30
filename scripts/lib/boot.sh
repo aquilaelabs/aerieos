@@ -253,8 +253,11 @@ stash_secrets() {
         done
     fi
 
-    local stash="$BB_RUN_DIR/secrets.env" redact="$BB_RUN_DIR/redact.sed"
-    : > "$stash";  chmod 600 "$stash"
+    # The values themselves are kept nowhere: what is made of them is the
+    # rules that take them out of the log. (They were once written to a file
+    # here that nothing read.)
+    local redact="$BB_RUN_DIR/redact.sed"
+    rm -f "$BB_RUN_DIR/secrets.env"
     : > "$redact"; chmod 600 "$redact"
 
     # Pattern rules: catch well-known token shapes wherever they appear. A
@@ -272,7 +275,6 @@ SED
     for var in "${SECRET_VARS[@]}"; do
         val="${!var:-}"
         [ -n "$val" ] || continue
-        printf '%s=%q\n' "$var" "$val" >> "$stash"
         # Literal-value redaction rule (skip short strings).
         if [ "${#val}" -ge 8 ]; then
             found=$((found + 1))
@@ -636,8 +638,16 @@ persist_android_downloads() {
 #
 # SECONDS is bash's own counter, reset at the top of the boot, so both numbers
 # come free.
+# The shielded secrets belong to the one hook that sets a publishing
+# credential up from them. Every other hook runs without them: a downloader
+# has no use for the install key, and a hook in the state's own folder is a
+# file the account wrote, or something that writes where the account does.
+HOOKS_WITH_SECRETS=(35-publishing.sh)
+
 run_hooks() {
-    local dir script started took name
+    local dir script started took name v
+    local -a bare=() shed=()
+    for v in "${SECRET_VARS[@]}"; do shed+=(-u "$v"); done
     for dir in /opt/aerieos/scripts/startup.d "${DASHBOARD_STATE:-/config}/startup.d"; do
         [ -d "$dir" ] || continue
         for script in "$dir"/*.sh; do
@@ -669,15 +679,21 @@ run_hooks() {
             fi
             chmod +x "$script" 2>/dev/null || true
             started=$SECONDS
+            # With the secrets, for the image's own hooks named above; without
+            # them for every other.
+            bare=(env "${shed[@]}")
+            if [ "$dir" = /opt/aerieos/scripts/startup.d ] && [[ " ${HOOKS_WITH_SECRETS[*]} " == *" $name "* ]]; then
+                bare=(env)
+            fi
             if [ "$(id -u)" -ne 0 ]; then
                 log "hook: $name (+${started}s)"
-                "$script" || warn "hook $name exited $?"
+                "${bare[@]}" "$script" || warn "hook $name exited $?"
             elif [[ "$script" == *.root.sh ]]; then
                 log "hook (root): $name (+${started}s)"
-                "$script" || warn "hook $name exited $?"
+                "${bare[@]}" "$script" || warn "hook $name exited $?"
             else
                 log "hook: $name (+${started}s)"
-                as_account env HOME="$BUILDER_HOME" "$script" \
+                as_account "${bare[@]}" HOME="$BUILDER_HOME" "$script" \
                     || warn "hook $name exited $?"
             fi
             took=$(( SECONDS - started ))
