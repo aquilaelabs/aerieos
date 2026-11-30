@@ -6451,6 +6451,20 @@ def _local_next(nxt):
     return nxt if _NEXT.fullmatch(nxt) else "/"
 
 
+def session_nodes(me):
+    """The node ids a session's token may look at: where its own space
+    runs and hosts, and where the spaces it reads do. A session once read
+    every node's whole record (other accounts' session names, working
+    folders and pane titles among it), where its own person saw only their
+    spaces' nodes."""
+    want = set()
+    for name in project_names(me):
+        pr = prefs.get(name)
+        want.update([pr.get("node") or "", *(pr.get("nodes") or [])])
+    want.discard("")
+    return want
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "builderbot-dashboard"
     # Kept connections: every poll and every file was a new
@@ -7396,15 +7410,18 @@ class Handler(BaseHTTPRequestHandler):
         """
         me = self._who()
         # Read on every node is the registry too, and Read on named
-        # nodes those besides its projects'; an administrator's or a
-        # session's answer is as it was. `areas` are the ones the read is
+        # nodes those besides its projects'; an administrator's answer is
+        # as it was, and a session's is its own space's nodes
+        # (session_nodes). `areas` are the ones the read is
         # about: the Nodes listing is the Nodes page's alone, and a node's
         # contents (its toolchains, its Library) are Install's and
         # Configure's as well, so a role holding either reaches the nodes it
         # holds them on there (an Install role on
         # every node with no space of its own was shown none).
-        if users.is_admin(me or {}) or (me or {}).get("session"):
+        if users.is_admin(me or {}):
             return None
+        if (me or {}).get("session"):
+            return session_nodes(me)
         lim = set()
         for area in areas:
             if not roles.level_of(me or {}, area):
