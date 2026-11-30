@@ -37,6 +37,7 @@
 - At start, the controller makes and writes its logs and its home's folders as its own account, where root did and followed any link that account had put there; on a machine of its own that made the account root (c4a572f)
 - The install key and the publishing tokens are handed to the one startup hook that needs them and kept in no file, where every hook ran with them and a file nothing read held them (32d1f23)
 - A node's agent holds every space name and file path its controller sends to the node's own workspace, so a controller that was taken over cannot have root on the node make or hand over a folder outside it (e19abf1)
+- Linking, unlinking, moving a remote's address, switching a space's credential and testing its access no longer run git in the space's own tree: a session of the space could have had the controller run a program, or send a person's check to another address, through the tree's own git config (a72735b, 69b6100)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
