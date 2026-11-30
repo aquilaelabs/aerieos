@@ -736,7 +736,13 @@ cmd_firstboot() {
     [ -f "$ENV_FILE" ] || die "no staged controller here ($ENV_FILE): --firstboot is the appliance image's"
     INIT=systemd
     say "first boot: waiting for the controller on port ${PORT}"
-    wait_up || die "the controller did not answer on port ${PORT}: journalctl -u ${SERVICE} says why"
+    if ! wait_up; then
+        # The service's own last words on the console, beside the failure:
+        # whoever stands at a new machine, and the image's boot test, which
+        # reads nothing but the console, see why without a root shell.
+        journalctl -u "$SERVICE" -n 30 --no-pager -o cat 2>/dev/null | sed 's/^/   /' || true
+        die "the controller did not answer on port ${PORT}: its last lines are above, and journalctl -u ${SERVICE} has the rest"
+    fi
     wall_write
     local f
     if [ -r "$OS_FEATURES_FILE" ]; then
