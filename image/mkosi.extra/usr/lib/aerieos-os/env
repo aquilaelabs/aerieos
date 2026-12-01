@@ -7,7 +7,10 @@
 # /run/aerieos-os/env, which the controller's unit reads if it is there;
 # nothing of it is kept across a boot that has neither, so every such
 # option is off at a start that did not ask for it. Only a short list of
-# names is taken: the file is on a FAT partition anybody can write. The
+# names is taken: the file is on a FAT partition anybody holding the stick
+# can write, so it says where the system updates from, its time zone and
+# its data's size, and never switches debug mode on. That is asked at the
+# machine's own menu, for the one boot. The
 # stick's network settings go to /run/aerieos-os/net instead, for the
 # step that writes the network file (net), never the controller's.
 set -euo pipefail
@@ -15,7 +18,7 @@ ESP="${BB_ESP:-/boot/efi}"
 OUT="${BB_OS_RUN:-/run/aerieos-os}/env"
 CMDLINE="${BB_CMDLINE:-/proc/cmdline}"
 NETOUT="$(dirname "$OUT")/net"
-ALLOW="DEBUG_MODE BB_RELEASE_LINE BB_RELEASE_CHANNEL TZ BB_DATA_MAX"
+ALLOW="BB_RELEASE_LINE BB_RELEASE_CHANNEL TZ BB_DATA_MAX"
 NET="BB_HOSTNAME BB_NET_ADDRESS BB_NET_MASK BB_NET_GATEWAY BB_NET_DNS"
 mkdir -p "$(dirname "$OUT")"
 : > "$OUT.new"; : > "$NETOUT.new"

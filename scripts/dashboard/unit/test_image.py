@@ -581,7 +581,8 @@ class Workflow(unittest.TestCase):
             run = os.path.join(d, "run")
             r = sh(f"bash {tool}", {"BB_ESP": esp, "BB_OS_RUN": run, "BB_CMDLINE": c})
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(open(os.path.join(run, "env")).read().splitlines(), ["DEBUG_MODE=1", "TZ=Europe/Paris", "BB_RELEASE_LINE=0.9", "BB_RELEASE_CHANNEL=dev"])
+            self.assertEqual(open(os.path.join(run, "env")).read().splitlines(), ["TZ=Europe/Paris", "BB_RELEASE_LINE=0.9", "BB_RELEASE_CHANNEL=dev"],
+                             "the file's own DEBUG_MODE is never taken: whoever holds the stick can write it")
             self.assertEqual(open(os.path.join(run, "net")).read(), "", "a stick that names no network settings")
             with open(os.path.join(esp, "aerieos.env"), "a") as f:
                 f.write("BB_HOSTNAME=tower\nBB_NET_ADDRESS=192.0.2.20\nBB_NET_DNS=1.1.1.1,9.9.9.9;x\n")
