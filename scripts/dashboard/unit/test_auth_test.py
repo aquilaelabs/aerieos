@@ -127,7 +127,7 @@ class AuthTest(unittest.TestCase):
         # A host reached over plain http is asked there: tried over https,
         # a token that reaches it was refused for the handshake alone.
         from unittest import mock
-        asked = []
+        asked, api = [], []
         saved = projects.gitview.read_run
 
         def seen(repo, *args, **kw):
@@ -139,7 +139,7 @@ class AuthTest(unittest.TestCase):
                           ("git@example.test:owner/app.git", "https://example.test/owner/app.git")):
             git("remote", "set-url", "origin", url, cwd=self.dest)
             asked.clear()
-            api = []
+            api.clear()
             with mock.patch.object(projects.gitview, "read_run", seen), \
                     mock.patch.object(forges, "token_access", lambda forge, host, tok, repo, scheme="https": api.append(scheme) or {"missing": [], "notes": []}):
                 projects.auth_test("app", "a-typed-token-123")

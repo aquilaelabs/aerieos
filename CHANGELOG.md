@@ -27,6 +27,7 @@
 - A startup hook of your own that finishes inside a second no longer stops the controller from starting when it is the last one (fcf96aa)
 - Stopping the controller after its dashboard had been restarted once saves the open sessions and asks the dashboard to finish, where it waited to be killed (f4c4192)
 - A node's Agent log tab reads the log for a person with the Debug grant, where it always said the log could not be read (2649804)
+- An AerieOS machine whose address on its network changed keeps its own node: at every boot the node is pointed at the controller's address the machine has now, where it went on dialing the old one. The first boot also waits for a network that comes up late and enrolls on a network with no gateway (0e0b8d6)
 
 ### Upgrading
 
