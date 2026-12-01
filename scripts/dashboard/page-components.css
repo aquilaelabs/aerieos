@@ -2540,6 +2540,9 @@ label.pick.nodepick{display:inline-flex;align-items:center;gap:var(--field-gap)}
 .row:has(.setrow):not(.stack2){align-items:flex-end}
 .actbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
 .actbar .state{flex:1 1 100%;font:var(--f-note);color:var(--dim);overflow-wrap:anywhere}
+/* A pill on a status line is one piece: the line breaks between two pills,
+   never inside one, whose border would be cut open on both lines. */
+.actbar .state .pill{white-space:nowrap}
 .actbar .lead{margin-right:auto}
 /* A select in a bar is one control among its buttons, sized like them,
    not the field-that-owns-its-row width the skin gives a select. */
