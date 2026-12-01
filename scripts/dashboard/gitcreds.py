@@ -292,6 +292,22 @@ def linked_projects(uid, fid=None):
             if any(u == uid and (fid is None or x == fid) for u, x in givers(f.name))]
 
 
+def kept(uid, host):
+    """What `uid` keeps for `host` in their own key store, newest first,
+    with no token: [{id, host, login, scheme, at}]."""
+    if not uid:
+        return []
+    acc = _accounts()
+    return [f for f in acc.forges_of(uid) if f["host"] == acc._bare(host)]
+
+
+def kept_line(uid, fid, why="", project=""):
+    """One of `uid`'s own kept credential lines, opened for a use that is
+    theirs (a link or a clone they asked for, a look at what it reaches);
+    "" where they keep no such entry or their store is locked."""
+    return _accounts().forge_line(uid, str(fid), why=why, project=project, by=uid) if uid and fid else ""
+
+
 def keep_for(project, uid, line, login):
     """A token a person gave the project, into their own store and the
     project linked to it. The helper line, or "" when the install has no

@@ -12315,7 +12315,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._result(r)
 
     def _link(self, req):
-        """Link an existing local repo to an empty repo on a host. projects.py.
+        """Link a local repo to a repository on a host, say which kept tokens reach one, or allow a clone to push. projects.py.
 
         The create gate, because this is the create dialog's third mode and
         one of the places a git token is written, the same reason that gate
@@ -12327,8 +12327,20 @@ class Handler(BaseHTTPRequestHandler):
         # (New spaces Write, kept from the create dialog, refused a
         # space's own owner), and its owner's alone (_not_link_owner).
         name = field(req, "name").strip()
+        # Which of the asker's own kept tokens reach a repository, for the
+        # dialog to offer in place of typing one again: asked of nothing but
+        # their own key store, and never by a session.
+        if field(req, "action") == "kept":
+            who = self._who() or {}
+            if not who or who.get("session"):
+                return self._json({"error": "a person's key store is a person's to ask of"}, 403)
+            return self._json(*projects.kept_tokens(users.uid_of(who), field(req, "url"), field(req, "forge")))
         if (registry.is_project(name) and self._refused("git-auth", name)) or self._not_link_owner(name):
             return None
+        # A space with a remote and no push rights, given them where its
+        # remote is: its owner's, as a link is.
+        if field(req, "action") == "allow":
+            return self._json(*projects.allow_push({**req, "_uid": users.uid_of(self._who())}))
         body, code = projects.link({**req, "_uid": users.uid_of(self._who())})
         # A project linked is a project whose CI is worth a first look now,
         # not at the next round.

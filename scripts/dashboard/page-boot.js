@@ -452,8 +452,9 @@ function bootNewProject(){
   $("pArchive").onchange = pArchivePicked;
   $("pLocal").onclick = () => pSwitch("init");
   $("pClone").onclick = () => pSwitch("clone");
-  $("pLinkKey").onclick = () => { pLinkAuth = "key"; pDraw(); };
-  $("pLinkToken").onclick = () => { pLinkAuth = "token"; pDraw(); };
+  $("pLinkKey").onclick = () => { pLinkAuth = "key"; pKept.auth = true; pDraw(); };
+  $("pLinkToken").onclick = () => { pLinkAuth = "token"; pKept.auth = true; pDraw(); };
+  $("pKept").onchange = e => { if (e.target.name === "pKeptPick"){ pKept.pick = e.target.value; pDraw(); } };
   $("pKey").onchange = pShowKey;
   $("pForge").onchange = () => { pForgeId = $("pForge").value; pDraw(); };
   $("pCopy").onclick = async () => {
@@ -475,7 +476,7 @@ function bootNewProject(){
   // warning has to keep up with a URL edited afterwards. So does the Host row
   // under the address, which reads it back as it is typed, in both modes.
   $("pUrl").addEventListener("input", pNameShow);
-  $("pUrl").addEventListener("input", () => { if (pMode !== "init") pDraw(); });
+  $("pUrl").addEventListener("input", () => { if (pMode !== "init"){ pKeptLater(); pDraw(); } });
 }
 
 // ---- the container dialogs: New container, and Send to Docker -----------

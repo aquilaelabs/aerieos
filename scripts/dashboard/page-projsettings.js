@@ -908,7 +908,18 @@ function rnDrawForms(){
       // What its remote is, and Link to a git host where it has none.
       `<div class="fcell fwide" id="rnRepoSum" hidden><div class="setrow ctlrow"><span class="hint grow" id="rnRepoSay"></span>
         <button type="button" id="rnRepoGo"></button></div></div>`,
-      `<div class="fcell fwide" id="rnGitNone" hidden><div class="hint"></div></div>`,
+      // A remote it can only read, and the way out of that: Allow pushes,
+      // with a token the person keeps, one typed, or a deploy key, each tried
+      // against the repository before anything is recorded.
+      `<div class="fcell fwide" id="rnGitNone" hidden><div class="hint"></div>
+        <div id="rnAllowPicks" class="keptrows" role="radiogroup" aria-label="what it pushes with" hidden></div></div>`,
+      formField("rnAllowToken", "Access token", `<input id="rnAllowToken" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
+        <a class="link whichperms" href="/#/help/git-hosts" target="_blank" rel="noopener">Which permissions?</a>`,
+        {help: "one that can push to this repository; kept in your own key store, as a token given at a clone is", wide: true, hidden: true, attrs: `id="rnAllowTokenField"`}),
+      formField("rnAllowKey", "Deploy key", `<select id="rnAllowKey"></select>`,
+        {help: "one of the agent's keys; its public half has to be among the repository's deploy keys, with write access", wide: true, hidden: true, attrs: `id="rnAllowKeyField"`}),
+      `<div class="fcell fwide" id="rnAllow" hidden><div class="logdays setrow ctlrow"><span class="hint grow" id="rnAllowSay"></span>
+        <button type="button" id="rnAllowGo">Allow pushes</button></div></div>`,
       // A stored token is not shown and not typed over: Clear is the way in,
       // staged like the rest. What to give it for is the git hosts page, in a
       // tab of its own; the person's own key store's entries for this
@@ -1297,7 +1308,8 @@ function renameProject(name, mode = "all"){
   $("rnGitNone").hidden = !(linked && gitMay && $("rnTokenField").hidden);
   if (!$("rnGitNone").hidden)
     $("rnGitNone").firstElementChild.textContent =
-      `${projLabel(name)} has a remote it can only read, so there is no credential to set here.`;
+      `${projLabel(name)} was set up without push rights: it reads its remote and cannot push to it.`;
+  rnAllowShow(false);
   // What the remote is heads the section, and one not linked yet has Link
   // to a git host there, the section's one thing to do.
   const sum = $("rnRepoSum");
@@ -1804,6 +1816,7 @@ function rnLoadAuth(name){
       rnDrawAuth();
       rnDrawKey();
       rnDrawStore(name);
+      rnLoadAllow(name, j.url || "");
       rnBars();
     })
     .catch(() => {});                          // the rename itself still works
@@ -1869,6 +1882,89 @@ function rnDrawStore(name){
     }catch(e){ notify("take back: " + failWords(e), true); }
     rnLoadAuth(name);
   });
+}
+
+// ---- allow pushes: a space cloned without push rights -------------------
+
+// What Allow pushes offers, per open: the asker's kept tokens for the
+// remote's host with what the host says of each for this repository, the
+// agent's deploy keys, and the pick (a kept entry's id, "typed" or "key").
+let rnAllow = {name: "", host: "", rows: [], keys: [], pick: "typed", seq: 0};
+
+// Asked once the section knows the remote: only where the space reads its
+// remote and cannot push, and only of its owner, whose link it is.
+function rnLoadAllow(name, url){
+  const seq = ++rnAllow.seq;
+  rnAllow = {name, host: "", rows: [], keys: [], pick: "typed", seq};
+  const on = !$("rnGitNone").hidden && !!url && rnLinkMine();
+  rnAllowShow(on);
+  if (!on) return;
+  $("rnAllowToken").value = "";
+  rnDrawAllow();
+  Promise.all([postJSON("/api/link", {action: "kept", url}).catch(() => ({})), getJSON("/api/pubkeys").catch(() => ({}))]).then(([k, a]) => {
+    if (seq !== rnAllow.seq || rnFor !== name) return;
+    const rows = k.tokens || [], first = rows.find(r => r.reaches === true);
+    rnAllow = {...rnAllow, host: k.host || "", rows, keys: a.keys || [], pick: first ? first.id : "typed"};
+    rnDrawAllow();
+  });
+}
+
+// Allow pushes' cells, shown or put away together; which of the two fields
+// shows is the pick's (rnDrawAllow).
+function rnAllowShow(on){
+  $("rnAllow").hidden = !on;
+  if (!on) for (const id of ["rnAllowPicks", "rnAllowTokenField", "rnAllowKeyField"]) $(id).hidden = true;
+}
+
+function rnDrawAllow(){
+  const a = rnAllow, dead = r => r.reaches === false || r.locked;
+  const row = (v, text, off = false) =>
+    `<label class="ndcap"><input type="radio" name="rnAllowPick" value="${esc(v)}"${a.pick === v ? " checked" : ""}${off ? " disabled" : ""}> <span>${text}</span></label>`;
+  const rows = a.rows.map(r => row(r.id, `Your ${esc(a.host)} token${r.login ? `, as ${esc(r.login)}` : ""}: <span class="dim">${esc(r.said)}</span>`, dead(r)));
+  // One way to give it needs no question: the field alone.
+  const picks = rows.length || a.keys.length
+    ? rows.join("") + row("typed", rows.length ? "Use another token" : "An access token") + (a.keys.length ? row("key", "A deploy key") : "") : "";
+  drawHTML($("rnAllowPicks"), picks);
+  $("rnAllowPicks").hidden = !picks;
+  $("rnAllowTokenField").hidden = a.pick !== "typed";
+  const sel = $("rnAllowKey");
+  $("rnAllowKeyField").hidden = a.pick !== "key";
+  if (sel.dataset.built !== a.keys.map(k => k.name).join(" "))
+    { drawHTML(sel, a.keys.map(k => `<option value="${esc(k.name)}">${esc(k.name)}</option>`).join("")); sel.dataset.built = a.keys.map(k => k.name).join(" "); }
+  if (!$("rnAllowSay").classList.contains("bad"))
+    $("rnAllowSay").textContent = a.pick === "key"
+      ? "The key's public half has to be among the repository's deploy keys, with write access. It is tried first, with a push that sends nothing."
+      : "Tried first, with a push that sends nothing; then this space may push, and one space pushes to a repository.";
+  $("rnAllowPicks").onchange = e => { if (e.target.name === "rnAllowPick"){ rnAllow.pick = e.target.value; $("rnAllowSay").classList.remove("bad"); rnDrawAllow(); } };
+  $("rnAllowGo").onclick = rnAllowGo;
+}
+
+// The press: the credential tried for write on the server, and only then
+// the push rights recorded and the refusing hook taken off.
+async function rnAllowGo(){
+  const name = rnFor, a = rnAllow, say = $("rnAllowSay"), b = $("rnAllowGo");
+  const body = {name, action: "allow"};
+  if (a.pick === "typed"){
+    body.token = $("rnAllowToken").value.trim();
+    if (!body.token){ say.classList.add("bad"); say.textContent = "Type an access token that can push to this repository."; return; }
+  } else if (a.pick === "key") body.key = $("rnAllowKey").value;
+  else body.account = a.pick;
+  say.classList.remove("bad");
+  busy(b, "Trying a push");
+  let j;
+  try{ j = await postJSON("/api/link", body); }catch{ j = {error: "no answer from the dashboard"}; }
+  unbusy(b, "Allow pushes");
+  if (rnFor !== name) return j.error ? notify(`${projLabel(name)}: ${j.error}`, true) : notify(j.said);
+  if (j.error){ say.classList.add("bad"); say.textContent = j.error; return; }
+  notify(j.said);
+  $("rnAllowToken").value = "";
+  await refresh();
+  // The section as a space that may push has it: its token, its key and
+  // how it authenticates. Redrawn whole unless another section holds an
+  // unsaved change, which a redraw would drop.
+  if (rnFor !== name) return;
+  if (!rnDirty().length) renameProject(name, rnMode);
+  else { rnAllowShow(false); $("rnGitNone").firstElementChild.textContent = `${j.said}. Its token and key are here once what is unsaved is saved or reverted.`; }
 }
 
 // Where a repository links, how it pushes and its deploy key are its

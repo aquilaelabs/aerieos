@@ -112,6 +112,86 @@ def write_token(project, token, host, scheme="https", user="", uid=""):
     return gitcreds.helper(project)
 
 
+def _line_parts(line):
+    """(user, token) of a credential line as write_token writes one, each
+    decoded; ("", "") for anything else."""
+    m = re.match(r"https?://([^:@/]*):([^@/]*)@", str(line or ""))
+    return (urllib.parse.unquote(m.group(1)), urllib.parse.unquote(m.group(2))) if m else ("", "")
+
+
+# What a kept token's row says of a repository, by the host's own answer.
+_REACH_SAID = {True: "reaches this repository",
+               None: "whether it reaches this repository is seen when it is used",
+               False: ""}
+
+
+def kept_tokens(uid, url, forge_id=""):
+    """The asker's own kept tokens for the host `url` names, each with what
+    the host says of it for that repository, the ones that reach it first:
+    ({"tokens": [{id, login, at, reaches, said}], "host"}, 200). `reaches`
+    is True where the host shows the repository to the token, False where
+    it refuses the token itself, and None where it cannot be told (a
+    repository not made yet, a host with no API to ask, a store that is
+    locked). Never a token: a row is offered to be used, not read."""
+    addr = forges.parse(str(url or "").strip())
+    if not addr:
+        return {"tokens": [], "host": ""}, 200
+    host, path, scheme = addr["host"], addr["path"], addr["scheme"]
+    forge = forges.get(forge_id) or forges.forge_of(host)
+    rows = []
+    for f in gitcreds.kept(uid, host):
+        row = {"id": f["id"], "login": f.get("login") or "", "at": f.get("at") or 0, "reaches": None, "said": ""}
+        user, token = _line_parts(gitcreds.kept_line(uid, f["id"], why=f"asked which of their tokens reaches {path}"))
+        if not token:
+            row["said"] = "your key store is locked: unlock it under You to use this one"
+            row["locked"] = True
+        elif not forges.api_base(forge, host, scheme):
+            row["said"] = "not asked: this host has no way to ask from here, so the link itself is the test"
+        else:
+            got = forges.token_access(forge, host, token, path, scheme)
+            miss = got["missing"]
+            refused = next((m for m in miss if m.startswith("a token")), "")
+            unseen = next((m for m in miss if m.startswith("access to")), "")
+            # What stops a push, as against what only narrows one (a classic
+            # token without the workflow scope still pushes everything but a
+            # workflow's change).
+            short = next((m for m in miss if not m.startswith(("a token", "access to", "the workflow scope"))), "")
+            unasked = next((n for n in got["notes"] if "could not be asked" in n), "")
+            if refused:
+                row["reaches"], row["said"] = False, f"{forge['name']} no longer accepts it"
+            elif unseen:
+                row["said"] = f"{forge['name']} shows it no repository at {path}: it does not reach it, or the repository is not made yet"
+            elif short:
+                row["said"] = f"it reads this repository and cannot push to it: it lacks {short[:160]}"
+            elif unasked:
+                row["said"] = unasked[:200]
+            else:
+                row["reaches"] = True
+                narrow = next((m for m in miss if m.startswith("the workflow scope")), "")
+                if narrow:
+                    row["said"] = "reaches this repository, without the workflow scope: a change under .github/workflows is refused"
+        row["said"] = row["said"] or _REACH_SAID[row["reaches"]]
+        rows.append(row)
+    order = {True: 0, None: 1, False: 2}
+    rows.sort(key=lambda r: (order[r["reaches"]], -int(r["at"] or 0)))
+    return {"tokens": rows, "host": host}, 200
+
+
+def _kept_token(req, host, why, project=""):
+    """(token, user, error) of the kept entry a request picked (`account`, an
+    id of the asker's own key store) for `host`: the pick opened for this
+    one use. ("", "", "") where the request picked none."""
+    fid, uid = _field(req, "account").strip(), str(req.get("_uid") or "")
+    if not fid:
+        return "", "", ""
+    if not uid or not any(f["id"] == fid for f in gitcreds.kept(uid, host)):
+        return "", "", f"that is not a token you keep for {host}"
+    user, token = _line_parts(gitcreds.kept_line(uid, fid, why=why, project=project))
+    if not token:
+        return "", "", "your key store is locked, so the token kept there cannot be used: unlock it under You, or type a token here"
+    return token, user, ""
+
+
 def token_target(project):
     """The scheme and host a project's stored token was written for, or
     None: what an https remote has to be spelled with to use it."""
@@ -1412,6 +1492,13 @@ def create(req, env=None):
         # or a newline in it would produce a credential store git reads as
         # something else entirely.
         token = _field(req, "token").strip()
+        # ...or one the asker already keeps for this host, picked in the
+        # form: opened for this clone, and kept as theirs as a typed one is.
+        kept_user = ""
+        if not token:
+            token, kept_user, why = _kept_token(req, addr["host"], f"cloned {addr['host']}/{addr['path']} as {name}", name)
+            if why:
+                return {"error": why}, 400
         if token and not TOKEN_RE.fullmatch(token):
             return {"error": "that does not look like an access token: "
                              "letters, digits, dots, dashes and underscores, "
@@ -1504,7 +1591,7 @@ def create(req, env=None):
         return _init(dest, name, about, _field(req, "version"), env)
     cred_scheme = "http" if mode == "clone" and addr["scheme"] == "http" else "https"
     helper = (write_token(name, token, addr["host"], cred_scheme,
-                          forges.cred_user(forge, addr["host"], token, cred_scheme), uid=str(req.get("_uid") or ""))
+                          kept_user or forges.cred_user(forge, addr["host"], token, cred_scheme), uid=str(req.get("_uid") or ""))
               if mode == "clone" and token else "")
     _start("clone", name, lambda: _clone(dest, key_url or url, helper, want_push))
     if want_push:
@@ -1877,12 +1964,91 @@ def _clone(dest, url, helper="", may_push_=False):
 
 # ---- linking --------------------------------------------------------------
 
-def link(req):
-    """Point an existing local repo at an *empty* repository and push.
+def allow_push(req):
+    """A space that has a remote and no push rights, as a clone made without
+    them has, given them where its remote is: (payload, status).
 
-    Empty-only is the safety property, and it is git's rather than any one
-    host's: `git ls-remote` must come back with no refs before anything is
-    pushed, so this can never write over a repository that already holds work.
+    By a token of the asker's (typed, or one they keep, picked) or by a
+    deploy key the agent holds. The credential is tried against the
+    repository for write first, a push that sends nothing (auth_test), so
+    rights are never recorded on a credential that cannot push; then the
+    rights are recorded, the read-only clone's refusing hook taken off, and
+    the remote spelled the way that credential is consulted. One space
+    pushes to a repository, as a clone and a link hold.
+    """
+    name = _field(req, "name").strip()
+    if not PROJECT_NAME.fullmatch(name or "") or not (WORKSPACE / name).is_dir():
+        return {"error": refusals.NO_SPACE}, 400
+    dest = WORKSPACE / name
+    url = origin_url(dest)
+    if not url:
+        return {"error": f"{name} has no remote: Link to a git host gives it one, with its push rights"}, 400
+    if may_push(name):
+        return {"error": f"{name} may push already"}, 400
+    host, path = forges.host_of(url), repo_path_of(url)
+    if not host or not path:
+        return {"error": "could not read the repository from this space's remote"}, 400
+    forge = forges.forge_of(host)
+    holder = push_holder(host.lower(), path.lower())
+    if holder and holder != name:
+        return {"error": f"{holder} already pushes to {host}/{path}, and one space pushes to a repository"}, 400
+    was = url
+    keyname = _field(req, "key").strip()
+    token = _field(req, "token").strip()
+    kept_user = ""
+    if not token:
+        token, kept_user, why = _kept_token(req, host, f"allowed {name} to push to {host}/{path}", name)
+        if why:
+            return {"error": why}, 400
+    if token:
+        got, code = auth_test(name, token)
+        if got.get("error"):
+            return got, code if code != 200 else 400
+        miss = got.get("missing") or []
+        # A push that sends nothing is the proof; with nothing committed to
+        # try one with, the host's own answer for the token is.
+        can = got.get("push") or (got.get("push") is None and got.get("read")
+                                  and not any(m.startswith(("write access", "a token", "access to", "the ")) for m in miss))
+        if not can:
+            return {"error": f"that token cannot push to {host}/{path}: "
+                             + ("; ".join(miss) or "the host refused the push"), "missing": miss}, 400
+        scheme = "http" if url.startswith("http://") else "https"
+        user = kept_user or (forges.whoami(forge, host, token, scheme) if forges.can_create(forge) else "")
+        helper = write_token(name, token, host, scheme, user or forge["user"], uid=str(req.get("_uid") or ""))
+        if remote_auth(dest, name) == "ssh":
+            gitview.config_set(dest, "remote.origin.url", f"{scheme}://{host}/{path}.git")
+        if helper:
+            _scope_to_token(dest, helper)
+        how, said = "token", "your access token"
+    elif keyname:
+        match = next((k for k in agent_keys() if k["name"] == keyname), None)
+        if match is None:
+            return {"error": f"the agent holds no key named {keyname}"}, 400
+        alias = ensure_deploy_alias(match["name"], match["pub"], host)
+        gitview.config_set(dest, "remote.origin.url", f"git@{alias}:{path}.git")
+        got, code = auth_test(name)
+        if got.get("error") or not got.get("push"):
+            gitview.config_set(dest, "remote.origin.url", was)
+            return {"error": f"that key cannot push to {host}/{path}: "
+                             + ("; ".join(got.get("missing") or []) or got.get("error") or "the host refused the push")}, 400
+        how, said = "key", "its deploy key"
+    else:
+        return {"error": "pushing needs an access token or a deploy key: a push has to authenticate somehow"}, 400
+    grant_push(name, host, path.lower(), how)
+    set_push_hook(dest, True)
+    _changed(name)
+    return {"ok": True, "name": name, "how": how, "said": f"{name} may push to {host}/{path} now, with {said}"}, 200
+
+
+def link(req):
+    """Point an existing local repo at a repository on a host and push what
+    the repository lacks.
+
+    Never over what it holds: `git ls-remote` says what is there, an empty
+    repository is pushed to as it is, and one that already holds work is
+    linked only where it holds this space's own history (_held_already),
+    with a push that is a fast-forward or no push at all. The safety is
+    git's rather than any one host's, so nothing here forces.
     The one thing it will create is a repo that does not exist at all (always
     private, and only where the host has an API to ask), because "not found"
     is the one answer that proves there is nothing there to harm.
@@ -1931,7 +2097,13 @@ def link(req):
     if bad:
         return {"error": bad}, 400
     pat = gh_authed() and forge["id"] == "github"
-    token = _field(req, "token").strip()
+    # A token typed wins over one picked from the asker's own key store,
+    # which is opened for this link and kept as theirs, as a typed one is.
+    token, kept_user = _field(req, "token").strip(), ""
+    if not token:
+        token, kept_user, why = _kept_token(req, host, f"linked {name} to {host}/{path}", name)
+        if why:
+            return {"error": why}, 400
     helper = ""
     user = ""
     if token:
@@ -1949,8 +2121,10 @@ def link(req):
             if not user:
                 return {"error": f"{forge['name']} does not accept that "
                                  f"token"}, 400
+        # A picked entry keeps its own user, so the line written is the one
+        # kept already and no second entry is made of it.
         helper = write_token(name, token, host, addr["scheme"],
-                             user or forge["user"], uid=str(req.get("_uid") or ""))
+                             kept_user or user or forge["user"], uid=str(req.get("_uid") or ""))
         remote = f"{addr['scheme']}://{host}/{path}.git"
     elif keyname:
         match = next((k for k in agent_keys() if k["name"] == keyname), None)
@@ -2038,9 +2212,106 @@ def _missing(blame):
     return any(w in low for w in _ABSENT)
 
 
+def _count(dest, a, b):
+    """How many commits `b` has that `a` has not, or 0 where git cannot say."""
+    out = gitview.read(dest, "rev-list", "--count", f"{a}..{b}", timeout=60)
+    return int(out.strip()) if out and out.strip().isdigit() else 0
+
+
+def _n(count, word="commit"):
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def _held_already(dest, remote, scope, env, listed, where):
+    """What a repository that already holds work is to this space, and what
+    a link may do with it: {kind, said, branch}. Decided by the two
+    histories and nothing else, and never by overwriting: a link sets the
+    remote and pushes only what the repository does not have, as a
+    fast-forward git itself refuses to make anything else.
+
+      same      its branch is at this space's commit: nothing to push
+      behind    every commit of its branch is one this space has: push the rest
+      beside    it has no branch of this name, and shares this space's
+                history: this branch is pushed as a new one beside its own
+      ahead     this space's commit is one it has, with more after it: nothing
+                is pushed, and the space pulls
+      apart     each has moved from a commit they share: nothing is pushed,
+                and the two are merged in the Git view first
+      other     no commit in common: refused, since anything pushed would
+                have to replace what is there
+      error     it could not be read: `said` is why
+    """
+    branch = (gitview.read(dest, "symbolic-ref", "--short", "-q", "HEAD", timeout=10) or "").strip()
+    here = (gitview.read(dest, "rev-parse", "-q", "--verify", "HEAD^{commit}", timeout=10) or "").strip()
+    tips = {}
+    for ln in listed.splitlines():
+        sha, _, ref = ln.partition("\t")
+        if ref.startswith("refs/heads/") and re.fullmatch(r"[0-9a-f]{40,64}", sha):
+            tips[ref[len("refs/heads/"):]] = sha
+    if not here:
+        return {"kind": "error", "branch": branch,
+                "said": f"{where} already holds work there and this space has no commit of its own yet: clone that repository as a new space instead"}
+    if not branch:
+        return {"kind": "error", "branch": "",
+                "said": "this space is on no branch (a detached commit): check a branch out in the Git view, then link"}
+    if not tips:
+        return {"kind": "error", "branch": branch,
+                "said": f"{where} holds tags or other refs there and no branch: nothing can be compared, so nothing is linked"}
+    # What it holds, brought here to be compared: its branches as this
+    # space's view of origin, which is where a link leaves them anyway. Read
+    # through the controller's own git dir, under the link's credential.
+    f = gitview.run(dest, *scope, "fetch", "--no-tags", "--", remote, "+refs/heads/*:refs/remotes/origin/*",
+                    env=env, timeout=1800, index=False, register=_register)
+    if f["code"] != 0:
+        return {"kind": "error", "branch": branch,
+                "said": f"what {where} holds there could not be fetched to compare: " + _why_git(f["out"])}
+    there = tips.get(branch, "")
+
+    def has(a, b):
+        r = gitview.read_run(dest, "merge-base", "--is-ancestor", a, b, timeout=60)
+        return r is not None and r.returncode == 0
+
+    def shared(a, b):
+        r = gitview.read_run(dest, "merge-base", a, b, timeout=60)
+        return r is not None and r.returncode == 0 and bool((r.stdout or "").strip())
+    if not there:
+        if any(shared(here, t) for t in tips.values()):
+            return {"kind": "beside", "branch": branch,
+                    "said": f"{where} holds this space's history and no branch called {branch}: {branch} is pushed as a new branch beside {', '.join(sorted(tips)[:3])}"}
+        return {"kind": "other", "branch": branch, "said": ""}
+    if there == here:
+        return {"kind": "same", "branch": branch, "said": f"{where}'s {branch} is at this space's commit: linked, with nothing to push"}
+    if has(there, here):
+        return {"kind": "behind", "branch": branch,
+                "said": f"{where}'s {branch} holds an earlier point of this space's history: {_n(_count(dest, there, here))} here that it lacks"}
+    if has(here, there):
+        return {"kind": "ahead", "branch": branch,
+                "said": f"linked, and nothing pushed: {where}'s {branch} has {_n(_count(dest, here, there))} this space lacks. Pull in the Git view"}
+    if shared(here, there):
+        return {"kind": "apart", "branch": branch,
+                "said": f"linked, and nothing pushed: {branch} has moved both here ({_n(_count(dest, there, here))}) and on {where} "
+                        f"({_n(_count(dest, here, there))}) since they were one. Merge origin/{branch} in the Git view, then Push"}
+    return {"kind": "other", "branch": branch, "said": ""}
+
+
+def _forget_fetched(dest):
+    """The branches a refused link fetched to compare, taken off again: the
+    space has no remote, so it keeps no view of one."""
+    listed = gitview.read(dest, "for-each-ref", "--format=%(refname)", "refs/remotes/origin", timeout=30) or ""
+    for ref in [x for x in listed.split() if x.startswith("refs/remotes/origin/")][:2000]:
+        gitview.run(dest, "update-ref", "-d", ref, timeout=30, index=False)
+
+
+def _why_git(out):
+    """git's own last line for a sentence, with no credential in it."""
+    said = [ln.strip() for ln in str(out or "").splitlines() if ln.strip()]
+    return re.sub(r"(https?://)[^@/\s]*@", r"\1", said[-1])[:240] if said else "git said nothing"
+
+
 def _link(dest, name, forge, host, path, remote, keyed, pat,
           helper="", token="", scheme="https", user=""):
-    """The worker half: prove the remote is empty, then set it and push.
+    """The worker half: read what the remote holds, then set it and push
+    what it lacks, never over anything it has.
 
     There is no lock around check-then-add: two racing links resolve at
     `git remote add`, which refuses a duplicate origin, and the loser's error
@@ -2051,7 +2322,8 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
     scope = ["-c", "credential.helper=", "-c", f"credential.helper={helper}"] if helper else []
     created = ""
     where = forge["name"]
-    _step("checking the repository is empty")
+    _step("reading what the repository holds")
+    held = None
     # split_err: emptiness is judged on stdout alone. ssh's first-contact
     # "Permanently added ..." note arrives on stderr with exit 0, and combined
     # it made a genuinely empty repository look occupied.
@@ -2090,8 +2362,22 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
         else:
             return blame[-2000:] or "cannot reach that repository", ""
     elif r["out"].strip():
-        return ("that repository is not empty: linking only targets empty "
-                "repositories, so nothing can be overwritten"), ""
+        # A repository that already holds work is linked where it holds this
+        # space's own history, and only ever added to: its stars, issues and
+        # pull requests are the repository's, and nothing here replaces it.
+        _step("comparing it with this space")
+        held = _held_already(dest, remote, scope, env, r["out"], where)
+        if _aborted():
+            _forget_fetched(dest)
+            return "stopped: nothing was changed", ""
+        if held["kind"] == "error":
+            _forget_fetched(dest)
+            return held["said"], ""
+        if held["kind"] == "other":
+            _forget_fetched(dest)
+            return (f"the repository at {host}/{path} holds work that shares no commit with this space, so nothing is "
+                    "linked: a push would have to replace what is there. Link the repository this space came from, "
+                    "or clone that one as a space of its own"), ""
 
     a = gitview.remote_add(dest, "origin", remote)
     if a["code"] != 0:
@@ -2103,6 +2389,12 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
     grant_push(name, host, path.lower(), "token" if token else "key")
     if gitview.read(dest, "rev-parse", "-q", "--verify", "HEAD", timeout=10) is None:
         return "", created + "remote set; nothing committed yet, so nothing was pushed"
+    if held and held["kind"] in ("same", "ahead", "apart"):
+        # Nothing to push, or nothing that may be: the branch follows the
+        # repository's own from here, so Pull, Push and the Git view's
+        # ahead and behind read against it.
+        gitview.run(dest, "branch", f"--set-upstream-to=origin/{held['branch']}", held["branch"], timeout=30, index=False)
+        return "", held["said"]
     _step("pushing")
     p = gitview.run(dest, *scope, "push", "-u", "origin", "HEAD", timeout=1800, env=env, register=_register, index=False)
     if _aborted():
@@ -2113,6 +2405,8 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
         return created + "the remote was set, but the push failed:\n" \
             + p["out"].strip()[-2000:], ""
     branch = (gitview.read(dest, "symbolic-ref", "--short", "-q", "HEAD", timeout=10) or "").strip() or "HEAD"
+    if held:
+        return "", f"{held['said']}: pushed"
     return "", f"{created}pushed {branch}"
 
 

@@ -140,12 +140,27 @@ hostname does not say what is running on it and only the person who set
 the server up knows; the answer is remembered against that host, so the
 second space on the same server is read back rather than asked again.
 Then it asks how the push authenticates: a **deploy key**
-the agent holds, or an **access token** for this space alone, checked
-with the host where the host has an API to ask, stored under `/config` and
-read by git's helper. It sets `origin`, records the space as able to
-push, and pushes the current branch, but **only into an empty repository**:
-`git ls-remote` must come back with no refs first, so linking can never
-write over existing work. A repository that does not exist at all is
+the agent holds, or an **access token**, checked
+with the host where the host has an API to ask, kept in your own key store and
+read by git's helper. **A token you already keep for that host is offered
+in place of typing one**: once the address names a repository, the dialog
+asks the host which of your kept tokens reach it and lists them, the first
+that does picked, each row saying what the host answered; a kept token is
+never shown, and *Use another token* is always the last row, so one that
+works can still be replaced by another. New space's clone offers them the
+same way. It sets `origin`, records the space as able to
+push, and pushes the current branch, **never over what the repository
+holds**. `git ls-remote` says what is there. An empty repository is pushed
+to as it is. One that already holds work is linked only where it holds this
+space's own history, which is how a space goes back to a repository it
+came from without losing what belongs to the repository on the host (its
+stars, issues and pull requests): at the same commit the remote is set and
+nothing is pushed; behind this space, the commits it lacks are pushed, a
+fast-forward; ahead of it, or moved apart from a commit the two share, the
+remote is set, nothing is pushed, and the line says to pull or merge in
+the Git view first; with no commit in common it is refused, since any push
+would have to replace what is there. Nothing is ever forced, and a
+repository is never deleted or made again. A repository that does not exist at all is
 created for you, always private, and only after the host itself has
 answered "not found": through the host's own API on GitHub, Gitea,
 Forgejo, Codeberg and GitLab, and through `gh repo create` on the GitHub
@@ -456,6 +471,15 @@ Save**, in those words. The pick is left exactly
 where you put it and the reason is stated, rather than sliding to another mode
 on your behalf: being corrected without being asked is how you end up on a
 credential you did not choose.
+
+**Allow pushes.** A space cloned without push rights reads its remote and
+cannot push to it. Its Repository section says so and offers *Allow
+pushes*: a token you keep that reaches the repository, one typed, or a
+deploy key. The credential is tried against the repository first, with a
+push that sends nothing; only when the host accepts that are the push
+rights recorded and the read-only clone's refusing hook taken off. One
+space pushes to a repository, so a repository another space already
+pushes to is refused.
 
 **Test**, under the segment, says whether it works before a session finds
 out (the operator, 7 Oct). It runs `git ls-remote` for the read and `git push

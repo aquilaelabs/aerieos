@@ -783,6 +783,62 @@ let pLinkAuth = "key";                   // how a link authenticates: key or tok
 
 let pLink = null;                        // the project being linked, if any
 
+// The asker's own kept tokens for the address typed, as the server last
+// answered (which of them the host says reach that repository, never a
+// token): the address asked about, the rows, the entry picked ("" for a
+// token typed here), and whether the person chose how a link authenticates,
+// after which an offer no longer switches it for them.
+let pKept = {url: "", host: "", rows: [], pick: "", seq: 0, timer: 0, auth: false};
+
+// An address whole enough to ask about: a host and a repository under an owner.
+const pKeptWhole = url => !!pUrlHost(url) && /[/:][^/:\s]+\/[^/:\s]+?\/?$/.test(url.trim());
+
+// The address changed: what was offered for the last one is put away at
+// once, and the new one is asked about when the typing rests.
+function pKeptLater(){
+  const url = $("pUrl").value.trim();
+  if (url === pKept.url) return;
+  clearTimeout(pKept.timer);
+  pKept = {...pKept, url: "", host: "", rows: [], pick: "", seq: pKept.seq + 1};
+  if (pMode !== "init" && pKeptWhole(url)) pKept.timer = setTimeout(pKeptAsk, 500);
+}
+
+// Which of my kept tokens reach this repository (POST /api/link, action
+// kept). The first that does is picked; for a link, where the repository
+// may not be made yet, the first the host still accepts is. A link then
+// authenticates by token unless the person already chose a deploy key.
+async function pKeptAsk(){
+  const url = $("pUrl").value.trim(), seq = ++pKept.seq, gen = pGen;
+  if (pMode === "init" || !pKeptWhole(url)) return;
+  let j = null;
+  try{ j = await postJSON("/api/link", {action: "kept", url, forge: pForgeOf(pUrlHost(url)) ? "" : pForgeId}); }catch(e){ return; }
+  if (seq !== pKept.seq || gen !== pGen || !j || j.error) return;
+  const rows = j.tokens || [];
+  const first = rows.find(r => r.reaches === true)
+    || (pMode === "link" ? rows.find(r => r.reaches === null && !r.locked) : null);
+  pKept = {...pKept, url, host: j.host || "", rows, pick: first ? first.id : ""};
+  if (pMode === "link" && first && !pKept.auth) pLinkAuth = "token";
+  pDraw();
+}
+
+// The offer, above the token field: a row a kept token, with what the host
+// said of it for this repository, and typing another as the last row. The
+// field itself shows only while that last row is the pick.
+function pKeptDraw(){
+  const box = $("pKept"), rows = $("pTokenField").hidden ? [] : pKept.rows;
+  box.hidden = !rows.length;
+  const typing = !rows.length || !pKept.pick;
+  $("pToken").hidden = !typing;
+  $("pTokenField").querySelector(".whichperms").hidden = !typing;
+  if (!rows.length){ if (box.innerHTML) box.innerHTML = ""; return; }
+  const dead = r => r.reaches === false || r.locked;
+  drawHTML(box, rows.map(r =>
+    `<label class="ndcap"><input type="radio" name="pKeptPick" value="${esc(r.id)}"${r.id === pKept.pick ? " checked" : ""}${dead(r) ? " disabled" : ""}> `
+    + `<span>Your ${esc(pKept.host)} token${r.login ? `, as ${esc(r.login)}` : ""}: <span class="dim">${esc(r.said)}</span></span></label>`).join("")
+    + `<label class="ndcap"><input type="radio" name="pKeptPick" value=""${pKept.pick ? "" : " checked"}> <span>${
+        pMode === "clone" ? "Another token, or none" : "Use another token"}</span></label>`);
+}
+
 let pInto = "";                          // the project a repository is added to
 
 let pKeys = [];                          // the agent's public keys, per open
@@ -837,10 +893,11 @@ function pDraw(){
     $("pKeyField").hidden = pLinkAuth !== "key" || !pKeys.length;
     $("pTokenField").hidden = pLinkAuth !== "token";
   }
+  pKeptDraw();
   // What the token field is about: the address's own host, in both modes.
   const fg = pFg();
   $("pUrlHint").textContent = pMode === "link"
-    ? `An empty repository to push ${pLink} to.`
+    ? `The repository to push ${projLabel(pLink)} to: an empty one, or one that already holds this space's history, which is added to and never replaced.`
       + ((fg.creates && pLinkAuth === "token") || (pPat && fg.id === "github" && pLinkAuth === "key")
          ? " One that does not exist yet is created, private." : "")
     : "A private repository needs a deploy key or token that already reaches it.";
@@ -1016,7 +1073,7 @@ function pDrawForm(){
       <div class="pseg" role="group" aria-labelledby="pLinkAuthLabel">
         <button id="pLinkKey" type="button" class="on">Deploy key</button>
         <button id="pLinkToken" type="button">Access token</button></div></div>`,
-    formField("pToken", "Access token", `<input id="pToken" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
+    formField("pToken", "Access token", `<div id="pKept" class="keptrows" role="radiogroup" aria-label="which token" hidden></div><input id="pToken" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
       <a class="link whichperms" href="/#/help/git-hosts" target="_blank" rel="noopener">Which permissions?</a><div class="hint" id="pTokenHint"></div>`,
       {help: "optional: a token for this repository alone, kept on the controller; a session can push with it but not read it", wide: true, hidden: true, attrs: `id="pTokenField"`}),
     formField("pKey", "Deploy key", `<select id="pKey"></select><div class="hint" id="pKeyHint"></div>
@@ -1045,6 +1102,8 @@ function pOpen(mode){
   pMode = mode; pKeys = []; pPat = false; pDraw();
   $("pName").value = $("pUrl").value = $("pAbout").value = "";
   $("pToken").value = "";
+  clearTimeout(pKept.timer);
+  pKept = {url: "", host: "", rows: [], pick: "", seq: pKept.seq + 1, timer: 0, auth: false};
   pAskedHost = "";
   // Every open starts on the entry that promises nothing rather than on
   // whatever the last one picked: the pick is only ever an answer about a
@@ -1223,12 +1282,15 @@ async function createProject() {
     // pubkeys answer itself: awaited, so an early Create is not judged on
     // the pre-fetch defaults. (The server refuses it too; this is just the
     // earlier of the two answers.)
-    const linkToken = mode === "link" && pLinkAuth === "token" ? $("pToken").value.trim() : "";
+    // A kept token picked is sent as its entry, never as a token; one typed
+    // (the last row of the offer) is sent as itself.
+    const account = !$("pTokenField").hidden && pKept.url === url ? pKept.pick : "";
+    const linkToken = mode === "link" && pLinkAuth === "token" && !account ? $("pToken").value.trim() : "";
     const fg = pFg();
     // The pick is sent only when it was asked: for a server the address
     // names or one answered for before, the server reads the address.
     const forge = pForgeOf(pUrlHost(url)) ? "" : pForgeId;
-    if (mode === "link" && pLinkAuth === "token" && !linkToken)
+    if (mode === "link" && pLinkAuth === "token" && !linkToken && !account)
       return fail("an access token for this space: a push has to authenticate somehow");
     if (mode === "link" && pLinkAuth === "key" && !key){
       const auth = await pFetch;
@@ -1253,7 +1315,7 @@ async function createProject() {
     const j = mode === "link"
       ? await postJSON("/api/link", {name: linkName, url, forge,
                                 key: pLinkAuth === "key" ? key : "",
-                                token: linkToken})
+                                token: linkToken, account})
       : await postJSON("/api/create", {name, mode, url, project: into, about: $("pAboutField").hidden ? "" : $("pAbout").value, archive,
                                 node: $("pNodeField").hidden ? "" : $("pNode").value,
                                 // A starting version, for a fresh tree only: a
@@ -1263,7 +1325,8 @@ async function createProject() {
                                 ...($("pGateField").hidden ? {gate: null, devbuild: null, sign: null, keys: null, release: null, report: null} : P_GATE_START),
                                 key: mode === "clone" ? key : "",
                                 forge: mode === "clone" ? forge : "",
-                                token: mode === "clone" ? $("pToken").value.trim() : "",
+                                token: mode === "clone" && !account ? $("pToken").value.trim() : "",
+                                account: mode === "clone" ? account : "",
                                 push: mode === "clone" && $("pPush").checked});
     if (j.error) return fail(j.error);
     if (gen === pGen) closeNewProject();

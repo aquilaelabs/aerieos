@@ -53,6 +53,14 @@ class PerPerson(unittest.TestCase):
         self.assertEqual(gitcreds.givers("web"), [])
         self.assertFalse((self.d / "gitcreds" / "web").exists())
 
+    def test_what_a_person_keeps_for_a_host_is_listed_with_no_token(self):
+        rows = gitcreds.kept(ADA, "GitHub.com")
+        self.assertEqual([(r["id"], r["login"]) for r in rows], [(self.ada, "ada")])
+        self.assertNotIn("ghp_", repr(rows))
+        self.assertEqual(gitcreds.kept(ADA, "gitlab.com"), [])
+        self.assertEqual(gitcreds.kept("", "github.com"), [])
+        self.assertEqual(gitcreds.kept_line(BOB, self.ada), "", "another person's entry is never opened for them")
+
     def test_a_new_token_replaces_the_one_before_and_keeps_its_projects(self):
         # One token per account on a host: a new one
         # replaces the entry, never files a second beside it.
