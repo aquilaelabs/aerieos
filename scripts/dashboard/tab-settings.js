@@ -347,9 +347,10 @@ function updatesSection(){
     </div></div>`;
 }
 // ---- the copies kept ----
-// The root startup hooks: each STATE/startup.d/*.root.sh with what it
-// says, and whether the start runs it. One runs only as an administrator
-// approved it, read here first: a new one, or one changed since, waits.
+// The startup hooks: each script in STATE/startup.d with what it says,
+// whom the start runs it as, and whether it runs. One runs only as an
+// administrator approved it, read here first: a new one, or one changed
+// since, waits.
 let rootHooks = null, rootHooksAsked = false;
 function loadRootHooks(){
   rootHooksAsked = true;
@@ -364,9 +365,9 @@ function rootHooksSection(){
   if (rootHooks === null){ if (!rootHooksAsked) loadRootHooks(); return ""; }
   if (rootHooks.error) return `<div class="hint bad">${esc(rootHooks.error)}</div>`;
   const may = state?.can?.controller !== false;
-  return `<div class="field"><div class="hint">A script in the state's startup.d named *.root.sh runs as root at every start, once an administrator has read it and approved it as it is; a new one, or one changed since, waits here.</div></div>
+  return `<div class="field"><div class="hint">A script in the state's startup.d runs at every start, as root where it is named *.root.sh, once an administrator has read it and approved it as it is; a new one, or one changed since, waits here.</div></div>
     ${rootHooks.hooks.map(h => `<div class="field rhook" data-rhook="${esc(h.name)}">
-      <div class="actbar"><span class="state"><code>${esc(h.name)}</code> <span class="pill ${h.state === "approved" ? "ok" : "warn"}">${
+      <div class="actbar"><span class="state"><code>${esc(h.name)}</code> <span class="pill">${h.root ? "as root" : "as the controller's account"}</span> <span class="pill ${h.state === "approved" ? "ok" : "warn"}">${
         h.state === "approved" ? "runs at start" : h.state === "changed" ? "changed since approved" : "waits for approval"}</span></span>
         <span class="sp"></span>${h.state === "approved"
           ? `<button type="button" data-rhact="revoke"${may ? "" : " disabled"}>Revoke</button>`

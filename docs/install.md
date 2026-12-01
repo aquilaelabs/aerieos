@@ -35,7 +35,7 @@ chown -R 99:100 /mnt/user/appdata/Aerie-Workshop
 | Dir | Holds |
 |---|---|
 | `home/` | each account's home on the controller (shell history, npm globals, which agent logins each node reported for it); survives image updates |
-| `config/` | your custom startup hooks (`config/startup.d/*.sh`; a `*.root.sh` waits for an administrator's approval under Controller settings, Startup hooks) + persistent logs (`config/logs/`) |
+| `config/` | your custom startup hooks (`config/startup.d/*.sh`; each waits for an administrator's approval under Controller settings, Startup hooks) + persistent logs (`config/logs/`) |
 
 Keep `home/` on a cache/SSD-backed share: it does heavy small-file IO.
 (Logs can be relocated to the array; see step 5.)

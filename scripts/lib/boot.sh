@@ -644,6 +644,15 @@ persist_android_downloads() {
 # file the account wrote, or something that writes where the account does.
 HOOKS_WITH_SECRETS=(35-publishing.sh)
 
+# hook_approved DIR NAME: whether the hook NAME of the folder DIR may run at
+# this start: the image's own always, the state's as an administrator
+# approved it (root-hook check), and any at a start that is not root.
+hook_approved() {
+    [ "$(id -u)" -ne 0 ] && return 0
+    [ "$1" = /opt/aerieos/scripts/startup.d ] && return 0
+    /opt/aerieos/scripts/root-hook check "$2" >/dev/null 2>&1
+}
+
 run_hooks() {
     local dir script started took name v
     local -a bare=() shed=()
@@ -666,15 +675,18 @@ run_hooks() {
                 log "skipping $name (needs root, and this container is not)"
                 continue
             fi
-            # A root hook in the state's own folder runs only as an
-            # administrator approved it: the dashboard's account can
-            # write that folder, and anything else that writes there (another
-            # container sharing the user id, a network share) could otherwise
-            # put a script here for the next start to run as root. The image's
-            # own hooks are root's already.
-            if [ "$(id -u)" -eq 0 ] && [[ "$script" == *.root.sh ]] && [ "$dir" != /opt/aerieos/scripts/startup.d ] \
-                    && ! /opt/aerieos/scripts/root-hook check "$name" >/dev/null 2>&1; then
-                log "skipping $name (a root hook not approved as it is now: approve it under Controller settings, Startup hooks)"
+            # A hook in the state's own folder runs only as an
+            # administrator approved it, root or not: the dashboard's
+            # account can write that folder, and anything else that writes
+            # there (another container sharing the user id, a network share)
+            # could otherwise put a script here for the next start to run. One
+            # that ran unapproved as the account could ask for a root hook's
+            # approval itself, so the ordinary ones wait too. The image's own
+            # hooks are root's already. A start that is not root has no
+            # approvals to read and no root hook to guard: its hooks run as
+            # the account that could write them anyway.
+            if ! hook_approved "$dir" "$name"; then
+                log "skipping $name (a hook not approved as it is now: approve it under Controller settings, Startup hooks)"
                 continue
             fi
             chmod +x "$script" 2>/dev/null || true

@@ -1,0 +1,58 @@
+"""A hook in the state's own folder runs at a start only as an administrator
+approved it, root or not, as root for real: the start that reads the
+approvals is root's, and a hook that ran unapproved as the dashboard's
+account could have asked for a root hook's approval itself."""
+import os
+import subprocess
+import unittest
+
+import world
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.abspath(os.path.join(HERE, "..", ".."))
+HELPER = "/opt/aerieos/scripts/root-hook"
+
+
+class AtAStart(unittest.TestCase):
+    def setUp(self):
+        self.w = world.World(self)
+        self.state = self.w.folder("state")
+        self.hooks = self.w.folder(os.path.join("state", "startup.d"))
+        for name in ("10-mine.sh", "20-root.root.sh"):
+            path = os.path.join(self.hooks, name)
+            with open(path, "w") as f:
+                f.write(f"#!/bin/sh\necho {name}\n")
+            os.chmod(path, 0o755)
+        self.env = dict(os.environ, DASHBOARD_STATE=self.state, BB_ROOT_HOOK_STATE=self.state)
+
+    def may(self, name, folder=None):
+        """Whether the start would run the hook: its own question, as root."""
+        pre = f'set -euo pipefail\n. "{SCRIPTS}/lib/common.sh"\n. "{SCRIPTS}/lib/boot.sh"\n'
+        r = subprocess.run(["bash", "-c", pre + f'hook_approved "{folder or self.hooks}" "{name}"'], capture_output=True, text=True,
+                           timeout=60, check=False, env=self.env)
+        return r.returncode == 0
+
+    def approve(self, name):
+        listed = subprocess.run(["bash", HELPER, "list"], capture_output=True, text=True, check=True, env=self.env).stdout
+        sha = next(ln.split()[1] for ln in listed.splitlines() if ln.split()[0] == name)
+        subprocess.run(["bash", HELPER, "approve", name, sha], capture_output=True, text=True, check=True, env=self.env)
+
+    def test_neither_runs_until_approved_and_each_runs_once_it_is(self):
+        self.assertEqual((self.may("10-mine.sh"), self.may("20-root.root.sh")), (False, False))
+        self.approve("10-mine.sh")
+        self.assertEqual((self.may("10-mine.sh"), self.may("20-root.root.sh")), (True, False), "the one approved, and not the root hook beside it")
+        # Changed after its approval, it waits again.
+        with open(os.path.join(self.hooks, "10-mine.sh"), "a") as f:
+            f.write("echo more\n")
+        self.assertFalse(self.may("10-mine.sh"))
+        # The image's own hooks are root's already, and are never asked.
+        self.assertTrue(self.may("10-mine.sh", "/opt/aerieos/scripts/startup.d"))
+
+    def test_the_start_walks_its_hooks_through_that_question(self):
+        with open(os.path.join(SCRIPTS, "lib", "boot.sh"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('if ! hook_approved "$dir" "$name"; then', text[text.index("run_hooks() {"):])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12846,9 +12846,9 @@ class Handler(BaseHTTPRequestHandler):
         return self._result(r)
 
     def _get_root_hooks(self):
-        """GET /api/root-hooks: every root startup hook in the state's
-        startup.d, what it says, and whether the start runs it (approved,
-        changed since, new). Read on Controller Read."""
+        """GET /api/root-hooks: every startup hook in the state's
+        startup.d, what it says, whether the start runs it as root, and
+        whether it runs (approved, changed since, new). Read on Controller Read."""
         if self._refused("controller-read"):
             return None
         return self._json(roothooks.listing())
@@ -13233,7 +13233,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _root_hooks(self, req):
         """POST /api/root-hooks {action: approve, name, sha} or {action:
-        revoke, name}: a root hook approved as it was shown, or its
+        revoke, name}: a startup hook approved as it was shown, or its
         approval taken back, through the root-only helper. Controller Write."""
         if self._refused("controller"):
             return None
@@ -15950,7 +15950,8 @@ def wire():
     # not answer or whose certificate ends soon.
     give(doctor,
          extra=lambda: [*clusters.doctor(), *tls.doctor_lines(settings.get),
-                        *catalogindex.doctor_lines(settings.get("catalog_url") or None)])
+                        *catalogindex.doctor_lines(settings.get("catalog_url") or None),
+                        *roothooks.doctor_lines()])
     doctor.configure(run=run, wait_for_boot=lambda: (wait_for_boot(), wait_for_nodes()),
                      runner_named=lambda nid, slot: (
                          (nodes.node(nid) or {}).get("name") or "",

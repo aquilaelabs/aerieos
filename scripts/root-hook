@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 #
-# Root-only helper that keeps which root startup hooks an administrator has
-# approved. A hook in the state's startup.d named *.root.sh runs as
-# root at every start, and the dashboard's own account can write that folder,
-# so such a hook runs only once an administrator approved that exact file:
-# its name and sha256 kept here, in a folder and a file only root writes. A
-# file written there later, or the same name changed, waits for approval
-# again. The builder user may run exactly this script via sudo; the
+# Root-only helper that keeps which startup hooks an administrator has
+# approved. A hook in the state's startup.d runs at every start, as root
+# where it is named *.root.sh and as the dashboard's account otherwise, and
+# that account can write the folder, so a hook runs only once an
+# administrator approved that exact file: its name and sha256 kept here, in
+# a folder and a file only root writes. A file written there later, or the
+# same name changed, waits for approval again. Every hook, not the root ones
+# alone: one that ran unapproved as the account could ask for a root hook's
+# approval itself, which is what the approval is there to stop. The builder user may run exactly this script via sudo; the
 # dashboard calls it from Controller settings, Startup hooks, for a person
 # with Controller Write, and the start asks `check` before it runs a hook.
 #
@@ -44,7 +46,7 @@ trusted() {
     [ $(( 8#$m & 8#022 )) -eq 0 ]
 }
 
-name_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.root\.sh$ ]]; }
+name_ok() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.sh$ ]] && [[ "$1" != *.disabled.sh ]]; }
 
 # A hook is a plain file in the folder itself, never a link out of it.
 hook_sha() {
@@ -82,7 +84,7 @@ write_list() {
 case "${1:-}" in
     list)
         [ -d "$HOOKS" ] || exit 0
-        for f in "$HOOKS"/*.root.sh; do
+        for f in "$HOOKS"/*.sh; do
             [ -e "$f" ] || continue
             n="$(basename "$f")"
             name_ok "$n" || continue
@@ -95,7 +97,7 @@ case "${1:-}" in
         ;;
     approve)
         n="${2:-}" want="${3:-}"
-        name_ok "$n" || die "not a root hook's name: $n"
+        name_ok "$n" || die "not a startup hook's name: $n"
         [[ "$want" =~ ^[0-9a-f]{64}$ ]] || die "approve NAME SHA256"
         sha="$(hook_sha "$n")" || die "$n is not a file in startup.d"
         [ "$sha" = "$want" ] || die "$n changed since it was shown: look at it again"
@@ -104,7 +106,7 @@ case "${1:-}" in
         ;;
     revoke)
         n="${2:-}"
-        name_ok "$n" || die "not a root hook's name: $n"
+        name_ok "$n" || die "not a startup hook's name: $n"
         write_list "$n"
         printf 'revoked %s\n' "$n"
         ;;
