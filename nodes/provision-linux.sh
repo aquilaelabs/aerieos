@@ -642,9 +642,9 @@ print(",".join(keys) or "none")' "$NODE_RECORD" 2>/dev/null || true
 # node's record on a later run, session-user NAME or tunnel ADDR, written
 # the way the agent saves the record: by the agent's own verb (record),
 # under its lock and in one step, and kept by a running agent's next save.
-# An agent from before the verb is not asked: the record is then written
-# here under the same lock, beside itself and renamed. It prints "changed"
-# when the record moved.
+# A machine that kept its record and lost its agent has none to ask: the
+# record is then written here under the same lock, beside itself and
+# renamed. It prints "changed" when the record moved.
 node_record_set() {
     if [ -x "$AGENT" ] && "$AGENT" record "$1" "$2" 2>/dev/null; then return 0; fi
     python3 - "$NODE_RECORD" "$1" "$2" <<'PY'
@@ -686,10 +686,9 @@ PY
 # the digest alone was a way around the pin for anyone the controller's
 # answer could be made by.
 #
-# Any other answer is no answer: an agent from before the verb says unknown
-# command and exits 64, and a machine that lost its agent and kept its
-# record has none to ask. Then the node's record says what it
-# pinned. With no key pinned the agent goes in on the digest, as it always
+# Any other answer is no answer: an agent that could not run says nothing
+# of the kind, and a machine that lost its agent and kept its record has
+# none to ask. Then the node's record says what it pinned. With no key pinned the agent goes in on the digest, as it always
 # did. With one pinned, this script makes the check itself, the signature
 # under the pinned key (release_sig_ok), and the agent goes in only when
 # that passes: a node that pinned a key is never handed an agent nothing
@@ -738,7 +737,7 @@ agent_swap() {
                     *) why="this machine cannot check a signature: ${SIG_SAID}" ;;
                 esac
                 if [ -n "$why" ]; then
-                    warn "agent: the newer agent (${got:7:12}) is left out, and the one installed (${have:7:12}) stays. The installed agent could not be asked whether this node takes it (it is from before it could answer, or it is not there), and this node pinned a release key, so this script checked instead: ${why}. Update agent on the node's row asks the running agent, which decides as this machine's console allows; where no agent is left here, Enroll script on its row enrolls the machine again"
+                    warn "agent: the newer agent (${got:7:12}) is left out, and the one installed (${have:7:12}) stays. The installed agent could not be asked whether this node takes it (it did not answer, or it is not there), and this node pinned a release key, so this script checked instead: ${why}. Update agent on the node's row asks the running agent, which decides as this machine's console allows; where no agent is left here, Enroll script on its row enrolls the machine again"
                     rm -f "$new"; return 0
                 fi
             fi ;;

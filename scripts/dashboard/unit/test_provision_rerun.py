@@ -6,7 +6,7 @@ it, so a node that moved to https under a key's pin is fetched for and its
 token goes to nobody else. What the script writes into the record on such a
 run (the session account, the tunnel) is written by the agent's own verb,
 under its lock and in one step, and by the script the same way where the
-agent is from before the verb. What the node trusts is asked of the agent,
+agent cannot be asked. What the node trusts is asked of the agent,
 the keys added at its console among it. The agent's check-update refuses on
 a record it cannot read as one, and enroll refuses a pin beside plain http.
 A Mac's enrollment keeps the token off curl's command line."""
@@ -175,7 +175,7 @@ class TheRecord(Bash):
             self.assertNotEqual(r.returncode, 0, (what, value))
         self.assertEqual(self.read(), RECORD)
 
-    def test_an_agent_from_before_the_verb_is_not_asked_and_the_script_writes_the_same_way(self):
+    def test_where_the_agent_cannot_be_asked_the_script_writes_the_same_way(self):
         self.write(RECORD)
         old = os.path.join(self.d, "old-agent")
         with open(old, "w") as f:
