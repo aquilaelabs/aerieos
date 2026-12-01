@@ -57,6 +57,17 @@ class CacheAge(unittest.TestCase):
         self.assertTrue(os.path.isdir(beside))
         self.assertEqual(sorted(os.listdir(self.root)), ["fresh", "stale", "unstamped"])
 
+    def test_nothing_in_an_accounts_home_is_removed_whatever_the_job_says(self):
+        from unittest import mock
+        home = tempfile.mkdtemp(prefix="home-")
+        self.addCleanup(shutil.rmtree, home, True)
+        kept = os.path.join(home, ".cache", "builderbot", "u", "x", "project", "stale")
+        os.makedirs(kept)
+        with mock.patch.dict(agent.module("storage").SESSION, {"home": home}):
+            self.assertEqual(self.clear({"project": "stale", "builds": True, "measure": True}), ("succeeded", 0))
+        self.assertTrue(os.path.isdir(kept))
+        self.assertEqual(sorted(os.listdir(self.root)), ["fresh", "unstamped"])
+
     def test_a_link_in_the_store_is_not_followed(self):
         out = tempfile.mkdtemp(prefix="outside-")
         self.addCleanup(shutil.rmtree, out, True)

@@ -286,22 +286,14 @@ class WorkMixin:
             days = float(spec.get("older_days") or 0)
         except (TypeError, ValueError):
             days = 0
-        # ...and with `builds`, that project's build caches in every
-        # account's home as well (the Storage page's builds
-        # column, its Gradle home and out-of-tree build per account).
-        if project and spec.get("builds"):
-            home = storage.SESSION.get("home") or ""
-            if home:
-                targets += glob.glob(os.path.join(home, ".cache", "builderbot", "u", "*", "project", project)) + \
-                    glob.glob(os.path.join(home, "users", "*", ".cache", "builderbot", "u", "*", "project", project))
         n = 0
         real_root = os.path.realpath(root)
         for t in targets:
             if days > 0 and cache_age_days(t) < days:
                 continue
-            # Only a folder itself directly in the store (or a project's
-            # build cache under a home), never a link out of it.
-            if os.path.islink(t) or (t.startswith(root) and os.path.dirname(os.path.realpath(t)) != real_root):
+            # Only a folder itself directly in the store, never a link out
+            # of it.
+            if os.path.islink(t) or os.path.dirname(os.path.realpath(t)) != real_root:
                 job.say(f"skipped {t}: not a folder of the cache store's own\n")
                 continue
             if os.path.isdir(t):
@@ -309,9 +301,6 @@ class WorkMixin:
                 job.say(f"removed {t}\n")
                 n += 1
         job.say(f"cleared {n} director{'y' if n == 1 else 'ies'}\n")
-        if spec.get("measure"):
-            job.say("measuring the disks again for the Storage page\n")
-            storage.measure(self.state)
         self.hello()
         return "succeeded", 0
 
