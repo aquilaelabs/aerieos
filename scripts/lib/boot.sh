@@ -644,13 +644,17 @@ persist_android_downloads() {
 # file the account wrote, or something that writes where the account does.
 HOOKS_WITH_SECRETS=(35-publishing.sh)
 
+# The scripts this library is one of, where the helper it asks is: in the
+# image /opt/aerieos/scripts, root's own as this file is.
+BOOT_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
 # hook_approved DIR NAME: whether the hook NAME of the folder DIR may run at
 # this start: the image's own always, the state's as an administrator
 # approved it (root-hook check), and any at a start that is not root.
 hook_approved() {
     [ "$(id -u)" -ne 0 ] && return 0
     [ "$1" = /opt/aerieos/scripts/startup.d ] && return 0
-    /opt/aerieos/scripts/root-hook check "$2" >/dev/null 2>&1
+    bash "$BOOT_SCRIPTS/root-hook" check "$2" >/dev/null 2>&1
 }
 
 run_hooks() {

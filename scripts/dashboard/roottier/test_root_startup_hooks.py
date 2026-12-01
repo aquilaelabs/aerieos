@@ -10,7 +10,9 @@ import world
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.abspath(os.path.join(HERE, "..", ".."))
-HELPER = "/opt/aerieos/scripts/root-hook"
+# The tree's own helper, which is the one the tree's boot library asks: the
+# tier runs in whatever image is at hand, and that image's copy may be older.
+HELPER = os.path.join(SCRIPTS, "root-hook")
 
 
 class AtAStart(unittest.TestCase):
