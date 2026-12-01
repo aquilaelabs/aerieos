@@ -159,7 +159,7 @@ class WorkMixin:
             # here once it has gone up.
             if stp.get("upload") or stp.get("fetch"):
                 job.step(str(stp.get("name") or "shipping"))
-                st_, code = self.ship_step(job, stp, cdir)
+                st_, code = self.ship_step(job, stp, cdir, None if by_root else who)
                 if st_ != "succeeded":
                     job.outputs.append({"kind": "compose", "steps_done": done,
                                         "failed_at": stp.get("name")})
@@ -201,11 +201,13 @@ class WorkMixin:
         job.outputs.append({"kind": "compose", "steps_done": done})
         return "succeeded", 0
 
-    def ship_step(self, job, stp, cdir):
+    def ship_step(self, job, stp, cdir, who=None):
         """One half of shipping an image: `upload` sends a file under
         this job's compose directory to the controller and removes it here;
         `fetch` brings one down into it. The path never leaves the compose
-        directory, and the controller's verb is the only one either names."""
+        directory, and the controller's verb is the only one either names.
+        `who` is the account the directory is (nobody where it is root's
+        own): the file is written as it."""
         path = str(stp.get("upload") or stp.get("dest") or "").replace("{cdir}", cdir)
         real = os.path.realpath(path)
         if not real.startswith(os.path.realpath(cdir) + "/"):
@@ -239,7 +241,6 @@ class WorkMixin:
             job.say("sent, and removed here\n")
             return "succeeded", 0
         job.say(f"fetching {what} from the controller\n")
-        who = self.drop_privileges({})
         with fs_holds(who):
             code, _ = self.ctl.fetch(verb, real, timeout=int(stp.get("timeout") or 3600))
         if code != 200:

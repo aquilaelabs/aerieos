@@ -114,20 +114,33 @@ class Downloads(unittest.TestCase):
         job = type("Job", (), {"say": lambda self, t: said.append(t)})()
         cdir = self.w.folder("compose-app", WHO)
         planted(cdir, "data.tar.part", self.w.secret)
-        got = a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}, cdir)
+        got = a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}, cdir, WHO)
         self.assertEqual(got, ("failed", 75), said)
         self.assertEqual(self.w.intact(), "")
         os.remove(os.path.join(cdir, "data.tar.part"))
-        got = a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}, cdir)
+        got = a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}, cdir, WHO)
         self.assertEqual(got, ("succeeded", 0), said)
         st = os.lstat(os.path.join(cdir, "data.tar"))
         self.assertEqual((st.st_uid, st.st_gid), WHO)
         # ...and a path a link leads out of the folder by is refused before anything is asked.
         planted(cdir, "out.tar", self.w.secret)
         asked = len(self.served.gets)
-        self.assertEqual(a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/out.tar"}, cdir), ("failed", 78))
+        self.assertEqual(a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/out.tar"}, cdir, WHO), ("failed", 78))
         self.assertEqual(len(self.served.gets), asked)
         self.assertEqual(self.w.intact(), "")
+
+    def test_into_a_folder_that_is_roots_own_it_arrives_as_root(self):
+        # The controller's own machine: the compose folder is root's and
+        # closed to the job account, so the download into it is root's.
+        a = object.__new__(AGENT.Agent)
+        a.ctl, a.state = self.ctl, {"user": NAME}
+        said = []
+        job = type("Job", (), {"say": lambda self, t: said.append(t)})()
+        cdir = self.w.folder("compose-own", mode=0o700)
+        stp = {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}
+        self.assertEqual(a.ship_step(job, stp, cdir, WHO), ("failed", 75), "the account cannot write there")
+        self.assertEqual(a.ship_step(job, stp, cdir), ("succeeded", 0), said)
+        self.assertEqual(os.lstat(os.path.join(cdir, "data.tar")).st_uid, 0)
 
 
 class ComposeFiles(unittest.TestCase):
