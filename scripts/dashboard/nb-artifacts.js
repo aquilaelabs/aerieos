@@ -708,7 +708,8 @@ function nbArtVerSection(av, v){
     : (theirs != null && mine != null && theirs < mine)
       ? "this checkout is newer than the running build: it is not deployed yet"
       : "the running build and this checkout are different builds";
-  const newest = (art?.artifacts || [])[0];
+  // The newest build in dist/: a picture kept there is nothing shipped.
+  const newest = (art?.artifacts || []).find(a => a.kind !== "picture");
   const s = v.since || {};
   // Counts, no verdict. Roadmap items finished reads as a minor and fixes
   // alone read as a patch, but that judgment is the operator's: a

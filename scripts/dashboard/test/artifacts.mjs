@@ -332,6 +332,15 @@ await section("a script is a product, and one people read before they run it", a
      `...and so is a shipped installer with no extension, by its shebang (${kind('install')})`);
   ok(kind('firmware.bin') === 'file',
      `...while a binary is left alone (${kind('firmware.bin')})`);
+  // A picture somebody kept in dist/ under a folder of their own naming is
+  // listed as one, which is what keeps it from being named the build last shipped.
+  mkdirSync(`${DIR}/ws/alpha/dist/looks`, { recursive: true });
+  writeFileSync(`${DIR}/ws/alpha/dist/looks/row-phone.png`, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const withPic = await page.evaluate(async () => (await (await fetch('/api/artifacts?project=alpha')).json()).artifacts);
+  rmSync(`${DIR}/ws/alpha/dist/looks`, { recursive: true, force: true });
+  const pic = withPic.find(a => a.name === 'row-phone.png'), build = withPic.find(a => a.kind !== 'picture');
+  ok(pic?.kind === 'picture' && withPic[0]?.name === 'row-phone.png' && build && build.name !== 'row-phone.png',
+     `a picture in dist/ is a picture, and the newest build is the first that is not one (${pic?.kind}, newest ${withPic[0]?.name}, build ${build?.name})`);
   const viewable = await page.$$eval('.artrow:not(.job)', rs => rs.map(r => ({
     name: r.querySelector('b')?.textContent,
     view: !!r.querySelector('[data-artview]') })));

@@ -78,6 +78,10 @@ KINDS = {
     ".ipa": "ipa", ".deb": "deb", ".rpm": "rpm",
     ".exe": "exe", ".msi": "msi", ".dmg": "dmg", ".appimage": "appimage",
     ".sh": "script", ".bash": "script", ".zsh": "script", ".ps1": "script",
+    # What somebody looked with, kept in dist/ under a folder of their own
+    # naming: listed, and never taken for the build last shipped.
+    ".png": "picture", ".jpg": "picture", ".jpeg": "picture", ".webp": "picture", ".gif": "picture",
+    ".mp4": "picture", ".webm": "picture",
 }
 
 # How much of a script the View control will show. A shipped installer is a
