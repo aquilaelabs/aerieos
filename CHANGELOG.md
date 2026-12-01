@@ -36,6 +36,7 @@
 
 - An install updates from 0.9.0-dev.6645 or later. One older than that, from a release that no longer exists, is told at start to install fresh with a new /config, and nothing of it is changed (653d7a8)
 - A signing key or a kept git token still sealed in the format from before the vetted cipher is no longer opened: its row says so. Unlock it on 0.9.0-dev.6665 or earlier first, which seals it again in today's format, or import the key again (28bae42)
+- Your own startup hooks in config/startup.d stop running after this update until each is approved once under Controller settings, Startup hooks, where the Doctor also names the ones that wait. A container that is not started as root runs its hooks as before (49d63ea)
 
 ### Security
 
@@ -57,6 +58,7 @@
 - The key of a node's relay, which carries its terminals, file requests and VM screens, is kept in a folder only root reads on the node's own disk; it was in the data store, where the job account, and on a share that maps every account to one the session account, could read or replace it. Each node makes a new certificate when its agent updates, and the controller takes its fingerprint by itself (8ed5b4e)
 - Clearing a node's build caches removes folders of the cache store only: a flag of the job that nothing sent removed folders in accounts' homes as root (6ae41f6)
 - A terminal is opened for the one space its request names: a request naming several, or one whose space read differently once its node was taken off, was checked as one space and could be given a session token for another, which the node's own check then refused; the controller refuses it now (19c297d)
+- Every startup hook in config/startup.d runs only once an administrator has read and approved it, root or not: one that was not a root hook ran unapproved as the controller's account at the next start, whoever had put it there, and could have asked for a root hook's approval itself (49d63ea)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
