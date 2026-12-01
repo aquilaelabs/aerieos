@@ -28,6 +28,7 @@
 - Stopping the controller after its dashboard had been restarted once saves the open sessions and asks the dashboard to finish, where it waited to be killed (f4c4192)
 - A node's Agent log tab reads the log for a person with the Debug grant, where it always said the log could not be read (2649804)
 - An AerieOS machine whose address on its network changed keeps its own node: at every boot the node is pointed at the controller's address the machine has now, where it went on dialing the old one. The first boot also waits for a network that comes up late and enrolls on a network with no gateway (0e0b8d6)
+- An image or an instance's data shipped to the controller's own machine arrives: the fetch ran as the job account into a folder only root writes, and failed (cf01e6b)
 
 ### Upgrading
 
@@ -53,6 +54,7 @@
 - A node's agent sends a shipped image or an instance's data from the file it opened as the account the folder belongs to, never through a link put at its name after the check, where root could be made to send one of its own files to the controller (45592c0)
 - The key of a node's relay, which carries its terminals, file requests and VM screens, is kept in a folder only root reads on the node's own disk; it was in the data store, where the job account, and on a share that maps every account to one the session account, could read or replace it. Each node makes a new certificate when its agent updates, and the controller takes its fingerprint by itself (8ed5b4e)
 - Clearing a node's build caches removes folders of the cache store only: a flag of the job that nothing sent removed folders in accounts' homes as root (6ae41f6)
+- A terminal is opened for the one space its request names: a request naming several, or one whose space read differently once its node was taken off, was checked as one space and could be given a session token for another, which the node's own check then refused; the controller refuses it now (19c297d)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
