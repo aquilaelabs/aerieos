@@ -309,12 +309,32 @@ host's permit, or waits on the bell for a person's answer. So each session
 starts with its agent told, in the agent's own words, that these need no
 asking, and the answer is the controller's alone.
 
-Which commands: `aerie` followed by `version`, `changelog`,
-`roadmap`, `bug`, `rules`, `design`, `wiki`, `memory`, `report`, `git`,
-`forge`, `devapp`, `container`, `vm`, `tool`, `sign`, `pc`, `root`, `phone`,
-`settings` or `tidy`. Never the whole command: `aerie run`, `build`, `test`,
-`emu` and `gpu run` run a command of the session's own, which the agent's
-check judges as it would the command typed bare.
+Which commands, in two kinds. The ones the controller decides: `aerie`
+followed by `version`, `changelog`, `roadmap`, `bug`, `rules`, `design`,
+`wiki`, `memory`, `report`, `git`, `forge`, `devapp`, `container`, `vm`,
+`k8s`, `discord`, `tool`, `sign`, `pc`, `root`, `phone`, `settings` or
+`tidy`. And the ones that only read, or run a program AerieOS or the space
+names rather than one the session does: `status`, `help`, `catchup`,
+`preamble`, `brief`, `history`, `projects`, `work`, `map`, `drift`, `jobs`,
+`logs`, `ci-log`, `ci-labels`, `diag`, `doctor`, `node`, `nodes`,
+`toolchains`, `transcripts`, `findings`, `router-key`, `proc`, `lint`,
+`build`, `test`, `emu`, `capture shot` (with `browsers`, `devices`, `ls` and
+`prune`), `dashboard test` (with `status` and `trace`) and every `tests`
+verb but `probe`. An agent that asked at each of these the first time it
+met it asked a person dozens of times for what nobody would refuse.
+
+Codex CLI reads every rules file under the account's `.codex/rules`, and
+judges a line with a redirect, a substitution or a variable in it whole
+rather than by its commands, so `aerie status 2>&1` is asked about where
+`aerie status` and `aerie status | head` are not; the briefing tells every
+session to pipe a reading verb and never redirect it.
+
+Never the whole command. What runs a command or a script of the session's
+own choosing is left to the agent's check, as it would be typed bare:
+`aerie run`, `gpu run`, `shell`, `tests probe`, `capture reel` (which can
+carry a script that drives the page) and `browser`; so are an account's own
+doors (`login`, `token`, `users`), and `-p`, which can stand in front of any
+of them.
 
 How each is told is its manifest's `allow` (the table in `agents.py` for the
 agents AerieOS ships, a pack's `agent.allow` for one a pack brings,

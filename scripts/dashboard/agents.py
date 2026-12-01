@@ -238,13 +238,44 @@ IDS = tuple(_BY_ID)
 # waits for a person's answer on the bell. So an agent is told, in its own
 # words, that these need no asking, and the answer is the controller's alone.
 #
-# Only the verbs the controller decides. What runs a command of the
-# session's own (`aerie run`, `build`, `test`, `emu`, `gpu run`) is left to
-# the agent's check, as that command would be if it were typed bare.
+# The verbs the controller decides by a dial, a rule or a person's answer.
 OWN_VERBS = ("version", "changelog", "roadmap", "bug", "rules", "design", "wiki", "memory", "report",
              "git", "forge", "devapp", "container", "vm", "k8s", "discord", "tool", "sign", "pc", "root", "phone",
              "settings", "tidy")
+# Beside them, what only reads, and what runs a program AerieOS or the space
+# names rather than one the session does (the space's build and test
+# commands, the linters, the emulator, a picture of a page): an agent that
+# asked at each of these the first time it met it asked a person thirty
+# times for what nobody would refuse. A verb, or a verb with its sub-verb
+# where one of its sub-verbs is left out.
+READ_VERBS = (("status",), ("help",), ("catchup",), ("preamble",), ("brief",), ("history",), ("projects",), ("work",),
+              ("map",), ("drift",), ("jobs",), ("logs",), ("ci-log",), ("ci-labels",), ("diag",), ("doctor",),
+              ("node",), ("nodes",), ("toolchains",), ("transcripts",), ("findings",), ("router-key",), ("proc",),
+              ("lint",), ("build",), ("test",), ("emu",),
+              ("capture", "shot"), ("capture", "browsers"), ("capture", "devices"), ("capture", "ls"), ("capture", "prune"),
+              ("dashboard", "test"), ("dashboard", "status"), ("dashboard", "trace"),
+              *(("tests", sub) for sub in ("run", "unit", "preflight", "keep", "coverage", "last", "log", "bisect", "flakes",
+                                           "root", "lab", "projection", "accept", "show", "note", "describe", "ingest",
+                                           "drift", "flagged")))
+# Left to the agent's own check, as the command would be if it were typed
+# bare: what runs a command or a script of the session's own choosing
+# (`aerie run`, `gpu run`, `shell`, `tests probe`, `capture reel` with its
+# drive script, `browser`), an account's own doors (`login`, `token`,
+# `users`), and `-p`, which can stand in front of any of them.
 OWN_NAMES = ("aerie",)
+
+
+def own_patterns():
+    """Every command an agent need not ask about, as its first words: a
+    pattern each, ("aerie", "roadmap") or ("aerie", "tests", "run")."""
+    return [(name, *words) for name in OWN_NAMES
+            for words in (*((v,) for v in OWN_VERBS), *READ_VERBS)]
+
+
+def own_command(words):
+    """Whether a command's words begin with one of those patterns."""
+    words = tuple(words)
+    return any(words[:len(p)] == p for p in own_patterns())
 # How an agent takes the list, which its row here or its pack's manifest
 # says (agent.allow): a rule in the settings file its session starts with
 # (Claude Code), an option repeated on its command line (Grok, Copilot), a
@@ -300,16 +331,13 @@ def allow_plan(agent_id, spec=None):
     plan = {"settings": [], "args": [], "file": None}
     if not spec or spec["how"] == "hook":
         return plan
-    rules = []
-    for name in OWN_NAMES:
-        for verb in OWN_VERBS:
-            rules.append(spec["rule"].replace("{cmd}", f"{name} {verb}").replace("{argv}", json.dumps([name, verb])))
+    rules = [spec["rule"].replace("{cmd}", " ".join(p)).replace("{argv}", json.dumps(list(p))) for p in own_patterns()]
     if spec["how"] == "settings":
         plan["settings"] = rules
     elif spec["how"] == "flag":
         plan["args"] = [x for r in rules for x in (spec["flag"], r)]
     elif spec["how"] == "rules-file":
-        head = "# Written by AerieOS at each session's start: the aerie verbs its controller decides need no asking here.\n"
+        head = "# Written by AerieOS at each session's start: the aerie verbs that need no asking here.\n"
         plan["file"] = {"path": spec["file"], "text": head + "\n".join(rules) + "\n"}
     return plan
 

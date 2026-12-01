@@ -645,8 +645,10 @@ sleep 60
          `...its guards are Codex's own hooks, written into the account's hooks.json (${Object.keys(hk.hooks || {}).join(', ')})`);
       // ...and what it need not ask about is its own rules file.
       const cxRules = existsSync(join(HOMEDIR, '.codex', 'rules', 'aerieos.rules')) ? readFileSync(join(HOMEDIR, '.codex', 'rules', 'aerieos.rules'), 'utf8') : '';
-      ok(cxRules.includes('prefix_rule(pattern=["aerie", "version"], decision="allow")') && !/"run"|"build"/.test(cxRules),
-         `...the aerie verbs the controller decides are allowed in Codex's rules file (${cxRules.split('\n').length} lines)`);
+      ok(cxRules.includes('prefix_rule(pattern=["aerie", "version"], decision="allow")')
+         && cxRules.includes('prefix_rule(pattern=["aerie", "status"], decision="allow")')
+         && !/\["aerie", "(run|gpu|shell|browser|-p)"|"probe"/.test(cxRules),
+         `...the aerie verbs that need no asking are allowed in Codex's rules file, and none that runs a command of the session's own (${cxRules.split('\n').length} lines)`);
       const cxRun = readFileSync(join(HOMEDIR, '.cache', 'builderbot', 'u', ownerUid, 'project', proj, 'codex-run.sh'), 'utf8');
       ok(/export BB_AGENT=codex/.test(cxRun) && /export BB_AGENT_WHO=/.test(cxRun),
          '...and the launcher names the agent and the account its hooks act for');
@@ -730,8 +732,9 @@ sleep 60
       ok(alive(`copilot-${proj}`) && cp[0] === '--no-auto-update',
          `signed in, a Copilot session starts, its own updater off (${cp.slice(0, 1).join(' ')})`);
       const cpa = cp.indexOf('shell(aerie version:*)');
-      ok(cpa > 0 && cp[cpa - 1] === '--allow-tool' && !cp.some(a => /shell\(aerie (run|build)\b/.test(a)),
-         `...told with its own option that the aerie verbs the controller decides need no asking (${cp.filter(a => a === '--allow-tool').length} rules)`);
+      ok(cpa > 0 && cp[cpa - 1] === '--allow-tool' && cp.includes('shell(aerie status:*)')
+         && !cp.some(a => /shell\(aerie (run|gpu|shell|browser|-p)\b|shell\(aerie tests probe\b/.test(a)),
+         `...told with its own option which aerie verbs need no asking, the reading ones among them (${cp.filter(a => a === '--allow-tool').length} rules)`);
       const rcp = await respawn('copilot');
       ok(rcp.includes('--continue'), `...and a respawn continues Copilot's newest session (${rcp.slice(-3).join(' ')})`);
       const cph = existsSync(join(HOMEDIR, '.copilot', 'hooks', 'builderbot.json'))
@@ -908,9 +911,10 @@ sleep 60
     // the session's own is.
     const allow = scope.permissions.allow || [];
     ok(allow.includes('Bash(aerie version *)') && allow.includes('Bash(aerie roadmap *)') && allow.includes('Bash(aerie git *)')
+       && allow.includes('Bash(aerie status *)') && allow.includes('Bash(aerie tests run *)')
        && !allow.some(r => r.startsWith('Bash(bb '))
-       && !allow.some(r => /aerie (run|build|test|emu|gpu)\b/.test(r)) && !allow.includes('Bash(aerie *)'),
-       `the settings allow the aerie verbs the controller decides, and no verb that runs a command (${allow.length} rules)`);
+       && !allow.some(r => /aerie (run|gpu|shell|browser|-p)\b|aerie tests (probe|\*)|aerie capture (reel|\*)/.test(r)) && !allow.includes('Bash(aerie *)'),
+       `the settings allow the aerie verbs that need no asking, the reading ones among them, and none that runs a command of the session's own (${allow.length} rules)`);
     ok(deny.includes(`Edit(${src}/**)`),
        '...with the space directory itself denied to it, being another tree');
     ok(!deny.includes(`Edit(${wt}/**)`),

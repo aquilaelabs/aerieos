@@ -678,12 +678,13 @@ claude_scope() {
                --argjson allow "$(python3 "$hooks/bb-agent-hook" --allow claude 2>/dev/null | jq -c '.settings // []' 2>/dev/null || echo '[]')" \
                --arg mem "$HOME/.claude/projects/$(tree_slug "$here")/memory" '
            {permissions: {
-              # The aerie verbs the controller decides (agents.OWN_VERBS):
-              # checked there against what the space lets its agents do, or
-              # waiting on an answer from a person, so the check Claude Code
-              # has of its own does not judge them a second time, differently
-              # from one day to the next. (No apostrophe in this block: it
-              # sits inside a quoted jq program.)
+              # The aerie verbs an agent need not ask about
+              # (agents.own_patterns): the ones the controller checks against
+              # what the space lets its agents do or holds for an answer from
+              # a person, and the ones that only read, so the check Claude
+              # Code has of its own does not judge them a second time,
+              # differently from one day to the next. (No apostrophe in this
+              # block: it sits inside a quoted jq program.)
               allow: $allow,
               # The memory of the project, which Claude Code keeps outside
               # its tree: a session asked the person to approve reading the

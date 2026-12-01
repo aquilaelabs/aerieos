@@ -834,9 +834,9 @@ _SHELL_ACTS = re.compile(r"[$`\\\n\r]")
 
 
 def own_verb(cmd):
-    """Whether a command is one aerie verb the controller decides, typed
-    alone (agents.OWN_VERBS): nothing a shell would expand, join or send
-    elsewhere, so approving it approves that verb and nothing beside it."""
+    """Whether a command is one aerie verb an agent need not ask about,
+    typed alone (agents.own_patterns): nothing a shell would expand, join or
+    send elsewhere, so approving it approves that verb and nothing beside it."""
     cmd = str(cmd or "").strip()
     if not cmd or _SHELL_ACTS.search(cmd):
         return False
@@ -850,7 +850,7 @@ def own_verb(cmd):
         return False
     sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
     import agents                                               # noqa: PLC0415 (beside this file)
-    return words[0] in agents.OWN_NAMES and words[1] in agents.OWN_VERBS
+    return agents.own_command(words)
 
 
 def _answer(pack, event, kind, **words):
