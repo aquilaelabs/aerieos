@@ -5,6 +5,9 @@
 ### Added
 
 - The ISO installs AerieOS: booted on a machine with a screen, its Install entry shows one page there that asks which disk AerieOS goes on, lays it out and restarts the machine; the page is served to that screen alone, and a machine with no screen is installed from the console as before (7f02c45, a991341)
+- Link to a git host and New space's clone offer the tokens you already keep for that host: the ones the host says reach the repository are listed, the first picked, and nothing is typed again; Use another token is always there, so a token that works can still be replaced (aae0c7f)
+- Link to a git host takes a repository that already holds the space's history, so a space can go back to a repository it came from: at the same commit nothing is pushed, behind it the missing commits are pushed, ahead of it or moved apart the remote is set and you pull or merge first; a repository with no commit in common is refused, and nothing is ever forced or replaced (aae0c7f)
+- A space cloned without push rights can be given them: Allow pushes in its Repository section takes a token you keep, one typed, or a deploy key, and tries it against the repository first with a push that sends nothing (aae0c7f)
 
 ### Changed
 
@@ -12,6 +15,7 @@
 - An install's weekly check-in comes a week after the last, half a day either way, and the site keeps the day of it, not the second (fb8cad9)
 - The VMs page follows the node picked in the Containers group's header, with its state beside it, as the Containers page does, and a space's VMs view in its notebook has Cards and List and says the node its VMs are on (1f979ca)
 - The node picked in the header carries across Machines, Build and Containers and stays picked from tab to tab: every node is offered on every page, and a page whose feature the node lacks says so instead of switching to another node (86d27b6)
+- A bare-metal update that did not come up and went back is counted once, as the appliance's is, when Count this install is on (e397d05)
 
 ### Removed
 
@@ -42,6 +46,8 @@
 - A node's agent holds every space name and file path its controller sends to the node's own workspace, so a controller that was taken over cannot have root on the node make or hand over a folder outside it (e19abf1)
 - Linking, unlinking, moving a remote's address, switching a space's credential and testing its access no longer run git in the space's own tree: a session of the space could have had the controller run a program, or send a person's check to another address, through the tree's own git config (a72735b, 69b6100)
 - A version read, a bump from the notebook, a release and a dev instance's build no longer run git in a space's own tree as the dashboard: a session of the space could have had a program run there through the tree's own git config, hooks or filters (6d2cbbf)
+- Ending a session from the page ends the token it held when it was your last session on that space, where a copy of the token went on working for its remaining hours (e7bd962)
+- The files AerieOS keeps under the shared temporary folder (a kept test fixture's address, the capture scratch, a session's folder on a machine with no home) are in a folder only your own user can write, and one somebody else put there first is refused; another user of the machine could have planted them (d2bf4b6)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
