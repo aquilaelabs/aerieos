@@ -40,6 +40,7 @@ import time
 _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.append(_here)
+import owndir  # noqa: E402
 from say import die  # noqa: E402
 
 FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -80,12 +81,21 @@ def scratch(name):
     else /tmp/bb-capture-UID), never in dist/ on the share, which lists
     what ships. Made empty: a capture made again under the same name
     starts over."""
-    base = os.environ.get("BB_CAPTURE_SCRATCH") or os.path.join(
-        os.environ.get("TMPDIR") or "/tmp", f"bb-capture-{os.getuid()}")
-    d = os.path.join(base, name)
+    d = os.path.join(scratch_base(), name)
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d)
     return d
+
+
+def scratch_base():
+    """Where captures' working files go: BB_CAPTURE_SCRATCH where the
+    operator named one, else a folder of this user's own under the
+    temporary folder (owndir.own_dir: made 0700, and refused where it is
+    a link or another user's, since what is in it is deleted by name)."""
+    named = os.environ.get("BB_CAPTURE_SCRATCH")
+    if named:
+        return named
+    return owndir.own_dir(os.path.join(os.environ.get("TMPDIR") or "/tmp", f"bb-capture-{os.getuid()}"))
 
 
 # ---- what is under dist/: the captures, and their sweep -------------------------
@@ -149,8 +159,7 @@ def remove(c):
     is deleted (report 42: the work stayed behind)."""
     if c["kind"] == "reel":
         work = str(record_of(os.path.join(c["file"], "frames.json")).get("work") or "")
-        base = os.path.realpath(os.environ.get("BB_CAPTURE_SCRATCH") or os.path.join(
-            os.environ.get("TMPDIR") or "/tmp", f"bb-capture-{os.getuid()}"))
+        base = os.path.realpath(scratch_base())
         if work and os.path.dirname(os.path.realpath(work)) == base and os.path.isdir(work):
             shutil.rmtree(work, ignore_errors=True)
         shutil.rmtree(c["file"], ignore_errors=True)

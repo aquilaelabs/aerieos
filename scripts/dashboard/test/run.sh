@@ -119,7 +119,17 @@ PW_BROWSERS="$(bash "$HERE/../../aerie" capture shot --print-browsers-path 2>/de
 # .html are copied over before every attached run, since the server reads
 # those per request. The whole suite is refused here: it wants a clean
 # world per file, which is what the ordinary run gives it.
-KEEPF="${TMPDIR:-/tmp}/bb-suite.keep"
+# The file is sourced, so it is kept in a folder only this user writes
+# (bb_keep_file in common.sh says the same path): made 0700, and a run is
+# refused where that name is a link, a file, or another user's folder.
+KEEPD="${TMPDIR:-/tmp}/bb-suite-${UID:-$(id -u)}"
+[ -L "$KEEPD" ] || [ -d "$KEEPD" ] || mkdir -m 700 "$KEEPD" 2>/dev/null || true
+if [ -L "$KEEPD" ] || [ ! -d "$KEEPD" ] || [ ! -O "$KEEPD" ]; then
+    echo "[dashboard-test] $KEEPD is not this user's own folder (a link, a file, or another user's): remove it and run again" >&2
+    exit 1
+fi
+chmod 700 "$KEEPD"
+KEEPF="$KEEPD/keep"
 # A worker never attaches: its parent decided that a fresh world per file is
 # what this run gets, and one kept world cannot be three workers' worlds. Nor
 # does a house rule's check or the pre-push gate (BB_TEST_FRESH): a

@@ -2898,8 +2898,11 @@ cmd_tests() {
     # between runs; `aerie tests keep` again for a clean world.
     if [ "${1:-}" = keep ]; then
         shift
-        local keepf="${TMPDIR:-/tmp}/bb-suite.keep" here="${BB_REPO:-$PWD}/scripts/dashboard/test/run.sh"
-        local keeplog="${TMPDIR:-/tmp}/bb-suite.keep.log"
+        # Sourced below, so kept in a folder of this user's own (bb_keep_file).
+        bb_keep_file || die "${TMPDIR:-/tmp}/bb-suite-${UID:-$(id -u)} is not this user's own folder (a link, a file, or another user's): remove it"
+        # shellcheck disable=SC2154 # _bb_keep is bb_keep_file's answer (common.sh)
+        local keepf="$_bb_keep" here="${BB_REPO:-$PWD}/scripts/dashboard/test/run.sh"
+        local keeplog="$_bb_keep.log"
         case "${1:-}" in
             stop)
                 [ -f "$keepf" ] || die "no fixture is kept"
@@ -5213,7 +5216,7 @@ cmd_dashboard() {
             # a kept fixture is this machine's, so a run attaching to one
             # stays here.
             local tproj; tproj="$(project_here 2>/dev/null || true)"
-            if [ -n "$tproj" ] && [ ! -f "${TMPDIR:-/tmp}/bb-suite.keep" ] && tests_go_away "$tproj"; then
+            if [ -n "$tproj" ] && { ! bb_keep_file || [ ! -f "$_bb_keep" ]; } && tests_go_away "$tproj"; then
                 tests_away_run "$tproj" "$@"; return
             fi
             exec bash "$here" "$@"

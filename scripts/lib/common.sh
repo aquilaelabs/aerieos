@@ -63,7 +63,39 @@ on_node() {
 # no process for it.
 bb_scope_dir() {
     local base="${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}" who="${2-${BB_ACCOUNT_UID:-}}"
-    _bb_scope="${base:-/tmp/bb-scope-${UID:-$(id -u)}}/builderbot/u/${who:-_none}/project/$1"
+    if [ -z "$base" ]; then
+        # No home: a folder at a name anybody can guess, so held as this
+        # user's own, and a path nothing is at where it is not.
+        base="/tmp/bb-scope-${UID:-$(id -u)}"
+        bb_own_dir "$base" || { warn "$base is not this user's own folder (a link, a file, or another user's): remove it"; base="/nonexistent/bb-scope-refused"; }
+    fi
+    _bb_scope="$base/builderbot/u/${who:-_none}/project/$1"
+}
+
+# bb_own_dir DIR - DIR as a folder only this user writes, for what is kept
+# at a path under the shared temporary folder that is known in advance: a
+# name anybody can guess is a name anybody can put a link or a folder of
+# their own at first. Made 0700 where it is not there; refused (1) where it
+# is a link, not a folder, or another user's. In a sticky folder nobody
+# else can swap a folder this user owns, so the check holds while it does.
+# owndir.own_dir is Python's.
+bb_own_dir() {
+    local d="$1"
+    [ -L "$d" ] && return 1
+    [ -d "$d" ] || mkdir -m 700 "$d" 2>/dev/null || [ -d "$d" ] || return 1
+    [ ! -L "$d" ] && [ -d "$d" ] && [ -O "$d" ] || return 1
+    chmod 700 "$d" 2>/dev/null
+}
+
+# bb_keep_file - the kept test fixture's file into _bb_keep. The file is
+# sourced by whoever attaches to the fixture, so it lives in a folder of
+# this user's own (bb_own_dir); 1, with _bb_keep empty, where that folder
+# is somebody else's.
+bb_keep_file() {
+    local d="${TMPDIR:-/tmp}/bb-suite-${UID:-$(id -u)}"
+    _bb_keep=""
+    bb_own_dir "$d" || return 1
+    _bb_keep="$d/keep"
 }
 
 log()  { printf '[builderbot] %s\n'      "$*"; }

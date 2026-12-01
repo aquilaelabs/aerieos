@@ -26,6 +26,7 @@ import fcntl
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -99,10 +100,41 @@ def gb(mb):
     return f"{mb / 1024:.1f} GB"
 
 
+def _shared_file(path):
+    """A file every account's sessions share, opened as itself: it sits in
+    a folder all of them write, so a link put at its name is refused
+    (O_NOFOLLOW) rather than followed to somebody's file, and so is
+    anything that is not a plain file with one name. Open to all by the
+    file itself, never by its name."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o666)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise OSError(f"{path} is not a plain file of its own")
+        if st.st_uid == os.geteuid():
+            os.fchmod(fd, 0o666)  # another account's session opens it too
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _open_lock():
+    return _shared_file(LOCK)
+
+
+def _write_note(note):
+    """Who holds the card, for another session to read."""
+    fd = _shared_file(NOTE)
+    os.ftruncate(fd, 0)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(note, f)
+
+
 def holder():
     """Who holds the lease now, in words, or "" when nobody does."""
     try:
-        fd = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o666)
+        fd = _open_lock()
     except OSError:
         return ""
     try:
@@ -183,13 +215,9 @@ def run(argv):
     if mem and mem > s["total"]:
         die(f"{mem} MB is more than the card has ({s['total']} MB)")
     try:
-        fd = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o666)
+        fd = _open_lock()
     except OSError as e:
         die(f"could not open the card's lock at {LOCK}: {e}")
-    try:
-        os.chmod(LOCK, 0o666)     # another account's session opens it too
-    except OSError:
-        pass                      # somebody else's file, already open to all
     until = time.time() + wait
     said = False
     while True:
@@ -213,10 +241,8 @@ def run(argv):
                 said = True
             time.sleep(5)
         try:
-            with open(NOTE, "w", encoding="utf-8") as f:
-                json.dump({"project": os.environ.get("BB_PROJECT") or os.path.basename(os.getcwd()),
-                           "since": int(time.time()), "cmd": " ".join(cmd)[:200]}, f)
-            os.chmod(NOTE, 0o666)
+            _write_note({"project": os.environ.get("BB_PROJECT") or os.path.basename(os.getcwd()),
+                         "since": int(time.time()), "cmd": " ".join(cmd)[:200]})
         except OSError:
             pass
         try:
