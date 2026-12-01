@@ -139,6 +139,10 @@ ROOT_BUNDLE_DIR = os.environ.get("BUILDERBOT_ROOT_BUNDLE", "/usr/local/lib/build
 # account's on the documented one, and a key written there was a session's to
 # read while the job ran. Root's, 0711, each job's folder its account's, 0700.
 SIGN_WORK = os.environ.get("BUILDERBOT_SIGN_WORK", "/run/builderbot/sign")
+# Where a root agent keeps the relay's certificate and key: root's, 0700, on
+# the node's own disk. In the data store the key was the job account's to
+# read or replace, and with it every terminal the controller opens here.
+RELAY_KEYS = os.environ.get("BUILDERBOT_RELAY_KEYS", VAR + "/agent/relay")
 ROOT_TOOLS = ("nodes/provision-linux.sh", "nodes/bb-session", "nodes/bb-netcut")
 # The list of every file a release ships in the bundle, a line each with its
 # sha256, and the release's signature over that list's digest, as the bundle

@@ -11,18 +11,20 @@ this node's own token, which both ends hold and nothing else does. The
 browser's noVNC speaks RFB over it; nothing here reads what passes.
 """
 import base64
+import contextlib
 import hashlib
 import hmac
 import os
 import select
 import socket
+import stat
 import struct
 import threading
 import time
 import urllib.parse
 
 from . import files, relaytls, term, vmhw
-from .base import RELAY, SCREEN_PORT, _run, log, log_once
+from .base import RELAY, RELAY_KEYS, SCREEN_PORT, _run, log, log_once, open_dir, rm_at
 from .names import VAR
 from .vms import DOMAIN_RE, VIRSH
 
@@ -256,8 +258,12 @@ class ScreenRelay:
         with self.securing:
             if self.tls is not None:
                 return
-            data = ((self.agent.state.get("stores") or {}).get("data")) or VAR + "/data"
-            crt, key, fp = relaytls.cert(os.path.join(data, "relay"))
+            try:
+                crt, key, fp = relaytls.cert(self.keys_folder())
+            except OSError as e:
+                RELAY["tls"] = ""
+                log_once("relay-tls", f"screen: the folder the relay's key is kept in could not be used ({e}), so the controller opens nothing here")
+                return
             if not fp:
                 RELAY["tls"] = ""
                 log_once("relay-tls", "screen: no certificate could be made (neither python's cryptography library nor "
@@ -270,6 +276,32 @@ class ScreenRelay:
                 log_once("relay-tls", f"screen: the relay's certificate could not be loaded ({e}), so the controller opens nothing here")
                 return
             RELAY["tls"] = fp
+
+    def keys_folder(self):
+        """Where the relay's certificate and key are kept: a folder of
+        root's own under the agent's, closed to everybody else, where the
+        agent is root. The data store is the job account's, and on a share
+        that maps every account to one the session account's too, so a pair
+        kept there was theirs to read or replace: one found there is removed,
+        never carried over, and the controller takes the new certificate's
+        fingerprint from the next hello. An agent that is not root keeps the
+        pair in its own data store, which is its account's as it is."""
+        data = ((self.agent.state.get("stores") or {}).get("data")) or VAR + "/data"
+        if not hasattr(os, "geteuid") or os.geteuid() != 0:
+            return os.path.join(data, "relay")
+        mine = RELAY_KEYS
+        os.makedirs(mine, mode=0o700, exist_ok=True)
+        st = os.lstat(mine)
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0:
+            raise OSError(f"{mine} is not a folder of root's own")
+        os.chmod(mine, 0o700)
+        with contextlib.suppress(OSError):
+            store = open_dir(data)
+            try:
+                rm_at(store, "relay")
+            finally:
+                os.close(store)
+        return mine
 
     def again(self):
         """The certificate asked for again where the listener is up with none."""

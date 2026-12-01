@@ -107,6 +107,32 @@ class Relay(unittest.TestCase):
                 mock.patch.object(relaytls.subprocess, "run", side_effect=OSError("no openssl")):
             self.assertEqual(relaytls.cert(os.path.join(self.d, "elsewhere")), ("", "", ""), "neither: no certificate")
 
+    def test_the_pair_is_never_written_through_a_link_nor_read_from_one(self):
+        d = os.path.join(self.d, "planted")
+        os.mkdir(d)
+        other = os.path.join(self.d, "somebody-elses")
+        with open(other, "w") as f:
+            f.write("as it was")
+        for name in ("relay.key.new", "relay.crt.new", "relay.key"):
+            os.symlink(other, os.path.join(d, name))
+        shutil.copyfile(self.crt, os.path.join(d, "relay.crt"))
+        crt, key, pin = relaytls.cert(d)
+        self.assertTrue(pin)
+        self.assertNotEqual(pin, self.pin, "a key that is a link is no key of this node's: a new pair")
+        for path in (crt, key):
+            st = os.lstat(path)
+            self.assertEqual((os.path.islink(path), st.st_mode & 0o777), (False, 0o600), path)
+        with open(other) as f:
+            self.assertEqual(f.read(), "as it was")
+        relaytls.server_context(crt, key)
+        self.assertEqual(sorted(os.listdir(d)), ["relay.crt", "relay.key"])
+
+    def test_an_agent_that_is_not_root_keeps_the_pair_in_its_own_data_store(self):
+        me = screen.ScreenRelay.__new__(screen.ScreenRelay)
+        me.agent = mock.Mock(state={"stores": {"data": os.path.join(self.d, "data")}})
+        with mock.patch.object(os, "geteuid", lambda: 1000):
+            self.assertEqual(me.keys_folder(), os.path.join(self.d, "data", "relay"))
+
     def test_a_signed_request_is_served_over_tls_and_once(self):
         # Signed, with a value of its own: past the checks (no terminal programs here, so it says that).
         req = self.term_request(nonce="aa11")

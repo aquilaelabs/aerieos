@@ -186,6 +186,58 @@ class Downloads(unittest.TestCase):
         self.assertEqual(os.lstat(os.path.join(cdir, "data.tar")).st_uid, 0)
 
 
+class RelayKeys(unittest.TestCase):
+    """screen.keys_folder: the relay's certificate and key in a folder of
+    root's own, and what the data store held under their name removed
+    without following a link the store's account left there."""
+
+    def setUp(self):
+        self.w = world.World(self)
+        self.screen = AGENT.module("screen")
+        self.data = self.w.folder("data", WHO)
+        self.mine = os.path.join(self.w.top, "agent", "relay")
+        patch = mock.patch.object(self.screen, "RELAY_KEYS", self.mine)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.relay = object.__new__(self.screen.ScreenRelay)
+        self.relay.agent = type("A", (), {"state": {"stores": {"data": self.data}}})()
+
+    def test_the_pair_is_made_where_only_root_reads_and_the_stores_is_gone(self):
+        old = os.path.join(self.data, "relay")
+        os.mkdir(old)
+        for name in ("relay.key", "relay.crt"):
+            with open(os.path.join(old, name), "w") as f:
+                f.write("a pair the account could read\n")
+        self.assertEqual(self.relay.keys_folder(), self.mine)
+        st = os.lstat(self.mine)
+        self.assertEqual((st.st_uid, st.st_mode & 0o777), (0, 0o700))
+        self.assertFalse(os.path.lexists(old))
+        crt, key, pin = self.screen.relaytls.cert(self.mine)
+        if pin:       # a machine with neither the library nor openssl makes none
+            st = os.lstat(key)
+            self.assertEqual((st.st_uid, st.st_mode & 0o777), (0, 0o600))
+
+    def test_a_link_at_the_stores_name_takes_nothing_of_roots_with_it(self):
+        with open(os.path.join(self.w.vault, "relay.key"), "w") as f:
+            f.write(world.SECRET)
+        planted(self.data, "relay", self.w.vault)
+        self.assertEqual(self.relay.keys_folder(), self.mine)
+        self.assertEqual(os.listdir(self.w.vault), ["relay.key"], "what the link led to is as it was")
+        self.assertFalse(os.path.lexists(os.path.join(self.data, "relay")), "and the link itself is gone")
+
+    def test_a_folder_that_is_not_roots_own_is_refused(self):
+        os.makedirs(os.path.dirname(self.mine))
+        os.mkdir(self.mine)
+        os.chown(self.mine, *WHO)
+        with self.assertRaises(OSError):
+            self.relay.keys_folder()
+        os.rmdir(self.mine)
+        planted(os.path.dirname(self.mine), "relay", self.w.vault)
+        with self.assertRaises(OSError):
+            self.relay.keys_folder()
+        self.assertEqual(self.w.intact(), "")
+
+
 class ComposeFiles(unittest.TestCase):
     def test_a_compose_file_is_written_as_the_job_account(self):
         # work.compose writes the controller's compose file and env into the
