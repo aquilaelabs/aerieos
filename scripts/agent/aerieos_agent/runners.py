@@ -26,6 +26,7 @@ from .base import (
     log,
     meminfo,
     oom_first,
+    safe_extract,
 )
 from .toolchains import ci_log_dir, runner_env_text
 
@@ -554,10 +555,7 @@ class RunnersMixin:
                     code = self._runner_fetch(job, cfg.get("pin"), tar_path, "GitHub's runner")
                 if not code:
                     with tarfile.open(tar_path) as tar:
-                        if hasattr(tarfile, "data_filter"):
-                            tar.extractall(d, filter="data")
-                        else:
-                            tar.extractall(d)
+                        safe_extract(tar, d)
                     os.remove(tar_path)
             if code:
                 # Nothing was taken: the folder made for it goes too.

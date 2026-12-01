@@ -2,6 +2,7 @@
 import contextlib
 import glob
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -14,7 +15,7 @@ import threading
 import time
 from . import release
 from .base import (BUNDLE_LIST, BUNDLE_SIG, LIST_MOST, REFUSED, REFUSED_MOST, ROOT_BUNDLE_DIR, ROOT_TOOLS, TOOLS_DIR,
-                   dir_at, fs_holds, give_fd, hello_again, log, open_dir, rm_at, write_at)
+                   dir_at, fs_holds, give_fd, hello_again, log, open_dir, rm_at, safe_extract, write_at)
 from .stores import dir_bytes, load_state, tc_root
 
 
@@ -36,8 +37,7 @@ _UNPACK = threading.Lock()
 # name its arguments. Beside itself first and renamed, so a folder of that
 # name is a whole bundle; `.bb/current` pointed at it either way. It prints
 # "unpacked" when it unpacked one.
-_STORE_UNPACK = r"""
-import os, shutil, sys, tarfile
+_STORE_UNPACK = "import os, shutil, sys, tarfile\n\n\n" + inspect.getsource(safe_extract) + r"""
 bbdir, name = sys.argv[1], sys.argv[2]
 os.umask(0o022)
 into = os.path.join(bbdir, name)
@@ -45,10 +45,7 @@ if not os.path.isdir(into):
     new = into + ".new"
     shutil.rmtree(new, ignore_errors=True)
     with tarfile.open(fileobj=sys.stdin.buffer, mode="r|*") as tar:
-        if hasattr(tarfile, "data_filter"):
-            tar.extractall(new, filter="data")
-        else:
-            tar.extractall(new)
+        safe_extract(tar, new)
     os.chmod(os.path.join(new, "scripts", "aerie"), 0o755)
     for x in ("bb-tty", "bb-work-note", "bb-prompt-relay"):
         try:
@@ -294,16 +291,8 @@ class WorkspaceMixin:
             with tar_file:
                 self._job_folder(data, jid, project, who)
                 with fs_holds(who), tarfile.open(fileobj=tar_file) as tar:
-                    # Python 3.12's filter refuses paths that escape the target;
-                    # older interpreters get the members checked by hand.
-                    if hasattr(tarfile, "data_filter"):
-                        tar.extractall(ws, filter="data")
-                    else:
-                        for m in tar.getmembers():
-                            if m.name.startswith("/") or ".." in m.name.split("/"):
-                                raise RuntimeError(f"snapshot member escapes the workspace: {m.name}")
-                        tar.extractall(ws)
-        except (OSError, tarfile.TarError, RuntimeError) as e:
+                    safe_extract(tar, ws)
+        except (OSError, tarfile.TarError) as e:
             # A disk that filled, or a machine that cannot do an account's
             # file work: said as what it was, and the half of a workspace it
             # left is taken away rather than kept with nothing to name it.
@@ -805,10 +794,7 @@ class WorkspaceMixin:
                 tmp = into + ".new"
                 shutil.rmtree(tmp, ignore_errors=True)
                 with tarfile.open(tar_path) as tar:
-                    if hasattr(tarfile, "data_filter"):
-                        tar.extractall(tmp, filter="data")
-                    else:
-                        tar.extractall(tmp)
+                    safe_extract(tar, tmp)
                 for d, dirs, files in os.walk(tmp):
                     for x in [d] + [os.path.join(d, f) for f in dirs + files]:
                         if os.path.islink(x):

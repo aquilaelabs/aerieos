@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 from . import names
@@ -1227,6 +1228,43 @@ def fs_holds(who):
     if not _fs_answer(ids):
         raise NotHeld("file work in the account's folder is refused: this machine could not do it as the account")
     return acting_as(ids)
+
+
+# -- a tar unpacked into a folder and nowhere else ------------------------------
+
+
+def safe_extract(tar, into):
+    """Every member of the open `tar` unpacked under the folder `into` and
+    nowhere else, the one way the agent unpacks one: by tarfile's own data
+    filter where this Python has it; where it has none, member by member,
+    each checked against what is on disk by then, and the unpack stopped
+    with tarfile.TarError at a name or a link's target that leaves the
+    folder, or at what is neither a file, a folder nor a link. No member
+    keeps an owner or a mode bit beyond rwxr-xr-x from the tar there. It
+    reads a tar that is a stream as it reads a file. The store's unpack
+    script carries this text (workspace._STORE_UNPACK), so it names nothing
+    but os and tarfile."""
+    if hasattr(tarfile, "data_filter"):
+        tar.extractall(into, filter="data")
+        return
+    top = os.path.realpath(into)
+
+    def inside(path):
+        real = os.path.realpath(path)
+        return real == top or real.startswith(top + os.sep)
+    for m in tar:
+        if m.name.startswith("/") or ".." in m.name.split("/") or not inside(os.path.join(top, m.name)):
+            raise tarfile.TarError("a member leaves the folder it is unpacked into: " + m.name)
+        if m.issym() or m.islnk():
+            beside = top if m.islnk() else os.path.dirname(os.path.join(top, m.name))
+            if os.path.isabs(m.linkname) or not inside(os.path.join(beside, m.linkname)):
+                raise tarfile.TarError("a link leaves the folder it is unpacked into: " + m.name)
+        elif not (m.isfile() or m.isdir()):
+            raise tarfile.TarError("a member is neither a file, a folder nor a link: " + m.name)
+        m.mode &= 0o755
+        m.uid = m.gid = -1
+        m.uname = m.gname = ""
+        tar.extract(m, into)
 
 
 # -- a folder an account owns, reached by root without following its links -----
