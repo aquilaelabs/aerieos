@@ -288,7 +288,7 @@ class Controller:
         a body limit on the way (Cloudflare's 100 MB) asks for. The
         last piece's answer is the whole upload's; a piece the controller
         says it has already is not sent again."""
-        size = os.path.getsize(src)
+        size = os.fstat(src.fileno()).st_size if hasattr(src, "read") else os.path.getsize(src)
         sep = "&" if "?" in path else "?"
         off = 0
         while True:
@@ -306,27 +306,34 @@ class Controller:
     def upload(self, path, src, timeout=600, offset=0, length=None):
         """POST a file as the raw body, or `length` bytes of it from
         `offset` (a transcript's new tail: the file may grow while it is
-        sent, and only what was asked for goes). (status, decoded answer)."""
+        sent, and only what was asked for goes). `src` is its path, or the
+        file itself opened for reading in binary by a caller that chose how
+        it is opened, which is left open. (status, decoded answer)."""
+        mine = not hasattr(src, "read")
         try:
-            size = os.path.getsize(src) - offset if length is None else length
-            c = self._conn(timeout)
-            c.putrequest("POST", f"{self.base}/api/v1/{self.door}/{path}")
-            c.putheader("Authorization", "Bearer " + self.token)
-            c.putheader("User-Agent", f"builderbot-agent/{AGENT_VERSION}")
-            for k, v in self.headers.items():
-                c.putheader(k, v)
-            c.putheader("Content-Type", "application/octet-stream")
-            c.putheader("Content-Length", str(size))
-            c.endheaders()
-            with open(src, "rb") as f:
+            f = open(src, "rb") if mine else src  # noqa: SIM115 (closed below when it is this call's own)
+            try:
+                size = os.fstat(f.fileno()).st_size - offset if length is None else length
+                c = self._conn(timeout)
+                c.putrequest("POST", f"{self.base}/api/v1/{self.door}/{path}")
+                c.putheader("Authorization", "Bearer " + self.token)
+                c.putheader("User-Agent", f"builderbot-agent/{AGENT_VERSION}")
+                for k, v in self.headers.items():
+                    c.putheader(k, v)
+                c.putheader("Content-Type", "application/octet-stream")
+                c.putheader("Content-Length", str(size))
+                c.endheaders()
                 f.seek(offset)
                 left = size
                 while left > 0:
                     chunk = f.read(min(1 << 20, left))
                     if not chunk:
-                        raise OSError(f"{src} is shorter than when it was measured")
+                        raise OSError("the file is shorter than when it was measured")
                     c.send(chunk)
                     left -= len(chunk)
+            finally:
+                if mine:
+                    f.close()
             r = c.getresponse()
             payload = r.read()
             c.close()

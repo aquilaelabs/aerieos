@@ -12,7 +12,7 @@ import time
 import urllib.request
 import zipfile
 from . import keyops, storage
-from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, fs_holds, root_docker_env
+from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, NotHeld, fs_holds, root_docker_env
 from .stores import tc_root, tc_scope
 from .backends import pkg_backend
 from .toolchains import (held_recipes, pkg_name_ok, read_catalog, root_catalog, sdk_env, sysdeps_missing, sysdeps_refused, tc_dir,
@@ -221,19 +221,33 @@ class WorkMixin:
             return "failed", 78
         what = "the data" if verb.startswith("devdata") else "the image"
         if stp.get("upload"):
-            if not os.path.isfile(real):
+            # Opened as the account the folder is, and never through a link
+            # at its name: that account can put one there after any check,
+            # and root would send what it leads to. What is sent is the
+            # file that was opened, whatever the name holds afterwards.
+            try:
+                with fs_holds(who):
+                    fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            except NotHeld:
+                raise
+            except OSError:
                 job.say(f"nothing to send: {path} is not there\n")
                 return "failed", 66
-            size = os.path.getsize(real)
-            job.say(f"sending {what} to the controller ({size >> 20} MB)\n")
-            if self.state.get("reach") == "public" and verb.startswith("devdata"):
-                # A tunnel's edge may cap a request's body (Cloudflare: 100
-                # MB): in pieces.
-                code, r = self.ctl.upload_pieces(verb, real, 64 << 20, timeout=int(stp.get("timeout") or 3600),
-                                                 say=lambda off: job.say(f"  {off >> 20} MB sent\n"))
-            else:
-                code, r = self.ctl.upload(verb, real, timeout=int(stp.get("timeout") or 3600))
-            with contextlib.suppress(OSError):
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                os.close(fd)
+                job.say(f"nothing to send: {path} is not a file\n")
+                return "failed", 66
+            with os.fdopen(fd, "rb") as f:
+                job.say(f"sending {what} to the controller ({st.st_size >> 20} MB)\n")
+                if self.state.get("reach") == "public" and verb.startswith("devdata"):
+                    # A tunnel's edge may cap a request's body (Cloudflare: 100
+                    # MB): in pieces.
+                    code, r = self.ctl.upload_pieces(verb, f, 64 << 20, timeout=int(stp.get("timeout") or 3600),
+                                                     say=lambda off: job.say(f"  {off >> 20} MB sent\n"))
+                else:
+                    code, r = self.ctl.upload(verb, f, timeout=int(stp.get("timeout") or 3600))
+            with contextlib.suppress(OSError), fs_holds(who):
                 os.remove(real)
             if code != 200:
                 job.say(f"the controller answered {code}: {(r or {}).get('error') or ''}\n")

@@ -129,6 +129,49 @@ class Downloads(unittest.TestCase):
         self.assertEqual(len(self.served.gets), asked)
         self.assertEqual(self.w.intact(), "")
 
+    def test_a_shipped_file_is_read_as_the_job_account(self):
+        # work.ship_step's upload: the folder its file is in swapped, after
+        # the path was checked, for a link to a folder of root's whose file
+        # of that name only root reads. Root would send it; the account
+        # cannot open it.
+        a = object.__new__(AGENT.Agent)
+        a.ctl, a.state = self.ctl, {"user": NAME}
+        said = []
+        job = type("Job", (), {"say": lambda self, t: said.append(t)})()
+        cdir = self.w.folder("compose-up", WHO)
+        out = os.path.join(cdir, "out")
+        os.mkdir(out)
+        os.chown(out, *WHO)
+        with open(os.path.join(out, "image.tar"), "wb") as f:
+            f.write(b"layers")
+        os.chown(os.path.join(out, "image.tar"), *WHO)
+        roots = self.w.folder("roots-images")
+        closed = os.path.join(roots, "image.tar")
+        with open(closed, "w") as f:
+            f.write(world.SECRET)
+        os.chmod(closed, 0o600)
+        stp = {"upload": "{cdir}/out/image.tar", "to": "devimage-put?job=j1"}
+        was = os.path.realpath
+
+        def swapped(path, *args, **kw):
+            real = was(path, *args, **kw)
+            if str(path).endswith("out/image.tar"):
+                os.rename(out, os.path.join(cdir, "was"))
+                planted(cdir, "out", roots)
+            return real
+        with mock.patch.object(os.path, "realpath", swapped):
+            self.assertEqual(a.ship_step(job, stp, cdir, WHO), ("failed", 66), said)
+        self.assertEqual((self.served.posts, self.served.cut), ([], []))
+        with open(closed) as f:
+            self.assertEqual(f.read(), world.SECRET, "and what is root's is not removed")
+        self.assertEqual(self.w.intact(), "")
+        # ...and the file itself goes up, and is removed, as the account.
+        os.remove(out)
+        os.rename(os.path.join(cdir, "was"), out)
+        self.assertEqual(a.ship_step(job, stp, cdir, WHO), ("succeeded", 0), said)
+        self.assertEqual([got for _path, got in self.served.posts], [b"layers"])
+        self.assertFalse(os.path.exists(os.path.join(out, "image.tar")))
+
     def test_into_a_folder_that_is_roots_own_it_arrives_as_root(self):
         # The controller's own machine: the compose folder is root's and
         # closed to the job account, so the download into it is root's.
