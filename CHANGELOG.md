@@ -31,6 +31,7 @@
 ### Upgrading
 
 - An install updates from 0.9.0-dev.6645 or later. One older than that, from a release that no longer exists, is told at start to install fresh with a new /config, and nothing of it is changed (653d7a8)
+- A signing key or a kept git token still sealed in the format from before the vetted cipher is no longer opened: its row says so. Unlock it on 0.9.0-dev.6665 or earlier first, which seals it again in today's format, or import the key again (28bae42)
 
 ### Security
 

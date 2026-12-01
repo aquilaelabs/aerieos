@@ -345,8 +345,6 @@ class Controller(unittest.TestCase):
             self.assertEqual(nodes.relay_of("n_no_openssl"), {"pin": "", "once": True})
             self.assertEqual(nodes.relay_of("n_before"), {"pin": "", "once": False}, "an agent from before: plain and unvalued, as it was")
             self.assertEqual(nodes.relay_of("n_gone"), {"pin": "", "once": False})
-            # ...the words termws.node takes, and whether it takes the derived key apart.
-            self.assertEqual([nodes.relay_derived(n) for n in ("n_new", "n_no_openssl", "n_before", "n_gone")], [True, False, False, False])
 
     def test_a_nodes_report_of_its_relay_is_kept_by_the_controller(self):
         # A report is kept key by key (nodes._census): the relay's was not

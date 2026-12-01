@@ -922,14 +922,11 @@ def screen_key(node_id):
     """The key a relay request to this node (a VM's screen, a terminal, its
     files) is signed with: the key derived from its live token, held in
     memory; "" for a node with none, or not heard from since this start.
-    An older agent takes the token's stored hash alone, inside
-    the agent's window."""
-    rows = _rows("SELECT id, secret_hash FROM tokens WHERE node_id = ? AND kind = 'node' AND state = 'live' "
+    Nothing kept in the database signs one."""
+    rows = _rows("SELECT id FROM tokens WHERE node_id = ? AND kind = 'node' AND state = 'live' "
                  "ORDER BY created DESC LIMIT 1", (node_id,))
     if not rows:
         return ""
-    if not relay_derived(node_id):
-        return str(rows[0]["secret_hash"])
     with _relay_lock:
         return (_relay_keys.get(node_id) or {}).get(rows[0]["id"], "")
 
@@ -4983,12 +4980,6 @@ def relay_of(node_id):
     so the controller signs a value of its own with each."""
     r = ((node(node_id) or {}).get("reported") or {}).get("relay") or {}
     return {"pin": str(r.get("tls") or ""), "once": bool(r.get("once"))}
-
-
-def relay_derived(node_id):
-    """Whether a node's relay takes the key derived from its token alone
-    (screen_key), as its agent reports."""
-    return bool((((node(node_id) or {}).get("reported") or {}).get("relay") or {}).get("derived"))
 
 
 def smb_named():

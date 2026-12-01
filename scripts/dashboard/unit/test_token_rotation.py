@@ -37,10 +37,10 @@ class Rotation(unittest.TestCase):
         self.assertIn("node", nodes.authenticate(self.first), "the old one within its grace")
 
     def test_a_relay_key_is_derived_from_the_token_and_kept_in_memory_alone(self):
-        # An agent that says so takes the key derived from its token,
-        # which the controller learns from the node's own call; the hash in
-        # the database is never it.
-        derived = dict(CENSUS, relay={"tls": "", "once": True, "derived": True})
+        # A node's relay takes the key derived from its token, which the
+        # controller learns from the node's own call; the hash in the
+        # database is never it, whatever the agent says of itself.
+        derived = dict(CENSUS, relay={"tls": "", "once": True})
         nodes._relay_keys.clear()
         nodes.hello(self.nid, derived, "10.0.0.5", rotates=False)
         self.assertEqual(nodes.screen_key(self.nid), "", "not heard from since this start: no key, so nothing is signed")
