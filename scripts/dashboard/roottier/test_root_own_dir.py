@@ -50,7 +50,12 @@ class Planted(unittest.TestCase):
         r = sh('bb_keep_file; echo "$? [$_bb_keep]"; [ -n "$_bb_keep" ] && [ -f "$_bb_keep" ] && . "$_bb_keep"', TMPDIR=self.tmp)
         self.assertEqual(r.stdout.strip(), "1 []")
         self.assertFalse(os.path.exists(mark), "what was planted there did not run")
-        # The harness itself ends there, before anything of a run.
+        # The harness itself ends there, before anything of a run. Started
+        # as root it runs as the image's own account, so the folder at that
+        # account's name is the one planted, by another user (root here).
+        theirs = self.w.folder(os.path.join("tmp", f"bb-suite-{UID}"), None, 0o755)
+        with open(os.path.join(theirs, "keep"), "w") as f:
+            f.write(f"touch {mark}\nKEEP_PID=1\n")
         r = subprocess.run(["bash", os.path.join(SCRIPTS, "dashboard", "test", "run.sh"), "surface"], capture_output=True, text=True, timeout=120, check=False,
                            env={"PATH": os.environ["PATH"], "HOME": self.w.folder("home"), "TMPDIR": self.tmp})
         self.assertEqual(r.returncode, 1, r.stdout[-300:] + r.stderr[-300:])
