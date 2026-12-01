@@ -965,6 +965,33 @@ def _session_mark(uid):
     return hashlib.sha256(("session|" + stamp(u)).encode()).hexdigest()[:8] if u else ""
 
 
+def cut_session_tokens(pairs):
+    """Every token minted so far for each (project, uid) of `pairs` stops
+    verifying: what ending an account's last session on a space does to the
+    token that session held, which a copy of it would otherwise outlive by
+    its remaining hours and renew for a month. A token minted after this
+    moment for the same pair is a new session's and holds. Old cuts are
+    dropped once no token from before them could still be renewed."""
+    now = int(time.time())
+    with _lock:
+        d = load()
+        cuts = d.get("session_cuts") if isinstance(d.get("session_cuts"), dict) else {}
+        cuts = {k: v for k, v in cuts.items() if isinstance(v, int) and now - v < SESSION_MAX_AGE + SESSION_TTL}
+        for project, uid in pairs:
+            if project and uid:
+                cuts[f"{uid}|{project}"] = now
+        d["session_cuts"] = cuts
+        _save(d)
+    return {"ok": True}
+
+
+def _session_cut(project, uid):
+    """When the pair's tokens were last cut, or 0."""
+    cuts = load().get("session_cuts")
+    at = cuts.get(f"{uid}|{project}") if isinstance(cuts, dict) and uid else 0
+    return at if isinstance(at, int) else 0
+
+
 def mint_session(project, ttl=SESSION_TTL, uid="", born=None):
     """A token for one project and, when it is for a terminal on a node,
     for one ACCOUNT: `uid` names whose session it is, which is what lets
@@ -978,7 +1005,10 @@ def mint_session(project, ttl=SESSION_TTL, uid="", born=None):
     """
     now = int(time.time())
     exp = str(now + int(ttl))
-    more = f"{int(born or now):x}.{int(ttl):x}.{_session_mark(uid)}"
+    # A first token is born after any cut of its pair, the second a session
+    # ended and the next began included.
+    born = int(born) if born else max(now, _session_cut(project, uid) + 1)
+    more = f"{born:x}.{int(ttl):x}.{_session_mark(uid)}"
     body = f"{project}|{exp}|{uid}|{more}"
     sig = hmac.new(_session_key(), body.encode(), hashlib.sha256).hexdigest()[:32]
     return SESSION_PREFIX + base64.urlsafe_b64encode(
@@ -1025,6 +1055,10 @@ def _session_read(tok):
         # account, and the token is no token.
         if uid and not hmac.compare_digest(mark, _session_mark(uid) or "\0"):
             return None
+    # Its session was ended (the account's last on the space): the token it
+    # held is no token, whoever holds a copy.
+    if uid and born <= _session_cut(project, uid):
+        return None
     # A token minted for an account that is gone is no token (a removed
     # account's session went on working, and renewing, held to nothing but
     # its space's dials). One minted for nobody is the controller's own

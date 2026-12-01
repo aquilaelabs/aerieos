@@ -3445,11 +3445,13 @@ def _end_agent(session):
         r = nodes.session_kill(on_node["node_id"], on_node["node_name"])
         if r.get("error"):
             return {"ended": False, "why": r["error"]}
+        cut_tokens_of(session, on_node["node_id"])
         return {"ended": True, "on_node": on_node["node"]}
     r = run(["tmux", "kill-session", "-t", "=" + session], timeout=10)
     tmux_forget()
     if r["code"] != 0:
         return {"ended": False, "why": (r["out"] or "tmux refused").strip()[:200]}
+    cut_tokens_of(session, "")
     return {"ended": True}
 
 
@@ -3470,13 +3472,52 @@ def end_session(session, node="", wait=False):
                     and (not node or s["node_id"] == node)), None)
     if on_node and (node or session not in here):
         if wait:
-            return nodes.session_kill_wait(on_node["node_id"], on_node["node_name"])
-        return nodes.session_kill(on_node["node_id"], on_node["node_name"])
+            r = nodes.session_kill_wait(on_node["node_id"], on_node["node_name"])
+        else:
+            r = nodes.session_kill(on_node["node_id"], on_node["node_name"])
+        if not r.get("error"):
+            cut_tokens_of(session, on_node["node_id"])
+        return r
     if session not in here:
         return {"code": 0, "out": "", "err": "", "gone": True}
     r = run(["tmux", "kill-session", "-t", session], timeout=10)
     tmux_forget()
+    if r["code"] == 0:
+        cut_tokens_of(session, "")
     return r
+
+
+def session_space(name):
+    """The space a session's name says it is on (an agent's session in any
+    slot, or a terminal's shell), or "": the name tmux knows it by back to
+    the space's own."""
+    base = tmux_base(name)
+    ag, stem = agents.of_session(base)
+    if not ag:
+        m = re.match(r"shell-(.+)-\d+$", base)
+        stem = m.group(1) if m else ""
+    if not stem:
+        return ""
+    return next((p for p in project_names(users.ALL) if tmux_name(p) == stem or p == stem), "")
+
+
+def cut_tokens_of(session, node_id):
+    """An ended session's token ends with it. A token is an account's on a
+    space, and one file holds it for every session of that account there
+    (each slot, each shell, and each repository of the space), so it is cut
+    when the session ended was the account's last on that space, here and
+    on every node, and left for the ones still running otherwise."""
+    uid, project = tmux_owner(session), session_space(session)
+    if not uid or not project:
+        return
+    key = repos.project_of(project)
+    members = set(repos.members(key) if key else []) | {project}
+    for s in tmux_sessions() + node_tmux_sessions():
+        if s["name"] == session and (s.get("node_id") or "") == node_id:
+            continue                    # the one ended, where a listing still holds it
+        if tmux_owner(s["name"]) == uid and session_space(s["name"]) in members:
+            return
+    users.cut_session_tokens([(m, uid) for m in sorted(members)])
 
 
 def others_sessions():

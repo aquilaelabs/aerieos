@@ -545,6 +545,17 @@ something for one that leaked. `aerie status` says which copy is in use and
 when it runs out (the environment's, or the kept one once that has been
 renewed past it), so renewal is something to see.
 
+**And it ends when its person says so.** A token is an account's on a
+space, and it carries when its session's first one was minted. A month from
+then it is renewed no more and the session is opened again; a change of the
+account's password, or the account's removal, ends every token it holds at
+once; and ending a session from the page (the Sessions page, a space's
+settings, a setting saved that restarts its agent) cuts the token that
+session held when it was the account's last on that space, here and on
+every node, so a copy of it is no token from that moment. Where another
+slot, a terminal, or a session on another repository of the space is still
+running under that account, they share the one token and it is left to them.
+
 ## Catching up after time away
 
 Two things are recorded for no other reason than that a later session will

@@ -71,6 +71,32 @@ class Ends(unittest.TestCase):
         self.assertEqual(users.session_principal(nobodys)["seat"], "")
         self.assertEqual(users.session_principal(users.mint_session("alpha", uid=self.uid))["seat"], self.uid, "a new one is good")
 
+    def test_ending_a_session_cuts_the_token_it_held_and_no_other(self):
+        users.add("bea", "another-good-one", "user")
+        bea = users.get("bea")["uid"]
+        mine, other_space, hers = (users.mint_session("alpha", uid=self.uid), users.mint_session("beta", uid=self.uid),
+                                   users.mint_session("alpha", uid=bea))
+        with self.later(5):
+            users.cut_session_tokens([("alpha", self.uid)])
+            self.assertIsNone(users.session_principal(mine), "the ended session's token is no token, whoever holds a copy")
+            self.assertEqual(users.renewal(mine), "", "and it renews for nobody")
+            self.assertEqual(users.session_principal(other_space)["session"], "beta", "their session on another space goes on")
+            self.assertEqual(users.session_principal(hers)["seat"], bea, "and another account's on the same space does")
+            # The session started next, in the same second, holds.
+            new = users.mint_session("alpha", uid=self.uid)
+            self.assertEqual(users.session_principal(new)["seat"], self.uid)
+        with self.later(users.SESSION_TTL / 2 + 600):
+            again = users.renewal(new)
+            self.assertEqual(users.session_principal(again)["seat"], self.uid, "and renews as itself")
+
+    def test_a_cut_is_forgotten_once_nothing_from_before_it_could_renew(self):
+        users.cut_session_tokens([("alpha", self.uid), ("", self.uid), ("alpha", "")])
+        self.assertEqual(list(users.load()["session_cuts"]), [f"{self.uid}|alpha"], "a pair with no space or no account is no pair")
+        with self.later(users.SESSION_MAX_AGE + users.SESSION_TTL + 60):
+            users.cut_session_tokens([("beta", self.uid)])
+            self.assertEqual(list(users.load()["session_cuts"]), [f"{self.uid}|beta"])
+        self.assertIsNotNone(users.session_principal(users.mint_session("alpha")), "a token minted for nobody is cut by no account's end")
+
     def test_an_account_that_is_gone_has_no_tokens(self):
         users.add("bea", "another-good-one", "user")
         tok = users.mint_session("alpha", uid=users.get("bea")["uid"])
