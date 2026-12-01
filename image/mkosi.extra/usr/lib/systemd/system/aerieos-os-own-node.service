@@ -1,0 +1,21 @@
+[Unit]
+Description=AerieOS: this machine's own node follows the machine's address
+# Every boot of a machine that is its own controller's node: where its
+# address on its network moved since the node enrolled, the node is pointed
+# at the controller there (install-controller.sh --own-follow), and
+# nothing happens where it did not. After the first boot's unit, so a new
+# machine enrolls before anything is followed.
+ConditionPathExists=/etc/aerieos-controller/own-node
+ConditionPathExists=/usr/local/sbin/aerieos-agent
+ConditionKernelCommandLine=!bbinstaller=1
+After=network-online.target aerieos-controller.service aerieos-os-firstboot.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/aerieos/nodes/install-controller.sh --own-follow
+TimeoutStartSec=10min
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

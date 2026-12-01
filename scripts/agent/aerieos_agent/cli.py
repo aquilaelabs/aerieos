@@ -5,7 +5,7 @@ import time
 from . import AGENT_VERSION
 from .base import DEFAULT_STORES, NODE_JSON, harden, log, own_digest
 from .controller import KEY_PIN, Controller
-from .stores import load_state, make_store, record_set, save_state, store_path_ok
+from .stores import load_state, make_store, own_address_set, record_set, save_state, store_path_ok
 from .census import Sampler, census
 from .agent import Agent
 
@@ -420,16 +420,40 @@ def cmd_older(args):
 
 
 def cmd_record(args):
-    """record session-user NAME | record tunnel ADDR: what the provisioner
-    writes into this node's record on a run after its enrollment, written
-    as the agent's own save writes (stores.record_set): under its lock, in
-    one step, and kept by a running agent's next save. An empty NAME takes
-    the session account out. Says "changed" when the record moved."""
+    """record session-user NAME | record tunnel ADDR | record own-address
+    ADDR: what the provisioner writes into this node's record on a run
+    after its enrollment, written as the agent's own save writes
+    (stores.record_set): under its lock, in one step, and kept by a running
+    agent's next save. An empty NAME takes the session account out.
+    own-address is the controller's installer's, at a boot of a machine
+    that is its own controller's node and whose address moved: the
+    controller's address in the record goes to ADDR, which has to be an
+    address this machine itself holds, and the agent's service is restarted
+    by whoever asked. Says "changed" when the record moved."""
     import ipaddress
     import re
-    usage = "record takes session-user NAME, or tunnel ADDR (the WireGuard address the controller reaches this node at)"
-    if len(args) != 2 or args[0] not in ("session-user", "tunnel"):
+    usage = "record takes session-user NAME, tunnel ADDR (the WireGuard address the controller reaches this node at), or own-address ADDR"
+    if len(args) != 2 or args[0] not in ("session-user", "tunnel", "own-address"):
         raise SystemExit(usage)
+    if args[0] == "own-address":
+        import socket
+        try:
+            ip = ipaddress.ip_address(args[1])
+        except ValueError:
+            raise SystemExit(usage) from None
+        # A socket binds only to an address the machine holds: the one
+        # proof that the controller named is this machine and no other.
+        try:
+            with socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.bind((str(ip), 0))
+        except OSError:
+            raise SystemExit(f"{ip} is not an address this machine holds: a node follows its controller to another machine with follow") from None
+        try:
+            if own_address_set(str(ip)):
+                print("changed")
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"the record could not be written: {e}") from None
+        return
     if args[0] == "session-user":
         if args[1] and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,31}", args[1]):
             raise SystemExit("that is not an account's name")

@@ -226,6 +226,16 @@ class Installer(unittest.TestCase):
         self.assertIn("systemctl enable aerieos-os-firstboot.service aerieos-os-installer.service aerieos-os-health.service", post)
         self.assertFalse(os.path.exists(os.path.join(EXTRA, "etc", "systemd", "system", "multi-user.target.wants")))
 
+    def test_every_boot_the_own_node_follows_the_machines_address(self):
+        unit = read(EXTRA, "usr", "lib", "systemd", "system", "aerieos-os-own-node.service")
+        self.assertIn("ExecStart=/opt/aerieos/nodes/install-controller.sh --own-follow", unit)
+        self.assertIn("ConditionPathExists=/etc/aerieos-controller/own-node", unit, "only a machine that is its own node")
+        self.assertIn("ConditionKernelCommandLine=!bbinstaller=1", unit)
+        self.assertRegex(unit, r"After=.*aerieos-os-firstboot\.service", "a new machine enrolls first")
+        self.assertIn("aerieos-os-own-node.service", read(IMG, "mkosi.postinst"))
+        r = sh(f"BB_CONTROLLER_LIB=1 . {self.INST}; declare -F cmd_own_follow")
+        self.assertEqual(r.stdout.split(), ["cmd_own_follow"], r.stderr)
+
     def test_the_postinst_stages_the_controller_from_the_checkout(self):
         post = read(IMG, "mkosi.postinst")
         self.assertIn("install-controller.sh\" --stage", post)

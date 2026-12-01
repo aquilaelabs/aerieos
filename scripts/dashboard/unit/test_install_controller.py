@@ -326,6 +326,108 @@ class TheWall(unittest.TestCase):
         self.assertLess(body.index("wall_write"), body.index("own_node"))
 
 
+class TheMachinesAddress(unittest.TestCase):
+    """The address its own node reaches the controller at: found on a
+    network with no way out, asked for again at the first boot, and
+    followed at a later boot when it moved."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.bin = os.path.join(self.root, "bin")
+        os.makedirs(self.bin)
+
+    def tool(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as f:
+            f.write("#!/bin/bash\n" + body)
+        os.chmod(path, 0o755)
+        return path
+
+    def run_sh(self, body, **env):
+        return sh(body, {"PATH": self.bin + os.pathsep + os.environ["PATH"], **env}, self.root)
+
+    ADDRS = ("1: lo    inet 127.0.0.1/8 scope host lo\\n"
+             "3: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\\n"
+             "4: br-0a1b2c    inet 172.18.0.1/16 scope global br-0a1b2c\\n"
+             "2: enp3s0    inet 10.20.0.7/24 brd 10.20.0.255 scope global dynamic enp3s0\\n")
+
+    def test_the_address_a_route_out_leaves_from(self):
+        self.tool("ip", 'case "$*" in *"route get"*) echo "1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.20 uid 0";; esac\n')
+        r = self.run_sh("lan_ip")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "192.168.1.20"), r.stderr)
+
+    def test_a_network_with_no_gateway_still_has_an_address(self):
+        self.tool("ip", f'case "$*" in *"route get"*) echo "RTNETLINK answers: Network is unreachable" >&2; exit 2;; '
+                        f'*"addr show"*) printf "{self.ADDRS}";; esac\n')
+        r = self.run_sh("lan_ip")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "10.20.0.7"), "the interface's own, never a bridge this machine made")
+
+    def test_no_address_is_said_as_none(self):
+        self.tool("ip", "exit 2\n")
+        r = self.run_sh('lan_ip || echo "rc=$?"; echo "at $(lan_ip || echo localhost)"')
+        self.assertEqual(r.stdout.split("\n")[:2], ["rc=1", "at localhost"])
+
+    def test_the_first_boot_asks_again_inside_its_unit(self):
+        body = ('n=0; own_node() { n=$((n + 1)); echo "try $n"; [ "$n" -ge 3 ]; }; wait_up() { return 0; }; wall_write() { :; }; '
+                'load_core() { :; }; id() { echo 0; }; ENV_FILE="$BB_INSTALL_ROOT/env"; : > "$ENV_FILE"; cmd_firstboot')
+        r = self.run_sh(body, BB_FIRSTBOOT_WAIT="0", BB_FIRSTBOOT_TRIES="5")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([ln for ln in r.stdout.splitlines() if ln.startswith("try ")], ["try 1", "try 2", "try 3"])
+        self.assertIn("this machine is its controller's node", r.stdout)
+        r = self.run_sh(body, BB_FIRSTBOOT_WAIT="0", BB_FIRSTBOOT_TRIES="2")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("in 2 tries", r.stderr)
+        self.assertIn("runs again at the next boot", r.stderr)
+
+    def follow(self, agent_body, ip="10.20.0.9"):
+        self.tool("ip", f'case "$*" in *"route get"*) echo "1.1.1.1 via 10.20.0.1 dev eth0 src {ip}";; esac\n')
+        agent = self.tool("agent", f'echo "$@" >> "{self.root}/asked"\n{agent_body}\n')
+        prov = os.path.join(self.root, "opt", "aerieos", "nodes")
+        os.makedirs(prov, exist_ok=True)
+        with open(os.path.join(prov, "provision-linux.sh"), "w") as f:
+            f.write(f'echo "provisioned $*" >> "{self.root}/asked"\n')
+        return self.run_sh('load_core() { :; }; svc_restart() { echo "restarted $1" >> "$BB_INSTALL_ROOT/asked"; }; '
+                           'mkdir -p "$(dirname "$OWN_MARK")"; [ -z "${MARK:-}" ] || echo "$MARK" > "$OWN_MARK"; '
+                           'cmd_own_follow; echo "rc=$? mark=$(cat "$OWN_MARK" 2>/dev/null)"', BB_AGENT_BIN=agent, **self.env)
+
+    env = {}
+
+    def asked(self):
+        try:
+            with open(os.path.join(self.root, "asked")) as f:
+                return f.read().splitlines()
+        except OSError:
+            return []
+
+    def test_a_machine_whose_address_moved_takes_its_node_with_it(self):
+        self.env = {"MARK": "http://10.20.0.7:7680"}
+        r = self.follow("echo changed")
+        self.assertIn("rc=0 mark=http://10.20.0.9:7680", r.stdout, r.stderr)
+        got = self.asked()
+        self.assertEqual(got[0], "record own-address 10.20.0.9")
+        self.assertRegex(got[1], r"^provisioned --session-user \S+ --user \S+ --beside-controller", "the session port's rule is written for the new address")
+        self.assertEqual(got[2], "restarted aerieos-agent")
+
+    def test_the_same_address_changes_nothing_and_says_nothing(self):
+        self.env = {"MARK": "http://10.20.0.9:7680"}
+        r = self.follow("exit 0")
+        self.assertEqual(r.stdout.strip(), "rc=0 mark=http://10.20.0.9:7680")
+        self.assertEqual(self.asked(), ["record own-address 10.20.0.9"])
+
+    def test_a_refusal_by_the_agent_leaves_the_node_where_it_was(self):
+        self.env = {"MARK": "http://10.20.0.7:7680"}
+        r = self.follow('echo "10.20.0.9 is not an address this machine holds" >&2; exit 1')
+        self.assertIn("rc=0 mark=http://10.20.0.7:7680", r.stdout)
+        self.assertIn("was not pointed at 10.20.0.9", r.stderr)
+        self.assertEqual(len(self.asked()), 1)
+
+    def test_a_machine_that_is_not_its_own_node_is_never_asked(self):
+        r = self.follow("echo changed")
+        self.assertIn("rc=0 mark=", r.stdout)
+        self.assertEqual(self.asked(), [])
+
+
 class TheImagesOtherTools(unittest.TestCase):
     def test_everything_the_image_fetches_is_fetched_here_too(self):
         text = open(INSTALLER, encoding="utf-8").read()

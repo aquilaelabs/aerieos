@@ -175,6 +175,32 @@ class TheRecord(Bash):
             self.assertNotEqual(r.returncode, 0, (what, value))
         self.assertEqual(self.read(), RECORD)
 
+    def test_own_address_takes_the_controller_to_an_address_this_machine_holds(self):
+        agent = self.an_agent()
+        ask = lambda ip: subprocess.run([agent, "record", "own-address", ip], capture_output=True, text=True, timeout=60, check=False)  # noqa: E731
+        for was, now in (("http://10.9.9.9:7680", "http://127.0.0.1:7680"), ("https://10.9.9.9:7443/", "https://127.0.0.1:7443"),
+                         ("http://10.9.9.9", "http://127.0.0.1")):
+            self.write(dict(RECORD, controller=was, pin="key:" + "a" * 64))
+            r = ask("127.0.0.1")
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, "changed"), r.stderr)
+            self.assertEqual(self.read(), dict(RECORD, controller=now, pin="key:" + "a" * 64), "its scheme, its port and the rest as they were")
+            self.assertEqual(stat.S_IMODE(os.stat(self.record).st_mode), 0o600)
+            self.assertEqual(ask("127.0.0.1").stdout.strip(), "", "the address it has: nothing changed, nothing said")
+        # An address that is another machine's is never written: a node
+        # goes to another machine's controller by follow, with its proof.
+        held = self.read()
+        for bad in ("203.0.113.9", "bb.example.com", "127.0.0.1; reboot", ""):
+            r = ask(bad)
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertEqual(self.read(), held, bad)
+        self.assertIn("not an address this machine holds", ask("203.0.113.9").stderr)
+        # ...and a controller named by a hostname is not this machine's to move.
+        self.write(dict(RECORD, controller="https://bb.example.com"))
+        r = ask("127.0.0.1")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("by no address of a machine", r.stderr)
+        self.assertEqual(self.read()["controller"], "https://bb.example.com")
+
     def test_where_the_agent_cannot_be_asked_the_script_writes_the_same_way(self):
         self.write(RECORD)
         old = os.path.join(self.d, "old-agent")

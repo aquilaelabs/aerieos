@@ -498,7 +498,18 @@ waits for the controller, which the image's own service started, puts up
 the wall between the controller and the sessions, and enrolls the machine as
 its controller's own node, as a bare-metal install's last step does. From
 there the machine is what [install.md](install.md)'s bare-metal section
-describes, and its row is on the Nodes page.
+describes, and its row is on the Nodes page. A network that is not up yet
+is waited for inside the unit, which asks again every half minute for six
+minutes before it leaves the rest to the next boot, and a network with no
+gateway gives the machine its node all the same, at the address its
+interface holds.
+
+The node reaches its controller at the machine's own address on its
+network. At every later boot `aerieos-os-own-node.service` reads that
+address again, and where it moved (a lease that changed, a cable into
+another network) the node's record is taken to the new one, the session
+port's rule is written for it, and the agent starts on it: nothing to do
+at a console, and nothing happens where the address is the one it had.
 
 `/usr/lib/aerieos-os/slot` is the slot tool: `current` (the slot this
 boot came from), `other`, `next [a|b]` (the one GRUB boots next time, which

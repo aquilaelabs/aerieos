@@ -129,6 +129,9 @@ Actions:
   --firstboot    the first boot of an appliance disk, from its unit: the
                  controller is up by its own service, the wall goes up, and
                  this machine enrolls as its node, once.
+  --own-follow   a boot of an appliance disk, from its unit: where the
+                 machine's address on its network moved, its own node is
+                 pointed at the controller there. Nothing otherwise.
 
 Options:
   --workspace PATH   the projects folder (default /srv/aerieos/projects);
@@ -632,9 +635,17 @@ wait_up() {
 }
 
 # lan_ip: this machine's address on its network, the one a remote node
-# would reach the controller at.
+# would reach the controller at: the one a route out leaves from, and on a
+# network with no gateway, which has no route out and an address all the
+# same, the first one a real interface holds (never a bridge or a tunnel
+# this machine made itself). Nothing, and 1, where it has none.
 lan_ip() {
-    ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit }}'
+    local a
+    a="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit }}' || true)"
+    [ -n "$a" ] || a="$(ip -4 -o addr show scope global up 2>/dev/null \
+        | awk '$2 !~ /^(lo$|docker|br-|virbr|veth|tailscale|wg|bb|lxc|cni|flannel)/ { split($4, p, "/"); print p[1]; exit }' || true)"
+    [ -n "$a" ] || return 1
+    printf '%s\n' "$a"
 }
 
 # ---- the actions ------------------------------------------------------------
@@ -776,10 +787,46 @@ cmd_firstboot() {
         done < "$OS_FEATURES_FILE"
         [ "${#OS_FEATURES[@]}" -eq 0 ] || printf '   features asked for at install: %s\n' "$(tr '\n' ' ' < "$OS_FEATURES_FILE")"
     fi
-    own_node || die "this machine did not become its controller's node (above): the unit runs again at the next boot"
+    # Tried again here, inside the unit: a network that comes up a minute
+    # after the controller (an address still being asked for) is the usual
+    # reason, and a machine nobody restarts would wait for ever otherwise.
+    local try=1 tries="${BB_FIRSTBOOT_TRIES:-12}"
+    until own_node; do
+        [ "$try" -lt "$tries" ] || die "this machine did not become its controller's node in ${tries} tries (above): the unit runs again at the next boot"
+        try=$((try + 1))
+        warn "trying again in ${BB_FIRSTBOOT_WAIT:-30} seconds (${try} of ${tries})"
+        sleep "${BB_FIRSTBOOT_WAIT:-30}"
+    done
     # Said on the console as the failure is, so whatever watches a first
     # boot (the image's boot test) stops on it rather than waiting it out.
     say "first boot: this machine is its controller's node"
+}
+
+# cmd_own_follow: at a boot (aerieos-os-own-node.service), this machine's
+# node pointed at the address the machine has now. Its node reaches its
+# controller at this machine's own address on its network, written when it
+# enrolled; a machine given another address since (a lease that moved, a
+# cable into another network) kept a node that dialed the old one for ever.
+# The agent's own verb moves the address in its record, and only to one
+# this machine holds; then the provisioner's own run writes the session
+# port's rule for it, as a reinstall does, and the agent starts on it.
+# Nothing to do, and nothing said, where the address is the one it has.
+cmd_own_follow() {
+    load_core
+    [ "$(id -u)" -eq 0 ] || [ -n "${BB_INSTALL_ROOT:-}" ] || die "--own-follow runs as root, from its unit"
+    [ -f "$OWN_MARK" ] || return 0
+    local ip said agent="${BB_AGENT_BIN:-/usr/local/sbin/aerieos-agent}" prov="$OPT/nodes/provision-linux.sh"
+    local -a dev=()
+    [ "$DEV" = 1 ] && dev=(--dev)
+    [ -x "$agent" ] || return 0
+    ip="$(lan_ip)" || { warn "this machine has no address on a network yet, so its node keeps the controller's address it has"; return 0; }
+    said="$("$agent" record own-address "$ip" 2>&1)" || { warn "this machine's node was not pointed at ${ip}: ${said}"; return 0; }
+    [ "$said" = changed ] || return 0
+    say "this machine's address is ${ip} now: its node follows the controller there"
+    printf 'http://%s:%s\n' "$ip" "$PORT" > "$OWN_MARK"
+    bash "$prov" --session-user "$SESSION_USER" --user "$JOBS_USER" --beside-controller "${dev[@]}" \
+        || warn "provisioning this machine's node again did not finish (above): its session port's rule may still name the old address"
+    svc_restart aerieos-agent 2>/dev/null || true
 }
 
 # ---- updates: the release fetched and put in place as an image pull is -----
@@ -1274,7 +1321,7 @@ main() {
     [ $# -gt 0 ] || { usage; exit 0; }
     while [ $# -gt 0 ]; do
         case "$1" in
-            --check|--install|--update|--remove|--stage|--firstboot)
+            --check|--install|--update|--remove|--stage|--firstboot|--own-follow)
                 [ -z "$ACTION" ] || die "one action at a time: ${ACTION} and $1"
                 ACTION="$1"; shift ;;
             --workspace) WORKSPACE_DIR="${2:?--workspace needs a path}"; shift 2 ;;
@@ -1307,6 +1354,7 @@ main() {
         --remove) cmd_remove ;;
         --stage) cmd_stage ;;
         --firstboot) cmd_firstboot ;;
+        --own-follow) cmd_own_follow ;;
         *) usage; exit 1 ;;
     esac
 }

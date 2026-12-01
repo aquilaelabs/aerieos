@@ -557,6 +557,28 @@ def record_set(key, value):
     return True
 
 
+def own_address_set(ip):
+    """The controller's address in node.json taken to `ip`, its scheme and
+    port kept: for a node on its controller's own machine, whose address
+    on its network moved. Under the save's lock and through its whole-file
+    write, the rest of the record as it was. Whether it changed; ValueError
+    where the record names no controller by an address."""
+    d = os.path.dirname(NODE_JSON)
+    with _save_lock, open(os.path.join(d, ".node.json.lock"), "a") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+        with open(NODE_JSON) as f:
+            cur = json.load(f)
+        m = re.fullmatch(r"(https?://)(\[[0-9A-Fa-f:]+\]|[0-9.]+)((?::[0-9]{1,5})?)/?", str(cur.get("controller") or "") if isinstance(cur, dict) else "")
+        if not m:
+            raise ValueError("this node's record names its controller by no address of a machine")
+        host = f"[{ip}]" if ":" in ip else ip
+        if m.group(2).lower() == host.lower():
+            return False
+        cur["controller"] = m.group(1) + host + m.group(3)
+        _save(cur, True, d)
+    return True
+
+
 def console_said():
     """The console's keys as node.json has them now, {} when it has none."""
     try:
