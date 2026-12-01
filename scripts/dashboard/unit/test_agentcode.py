@@ -135,6 +135,22 @@ class Controller(unittest.TestCase):
                              ({"word": "installer", "why": SENTENCE}, "", "0.171.0", "update"))
             self.assertTrue(agentcode.update("user:admin", "n1", "codex")["ok"])
             self.assertEqual(ns.added[-1][1]["to"], "0.171.0")
+        # A program that installs itself, handed the version its recipe
+        # declares and keeping the network to do it: that version is what
+        # an install brings, so a node on it is not behind however far the
+        # vendor has gone, the press is not offered again after it, and a
+        # node already past the pin is never offered a step back.
+        SELF = PLACED | {"online": SENTENCE, "steps": [["chmod", "755", "{dir}/dl/codex.tar.gz"], ["{dir}/dl/codex.tar.gz", "install", "{version}"]]}
+        agentcode._latest["codex"]["version"] = "0.177.0"
+        with mock.patch.object(agentcode, "recipe", lambda aid, ask=True: (SELF, "release")):
+            r = agentcode.row(node(codex="codex-cli 0.170.0"), "codex")
+            self.assertEqual((r["held"]["word"], r["pinned"], r["latest"], r["vendor_latest"], r["state"]),
+                             ("installer", "0.170.0", "0.170.0", "0.177.0", "current"))
+            self.assertEqual(agentcode.row(node(codex="codex-cli 0.176.0"), "codex")["state"], "current", "newer than the pin: nothing to go back to")
+            self.assertEqual(agentcode.row(node(codex="codex-cli 0.169.0"), "codex")["state"], "update")
+            self.assertTrue(agentcode.update("user:admin", "n1", "codex")["ok"])
+            self.assertEqual(ns.added[-1][1]["to"], "0.170.0", "the job is told the version it will install")
+        agentcode._latest["codex"]["version"] = "0.171.0"
         with mock.patch.object(agentcode, "recipe", lambda aid, ask=True: (OLD["codex-update"], "release")):
             r = agentcode.row(node(), "codex")
             self.assertEqual((r["held"]["word"], r["downloads"], r["pinned"]), ("open", [], ""))
@@ -370,6 +386,16 @@ class Controller(unittest.TestCase):
                 self.assertEqual(sorted(f["platform"] for f in r["fetch"]), ["linux/amd64", "linux/arm64"], a.id)
                 self.assertEqual((agents.install_pins(r), r["pin"]), (r["fetch"][0]["version"], None), a.id)
         self.assertEqual(words, {"claude": "installer", "codex": "installer", "copilot": "pinned", "grok": "pinned", "open": "installer"})
+        # What each brings whatever its vendor's newest is: the version its
+        # downloads declare, but for an installer asked through its variable.
+        # The node's agent reads a recipe the same way.
+        base = agentpkg.load("agentpins").module("base")
+        self.assertEqual({a.id: bool(agents.install_pins(a.install)) for a in agents.TABLE},
+                         {"claude": True, "codex": False, "copilot": True, "grok": True, "open": False})
+        for a in agents.TABLE:
+            self.assertEqual(base.recipe_pins(a.install), agents.install_pins(a.install), a.id)
+        for r in (HELD, PLACED, PLACED | {"online": SENTENCE}, {}):
+            self.assertEqual(base.recipe_pins(r), agents.install_pins(r) if r.get("steps") else "", r.get("steps"))
         # The file the table reads is the one copy: what it holds is the table's.
         with open(os.path.join(HERE, "..", "agent-recipes.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["recipes"], {a.id: a.install for a in agents.TABLE})
@@ -389,7 +415,9 @@ class Controller(unittest.TestCase):
         ns = self.use(node())
         agentcode._latest["claude"] = {"version": "2.1.306", "at": 1, "error": "", "checking": False}
         self.assertTrue(agentcode.update("user:admin", "n1", "claude")["ok"])
-        self.assertEqual(ns.added, [("claude-update", {"timeout": 900, "to": "2.1.306", "ended": [],
+        # Asked for the version its recipe installs, whatever is out at its vendor.
+        pin = agents.get("claude").install["fetch"][0]["version"]
+        self.assertEqual(ns.added, [("claude-update", {"timeout": 900, "to": pin, "ended": [],
                                                        "recipe": agents.get("claude").install, "recipe_from": "release"})])
         # Its own wording of a hold and of a refusal, beside the common one.
         ns.jobs_for = lambda *a, **k: [{"type": k.get("type")}]

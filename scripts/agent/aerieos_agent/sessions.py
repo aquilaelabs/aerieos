@@ -31,6 +31,7 @@ from .base import (
     NETCUT_BIN,
     NFT_BIN,
     recipe_checked,
+    recipe_pins,
     recipe_version,
     respawnable,
     SESSION,
@@ -1051,10 +1052,10 @@ class SessionsMixin:
         env.setdefault("LANG", "C.UTF-8")
         for k, v in how["env"].items():
             env[k] = v.format(home=home)
-        # The version asked for. A held recipe whose steps run with no
-        # network installs the program it declares, at the version that
-        # says: the pin decides, whatever is newest at its vendor.
-        pins = recipe_version(how) if not how.get("online") else ""
+        # The version asked for. A recipe that installs the program it
+        # declares, at the version that says, brings that one: the pin
+        # decides, whatever is newest at its vendor (base.recipe_pins).
+        pins = recipe_pins(how)
         want = pins or str(spec.get("to") or "")
         if want and how["pin"] and re.fullmatch(r"\d+\.\d+\.\d+", want):
             env[how["pin"][0]] = how["pin"][1].format(v=want)

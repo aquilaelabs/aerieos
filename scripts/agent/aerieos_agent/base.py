@@ -317,6 +317,19 @@ def recipe_version(r):
     return said.pop() if len(said) == 1 else ""
 
 
+def recipe_pins(r):
+    """The version an install of this recipe brings whatever is asked for,
+    or "": the one its downloads declare, where its steps run with no
+    network, and where an installer that keeps the network is handed that
+    version by the recipe's own steps with no variable through which
+    another could be asked for. The controller reads it the same way
+    (agents.install_pins)."""
+    r = r or {}
+    if r.get("online") and (r.get("pin") or not any("{version}" in str(w) for step in r.get("steps") or () for w in step)):
+        return ""
+    return recipe_version(r)
+
+
 def _recipe_steps(steps, fetch):
     """Whether a held recipe's steps are ones: each a few plain words, run
     as they stand and never read by a shell, whose program is a file the

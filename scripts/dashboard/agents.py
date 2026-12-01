@@ -377,11 +377,19 @@ def install_version(spec):
 
 def install_pins(spec):
     """The version an install of this recipe brings whatever its vendor's
-    newest is, or "": a held recipe whose steps run with no network installs
-    the program it declares, at the version that says (install_version). An
-    installer that keeps the network brings whichever version it is asked
-    for."""
-    return install_version(spec) if isinstance(spec, dict) and spec.get("steps") and not spec.get("online") else ""
+    newest is, or "": the one its downloads declare (install_version), where
+    the steps run with no network, and where an installer that keeps the
+    network is handed that version by the recipe's own steps ({version}
+    among their words) with no variable through which another could be
+    asked for. An installer asked through its variable brings whichever
+    version it is asked for. The node's agent reads it the same way
+    (base.recipe_pins)."""
+    if not isinstance(spec, dict) or not spec.get("steps"):
+        return ""
+    if spec.get("online") and (spec.get("pin") or not any(
+            "{version}" in str(w) for step in spec["steps"] if isinstance(step, (list, tuple)) for w in step)):
+        return ""
+    return install_version(spec)
 
 
 def _install_steps(steps, fetch):
