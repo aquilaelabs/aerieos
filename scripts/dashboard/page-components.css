@@ -1324,11 +1324,12 @@ a.btn svg{width:12px;height:12px;flex:0 0 auto}
    the words went to two lines beside buttons a little wider than they were. */
 .nb .nbview[data-view="wiki"]>.nbhead>.sp{display:none}
 .nb .nbhead>.nbsaidslot:empty{display:none}
-/* A view toggle before the status line (the Docker view's Cards and List)
-   leaves it a sliver between itself and the buttons on a phone: there it
-   takes a line of its own under them, the toggle and the buttons on one. */
+/* A view toggle before the status line (the Docker view's Cards and List,
+   and the VMs view's) leaves it a sliver between itself and the buttons on
+   a phone: there it takes a line of its own under them, the toggle and the
+   buttons on one. */
 @media (max-width:600px){
-  .nb .nbview[data-view="docker"]>.nbhead{flex-wrap:wrap}
+  .nb .nbview:is([data-view="docker"],[data-view="vms"])>.nbhead{flex-wrap:wrap}
 }
 /* Agents may's note on each agent's guards: reference, folded under a
    line that says what it holds. */
