@@ -29,6 +29,7 @@
 - A node's Agent log tab reads the log for a person with the Debug grant, where it always said the log could not be read (2649804)
 - An AerieOS machine whose address on its network changed keeps its own node: at every boot the node is pointed at the controller's address the machine has now, where it went on dialing the old one. The first boot also waits for a network that comes up late and enrolls on a network with no gateway (0e0b8d6)
 - An image or an instance's data shipped to the controller's own machine arrives: the fetch ran as the job account into a folder only root writes, and failed (cf01e6b)
+- Software update for Claude Code is offered only when the version AerieOS installs is newer than the one on the node: it was offered whenever a newer one was out at its maker, installed the pinned version each time (stepping a newer program back), and came straight back (21c11bd) (21c11bd)
 
 ### Upgrading
 
