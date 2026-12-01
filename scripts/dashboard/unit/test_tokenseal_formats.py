@@ -1,8 +1,9 @@
 """The two seal formats side by side: a node seals with
 X25519 and ChaCha20-Poly1305 and with nothing else, and the controller
-opens a seal of either kind, one made the way before among them, and moves
-the old one to the new at the next terminal its person opens; the install
-key's seal the same way."""
+opens a node's seal of either kind, one made the way before among them, and
+moves the old one to the new at the next terminal its person opens. The
+install key's seal is the vetted kind alone: one of the format before is
+known by its mark and refused in one sentence."""
 import importlib.util
 import os
 import sys
@@ -90,21 +91,17 @@ class ControllerSeals(unittest.TestCase):
         signing.MASTER, signing.PREVIOUS = KEY, None
         self.addCleanup(lambda: setattr(signing, "MASTER", self.was[0]) or setattr(signing, "PREVIOUS", self.was[1]))
 
-    def test_new_seals_are_the_vetted_kind_and_old_ones_still_open(self):
+    def test_new_seals_are_the_vetted_kind_and_one_of_the_format_before_is_refused(self):
         new = signing.seal(b"secret")
         self.assertTrue(new.startswith(signing.MAGIC))
         self.assertEqual(signing.unseal(new), b"secret")
         self.assertTrue(signing.current(new))
-        # The format before, as 0.8.x wrote it.
-        import hashlib
-        import hmac
-        enc, mac = signing._subkeys(KEY)
-        nonce = b"n" * 16
-        ct = bytes(a ^ b for a, b in zip(b"secret", signing._stream(enc, nonce, 6), strict=True))
-        old = signing.MAGIC1 + nonce + ct + hmac.new(mac, signing.MAGIC1 + nonce + ct, hashlib.sha256).digest()
-        self.assertEqual(signing.unseal(old), b"secret")
-        self.assertTrue(signing.old_format(old))
-        self.assertFalse(signing.current(old), "sealed again at the next start")
+        # The format before, by its mark: whatever it holds is not opened.
+        old = signing.OLD + b"n" * 16 + b"secret" + b"t" * 32
+        with self.assertRaises(signing.Locked) as got:
+            signing.unseal(old)
+        self.assertEqual(str(got.exception), signing.TOO_OLD)
+        self.assertFalse(signing.current(old))
         bad = bytearray(new); bad[-1] ^= 1
         with self.assertRaises(signing.Locked):
             signing.unseal(bytes(bad))
@@ -117,10 +114,12 @@ class ControllerSeals(unittest.TestCase):
                 signing.seal(b"secret")
         self.assertIn("nothing can be sealed", str(e.exception))
 
-    def test_the_format_is_told_by_its_magic(self):
-        self.assertTrue(signing.old_format(signing.MAGIC1 + b"x" * 60))
-        self.assertFalse(signing.old_format(signing.seal(b"y")))
-        self.assertFalse(signing.old_format(b""))
+    def test_the_format_is_told_by_its_mark(self):
+        self.assertTrue((signing.OLD + b"x" * 60).startswith(signing.OLD))
+        self.assertFalse(signing.seal(b"y").startswith(signing.OLD))
+        self.assertNotEqual(signing.MAGIC, signing.OLD)
+        for gone in ("_subkeys", "_stream", "old_format", "MAGIC1"):
+            self.assertFalse(hasattr(signing, gone), f"{gone}: the reader built here is gone")
 
 
 if __name__ == "__main__":
