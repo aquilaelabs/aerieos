@@ -48,6 +48,9 @@
 - A version read, a bump from the notebook, a release and a dev instance's build no longer run git in a space's own tree as the dashboard: a session of the space could have had a program run there through the tree's own git config, hooks or filters (6d2cbbf)
 - Ending a session from the page ends the token it held when it was your last session on that space, where a copy of the token went on working for its remaining hours (e7bd962)
 - The files AerieOS keeps under the shared temporary folder (a kept test fixture's address, the capture scratch, a session's folder on a machine with no home) are in a folder only your own user can write, and one somebody else put there first is refused; another user of the machine could have planted them (d2bf4b6)
+- A node's agent sends a shipped image or an instance's data from the file it opened as the account the folder belongs to, never through a link put at its name after the check, where root could be made to send one of its own files to the controller (45592c0)
+- The key of a node's relay, which carries its terminals, file requests and VM screens, is kept in a folder only root reads on the node's own disk; it was in the data store, where the job account, and on a share that maps every account to one the session account, could read or replace it. Each node makes a new certificate when its agent updates, and the controller takes its fingerprint by itself (8ed5b4e)
+- Clearing a node's build caches removes folders of the cache store only: a flag of the job that nothing sent removed folders in accounts' homes as root (6ae41f6)
 
 ## 0.9.0-dev.6665: 2026-11-30
 
