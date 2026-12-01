@@ -3892,6 +3892,70 @@ def config_error():
     return getattr(_cfg_err, "said", "")
 
 
+def config_unset():
+    """The variables compose said nothing had set when the last _config on
+    this thread failed, in its order, once each."""
+    return list(getattr(_cfg_err, "unset", ()))
+
+
+# A line of compose's own log: its time and level, then what it says.
+_LOGLINE_RE = re.compile(r'^time="[^"]*"\s+level=(\w+)\s+msg="(.*)"\s*$')
+# ...and the one it prints for a plain ${NAME} nothing has set, before
+# whatever the blank then breaks (a mount left as ":/library").
+_UNSET_RE = re.compile(r'The \\?"([A-Za-z_][A-Za-z0-9_]*)\\?" variable is not set')
+
+
+def _compose_said(out):
+    """(sentence, unset) of what compose printed as it refused a file: its
+    last lines as a person reads them, a log line without its time and
+    level, and the variables it warned were not set named apart instead of
+    a warning each, which is what filled a row with timestamps."""
+    unset, kept = [], []
+    for line in (x.strip() for x in str(out or "").splitlines()):
+        if not line:
+            continue
+        m = _UNSET_RE.search(line)
+        if m:
+            if m.group(1) not in unset:
+                unset.append(m.group(1))
+            continue
+        m = _LOGLINE_RE.match(line)
+        kept.append(m.group(2).replace('\\"', '"') if m else line)
+    return " ".join(kept[-3:])[:400], unset[:32]
+
+
+# What stands in for a variable while a file is judged before its env
+# exists: a word, or a path where the file mounts from it, since a bare word
+# on the host side of a mount is a named volume nobody declared.
+STAND_IN, STAND_IN_PATH = "set-later", "/aerieos-set-later"
+
+
+def stand_ins(project, names, instance=MAIN):
+    """{NAME: stand-in} for the variables a compose file reads and nothing
+    has set: STAND_IN_PATH for one the file writes as the host side of a
+    mount (- ${NAME}:/library, - ${NAME}/Music:/library/Music), STAND_IN
+    for any other."""
+    cf = compose_file(project, instance)
+    try:
+        text = cf.read_text(encoding="utf-8") if cf is not None else ""
+    except OSError:
+        text = ""
+    out = {}
+    for n in names:
+        var = r"\$(?:\{" + re.escape(n) + r"(?:[:?][^}]*)?\}|" + re.escape(n) + r"\b)"
+        mounts = re.search(r"^\s*-\s*[\"']?" + var + r"(?:/[^:\s\"']*)?:/", text, re.M) \
+            or re.search(r"^\s*(?:source|device):\s*[\"']?" + var, text, re.M)
+        out[n] = STAND_IN_PATH if mounts else STAND_IN
+    return out
+
+
+def not_stood_in(lines):
+    """Those of a file's risks or problems that are about the file: a line
+    naming the path that stood in for an unset variable is about nothing
+    the file says."""
+    return [x for x in lines if STAND_IN_PATH not in x]
+
+
 # A variable the file says it cannot start without: ${NAME:?why} or ${NAME?why}.
 _REQUIRED_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*):?\?")
 
@@ -3927,16 +3991,18 @@ def _config(project, instance=MAIN, env_extra=None):
     overview() for the listing it draws.
     """
     r = _run(_compose(project, instance, "config", "--format", "json"), timeout=30, env_extra=_node_env(project, instance) | (env_extra or {}))
-    _cfg_err.said = ""
+    _cfg_err.said, _cfg_err.unset = "", []
     if r["code"] != 0:
         # What compose said, kept for the caller that shows it (the
         # Artifacts tab's row): "cannot read it" without compose's own
         # sentence left a session guessing which line was wrong.
-        lines = [x.strip() for x in str(r.get("out") or "").splitlines() if x.strip()]
-        _cfg_err.said = " ".join(lines[-3:])[:400]
+        _cfg_err.said, _cfg_err.unset = _compose_said(r.get("out"))
         return None
+    # The resolved file, then whatever compose warned of as it read it (a
+    # variable left blank where a blank does no harm): the answer is the
+    # object, and what follows it is not a reason to call the file unreadable.
     try:
-        d = json.loads(r["out"])
+        d, _end = json.JSONDecoder().raw_decode(str(r["out"]).lstrip())
     except ValueError:
         return None
     return d if isinstance(d, dict) else None

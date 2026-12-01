@@ -116,5 +116,132 @@ class ComposeFiles(unittest.TestCase):
         with devapp.composing("deploy/vps/compose.yml"):
             self.assertEqual(devapp.insisted_vars("Clatter-Detector"), ["ADMIN_TOKEN", "UI_PASSWORD"])
 
+    # What compose prints for a file that mounts from plain variables nothing
+    # has set: a warning each, then what the blank broke.
+    UNSET = ('time="2026-12-01T08:38:23Z" level=warning msg="The \\"PLEX_LIBRARY_PATH\\" variable is not set. Defaulting to a blank string."\n'
+             'time="2026-12-01T08:38:23Z" level=warning msg="The \\"TAUTULLI_APPDATA\\" variable is not set. Defaulting to a blank string."\n'
+             'time="2026-12-01T08:38:23Z" level=warning msg="The \\"TAUTULLI_APPDATA\\" variable is not set. Defaulting to a blank string."\n'
+             "invalid spec: :/library:rw: empty section between colons\n")
+
+    def test_what_compose_said_is_a_sentence_and_the_unset_variables_are_named_apart(self):
+        """A row carried compose's warnings whole, timestamps and levels
+        and all, after the words "a mistake in it"."""
+        said, unset = devapp._compose_said(self.UNSET)
+        self.assertEqual(said, "invalid spec: :/library:rw: empty section between colons")
+        self.assertEqual(unset, ["PLEX_LIBRARY_PATH", "TAUTULLI_APPDATA"], "in compose's order, once each")
+        said, unset = devapp._compose_said('time="2026-12-01T08:38:23Z" level=error msg="no such \\"thing\\" here"\n')
+        self.assertEqual((said, unset), ('no such "thing" here', []), "a log line is read without its time and level")
+        was = devapp._run
+        devapp._run = lambda *a, **k: {"code": 15, "out": self.UNSET}
+        try:
+            self.assertIsNone(devapp._config("Clatter-Detector"))
+            self.assertEqual(devapp.config_unset(), ["PLEX_LIBRARY_PATH", "TAUTULLI_APPDATA"])
+            self.assertNotIn("time=", devapp.config_error())
+            devapp._run = lambda *a, **k: {"code": 0, "out": "{}"}
+            devapp._config("Clatter-Detector")
+            self.assertEqual(devapp.config_unset(), [], "a read that worked clears them")
+        finally:
+            devapp._run = was
+
+    def test_a_file_compose_read_with_a_warning_after_it_is_read(self):
+        """Compose's answer and its warnings come back as one text: a blank
+        that broke nothing is no reason to call the file unreadable."""
+        was = devapp._run
+        devapp._run = lambda *a, **k: {"code": 0, "out": '{"services": {"web": {}}}\n' + self.UNSET.splitlines()[0] + "\n"}
+        try:
+            self.assertEqual(devapp._config("Clatter-Detector"), {"services": {"web": {}}})
+        finally:
+            devapp._run = was
+
+    def test_a_variable_a_mount_starts_from_is_stood_in_for_by_a_path(self):
+        """A bare word on the host side of a mount is a named volume nobody
+        declared, so compose refuses the stand-in itself."""
+        (self.p / "docker-compose.yml").write_text(
+            "services:\n  m:\n    ports:\n      - \"${WEBUI_PORT}:7474\"\n    volumes:\n"
+            "      - ${PLEX_LIBRARY_PATH}:/library:rw\n      - \"$MUSIC/Albums:/library/Music:ro\"\n"
+            "      - ${KEPT:?name the folder}:/data\n      - type: bind\n        source: ${SRC}\n        target: /src\n"
+            "    environment:\n      TOKEN: ${TOKEN}\n")
+        got = devapp.stand_ins("Clatter-Detector", ["WEBUI_PORT", "PLEX_LIBRARY_PATH", "MUSIC", "KEPT", "SRC", "TOKEN"])
+        self.assertEqual({k for k, v in got.items() if v == devapp.STAND_IN_PATH}, {"PLEX_LIBRARY_PATH", "MUSIC", "KEPT", "SRC"})
+        self.assertEqual({k for k, v in got.items() if v == devapp.STAND_IN}, {"WEBUI_PORT", "TOKEN"})
+        self.assertEqual(devapp.not_stood_in(["m mounts /aerieos-set-later of the host: the node's own system, not a share",
+                                              "m mounts / of the host: the node's own system, not a share"]),
+                         ["m mounts / of the host: the node's own system, not a share"],
+                         "a line about the stand-in is about nothing the file says")
+
+
+class TheRowOfAFileThatWaitsForItsEnv(unittest.TestCase):
+    """The Artifacts view's Docker row for a compose file shipped with an
+    .env.example: what its env must set is said as needed, never as a mistake."""
+
+    def setUp(self):
+        import contextlib
+        import devactions
+        self.devactions = devactions
+        self.was = {k: getattr(devapp, k) for k in
+                    ("available", "compose_files", "composing", "_config", "config_error", "config_unset", "insisted_vars",
+                     "stand_ins", "risks", "problems", "host_map", "gpu_gate", "taken_ports", "wiring", "send_name")}
+        self.asked = []
+        devapp.available = lambda: {"on": True, "why": ""}
+        devapp.compose_files = lambda p: ["docker-compose.yml"]
+        devapp.composing = lambda rel: contextlib.nullcontext()
+        devapp.insisted_vars = lambda p, i=devapp.MAIN: ["ADMIN_TOKEN"]
+        devapp.stand_ins = lambda p, names, i=devapp.MAIN: {n: devapp.STAND_IN_PATH for n in names}
+        devapp.risks = lambda p, cfg: ["m mounts /aerieos-set-later of the host: the node's own system, not a share",
+                                       "m is privileged"]
+        devapp.problems = lambda p, cfg: []
+        devapp.host_map = lambda: ({}, [])
+        devapp.gpu_gate = lambda p, i, cfg: ""
+        devapp.taken_ports = lambda p, i, ports: []
+        devapp.wiring = lambda cfg: {"ports": []}
+        devapp.send_name = lambda p, rel: p
+
+    def tearDown(self):
+        for k, v in self.was.items():
+            setattr(devapp, k, v)
+
+    def answers(self, steps):
+        """compose's answers in turn: (cfg, said, unset) per _config call."""
+        state = {"said": "", "unset": []}
+
+        def config(project, instance=devapp.MAIN, env_extra=None):
+            self.asked.append(dict(env_extra or {}))
+            cfg, state["said"], state["unset"] = steps[min(len(self.asked), len(steps)) - 1]
+            return cfg
+        devapp._config = config
+        devapp.config_error = lambda: state["said"]
+        devapp.config_unset = lambda: list(state["unset"])
+
+    def test_plain_variables_nothing_set_are_needs_and_the_rest_is_judged(self):
+        self.answers([(None, "invalid spec: :/library:rw: empty section between colons", ["PLEX_LIBRARY_PATH", "RADARR_APPDATA"]),
+                      ({"services": {"m": {}}}, "", [])])
+        row = self.devactions._file_rows("MediaShelf")["files"][0]
+        self.assertEqual(row["needs"], ["PLEX_LIBRARY_PATH", "RADARR_APPDATA"])
+        self.assertEqual(row["problems"], [], "nothing is called a mistake")
+        self.assertEqual(row["risks"], ["m is privileged"], "the stand-in's own path is no risk of the file's")
+        self.assertEqual(self.asked[1], {"PLEX_LIBRARY_PATH": devapp.STAND_IN_PATH, "RADARR_APPDATA": devapp.STAND_IN_PATH})
+
+    def test_the_insisted_ones_are_answered_first_and_the_plain_ones_after(self):
+        self.answers([(None, "required variable ADMIN_TOKEN is missing a value: set it", []),
+                      (None, "invalid spec: :/library:rw: empty section between colons", ["PLEX_LIBRARY_PATH"]),
+                      ({"services": {}}, "", [])])
+        row = self.devactions._file_rows("MediaShelf")["files"][0]
+        self.assertEqual(row["needs"], ["ADMIN_TOKEN", "PLEX_LIBRARY_PATH"])
+        self.assertEqual(len(self.asked), 3)
+
+    def test_a_file_still_unread_says_one_sentence_and_what_was_not_set(self):
+        self.answers([(None, "services.m.ports array items[0] must be a valid port", ["WEBUI_PORT"])])
+        row = self.devactions._file_rows("MediaShelf")["files"][0]
+        self.assertEqual(row["needs"], [])
+        self.assertEqual(len(row["problems"]), 1)
+        self.assertIn("must be a valid port (not set: WEBUI_PORT)", row["problems"][0])
+        self.assertEqual(len(self.asked), 2, "asked once more with the stand-in, and no further once compose names nothing new")
+
+    def test_a_file_that_reads_as_written_needs_nothing(self):
+        self.answers([({"services": {}}, "", [])])
+        row = self.devactions._file_rows("MediaShelf")["files"][0]
+        self.assertEqual((row["needs"], row["problems"], len(self.asked)), ([], [], 1))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1880,25 +1880,35 @@ def _file_rows(project):
         if a["on"]:
             with devapp.composing(rel):
                 cfg = devapp._config(project, devapp.MAIN)
-                # A variable the file requires and nothing has set yet stops
-                # compose before it reads a line, and that is the env's to
-                # set after Send, not a fault (a compose file under deploy/
-                # that asks for a secret): said as needed, and the rest judged
-                # with a stand-in.
-                if cfg is None and "required variable" in devapp.config_error():
-                    need = devapp.insisted_vars(project, devapp.MAIN)
-                    if need:
-                        cfg = devapp._config(project, devapp.MAIN, env_extra={v: "set-later" for v in need})
-                        if cfg is not None:
-                            row["needs"] = need
+                # A variable the file reads and nothing has set yet is the
+                # env's to set after Send, not a fault: one it insists on
+                # (a compose file under deploy/ that asks for a secret) stops
+                # compose before it reads a line, and a plain one left blank
+                # breaks whatever is written with it (a mount from a folder
+                # the file's .env.example names). Said as needed, and the
+                # rest judged with a stand-in; twice, since compose names
+                # the plain ones only once the insisted ones are answered.
+                need = []
+                for _ in range(3):
+                    if cfg is not None:
+                        break
+                    more = [v for v in (devapp.insisted_vars(project, devapp.MAIN)
+                                        if "required variable" in devapp.config_error() else [])
+                            + devapp.config_unset() if v not in need]
+                    if not more:
+                        break
+                    need += more
+                    cfg = devapp._config(project, devapp.MAIN, env_extra=devapp.stand_ins(project, need))
                 if cfg is None:
-                    said = devapp.config_error()
+                    said, unset = devapp.config_error(), devapp.config_unset()
                     row["problems"] = ["compose cannot read it on its own (a file meant to be "
                                        "merged onto another, or one with a mistake in it)"
-                                       + (f": {said}" if said else "")]
+                                       + (f": {said}" if said else "")
+                                       + (f" (not set: {', '.join(unset)})" if unset else "")]
                 else:
-                    row["risks"] = devapp.risks(project, cfg)
-                    row["problems"] = devapp.problems(project, cfg) + devapp.host_map()[1]
+                    row["needs"] = need
+                    row["risks"] = devapp.not_stood_in(devapp.risks(project, cfg))
+                    row["problems"] = devapp.not_stood_in(devapp.problems(project, cfg)) + devapp.host_map()[1]
                     nogpu = devapp.gpu_gate(project, devapp.MAIN, cfg)
                     if nogpu:
                         row["problems"].append(nogpu)
