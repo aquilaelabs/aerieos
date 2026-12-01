@@ -724,10 +724,14 @@ await section("a bare-metal install's first run", async () => {
   const np = await page.evaluate(() => ({
     tag: !!document.querySelector('.nodestab .ndrow .tag.ndown'),
     sects: [...document.querySelectorAll('.nodestab .ndsections details.sect')].map(d => d.dataset.sect),
-    live: Object.fromEntries(['library', 'installed', 'files', 'emulator', 'docker', 'nginx'].map(k => [k, machinesLive(k).some(n => n.id === ownMachine().id)])) }));
+    live: Object.fromEntries(['library', 'installed', 'files', 'emulator', 'docker', 'nginx'].map(k => [k, machinesLive(k).some(n => n.id === ownMachine().id)])),
+    nginx: toolOff('nginx', ownMachine().id) }));
   ok(np.tag && np.sects.includes('nodes:health') && np.sects.includes('nodes:advanced'), `the machine is a row on the Nodes page, with a node's sections (${np.sects.join(',')})`);
-  ok(np.live.library && np.live.installed && np.live.files && np.live.emulator && np.live.docker && !np.live.nginx,
-     `its node is in the Library's and every node page's picker, the Containers page's too, and not the nginx page's (${JSON.stringify(np.live)})`);
+  // Every page's picker offers every node, this one among them; the nginx
+  // page, not built for the controller's own machine, says so for it.
+  ok(np.live.library && np.live.installed && np.live.files && np.live.emulator && np.live.docker && np.live.nginx
+     && /not offered on the controller's own machine/.test(np.nginx),
+     `its node is in every node page's picker, the nginx page's too, which says nginx is not offered on the controller's own machine (${JSON.stringify(np.live)}; ${np.nginx})`);
   // A held start: not held on this first boot, armed for the
   // next by its press, and Start says there was nothing to lift.
   const h0 = await page.evaluate(() => state?.held || null);

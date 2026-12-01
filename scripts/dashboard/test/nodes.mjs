@@ -46,7 +46,14 @@ const nodesUntil = async (page, fn, arg, { timeout = 20000 } = {}) => {
   const until = Date.now() + patience(timeout);
   for (;;){
     if (await page.waitForFunction(fn, arg, { timeout: 2500 }).then(() => true, () => false)) return;
-    if (Date.now() > until) throw new Error(`nodesUntil: the row never said it in ${patience(timeout)}ms`);
+    if (Date.now() > until){
+      // What the row said in place of it, and which node the header had
+      // picked: a wait that fails names what was there.
+      const there = typeof arg !== 'string' ? null : await page.evaluate(sel => ({ picked: document.querySelector('.pane .bar #ndPick')?.value || '',
+        states: [...(document.querySelector(sel)?.querySelectorAll('.state, .ndrunstate') || [])].map(e => e.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 8),
+        row: document.querySelector(sel) ? '' : 'no such row' }), arg).catch(() => null);
+      throw new Error(`nodesUntil: the row never said it in ${patience(timeout)}ms${there ? ` (picked ${there.picked}; ${there.row || 'its states: ' + there.states.join(' | ')})` : ''}`);
+    }
     await page.evaluate(() => loadNodes()).catch(() => {});
   }
 };
@@ -2021,7 +2028,20 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     const logTab = await page.waitForFunction(id => tabs.find(t => t.kind === 'term' && t.arg === `log:node:${id}:agent`),
       minted.id, { timeout: 10000 }).then(h => h.jsonValue(), () => null);
     ok(logTab && /^Log: shed's agent$/.test(logTab.label), `Agent log opens the node's agent journal in the dock (${logTab?.label})`);
+    // ...and reads it: each read a quick job on the node as root, asked for
+    // a person at the page (it was refused as a session on no node), and
+    // never the node being changed, so its row says nothing of applying.
+    const reads = async () => ((await napi('/api/v1/jobs?active=1')).jobs || []).filter(j => j.node === minted.id && j.type === 'system' && j.spec?.apply === 'root');
+    let read = null;
+    for (let i = 0; i < 40 && !read; i++){ read = (await reads())[0] || null; if (!read) await sleep(250); }
+    await page.evaluate(async () => { await loadNodes(); drawPanes(); });
+    const whileRead = await page.evaluate(sel => (document.querySelector(sel)?.textContent || '').replace(/\s+/g, ' '), ROW);
+    ok(read && read.spec.light === true && !/applying root/.test(whileRead),
+       `the tab reads the log as a quick job on the node, which the row does not take for a change to it (${JSON.stringify({ job: read?.id, light: read?.spec?.light })})`);
     await page.evaluate(id => { const t = tabs.find(x => x.arg === `log:node:${id}:agent`); if (t) dropTab(t.id); dockToggle(false); openNodesTab(); }, minted.id);
+    // The reads this node's stand-in never answers are taken off, the tab gone.
+    await sleep(600);
+    for (const j of await reads()) await napi('/api/v1/jobs', { action: 'cancel', id: j.id });
     await page.waitForSelector(`${ROW} [data-nd="reenroll-now"]`, { timeout: 10000 });
     // Enroll script on the row: the node's script again, one
     // press and no dialog, built from the row's own answers and bound to

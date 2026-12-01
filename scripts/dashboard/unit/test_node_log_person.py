@@ -56,5 +56,33 @@ class Log(unittest.TestCase):
         self.assertIn("alpha reads draconis's agent log, granted in its settings' Debug", self.ran[0][3])
 
 
+class Row(unittest.TestCase):
+    """A log's read is a quick job on the node, asked again every few
+    seconds while its tab is open: the node's row is not applying anything
+    while one is out, where a change to the node is."""
+
+    def setUp(self):
+        import tempfile
+        nodes.configure(state=tempfile.mkdtemp())
+        mint = nodes.enroll_mint("user:test", "box")
+        nodes.enroll(nodes.authenticate(mint["token"]), {"cpu": 2, "mem_mb": 4096, "arch": "x86_64", "system": "linux",
+                                                         "sandbox": True, "administers": True}, "10.0.0.5", user="bb")
+        self.nid = mint["id"]
+
+    def row(self):
+        return next(n for n in nodes.node_list() if n["id"] == self.nid)
+
+    def test_a_light_read_is_not_an_apply_and_a_change_is(self):
+        self.assertIsNone(self.row().get("applying"))
+        r = nodes.job_add("user:ada", {"node": self.nid}, "system", {"apply": "root", "argv": ["journalctl", "-n", "5"], "timeout": 30, "light": True})
+        self.assertTrue(r.get("ok"), r)
+        row = self.row()
+        self.assertIsNone(row.get("applying"), "a log being read is not the node being changed")
+        self.assertTrue(any(j.get("apply") == "root" for j in row.get("jobs") or []), "the job is still on the row's list of what is out")
+        r = nodes.job_add("user:ada", {"node": self.nid}, "system", {"apply": "storage", "config": {}, "timeout": 30})
+        self.assertTrue(r.get("ok"), r)
+        self.assertEqual((self.row().get("applying") or {}).get("what"), "storage")
+
+
 if __name__ == "__main__":
     unittest.main()

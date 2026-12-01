@@ -146,6 +146,12 @@ def _node_list(all=False):
             # for six things, and the Uninstall button was reading "is an
             # uninstall in flight" off the type alone and never graying.
             entry["apply"] = sp.get("apply", "")
+            # A light one (a quick read as root: a log's last lines for its
+            # tab, asked again every few seconds) changes nothing on the
+            # node and holds nothing of it: the row is not applying, and
+            # its sections' Apply are not held behind it.
+            if sp.get("light"):
+                continue
             busy[j["node"]] = {"id": j["id"], "what": sp.get("apply", ""),
                                # A store move waiting for the node to be quiet
                                # says so, not "applying".

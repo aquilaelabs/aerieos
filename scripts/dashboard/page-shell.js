@@ -806,7 +806,11 @@ function groupNode(g, kind){
   const sent = kind in PAGE_SEEN && ok(page) && page !== PAGE_SEEN[kind];
   if (sent) cur = page;
   if (!ok(cur)) cur = ok(page) ? page : live[0]?.id || "";
-  if (cur !== GROUP_CUR[g.key] || (sent && cur !== NODE_CUR)) groupKeep(g, cur, sent);
+  // The first node a group settles on, with none picked anywhere yet (or
+  // the one picked gone), is the pick the other groups open on too: a page
+  // a door opened on a node before anybody picked one carries as a pick does.
+  const first = !!cur && !(NODE_CUR && (nodesList || []).some(n => n.id === NODE_CUR && n.state !== "retired"));
+  if (cur !== GROUP_CUR[g.key] || ((sent || first) && cur !== NODE_CUR)) groupKeep(g, cur, sent || first);
   if (cur && page !== cur && NODE_SET[kind]){
     NODE_SET[kind](cur);
     // Read for its node after this draw, not inside it.
