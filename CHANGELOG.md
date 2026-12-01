@@ -16,6 +16,7 @@
 - The VMs page follows the node picked in the Containers group's header, with its state beside it, as the Containers page does, and a space's VMs view in its notebook has Cards and List and says the node its VMs are on (1f979ca)
 - The node picked in the header carries across Machines, Build and Containers and stays picked from tab to tab: every node is offered on every page, and a page whose feature the node lacks says so instead of switching to another node (86d27b6)
 - A bare-metal update that did not come up and went back is counted once, as the appliance's is, when Count this install is on (e397d05)
+- The catalog moves the pins of what Aerie packages by itself every day, so a coding agent's newer version reaches the Library in about a day and a toolchain's, a service's or a Docker app's in a few, where each waited for a maintainer to sign it. A pin moves that way only when nothing but the pin changed, it has waited, an image's new digest scans no worse than the one pinned and, where its maker attests to its builds, carries that attestation; an install still checks the catalog's signature and every pin's digest, and runs none of it (53ef548) (973710b)
 
 ### Removed
 
