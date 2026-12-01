@@ -997,6 +997,10 @@ cmd_update() {
         warn "${ver} did not answer on port ${PORT}: journalctl -u ${SERVICE} says why; going back to ${cur:-the one before} now"
         if [ -L "$RELEASES/.previous" ] && back_to_previous; then
             warn "back on ${cur:-the one before}; ${ver} is kept beside it for a look"
+            # Written down for the controller it went back to, which counts
+            # an update that did not come up (count.py) and was asked of no
+            # page: root's file in root's folder, the release and when.
+            if printf '%s %s\n' "${ver#v}" "$(date +%s)" > "$ETC/went-back" 2>/dev/null; then chmod 644 "$ETC/went-back"; fi
         else
             warn "going back did not go through either: journalctl -u ${SERVICE} says why"
         fi

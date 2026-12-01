@@ -112,6 +112,45 @@ class Counted(unittest.TestCase):
         self.assertEqual(self.asked()[-1], {"what": "fell-back", "v": "0.9.0-dev.6800", "e": "os", "from": "0.9.0-dev.6700"})
         self.assertEqual(count.pass_(now=3000), [])
 
+    def test_a_bare_metal_update_that_went_back_is_said_once_from_the_installers_line(self):
+        # Run at the console, it was asked of no page: the installer's own
+        # line is all that says there was one.
+        count.configure(state=self.state, version=lambda: self.version, edition=lambda: "bare",
+                        on=lambda: self.on, fell_back=lambda: False)
+        line = os.path.join(self.state, "went-back")
+        was = os.environ.get("BB_WENT_BACK")
+        os.environ["BB_WENT_BACK"] = line
+        self.addCleanup(lambda: os.environ.pop("BB_WENT_BACK", None) if was is None else os.environ.__setitem__("BB_WENT_BACK", was))
+        self.begin()
+        count.pass_(now=1000)
+        self.assertEqual(count.pass_(now=1500), [], "no line, nothing to say")
+        with open(line, "w") as f:
+            f.write("v0.9.0-dev.6800 1700\n")
+        self.assertEqual(count.pass_(now=2000), [("fell-back", "0.9.0-dev.6800")])
+        self.assertEqual(self.asked()[-1], {"what": "fell-back", "v": "0.9.0-dev.6800", "e": "bare", "from": "0.9.0-dev.6700"})
+        self.assertEqual(count.pass_(now=3000), [], "once for that going back")
+        with open(line, "w") as f:
+            f.write("0.9.0-dev.6800 5000\n")
+        self.assertEqual(count.pass_(now=6000), [("fell-back", "0.9.0-dev.6800")], "and once for the next")
+        for bad in ("", "not a release 5\n", "0.9.0-dev.6800\n", "0.9.0-dev.6800 soon\n", "0.9.0-dev.6700 9000\n"):
+            with open(line, "w") as f:
+                f.write(bad)
+            self.assertEqual(count.pass_(now=9500), [], repr(bad))
+        # The appliance's own going back is its slot's to say, never this file's.
+        count.configure(state=self.state, version=lambda: self.version, edition=lambda: "os", on=lambda: self.on, fell_back=lambda: False)
+        with open(line, "w") as f:
+            f.write("0.9.0-dev.6900 9900\n")
+        self.assertEqual(count.pass_(now=9950), [])
+
+    def test_the_installer_writes_that_line_only_when_it_went_back(self):
+        root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+        with open(os.path.join(root, "nodes", "install-controller.sh"), encoding="utf-8") as f:
+            src = f.read()
+        at = src.index('"$ETC/went-back"')
+        self.assertIn("back_to_previous; then", src[at - 700:at])
+        self.assertEqual(src.count('> "$ETC/went-back"'), 1)
+        self.assertEqual(count.WENT_BACK, "/etc/aerieos-controller/went-back")
+
     def test_nothing_that_names_an_install_rides_an_ask(self):
         self.begin()
         count.pass_(now=1000)

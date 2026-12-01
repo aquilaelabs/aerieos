@@ -116,11 +116,33 @@ def update_asked(to):
             _keep(rec)
 
 
-def owed(rec, me, now, fell):
+# What a bare-metal update that went back leaves, for the controller it went
+# back to: the installer's own line, root's file, "RELEASE EPOCH". An update
+# run at the console is asked of no page, so nothing else says there was one.
+WENT_BACK = "/etc/aerieos-controller/went-back"
+
+
+def went_back():
+    """(release, mark) of the bare-metal update that last went back, as the
+    installer wrote it down, or ("", ""): the mark tells one going back
+    from the next, so each is said once."""
+    try:
+        with open(seams.get("BB_WENT_BACK") or WENT_BACK, encoding="utf-8", errors="replace") as f:
+            words = f.readline(200).split()
+    except OSError:
+        return "", ""
+    rel = release(words[0]) if words else ""
+    at = words[1] if len(words) > 1 and words[1].isdigit() else ""
+    return (rel, f"{rel} {at}") if rel and at else ("", "")
+
+
+def owed(rec, me, now, fell, back=("", "")):
     """What a pass has to say, in order: [(what, release, came from)]. A
     first start on a release is its arrival, and stands for that week's
     check-in; an update asked for that this boot went back from is said for
-    the release that did not come up; then the weekly check-in."""
+    the release that did not come up, and so is one the installer wrote
+    down as gone back from (`back`, went_back's) and this install has not
+    said yet; then the weekly check-in."""
     out = []
     # Never counted before: nothing is said until its day of grace is out.
     if not rec.get("arrived") and now - int(rec.get("since") or now) < GRACE_S:
@@ -130,6 +152,8 @@ def owed(rec, me, now, fell):
     asked = str(rec.get("asked") or "")
     if asked and asked != me and fell:
         out.append(("fell-back", asked, me))
+    elif back[0] and back[0] != me and rec.get("back_said") != back[1]:
+        out.append(("fell-back", back[0], me))
     if rec.get("arrived") == me and now - int(rec.get("here_at") or 0) >= int(rec.get("here_wait") or WEEK_S):
         out.append(("here", me, ""))
     return out
@@ -155,7 +179,8 @@ def pass_(now=None):
         if not rec.get("arrived") and not rec.get("since"):
             rec["since"] = now
             _keep(rec)
-        for what, rel, came in owed(rec, me, now, bool(_fell())):
+        back = went_back() if _edition() == "bare" else ("", "")
+        for what, rel, came in owed(rec, me, now, bool(_fell()), back):
             if not say(what, rel, came):
                 break
             said.append((what, rel))
@@ -165,6 +190,8 @@ def pass_(now=None):
                     rec.pop("asked")
             elif what == "fell-back":
                 rec.pop("asked", None)
+                if back[1]:
+                    rec["back_said"] = back[1]
             else:
                 rec.update(here_at=now, here_wait=_next_wait())
         if said:
