@@ -139,8 +139,11 @@ same library. Where the library is missing the controller seals nothing
 and says why, never with a cipher of its own. What is still written here:
 MD4 for a share's NT hash on a machine whose OpenSSL withholds it (the
 library has none; it is held to the RFC's answers), the reader for a
-passkey's CBOR, which parses and decides nothing, and the seals of the
-format before, which are opened and never made. A node that has not the
+passkey's CBOR, which parses and decides nothing, and a node's reader for
+a sign-in sealed in the format before, which is opened and never made. The
+controller opens no seal of that format: a signing key or a kept token
+still sealed that way says so on its row, to be unlocked on an earlier
+build or imported again. A node that has not the
 library seals no sign-in, says so on its row, and leaves them as they are.
 Step 7 is the outside review.
 

@@ -33,8 +33,6 @@ view can say which key signed a build.
 """
 import base64
 import contextlib
-import hashlib
-import hmac
 import io
 import json
 import os
@@ -91,8 +89,11 @@ def configure(*, state, project_name, secret_file=None):
 SECRET_FILE = "/run/builderbot-key"
 PREVIOUS_FILE = "/run/builderbot-key-previous"
 MAGIC = b"BBSEAL2\n"
-MAGIC1 = b"BBSEAL1\n"       # the format before 27 Oct: opened until a release after migration 0043,
-                            # which seals everything again in today's, has shipped
+# The format before it, a cipher built here from HMAC-SHA256: no longer
+# opened. It is still known by its mark, so a seal of it is said to be one
+# and never taken for a key kept open and sealed a second time.
+OLD = b"BBSEAL1\n"
+TOO_OLD = "sealed in a format this release no longer opens: unlock it on an earlier build, or import the key again"
 MASTER = None
 PREVIOUS = None
 
@@ -117,20 +118,6 @@ def load_master(path=None):
         prev = b""
     globals()["PREVIOUS"] = prev if len(prev) >= 16 and MASTER is not None and prev != MASTER else None
     return MASTER is not None
-
-
-def _subkeys(key=None):
-    root = hashlib.sha256(b"builderbot signing seal v1\0" + (key or MASTER)).digest()
-    return (hmac.new(root, b"encrypt", hashlib.sha256).digest(),
-            hmac.new(root, b"authenticate", hashlib.sha256).digest())
-
-
-def _stream(key, nonce, n):
-    out, i = bytearray(), 0
-    while len(out) < n:
-        out += hmac.new(key, nonce + i.to_bytes(8, "big"), hashlib.sha256).digest()
-        i += 1
-    return bytes(out[:n])
 
 
 def _aead(key=None):
@@ -160,9 +147,8 @@ def seal(data, key=None):
     MAGIC, nonce, ciphertext with its tag, ChaCha20-Poly1305 from the
     cryptography library. Where the library is not on the
     machine nothing is sealed, said by NoCipher: it fell back to a cipher
-    built here from HMAC-SHA256 (BBSEAL1), so a controller missing one
-    package sealed every secret with code nobody had reviewed, silently.
-    A seal of that format is still opened."""
+    built here from HMAC-SHA256, so a controller missing one package
+    sealed every secret with code nobody had reviewed, silently."""
     if not _have_aead():
         raise NoCipher("the cryptography library is not on this machine, so nothing can be sealed: "
                        "install python3-cryptography (the image carries it) and start again")
@@ -170,36 +156,22 @@ def seal(data, key=None):
     return MAGIC + nonce + _aead(key).encrypt(nonce, data, MAGIC)
 
 
-def old_format(blob):
-    """Whether a seal is of the format before (BBSEAL1), to be sealed again
-    the vetted way at the next start that can (seal_all passes)."""
-    return bytes(blob or b"").startswith(MAGIC1)
-
-
 def _open_with(key, blob):
-    """The data a seal holds under `key`, or None: checked whole first,
-    whichever format it is."""
+    """The data a seal holds under `key`, or None: checked whole first."""
     blob = bytes(blob or b"")
-    if blob.startswith(MAGIC):
-        if len(blob) < len(MAGIC) + 12 + 16 or not _have_aead():
-            return None
-        try:
-            return _aead(key).decrypt(blob[len(MAGIC):len(MAGIC) + 12], blob[len(MAGIC) + 12:], MAGIC)
-        except Exception:                                   # noqa: BLE001 (InvalidTag: another key, or damaged)
-            return None
-    if not blob.startswith(MAGIC1):
+    if not blob.startswith(MAGIC) or len(blob) < len(MAGIC) + 12 + 16 or not _have_aead():
         return None
-    enc, mac = _subkeys(key)
-    body, tag = blob[:-32], blob[-32:]
-    if len(blob) < len(MAGIC1) + 48 or not hmac.compare_digest(tag, hmac.new(mac, body, hashlib.sha256).digest()):
+    try:
+        return _aead(key).decrypt(blob[len(MAGIC):len(MAGIC) + 12], blob[len(MAGIC) + 12:], MAGIC)
+    except Exception:                                   # noqa: BLE001 (InvalidTag: another key, or damaged)
         return None
-    nonce, ct = body[len(MAGIC1):len(MAGIC1) + 16], body[len(MAGIC1) + 16:]
-    return bytes(a ^ b for a, b in zip(ct, _stream(enc, nonce, len(ct)), strict=True))
 
 
 def unseal(blob):
     """The data a seal holds, or Locked: under the install key, or the one
     before it while a change keeps it."""
+    if bytes(blob or b"").startswith(OLD):
+        raise Locked(TOO_OLD)
     if MASTER is None:
         raise Locked("this controller has no install key: set INSTALL_KEY as it was, or import the key's backup")
     for key in (MASTER, PREVIOUS):
@@ -212,6 +184,8 @@ def unseal(blob):
 
 def open_with(key, blob):
     """The data a seal holds under `key` (an account's own), or Locked."""
+    if bytes(blob or b"").startswith(OLD):
+        raise Locked(TOO_OLD)
     data = _open_with(key, blob) if key else None
     if data is None:
         raise Locked("sealed under another key")
@@ -219,15 +193,15 @@ def open_with(key, blob):
 
 
 def current(blob):
-    """Whether a seal is under today's install key and of today's format,
-    so a change's pass knows which to seal again."""
-    return MASTER is not None and not old_format(blob) and _open_with(MASTER, blob) is not None
+    """Whether a seal is under today's install key, so a change's pass
+    knows which to seal again."""
+    return MASTER is not None and _open_with(MASTER, blob) is not None
 
 
 def _read_secret(path):
     """A keystore's bytes from disk, opened if sealed (Locked if it cannot be)."""
     data = Path(path).read_bytes()
-    return unseal(data) if data.startswith((MAGIC, MAGIC1)) else data
+    return unseal(data) if data.startswith((MAGIC, OLD)) else data
 
 
 def _write_secret(path, data):
@@ -291,14 +265,13 @@ def seal_all(again=False):
                 rec = _record(proj, r, k)
                 if not rec or rec.get("locked"):
                     continue
-                stale = bool(rec.get("sealed") and (again or old_format(base64.b64decode(rec["sealed"])))
-                             and not current(base64.b64decode(rec["sealed"])))
+                stale = bool(rec.get("sealed") and again and not current(base64.b64decode(rec["sealed"])))
                 ks = _dir(proj, k) / f"{r}.ks"
                 try:
                     data = ks.read_bytes()
-                    if not data.startswith((MAGIC, MAGIC1)):
+                    if not data.startswith((MAGIC, OLD)):
                         _write_private(ks, seal(data))
-                    elif (again or old_format(data)) and not current(data):
+                    elif again and not current(data):
                         _write_private(ks, seal(unseal(data)))
                         stale = True
                 except (OSError, Locked):

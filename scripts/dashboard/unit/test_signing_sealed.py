@@ -1,7 +1,9 @@
 """The signing keys sealed at rest: with an install key every
 keystore and its passwords are ciphertext in /config, opened in memory for
 the one who signs; a key sealed under another secret is locked and says so;
-without one they are kept as before; keys from before are sealed at start."""
+without one they are kept as before; keys from before are sealed at start;
+and a seal of the format before today's is said to be one, never opened and
+never sealed over."""
 import os
 import shutil
 import sys
@@ -85,6 +87,32 @@ class Sealed(unittest.TestCase):
         self.assertNotIn("s3cret", rec)
         self.assertEqual(signing.secret("web", "sideload")[0], KS)
         self.assertEqual(signing.seal_all(), 0, "once")
+
+    def test_a_seal_of_the_format_before_is_refused_in_one_sentence_and_left_alone(self):
+        self.master("a" * 64)
+        self.keep()
+        old = signing.OLD + b"\0" * 16 + b"what that format held" + b"\0" * 32
+        ks = signing._dir("web") / "sideload.ks"
+        ks.write_bytes(old)
+        with self.assertRaises(signing.Locked) as got:
+            signing.unseal(old)
+        self.assertEqual(str(got.exception), signing.TOO_OLD)
+        self.assertRegex(signing.TOO_OLD, r"^[^.\n]+$", "one sentence")
+        with self.assertRaises(signing.Locked):
+            signing.open_with(b"k" * 32, old)
+        self.assertIsNone(signing.secret("web", "sideload"), "a keystore of that format is not opened")
+        for again in (False, True):
+            signing.seal_all(again)
+            self.assertEqual(ks.read_bytes(), old, "never taken for a key kept open and sealed a second time")
+        # ...and a record whose passwords are sealed that way says the sentence on its row.
+        import base64
+        import json
+        rec = signing._dir("web") / "sideload.json"
+        d = json.loads(rec.read_text())
+        d["sealed"] = base64.b64encode(old).decode()
+        rec.write_text(json.dumps(d))
+        self.assertEqual(signing.locked("web", "sideload"), signing.TOO_OLD)
+        self.assertEqual(signing.at_rest("web"), "locked")
 
     def test_a_short_secret_is_none(self):
         self.master("short")
