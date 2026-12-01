@@ -123,6 +123,29 @@ class AuthTest(unittest.TestCase):
         left = {f for f in set(os.listdir(tempfile.gettempdir())) - before if f.startswith("bb-authtest-")}
         self.assertEqual(left, set())
 
+    def test_a_typed_token_is_tried_where_the_remote_is_spelled(self):
+        # A host reached over plain http is asked there: tried over https,
+        # a token that reaches it was refused for the handshake alone.
+        from unittest import mock
+        asked = []
+        saved = projects.gitview.read_run
+
+        def seen(repo, *args, **kw):
+            if "ls-remote" in args or "push" in args:
+                asked.append(next(a for a in args if "://" in str(a)))
+            return saved(repo, *args, **kw)
+        for url, want in (("http://lan.test:3000/owner/app.git", "http://lan.test:3000/owner/app.git"),
+                          ("https://example.test/owner/app.git", "https://example.test/owner/app.git"),
+                          ("git@example.test:owner/app.git", "https://example.test/owner/app.git")):
+            git("remote", "set-url", "origin", url, cwd=self.dest)
+            asked.clear()
+            api = []
+            with mock.patch.object(projects.gitview, "read_run", seen), \
+                    mock.patch.object(forges, "token_access", lambda forge, host, tok, repo, scheme="https": api.append(scheme) or {"missing": [], "notes": []}):
+                projects.auth_test("app", "a-typed-token-123")
+            self.assertEqual(asked[0], want, url)
+            self.assertEqual(api, [want.split(":")[0]], url)
+
     def test_a_403_from_git_is_said_in_words(self):
         saved = projects.gitview.read_run
 

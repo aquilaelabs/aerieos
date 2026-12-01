@@ -2010,8 +2010,8 @@ def allow_push(req):
         can = got.get("push") or (got.get("push") is None and got.get("read")
                                   and not any(m.startswith(("write access", "a token", "access to", "the ")) for m in miss))
         if not can:
-            return {"error": f"that token cannot push to {host}/{path}: "
-                             + ("; ".join(miss) or "the host refused the push"), "missing": miss}, 400
+            return {"error": f"that token could not read {host}/{path}, so nothing was changed" if got.get("read") is False
+                    else f"{forge['name']} refused a push to {host}/{path} with that token, so nothing was changed", "missing": miss}, 400
         scheme = "http" if url.startswith("http://") else "https"
         user = kept_user or (forges.whoami(forge, host, token, scheme) if forges.can_create(forge) else "")
         helper = write_token(name, token, host, scheme, user or forge["user"], uid=str(req.get("_uid") or ""))
@@ -2029,8 +2029,9 @@ def allow_push(req):
         got, code = auth_test(name)
         if got.get("error") or not got.get("push"):
             gitview.config_set(dest, "remote.origin.url", was)
-            return {"error": f"that key cannot push to {host}/{path}: "
-                             + ("; ".join(got.get("missing") or []) or got.get("error") or "the host refused the push")}, 400
+            return {"error": f"that key could not read {host}/{path}, so nothing was changed" if got.get("read") is False
+                    else f"{forge['name']} refused a push to {host}/{path} with that key, so nothing was changed",
+                    "missing": got.get("missing") or []}, 400
         how, said = "key", "its deploy key"
     else:
         return {"error": "pushing needs an access token or a deploy key: a push has to authenticate somehow"}, 400
@@ -2995,6 +2996,9 @@ def auth_test(name, typed="", uid=None):
     mode = remote_auth(d, name)
     remote, scope, tmp = "origin", [], None
     stored = token_target(name) or {}
+    # Where a token is tried: as its stored line says, else as the remote
+    # itself is spelled, so a host reached over plain http is asked there.
+    scheme = stored.get("scheme") or ("http" if url.startswith("http://") else "https")
     # A token remote is tried with the asker's own token, as their pushes
     # are, never with whichever giver the repository's own helper finds.
     if mode == "https" and not typed and uid is not None:
@@ -3010,7 +3014,6 @@ def auth_test(name, typed="", uid=None):
             return {"error": bad}, 400
         if not repo or not host:
             return {"error": "could not read the repository from this space's remote"}, 400
-        scheme = stored.get("scheme") or "https"
         fd, tmp = tempfile.mkstemp(prefix="bb-authtest-")
         q = lambda x: urllib.parse.quote(x, safe="")  # noqa: E731
         with os.fdopen(fd, "w") as fh:
@@ -3056,8 +3059,7 @@ def auth_test(name, typed="", uid=None):
                     missing.append(f"write access: {said}")
         tok = typed or (_stored_token(name) if mode == "https" else "")
         if tok and repo:
-            got = forges.token_access(forge, stored.get("host") or host, tok, repo,
-                                      stored.get("scheme") or "https")
+            got = forges.token_access(forge, stored.get("host") or host, tok, repo, scheme)
             # The host's own answer says why a read was refused better than
             # git's line, so it takes that line's place; a refused push is
             # already said by git.

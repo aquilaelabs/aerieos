@@ -209,8 +209,12 @@ class Allow(World):
         no = lambda name, typed="", uid=None: ({"read": True, "push": False, "missing": ["write access: the host refused"], "notes": []}, 200)  # noqa: E731
         got, code, kept = self.allow({"token": "ghp_typedtypedtypedtypedtyped4"}, no)
         self.assertEqual(code, 400)
-        self.assertIn("cannot push to github.com/Org/app: write access: the host refused", got["error"])
+        self.assertEqual(got["error"], "GitHub refused a push to github.com/Org/app with that token, so nothing was changed")
+        self.assertEqual(got["missing"], ["write access: the host refused"], "what git said stays in the answer, off the row")
         self.assertEqual(kept, {}, "a token that cannot push is not kept")
+        blind = lambda name, typed="", uid=None: ({"read": False, "push": None, "missing": ["read access: fatal: unable to access"], "notes": []}, 200)  # noqa: E731
+        got, code, kept = self.allow({"token": "ghp_typedtypedtypedtypedtyped4"}, blind)
+        self.assertEqual((code, got["error"]), (400, "that token could not read github.com/Org/app, so nothing was changed"))
         self.assertFalse(projects.may_push("app"))
         self.assertTrue((dest / ".git" / "hooks" / "pre-push").exists())
 

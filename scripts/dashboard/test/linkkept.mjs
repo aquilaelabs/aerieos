@@ -52,7 +52,7 @@ const KEPT = { host: 'github.com', tokens: [
   { id: 'f_own', login: 'me', at: 30, reaches: null, said: 'GitHub shows it no repository at owner/repo: it does not reach it, or the repository is not made yet' },
   { id: 'f_old', login: 'old', at: 10, reaches: false, said: 'GitHub no longer accepts it' }] };
 const sent = [];
-let allowAnswer = { error: 'that token cannot push to gitlab.example/owner/keptro: write access: the host refused' };
+let allowAnswer = { error: 'GitLab refused a push to gitlab.example/owner/keptro with that token, so nothing was changed' };
 const answer = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 await page.route('**/api/link', route => {
   const b = route.request().postDataJSON() || {};
@@ -157,7 +157,7 @@ await section('a space cloned without push rights offers Allow pushes', async ()
   await page.waitForFunction(() => document.querySelector('#rnAllowSay').classList.contains('bad'), null, { timeout: 15000 });
   let s = sent.pop();
   ok(s?.action === 'allow' && s.name === 'keptro' && s.account === 'f_org' && !s.token, `the press sends the pick (${JSON.stringify(s)})`);
-  ok(/cannot push to gitlab\.example\/owner\/keptro: write access/.test(await page.$eval('#rnAllowSay', e => e.textContent)), 'a credential that cannot push is said on the row, and nothing changed');
+  ok(/refused a push to gitlab\.example\/owner\/keptro with that token/.test(await page.$eval('#rnAllowSay', e => e.textContent)), 'a credential that cannot push is said on the row, and nothing changed');
   await page.check('#rnAllowPicks input[value="typed"]');
   ok(await page.$eval('#rnAllowToken', e => e.checkVisibility()) && !(await page.$eval('#rnAllowSay', e => e.classList.contains('bad'))), 'picking another way clears the refusal and opens the field');
   const before = sent.length;
