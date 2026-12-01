@@ -111,6 +111,8 @@ const AB_CREDITS = [
     ["Debian", "the image's base, pinned to one dated snapshot", "various, free", "https://www.debian.org/"],
     ["mkosi and systemd", "how the image is built and how it boots", "LGPL-2.1+", "https://github.com/systemd/mkosi"],
     ["GRUB", "the boot menu with its two slots and the fallback", "GPL-3.0", "https://www.gnu.org/software/grub/"],
+    ["Cage, Cog and WPE WebKit", "the page on the machine's own screen, which the ISO installs from", "MIT, MIT, LGPL-2.1+ and BSD-2-Clause", "https://github.com/cage-kiosk/cage"],
+    ["Mesa and the DejaVu fonts", "what draws that screen and what it is read in", "MIT, Bitstream Vera", "https://www.mesa3d.org/"],
     ["OpenZFS", "the pools", "CDDL-1.0", "https://openzfs.org/"],
     ["mergerfs and SnapRAID", "the array of mixed disks and its parity", "ISC, GPL-3.0", "https://github.com/trapexit/mergerfs"],
     ["Samba and nfs-utils", "the SMB and NFS shares", "GPL-3.0, GPL-2.0", "https://www.samba.org/"],
