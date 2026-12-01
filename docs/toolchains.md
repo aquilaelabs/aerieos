@@ -440,6 +440,22 @@ version the same way, once every platform's file at the new one answers
 with its signature beside it or is named in its publisher's signed list;
 the signature stays the check an install makes.
 
+In the catalog, a pin of what Aerie packages does not wait for a person.
+Its moved pins job runs this tool every day and signs what moved by
+itself, so a coding agent's newer version reaches the Library in about a
+day and a toolchain's, a service's or a Docker app's in a few. A pin moves
+that way only when the change is a moved pin and nothing else (no step,
+no new host, no other tag), it has waited (a day for a coding agent, three
+for the rest, counted from the day the job first saw it, since a release
+its maker pulls is usually pulled within days), an image's new digest
+scans no worse than the one pinned, and, where its maker attests to its
+builds, carries that attestation. Whatever fails one comes to a
+maintainer as a pull request, as every pin did before. All of this runs
+in the catalog's own workflows: an install checks the catalog's signature
+and each pin's digest, as it always did, and runs none of it. The rows a
+release ships still move with a release, and an install takes the
+catalog's recipe for a coding agent where that is the newer.
+
 The five coding agents' install recipes are rows of the tool too, each
 under the name its row in the Library has (`tools/pins.py check codex-cli`).
 A recipe's downloads are declared in the same shape a row's are, in the one

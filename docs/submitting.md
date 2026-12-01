@@ -90,7 +90,8 @@ mkdir -p "$d/bin" && tar -xzf "$d/dl/hexkit.tgz" -C "$d/bin" hexkit && rm "$d/dl
 
 Every field is in [Writing one](tool-packs.md#writing-one); what a verb may
 run is in [Verbs](tool-packs.md#verbs). A new version of the tool is a new
-commit of your pack, and a new pin in the catalog.
+commit of your pack, and a new pin in the catalog, which the catalog takes
+from your repository by itself ([After it is in](#after-it-is-in)).
 
 **Every download is held.** A script that fetches for itself is held by
 nothing AerieOS can see, and the pack's card says **open**. A manifest that
@@ -400,11 +401,21 @@ from whom it says. It is not a promise about the tool itself.
 - **A pin is for good.** An entry stays at the commit it pins until a later
   signed index pins a newer one. So the commit must stay in your
   repository: never rewrite the branch it is on.
-- **An update is another pull request** that moves `commit` and `sha256`
-  (and `framework` or `format`, if the manifest now uses more). An install
-  that holds the pack sees **Manifest update** on its card, with what the
-  new pin changes marked verb by verb, and takes it when a person says so.
-  Nothing updates by itself.
+- **An update needs no pull request of yours.** The catalog looks at your
+  repository's default branch every day. A newer commit that moves a pin
+  and nothing else (a declared download's version and its sha256) is
+  pinned and signed there by itself once it has waited a few days, where
+  the maintainers marked your entry to be followed when they took it.
+  Where they did not, or where the commit changes anything more (a step,
+  an address, a file), the catalog's own job opens the pull request for
+  the maintainers to read, saying what changed. To have your pack's own
+  pins move without you as well, add the catalog's
+  `templates/follow-pins.yml` to your repository: it runs AerieOS's pin
+  tool there once a day, by what each download's `track` and `found` say,
+  and commits what moved.
+- **An install takes an update when a person says so.** One that holds the
+  pack sees **Manifest update** on its card, with what the new pin changes
+  marked verb by verb. Nothing updates on an install by itself.
 - **What is there is never rewritten.** The framework only grows: a
   manifest valid today is valid on every later AerieOS, so no change to
   AerieOS or to the catalog will ask you to rewrite an entry.
