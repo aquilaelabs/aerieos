@@ -31,6 +31,8 @@
 - An AerieOS machine whose address on its network changed keeps its own node: at every boot the node is pointed at the controller's address the machine has now, where it went on dialing the old one. The first boot also waits for a network that comes up late and enrolls on a network with no gateway (0e0b8d6)
 - An image or an instance's data shipped to the controller's own machine arrives: the fetch ran as the job account into a folder only root writes, and failed (cf01e6b)
 - Software update for Claude Code is offered only when the version AerieOS installs is newer than the one on the node: it was offered whenever a newer one was out at its maker, installed the pinned version each time (stepping a newer program back), and came straight back (21c11bd) (21c11bd)
+- A compose file that reads variables its env has not set yet (one shipped with an .env.example) is no longer called a mistake on the Artifacts view, with compose's raw warning lines after it: the row says which variables it needs set before it starts (659d3d7)
+- The Artifacts view no longer names a picture kept in dist/ as the build last shipped (e51dd8c)
 
 ### Upgrading
 
