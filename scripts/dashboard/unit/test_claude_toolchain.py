@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import claudecode  # noqa: E402
 import agentcode  # noqa: E402
+import agents  # noqa: E402
 
 
 def node(claude="1.0.0 (Claude Code)", up=True, **kw):
@@ -46,7 +47,9 @@ class ClaudeToolchain(unittest.TestCase):
     def test_a_node_behind_has_a_row_offering_the_update(self):
         self.use(node())
         r = agentcode.row(node(), "claude")
-        self.assertEqual((r["name"], r["installed"], r["latest"], r["state"]), ("claude-code", "1.0.0", "1.2.0", "update"))
+        # What an update brings is the version the recipe pins, whatever is out at its maker.
+        pin = agents.get("claude").install["fetch"][0]["version"]
+        self.assertEqual((r["name"], r["installed"], r["latest"], r["vendor_latest"], r["state"]), ("claude-code", "1.0.0", pin, "1.2.0", "update"))
         self.assertEqual((r["agent"], r["label"], r["for"]), ("claude", "Claude Code", "Claude"))
         self.assertEqual(claudecode.payload()["nodes"], {"n1": {"name": "clbox", "installed": "1.0.0", "behind": True,
                                                                 "updating": False, "live": True}})

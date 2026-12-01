@@ -105,7 +105,7 @@ await page.evaluate(id => openThing(id, 'agent:claude-code'), box.id);
 await page.waitForSelector(`.thingtab [data-thing="agent:claude-code"] [data-signin="${box.id}"]`, { timeout: 20000 });
 ok(secs.map(s => s[0]).join() === 'claude,codex'
    && /\b1\.0\.0\b/.test(secs[0][1]) && /not signed in/.test(await block()) && /\b0\.163\.0\b/.test(secs[1][1])
-   && /installed/.test(secs[0][2]) && /installed/.test(secs[1][2]),
+   && /installed|update available/.test(secs[0][2]) && /installed/.test(secs[1][2]),
    `the Installed page has a row per coding agent installed, Claude first, each with where it stands here (${JSON.stringify(secs)})`);
 await page.evaluate(() => startClaude('beta', null, ''));
 ok(/sign in to Claude on signbox first/.test(await page.$eval('#toast', e => e.textContent)) && await terms() === before,

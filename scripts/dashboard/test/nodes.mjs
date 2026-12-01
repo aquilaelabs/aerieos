@@ -4231,6 +4231,10 @@ await section("Claude Code on a node", async () => {
     body: JSON.stringify({ census, version: shipped.version, digest: shipped.digest }) })).json();
   const hi = await hello();
   writeFileSync(`${DIR}/claude-latest`, '1.2.0\n');
+  // What an update brings is the version the recipe pins, whatever its maker's
+  // newest is: the check still learns the newest, and the row is behind the pin.
+  const CLAUDE_PIN = JSON.parse(readFileSync(`${REPO}/scripts/dashboard/agent-recipes.json`, 'utf8')).recipes.claude.fetch[0].version;
+  const PIN_RE = CLAUDE_PIN.replace(/\./g, '\\.');
   const me = (await napi('/api/v1/nodes')).nodes.find(n => n.id === en.id);
   ok(!!me?.live && me.reported?.session?.claude === '1.0.0 (Claude Code)',
      `the node dials in reporting its Claude Code (hello: ${JSON.stringify(hi).slice(0, 80)}; row: live=${me?.live} session=${JSON.stringify(me?.reported?.session || null).slice(0, 120)})`);
@@ -4261,7 +4265,7 @@ await section("Claude Code on a node", async () => {
   const st = await napi('/api/status');
   const row = tcRowOf(st), agRow = agRowOf(st);
   const cl = claudeIn(st), goRow = (row?.tools || []).find(t => t.name === 'go');
-  ok(cl?.from === '1.0.0' && cl.to === '1.2.0' && cl.label === 'Claude Code',
+  ok(cl?.from === '1.0.0' && cl.to === CLAUDE_PIN && cl.label === 'Claude Code',
      `a node behind is a bell row naming both versions (${JSON.stringify(agRow || st.attention)})`);
   ok(goRow?.from === '1.27.0' && goRow.to === '1.28.0' && row.tools.length === 1
      && (st.attention || []).filter(a => a.id === en.id && a.kind === 'toolchain').length === 1
@@ -4277,7 +4281,7 @@ await section("Claude Code on a node", async () => {
   await page.waitForSelector(`#bellPanel [data-btc="${en.id}"]`, { timeout: 10000 });
   const agBell = await page.$eval(`#bellPanel [data-bag="${en.id}"]`, a => a.closest('.bnote').textContent.replace(/\s+/g, ' '));
   const tcBell = await page.$eval(`#bellPanel [data-btc="${en.id}"]`, a => a.closest('.bnote').textContent.replace(/\s+/g, ' '));
-  ok(/1 coding agent update on clbox/.test(agBell) && /Claude Code: 1\.0\.0 → 1\.2\.0/.test(agBell) && /Library/.test(agBell)
+  ok(/1 coding agent update on clbox/.test(agBell) && new RegExp(`Claude Code: 1\\.0\\.0 → ${PIN_RE}`).test(agBell) && /Library/.test(agBell)
      && /1 toolchain update on clbox/.test(tcBell) && /Go: 1\.27\.0 → 1\.28\.0/.test(tcBell) && !/Claude Code/.test(tcBell),
      `the bell says each in a line, the coding agents on their row and the toolchains on theirs, the versions under the fold (${agBell.slice(0, 100)} | ${tcBell.slice(0, 80)})`);
   // What the update ends is the Claude sessions running there, counted,
@@ -4331,7 +4335,7 @@ await section("Claude Code on a node", async () => {
   ok(!went, `the bell's link names the node and shuts the bell${went ? ` (${went})` : ''}`);
   await page.waitForSelector(`.librarytab [data-libnode="${en.id}"] .lcard[data-lrow="agent:claude-code"]`, { timeout: 30000 });
   ok(true, '...and its link opens the Library on that node, with Claude Code\'s card');
-  ok(st.claude_code?.nodes?.[en.id]?.behind === true && st.claude_code.latest === '1.2.0',
+  ok(st.claude_code?.nodes?.[en.id]?.behind === true && st.claude_code.latest === CLAUDE_PIN,
      '...and the status payload says which node is behind');
   await page.evaluate(() => openNodesTab());
   await page.waitForSelector('.pane .bar #ndPick', { timeout: 15000 });
@@ -4345,14 +4349,14 @@ await section("Claude Code on a node", async () => {
   const AGC = `.thingtab [data-instnode="${en.id}"][data-thing="agent:claude-code"]`;
   await page.waitForFunction(sel => /update available/.test(document.querySelector(sel + ' .pghead .state')?.textContent || ''), AGC, { timeout: 15000 });
   const tcRowText = await page.$eval(AGC, s => s.textContent.replace(/\s+/g, ' '));
-  ok(/Claude Code/.test(tcRowText) && /1\.0\.0/.test(tcRowText) && /1\.2\.0 is out/.test(tcRowText) && /update available/.test(tcRowText) && !/update available: /.test(tcRowText),
+  ok(/Claude Code/.test(tcRowText) && /1\.0\.0/.test(tcRowText) && new RegExp(`${PIN_RE} is out`).test(tcRowText) && /update available/.test(tcRowText) && !/update available: /.test(tcRowText),
      `the node's Installed page has a Claude Code row: its version, the update out, and where it stands (${tcRowText.slice(0, 120)})`);
   // ...and Update is the Library's, on Claude Code's card.
   await page.evaluate(id => openLibraryOn(id, 'claude'), en.id);
   const AGL = `.librarytab [data-libnode="${en.id}"] .lcard[data-lrow="agent:claude-code"]`;
   await page.waitForSelector(`${AGL} [data-libact="install"]`, { timeout: 15000 });
   ok(await page.$eval(`${AGL} [data-libact="install"]`, b => !b.disabled && b.textContent.trim() === 'Software update')
-     && /1\.2\.0 is out/.test(await page.$eval(AGL, c => c.querySelector('.lcmeta').textContent)),
+     && new RegExp(`${PIN_RE} is out`).test(await page.$eval(AGL, c => c.querySelector('.lcmeta').textContent)),
      '...and the Library\'s Claude Code card says what is out and offers Update');
   await page.evaluate(() => openNodesTab());
   // A session's token gets nowhere near it.
@@ -4372,7 +4376,7 @@ await section("Claude Code on a node", async () => {
       sessions: [{ name: `${JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid}~claude-beta` }] }, running: [], wait: 0 }) });
   const up = await napi('/api/agents', { action: 'install', node: en.id, agent: 'claude' });
   const job = up.job ? await napi(`/api/v1/jobs?id=${up.job}`) : null;
-  ok(up.ok && job?.type === 'claude-update' && job.node === en.id && job.spec?.to === '1.2.0' && (up.ended || []).length === 1,
+  ok(up.ok && job?.type === 'claude-update' && job.node === en.id && job.spec?.to === CLAUDE_PIN && (up.ended || []).length === 1,
      `Update ends the Claude session there and queues the job naming the version (${up.job || up.error}; ended ${JSON.stringify(up.ended)})`);
   const held = (await napi('/api/status')).projects.find(p => p.name === 'beta')?.held || '';
   ok(/Claude Code is updating on clbox/.test(held), `...and the node's space is held with the reason while it runs (${held.slice(0, 60)})`);
@@ -4417,16 +4421,16 @@ print(json.dumps({"held_while_ending": seen, "after": m.updating("n1", "claude")
     const got = work.status === 200 ? await work.json() : {};
     ok((got.job?.id || got.id) === up.job, `the agent is handed the update job (${work.status})`);
     await napi('/api/v1/agent/log', { job: up.job, chunks: [
-      { seq: 1, chunk: 'installing Claude Code for bb (1.2.0 is out)\n' },
-      { seq: 2, chunk: 'Claude Code 1.2.0 is what a session here runs now\n' }] }, AH);
+      { seq: 1, chunk: `installing Claude Code for bb (${CLAUDE_PIN} is the version its recipe pins)\n` },
+      { seq: 2, chunk: `Claude Code ${CLAUDE_PIN} is what a session here runs now\n` }] }, AH);
     await napi('/api/v1/agent/result', { job: up.job, state: 'succeeded', exit: 0 }, AH);
   }
   await until(async () => { const st = await napi('/api/status'), cc = st.claude_code?.nodes?.[en.id] || {};
-    return !st.projects.find(p => p.name === 'beta')?.held && cc.installed === '1.2.0' && cc.behind === false && !claudeIn(st); }, 10000, 100);
+    return !st.projects.find(p => p.name === 'beta')?.held && cc.installed === CLAUDE_PIN && cc.behind === false && !claudeIn(st); }, 10000, 100);
   ok(!(await napi('/api/status')).projects.find(p => p.name === 'beta')?.held, 'the hold lifts when the job ends');
   {
     const cc = (await napi('/api/status')).claude_code?.nodes?.[en.id] || {};
-    ok(cc.installed === '1.2.0' && cc.behind === false,
+    ok(cc.installed === CLAUDE_PIN && cc.behind === false,
        `...and the row says the version the job installed before the next hello (${cc.installed}, behind ${cc.behind})`);
     ok(!claudeIn(await napi('/api/status')),
        '...so the bell does not keep saying an update is out');
@@ -4438,7 +4442,7 @@ print(json.dumps({"held_while_ending": seen, "after": m.updating("n1", "claude")
   ok(!(await napi('/api/status')).settings?.settings?.claude_autoupdate,
      'no setting updates Claude Code before a session starts');
   // Up to date reads as such.
-  census.session.claude = '1.2.0 (Claude Code)';
+  census.session.claude = `${CLAUDE_PIN} (Claude Code)`;
   await hello();
   ok((await napi('/api/status')).claude_code?.nodes?.[en.id]?.behind === false, 'a node on the latest is not behind');
   // None at all: the provisioner no longer installs it, and a session needs
