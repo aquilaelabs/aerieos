@@ -54,8 +54,18 @@ else {
     const before = await state();
     ok(!before.up && before.bar && before.rows > 10, `before it, the bottom bar is there and the terminal has its rows (${JSON.stringify(before)})`);
     // Count the fits the terminal makes while the keyboard slides: each is a resize sent to the program in it.
-    await page.evaluate(() => { const rec = [...TERMS.values()].find(r => r.t.arg === 'sh:11:alpha'); window.__fits = 0;
-      rec.term.onResize(() => { window.__fits++; }); });
+    // ...and when each step of the slide reached the page, so a slide this
+    // machine drew slowly (a step later than the page waits for a keyboard to
+    // settle is a keyboard that stopped there, and fitting then is right)
+    // is told from a fit made on a step of one still moving.
+    await page.evaluate(() => { const rec = [...TERMS.values()].find(r => r.t.arg === 'sh:11:alpha'); window.__fits = 0; window.__steps = [];
+      rec.term.onResize(() => { window.__fits++; });
+      (window.visualViewport || window).addEventListener('resize', () => window.__steps.push(performance.now())); });
+    // How many times the keyboard came to rest in a slide, at the least and
+    // at the most, by the gaps between its steps as the page met them
+    // (page-shell.js waits 140 ms for the next one).
+    const rests = () => page.evaluate(() => { const t = window.__steps, gaps = t.slice(1).map((x, i) => x - t[i]);
+      return { least: 1 + gaps.filter(g => g > 190).length, most: 1 + gaps.filter(g => g > 100).length, steps: t.length, gaps: gaps.map(Math.round) }; });
     // The keyboard rises: the page shorter by steps, as an engine slides it.
     for (const h of [720, 640, 560, SHORT]){ await page.setViewportSize({ width: W, height: h }); await sleep(30); }
     await until(async () => (await state()).up, 3000, 50);
@@ -67,16 +77,18 @@ else {
     ok(up.tabsTop !== null && up.tabsTop >= up.head[1] - 1 && up.tabsTop < 140, `the dock's tabs are under it, on the screen (${up.tabsTop})`);
     ok(up.keysBottom !== null && Math.abs(up.keysBottom - up.h) <= 2, `the key row sits on the keyboard's edge (${up.keysBottom} of ${up.h})`);
     ok(up.rows < before.rows && up.rows >= 5, `the terminal has the rows that fit the room (${before.rows} to ${up.rows})`);
-    const fits = await page.evaluate(() => window.__fits);
-    ok(fits === 1, `...fitted once, when the keyboard had settled, not on each step of its slide (${fits})`);
+    const fits = await page.evaluate(() => window.__fits), rose = await rests();
+    ok(fits >= rose.least && fits <= rose.most && fits < Math.max(2, rose.steps),
+       `...fitted once each time the keyboard came to rest, not on each step of its slide (${fits} fit(s); ${JSON.stringify(rose)})`);
     // The keyboard goes: everything comes back.
-    await page.evaluate(() => { window.__fits = 0; });
+    await page.evaluate(() => { window.__fits = 0; window.__steps = []; });
     for (const h of [560, 640, 720, TALL]){ await page.setViewportSize({ width: W, height: h }); await sleep(30); }
     await until(async () => !(await state()).up, 3000, 50);
     await sleep(500);
     const down = await state();
     ok(!down.up && down.bar && down.rows === before.rows, `with the keyboard gone the bar is back and the terminal has its rows again (${JSON.stringify(down)})`);
-    ok(await page.evaluate(() => window.__fits) === 1, 'fitted once on the way back too');
+    const back = await page.evaluate(() => window.__fits), fell = await rests();
+    ok(back >= fell.least && back <= fell.most && back < Math.max(2, fell.steps), `fitted once at rest on the way back too (${back} fit(s); ${JSON.stringify(fell)})`);
   });
 
   await section('a field in a dialog, and its foot', async () => {
