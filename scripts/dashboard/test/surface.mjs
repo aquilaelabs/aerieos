@@ -103,7 +103,7 @@ const SURFACE = [ 'adoptLayout', 'adoptMode', 'adoptMotion', 'applyMotion', 'ado
   'bootFindings', 'bootFirstSession', 'bootKeys', 'bootLast', 'bootLogs', 'bootMarkup', 'bootMenuHeld',
   'bootMoreMenus', 'bootMotion', 'bootPickers', 'bootNewProject', 'bootNotebooks', 'bootNotices', 'bootPanes',
   'bootProjectSettings', 'bootShell', 'bootTabs', 'bootTermWindow', 'bootWaits', 'bootWatches', 'bootWelcome',
-  'chipsBack', 'dockerImagesRead', 'dockerStatsRead', 'drawHTML', 'drawn', 'getJSON', 'phLanded', 'phRead', 'phSend',
+  'chipsBack', 'dockerImagesRead', 'dockerStatsRead', 'drawHTML', 'drawn', 'getJSON', 'getLast', 'lastCheck', 'lastForget', 'lastKeep', 'lastMark', 'lastTake', 'phLanded', 'phRead', 'phSend',
   'nodesKnown', 'postFile', 'pressHook', 'pressOf', 'pressQuiet', 'pressRun', 'pressTie', 'readFor', 'readKept', 'readMoved', 'readSettle', 'nodeOf', 'nodeNameOf', 'sessionsOn', 'sessionsEndSaid', 'ndPowerSaid',
   'reading', 'readingOf', 'sayUnheard', 'wireRead',
   // The Users tab (roadmap #22 step 3). Functions only: a top-level `let`

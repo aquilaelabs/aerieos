@@ -168,6 +168,104 @@ async function drawNow(now, send){
 function getJSON(path, opts = {}){
   return pressTie(answerOf(opts.signal ? fetch(path, {signal: opts.signal}) : bootFetch(path), opts));
 }
+// ---- what a page last read, kept through a reload ----
+// A page's first read in a page's life waited on its slowest answer, a
+// node's or git's on a share, with placeholders in its place: seconds on
+// every page after every reload, and an update is a reload. So a read
+// asked through getLast leaves its answer in this tab's own store, and the
+// next page's life paints that at once while the real read is made behind
+// it; `again` is the page's own load, asked once more when the real answer
+// has come, which then takes it from here without a second read. Kept for
+// the account that read it and no other, in the tab alone (it goes with the
+// tab, and at Sign out), never an answer that was a refusal, and no more
+// than a budget of them: the oldest go first.
+//
+// The page on show at a reload asks before the status read has said who is
+// signed in, and it is the one page a reload is watched on: until then the
+// account is the one this tab last read as (LAST_WHO), which the sign-in
+// page clears with everything kept, so a tab that passed through it holds
+// nothing of whoever was there before. Should the status read then name
+// another account (signed in from another tab meanwhile), what is kept is
+// forgotten and the page is loaded again once, with nothing of theirs.
+const LAST_PRE = "bb.last.", LAST_WHO = "bb.lastwho", LAST_ONE = 600000, LAST_ALL = 2500000;
+const lastFresh = new Map(), lastAsked = new Set(), lastFlying = new Map();
+let lastEarly = "";
+function lastMark(){ try{ return sessionStorage.getItem(LAST_WHO) || ""; }catch(e){ return ""; } }
+// The status read has said who is signed in: the tab is theirs from here.
+function lastCheck(){
+  if (!state?.me) return;
+  const early = lastEarly;
+  lastEarly = "";
+  if (early && early !== state.me){
+    lastForget();
+    location.reload();
+    return;
+  }
+  if (lastMark() !== state.me){
+    if (lastMark()) lastForget();
+    try{ sessionStorage.setItem(LAST_WHO, state.me); }catch(e){ /* private mode */ }
+  }
+}
+function lastTake(path){
+  try{
+    const k = JSON.parse(sessionStorage.getItem(LAST_PRE + path) || "null");
+    const who = state?.me || lastMark();
+    if (k && who && k.who === who && k.j && typeof k.j === "object"){
+      if (!state?.me) lastEarly = who;
+      return k;
+    }
+    if (k && state?.me && k.who !== state.me) sessionStorage.removeItem(LAST_PRE + path);
+  }catch(e){ /* private mode, or not JSON: nothing kept */ }
+  return null;
+}
+function lastKeep(path, j){
+  if (!state?.me || !j || typeof j !== "object" || j.error || j.unreached) return;
+  try{
+    const text = JSON.stringify({who: state.me, at: Date.now(), j});
+    if (text.length > LAST_ONE) return;
+    const mine = () => Object.keys(sessionStorage).filter(k => k.startsWith(LAST_PRE));
+    const size = () => mine().reduce((n, k) => n + (sessionStorage.getItem(k) || "").length, 0);
+    const age = k => { try{ return JSON.parse(sessionStorage.getItem(k)).at || 0; }catch(e){ return 0; } };
+    for (let n = 0; n < 40 && size() + text.length > LAST_ALL; n++){
+      const old = mine().filter(k => k !== LAST_PRE + path).sort((a, b) => age(a) - age(b))[0];
+      if (!old) break;
+      sessionStorage.removeItem(old);
+    }
+    try{ sessionStorage.setItem(LAST_PRE + path, text); }
+    catch(e){
+      // The browser's own limit, met before the budget: everything else kept goes, and this one is tried once more.
+      mine().forEach(k => sessionStorage.removeItem(k));
+      sessionStorage.setItem(LAST_PRE + path, text);
+    }
+  }catch(e){ /* private mode, or the store is full: the next read waits as it did */ }
+}
+function lastForget(){
+  try{
+    Object.keys(sessionStorage).filter(k => k.startsWith(LAST_PRE)).forEach(k => sessionStorage.removeItem(k));
+    sessionStorage.removeItem(LAST_WHO);
+  }catch(e){ /* private mode */ }
+}
+function getLast(path, again){
+  if (lastFresh.has(path)){
+    const j = lastFresh.get(path);
+    lastFresh.delete(path);
+    return Promise.resolve(j);
+  }
+  // A page that asks again while the read behind a kept answer is still on
+  // its way (a page asks twice as it opens) shares that read: the answer is
+  // the same one, and a second read of a slow thing is what this spares.
+  if (lastFlying.has(path)) return lastFlying.get(path);
+  const k = !lastAsked.has(path) && lastTake(path);
+  lastAsked.add(path);
+  const real = getJSON(path).then(j => { lastKeep(path, j); return j; });
+  if (!k) return real;
+  // The kept answer now, marked with when it was read; the real one lands
+  // through the page's own load, so everything that load does is done for it.
+  lastFlying.set(path, real);
+  real.then(j => { lastFlying.delete(path); lastFresh.set(path, j); try{ again(); }catch(e){ console.error(e); } },
+            () => lastFlying.delete(path));
+  return Promise.resolve({...k.j, last_at: k.at});
+}
 async function answerOf(req, opts){
   let r;
   try{ r = await req; }catch(e){ return {error: failWords(e), unreached: unreached(e)}; }

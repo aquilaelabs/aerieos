@@ -204,7 +204,7 @@ function loadDocker(){
     dmSlowTimer = setTimeout(() => {
       if (readBusy("docker")){ dmSlow = true; readMoved("docker"); drawPanes(); }
     }, DM_SLOW_MS);
-    const got = await getJSON("/api/docker" + (asked ? "?node=" + encodeURIComponent(asked) : ""));
+    const got = await getLast("/api/docker" + (asked ? "?node=" + encodeURIComponent(asked) : ""), loadDocker);
     if (got.error && !got.containers) got.containers = [];
     // Every answer is that node's in the cache, the page falling back to it
     // while it has no list; reading lands them in the order asked, so an

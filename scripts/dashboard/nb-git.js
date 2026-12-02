@@ -118,7 +118,7 @@ function nbGitView({$, nb, project}){
     return reading(`${project}:git`, async () => {
       const hint = $("gitHint"), body = $("gitBody");
       try{
-        git = await getJSON("/api/git?project=" + encodeURIComponent(project) + "&what=all&n=" + gitWant());
+        git = await getLast("/api/git?project=" + encodeURIComponent(project) + "&what=all&n=" + gitWant(), loadGit);
       }catch(e){ rowGone(); glanceBad(hint, "git", e); return; }
       if (git.error){
         rowGone();

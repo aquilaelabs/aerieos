@@ -121,7 +121,7 @@ function readMoved(key){ readingOf(key).rev++; }
 function readKept(key, url, {land, keep, err, after}){
   return reading(key, async () => {
     try{
-      const j = await getJSON(url);
+      const j = await getLast(url, () => readKept(key, url, {land, keep, err, after}));
       if (j.unreached) throw new Error(j.error);
       err(j.error || "");
       await land(j);
@@ -230,6 +230,8 @@ async function refresh(){
     // Dropped, and a fresh one asked for.
     if (adoptSeq !== adoptedBefore){ refreshAgain = true; return; }
     state = got;
+    // Who is signed in is known from here: what the tab keeps is theirs (lastCheck).
+    lastCheck();
     // The marks a press holds until its save is answered, laid on this
     // answer before anything draws from it. The cards' own draw lays them
     // too, but a layout taken on from another browser and a dead terminal's

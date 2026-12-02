@@ -545,6 +545,10 @@ LOGIN_HTML = """<!doctype html>
   <!--FIELDS-->
 </form>
 <script data-cfasync="false">
+  // What the dashboard kept of the pages it read, for whoever was signed in
+  // on this tab before (page-state.js getLast): nobody who signs in here
+  // next is shown any of it.
+  try{ Object.keys(sessionStorage).filter(k => k.indexOf("bb.last") === 0).forEach(k => sessionStorage.removeItem(k)); }catch(e){ /* private mode */ }
   const n = new URLSearchParams(location.search).get("next");
   const f = document.querySelector('[name=next]');
   if (f && n && /^\\/(?![\\/\\\\])[^\\x00-\\x1f\\x7f\\\\]*$/.test(n)) f.value = n;

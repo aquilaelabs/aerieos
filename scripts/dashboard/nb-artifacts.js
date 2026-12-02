@@ -69,7 +69,7 @@ function nbArtLoad(av, kept){
   return reading(`${project}:artifacts`, async () => {
     const hint = $("artHint"), list = $("artList");
     if (!(kept === true && av.art)) try{
-      av.art = await getJSON("/api/artifacts?project=" + encodeURIComponent(project));
+      av.art = await getLast("/api/artifacts?project=" + encodeURIComponent(project), () => nbArtLoad(av));
     }catch(e){ glanceBad(hint, "artifacts", e); return; }
     const art = av.art;
     if (art.error){ glanceBad(hint, "artifacts", art.error); return; }
@@ -597,7 +597,7 @@ function nbArtLoadVersion(av){
   return reading(`${project}:version`, async () => {
     const box = $("verBox");
     try{
-      av.ver = await getJSON("/api/version?project=" + encodeURIComponent(project));
+      av.ver = await getLast("/api/version?project=" + encodeURIComponent(project), () => nbArtLoadVersion(av));
     }catch(e){ box.textContent = "version: " + e; return; }
     const ver = av.ver;
     if (ver.error && !ver.target){

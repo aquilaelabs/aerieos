@@ -46,7 +46,7 @@ function openNginxTab(node){
 // plain "deployed" back for seconds.
 function loadNginx(){
   return reading("nginx", async () => {
-    const j = await getJSON("/api/nginx");
+    const j = await getLast("/api/nginx", loadNginx);
     nginxErr = j.error || "";
     if (!j.error){
       nginxList = j.nodes || [];

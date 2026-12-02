@@ -126,7 +126,7 @@ function loadLibrary(){
     // A reply is kept while it is still about the node on show.
     const node = libNode, asked = libQuery();
     let got;
-    try{ got = await getJSON(asked); }
+    try{ got = await getLast(asked, loadLibrary); }
     catch(e){ if (libWaitFor === asked) libWaitFor = ""; throw e; }
     // An answer about another node, or to words since changed, is not drawn,
     // and what the page wants now is asked for: a read sent before the

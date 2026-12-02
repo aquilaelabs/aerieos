@@ -466,6 +466,8 @@ let shellSeen = null;
 const SIGNED_OUT_KEY = "bb.signedout";
 function signOutGo(url){
   try{ localStorage.setItem(SIGNED_OUT_KEY, "1"); }catch(e){ /* private mode */ }
+  // ...and nothing a page read stays in the tab for whoever signs in next.
+  lastForget();
   location.href = url;
 }
 function signedOut(take = false){

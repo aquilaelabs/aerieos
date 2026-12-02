@@ -47,7 +47,7 @@ function loadInstalled(){
     if (!instPick()){ inst = {nonode: true}; return; }
     // A reply is kept while it is still about the node on show.
     const node = instNode;
-    const got = await getJSON("/api/library?node=" + encodeURIComponent(node));
+    const got = await getLast("/api/library?node=" + encodeURIComponent(node), loadInstalled);
     if (instNode !== node) return;
     inst = got;
     let wantPage = "";
