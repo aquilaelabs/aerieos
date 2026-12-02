@@ -735,6 +735,85 @@ def treegit():
     return 1 if bad else 0
 
 
+# What an entry of the catalog is and does is its manifest's to say: a
+# coding agent's quirk, a toolchain's own step, is a field there, never a
+# branch or a map in the page's, the server's or the node agent's code that
+# names it. So an entry's own name written in code as a word in quotes only
+# ever gets rarer: counted per file in tools/entrynames-baseline.json, where
+# a file not named has none. The names are read from what this tree ships
+# (the official packs' names and each agent's command, the toolchains'
+# table), never listed here; the ones that are also ordinary words of this
+# code (a node is a machine here) are left out, since a count of them would
+# say nothing.
+ENTRYNAMES_BASELINE = pathlib.Path("tools/entrynames-baseline.json")
+_ENTRYNAMES_ORDINARY = frozenset(("node", "go", "python", "rust", "audio", "graphics", "diagrams", "documents", "office", "ftp", "open"))
+_ENTRYNAMES_SKIP = ("/unit/", "/test/", "/statemigrations/", "/roottier/", "/static/")
+_ENTRYNAMES_CODE = (".py", ".js", ".sh", "")
+
+
+def entry_names():
+    """The names an entry of this tree goes by: each official pack's name
+    and its agent's command, and each toolchain's name, but for the
+    ordinary words."""
+    import json
+    names = set()
+    for p in sorted(pathlib.Path("packs").glob("*/*/bbtool.json")):
+        if p.parts[1] == "services":
+            continue
+        try:
+            m = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        names.add(str(m.get("name") or ""))
+        a = m.get("agent") if isinstance(m.get("agent"), dict) else {}
+        names.update(str(a.get(k) or "") for k in ("command", "reported"))
+    try:
+        names.update(str(r.get("name") or "") for r in json.loads(pathlib.Path("config/toolchains.json").read_text(encoding="utf-8"))["toolchains"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {n for n in names if len(n) >= 3 and n not in _ENTRYNAMES_ORDINARY}
+
+
+def entrynames():
+    """Each code file's count of an entry's own name as a quoted word, held
+    to tools/entrynames-baseline.json: a new one is refused with where it
+    belongs, and one taken out lowers the file's line so it stays down."""
+    import json
+    import subprocess
+    names = entry_names()
+    if not names:
+        print("  [ok]   this tree ships no entry to name")
+        return 0
+    quoted = re.compile(r"""(["'])(%s)\1""" % "|".join(sorted(map(re.escape, names), key=len, reverse=True)))
+    base = json.loads(ENTRYNAMES_BASELINE.read_text(encoding="utf-8")) if ENTRYNAMES_BASELINE.exists() else {}
+    listed = subprocess.run(["git", "ls-files", "scripts", "nodes"], capture_output=True, text=True, check=False).stdout.split("\n")
+    bad, seen = [], set()
+    for f in listed:
+        if not f or any(x in f for x in _ENTRYNAMES_SKIP) or pathlib.PurePath(f).suffix not in _ENTRYNAMES_CODE:
+            continue
+        try:
+            n = len(quoted.findall(pathlib.Path(f).read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if n:
+            seen.add(f)
+        was = int(base.get(f, 0))
+        if n > was:
+            bad.append(f"{f}: {n} of an entry's own name in quotes, {was} allowed: what one agent or toolchain needs is a field of its "
+                       "manifest that the code reads for every entry, never a branch or a map that names it")
+        elif n < was:
+            bad.append(f"{f}: {n} of an entry's own name in quotes, {was} in {ENTRYNAMES_BASELINE}: lower it to {n}, so it stays down"
+                       if n else f"{f}: none of an entry's own name left, {was} in {ENTRYNAMES_BASELINE}: take its line out")
+    for f in sorted(set(base) - seen):
+        if not pathlib.Path(f).exists():
+            bad.append(f"{f} is in {ENTRYNAMES_BASELINE} and is no code file of this tree: take its line out")
+    for b in bad:
+        print(f"  [FAIL] {b}")
+    if not bad:
+        print(f"  [ok]   no code names an entry past {ENTRYNAMES_BASELINE.name} ({sum(base.values())} left in {len(base)} files)")
+    return 1 if bad else 0
+
+
 # Names this repository does not say: other projects of its maker's, which a
 # reader of it cannot follow and which are not its to name. Held as hashes
 # (sha256 of the name in lowercase letters and digits run together, its first
@@ -811,7 +890,7 @@ def unsaid():
     return 1 if bad else 0
 
 
-CHECKS = {"runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
+CHECKS = {"runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
           "channels": channels, "shipped": shipped, "formats": formats, "packs": packs, "unraid": unraid,
           "changelog": changelog, "dupes": dupes, "releasekey": releasekey, "releasesigners": releasesigners}
 

@@ -5122,6 +5122,12 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
         section "git run in a tree (a module's count of git -C only ever falls)"
         python3 "$BB_LIB/lint-checks.py" treegit || rc=1
     fi
+    # What one agent or toolchain needs is its manifest's to say: its own
+    # name written in the code only ever gets rarer.
+    if _lint_own_tree && grep -qF '"entrynames": entrynames' "$BB_LIB/lint-checks.py"; then
+        section "code that names an entry (a file's count only ever falls)"
+        python3 "$BB_LIB/lint-checks.py" entrynames || rc=1
+    fi
     # Another project of its maker's is never named here: where a bug was
     # met is said in words, and a sample takes a made-up name.
     if _lint_own_tree && grep -qF '"unsaid": unsaid' "$BB_LIB/lint-checks.py"; then

@@ -66,7 +66,7 @@ class Verdicts(unittest.TestCase):
     def test_every_check_is_one_the_dispatcher_knows(self):
         self.assertEqual(set(checks.CHECKS), {"runner", "xml", "settings", "layout", "hosted", "pinned", "channels", "shipped",
                                               "formats", "packs", "unraid", "changelog", "dupes", "releasekey",
-                                              "releasesigners", "selectors", "forms", "cites", "treegit", "unsaid"})
+                                              "releasesigners", "selectors", "forms", "cites", "treegit", "entrynames", "unsaid"})
 
     def test_a_field_written_outside_formField_only_ever_gets_rarer(self):
         # A form is formBox and formField; the fields page code writes
@@ -145,6 +145,39 @@ class Verdicts(unittest.TestCase):
         rc, said = self.run_check("treegit")
         self.assertEqual(rc, 1, "a count that fell is written down: " + said)
         self.assertIn("scripts/dashboard/old.py: 1 runs of git -C, 2 in tools/treegit-baseline.json: lower it to 1", said)
+
+    def test_an_entry_s_own_name_in_code_only_ever_gets_rarer(self):
+        # What one agent or toolchain needs is a field of its manifest: its
+        # name as a quoted word in code is counted per file against a
+        # baseline that falls. The names are read from what the tree ships.
+        for d in ("scripts/dashboard/unit", "scripts/lib", "tools", "packs/agents/kite", "packs/official/zag", "packs/services/router", "config"):
+            os.makedirs(os.path.join(self.d, d), exist_ok=True)
+        self.put("packs/agents/kite/bbtool.json", '{"name": "kite", "agent": {"command": "kitecli"}}\n')
+        self.put("packs/official/zag/bbtool.json", '{"name": "zag", "shipped": {}}\n')
+        self.put("packs/services/router/bbtool.json", '{"name": "router", "service": {"kind": "router"}}\n')
+        self.put("config/toolchains.json", '{"toolchains": [{"name": "zag"}, {"name": "node"}, {"name": "android:ndk"}]}\n')
+        self.put("tools/entrynames-baseline.json", '{"scripts/dashboard/old.py": 2}\n')
+        self.put("scripts/dashboard/old.py", 'if agent == "kite":\n    run("kitecli")\n')
+        self.put("scripts/dashboard/new.py", 'x = entry["name"]\nmachine = "node"\nsvc = "router"\n# kite, in a comment\n')
+        self.put("scripts/dashboard/unit/test_x.py", 'assert name == "kite"\n')
+        self.put("scripts/lib/data.json", '{"agent": "kite"}\n')
+        self.git("add", "-A")
+        rc, said = self.run_check("entrynames")
+        self.assertEqual(rc, 0, said)
+        self.assertIn("2 left in 1 files", said)
+        self.put("scripts/dashboard/new.py", "if tc == 'android:ndk' or tc == \"zag\":\n    pass\n")
+        rc, said = self.run_check("entrynames")
+        self.assertEqual(rc, 1, said)
+        self.assertIn("scripts/dashboard/new.py: 2 of an entry's own name in quotes, 0 allowed", said)
+        self.assertIn("a field of its manifest", said)
+        self.put("scripts/dashboard/new.py", "x = 1\n")
+        self.put("scripts/dashboard/old.py", 'if agent == "kite":\n    pass\n')
+        rc, said = self.run_check("entrynames")
+        self.assertEqual(rc, 1, "a count that fell is written down: " + said)
+        self.assertIn("scripts/dashboard/old.py: 1 of an entry's own name in quotes, 2 in tools/entrynames-baseline.json: lower it to 1", said)
+        self.put("scripts/dashboard/old.py", "x = 2\n")
+        rc, said = self.run_check("entrynames")
+        self.assertIn("none of an entry's own name left, 2 in tools/entrynames-baseline.json: take its line out", said)
 
     def test_a_name_the_repository_does_not_say_is_found_however_it_is_joined(self):
         # Held as hashes, so the check does not say the names either: tried
