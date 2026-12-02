@@ -290,7 +290,11 @@ function getLast(path, again, {slow = false, asking = null} = {}){
   // and a last asked after them waited its turn behind the reads it was to
   // stand in for.
   const theirs = !k && slow && first ? getJSON("/api/last?path=" + encodeURIComponent(path)) : null;
-  const real = getJSON(path).then(j => { lastKeep(path, j); return j; });
+  // ...and the read itself a turn later, so every last a view asks for as it
+  // opens (a Git view's, one a changed file) is on its way before the first
+  // of the reads.
+  const real = (theirs ? new Promise(go => setTimeout(go, 0)).then(() => getJSON(path)) : getJSON(path))
+    .then(j => { lastKeep(path, j); return j; });
   let shownAt = 0;
   if (asking){
     const tick = setTimeout(() => { try{ lastSay(path, asking(), shownAt); }catch(e){ console.error(e); } }, LAST_LONG_MS);

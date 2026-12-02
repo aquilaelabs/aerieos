@@ -1359,7 +1359,11 @@ function nbCoreLoadDocker(nb){
     const url = n => "/api/docker" + (own ? `?project=${encodeURIComponent(project)}&node=${encodeURIComponent(n)}`
       : n ? "?node=" + encodeURIComponent(n) : "");
     try{
-      nb.dkGot = await getJSON(url(node));
+      // What it last read at once (a reload, or a tab with nothing of its
+      // own handed the controller's), the node asked behind it.
+      nb.dkGot = await getLast(url(node), () => nbCoreLoadDocker(nb), {slow: true,
+        asking: () => ({el: $("dkList") || $("dkHint")?.parentElement,
+          said: `Still asking ${(nodesList || []).find(n => n.id === node)?.name || "the node"} for this space's containers`})});
     }catch(e){ glanceBad($("dkHint"), "docker", e); return; }
     dockerSeen[nb.dkGot.node || node || ""] = nb.dkGot;
     const rest = (nb.dkGot.nodes || []).map(n => n.id).filter(id => id !== (nb.dkGot.node || node));
