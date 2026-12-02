@@ -162,18 +162,18 @@ def configure(*, write_json, state):
 # session enters into its notebook) stays the repository's.
 GROUP_FIELDS = ("node", "nodes", "hosts", "reads", "sees", "reaches", "tc_off", "packs_on", "test_node",
                 "agents_off", "agent_default", "agent_slots", "gitpol", "forgepol", "devbuild", "makevms", "vm_caps", "installpacks",
-                "kube", "discord", "test_change", "gpu", "report", "sign", "keys", "release", "pc", "log_from", "diag")
+                "kube", "discord", "schedules", "test_change", "gpu", "report", "sign", "keys", "release", "pc", "log_from", "diag")
 # The dials a repository may set apart from its project:
 # the project's Agents may holds the defaults, and a
 # repository inherits each unless its record names the dial in `overrides`,
 # the notebook's own choice. A gate is named gate.KIND. "inherit" written
 # to one takes the override away.
-OVERRIDABLE = ("devbuild", "makevms", "kube", "discord", "installpacks", "report", "sign", "keys", "release", "pc", "test_change", "test_node")
+OVERRIDABLE = ("devbuild", "makevms", "kube", "discord", "schedules", "installpacks", "report", "sign", "keys", "release", "pc", "test_change", "test_node")
 INHERIT = "inherit"
 
 
 # What each dial reads as when nothing is set.
-DIAL_DEFAULTS = {"devbuild": "deny", "makevms": "deny", "kube": "deny", "discord": "deny", "installpacks": "ask", "report": "auto", "sign": "ask",
+DIAL_DEFAULTS = {"devbuild": "deny", "makevms": "deny", "kube": "deny", "discord": "deny", "schedules": "ask", "installpacks": "ask", "report": "auto", "sign": "ask",
                  "keys": "ask", "release": "ask", "pc": "deny", "test_change": "wait", "test_node": ""}
 
 
@@ -585,6 +585,10 @@ def _clean(rec):
             # `ask` by default puts it to a person who may
             # curate, `auto` adds it at the index's pin, `deny` refuses.
             "installpacks": rec.get("installpacks") if rec.get("installpacks") in DEVBUILD_MODES else "ask",
+            # Whether a session may set a schedule of one of the space's
+            # named actions (spaceschedules.py): `ask` by default puts it
+            # to the space's owner, each run held to the action's own dial.
+            "schedules": rec.get("schedules") if rec.get("schedules") in DEVBUILD_MODES else "ask",
             "vm_caps": _vm_caps(rec.get("vm_caps")),
             # Where `aerie test` runs the tests, one of TESTS_IN. On the node
             # unless the project says otherwise: an image built to ship
@@ -1050,7 +1054,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
               test_change=None, capture_days=None, reads=None, sees=None, gpu=None, dev_keep=None,
               snapshot_days=None, release_gate=None, files_table=None, files=None,
               release=None, log_from=None, diag=None, build_local=None, reaches=None, hosts=None,
-              pc=None, tc_off=None, packs_on=None, makevms=None, kube=None, discord=None, vm_caps=None, installpacks=None, agents_off=None,
+              pc=None, tc_off=None, packs_on=None, makevms=None, kube=None, discord=None, vm_caps=None, installpacks=None, schedules=None, agents_off=None,
               agent_default=None, agent_slots=None, overrides=None):
     """Change any of one project's settings; None leaves it, "" clears it.
     `overrides` is {dial name: True to set it apart from the project,
@@ -1206,6 +1210,10 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             if installpacks not in DEVBUILD_MODES:
                 return {"error": f"installpacks is one of {', '.join(DEVBUILD_MODES)}, not {installpacks}"}
             cur["installpacks"] = installpacks
+        if schedules is not None:
+            if schedules not in DEVBUILD_MODES:
+                return {"error": f"schedules is one of {', '.join(DEVBUILD_MODES)}, not {schedules}"}
+            cur["schedules"] = schedules
         if vm_caps is not None:
             if not isinstance(vm_caps, dict):
                 return {"error": "vm_caps is {count, vcpus, mem_mb, disk_gb}"}
@@ -1321,7 +1329,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 or cur["snapshot_days"] != SNAPSHOT_DAYS
                 or cur["release_gate"] != "refuse" or not cur["files_table"] or cur["files"]
                 or cur["sign"] != "ask" or cur["keys"] != "ask" or cur["release"] != "ask"
-                or cur["pc"] != "deny" or cur["installpacks"] != "ask"
+                or cur["pc"] != "deny" or cur["installpacks"] != "ask" or cur["schedules"] != "ask"
                 or cur["dev_keep"] != DEV_KEEP
                 or cur["overrides"]
                 or cur["gitpol"] != GITPOL_DEFAULT or cur["forgepol"] != FORGEPOL_DEFAULT):
@@ -1347,6 +1355,8 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("discord", None)
             if cur["installpacks"] == "ask":
                 rec.pop("installpacks", None)
+            if cur["schedules"] == "ask":
+                rec.pop("schedules", None)
             if cur["vm_caps"] == VM_CAPS:
                 rec.pop("vm_caps", None)
             if cur["tests_in"] == "node":
@@ -1680,6 +1690,8 @@ SAVE_ASKS = (
     ("space:deploy", _dial_change("kube"), None, None),
     # Handing a session the space's Discord server: the connection's own.
     ("space:settings", _dial_change("discord"), None, None),
+    # Handing a session the space's own schedules, of what it may already do.
+    ("space:settings", _dial_change("schedules"), None, None),
     # Then the rest: the space's own settings. What is the asker's own
     # here (YOURS) is anybody's on the space, and a field sent with the
     # value it has is no change.
@@ -1726,7 +1738,7 @@ def dialog_save(name, req, uid):
                   test=req.get("test"), outputs=req.get("outputs"),
                   gate=req.get("gate"), gitpol=req.get("gitpol"), forgepol=req.get("forgepol"),
                   devbuild=req.get("devbuild"),
-                  makevms=req.get("makevms"), kube=req.get("kube"), discord=req.get("discord"), vm_caps=req.get("vm_caps"), installpacks=req.get("installpacks"),
+                  makevms=req.get("makevms"), kube=req.get("kube"), discord=req.get("discord"), vm_caps=req.get("vm_caps"), installpacks=req.get("installpacks"), schedules=req.get("schedules"),
                   tests_in=req.get("tests_in"), test_node=req.get("test_node"),
                   test_change=req.get("test_change"), gpu=req.get("gpu"),
                   report=req.get("report"), capture_days=req.get("capture_days"),

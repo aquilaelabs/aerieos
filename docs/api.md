@@ -105,6 +105,7 @@ listed; an `exact` one takes its path alone. The companion app's own contract is
 | GET | `/api/tests` | prefix | `_get_tests` | GET /api/tests. | `space` |
 | GET | `/api/bugs` | prefix | `_get_bugs` | GET /api/bugs. | `space` |
 | GET | `/api/pubkeys` | prefix | `_get_pubkeys` | GET /api/pubkeys. | `create` |
+| GET | `/api/space-schedules` | exact | `_get_space_schedules` | GET /api/space-schedules?project=: one space's own schedules for its Docker view, each with its timetable in words, what a run does, its next run and its last run's state; and whether this account runs, pauses and remove | `space`, `docker-write`, `write`, `unlocked` |
 | POST | `/api/v1/nodes` | prefix | `_nodes` | The Nodes page's verbs. | `instance:runner`, `instance:nodes-write` |
 | POST | `/api/v1/jobs` | prefix | `_jobs` | The Jobs page's one verb, and where `aerie run`, `aerie build`, `aerie test` and `aerie emu` land from the controller (nodes.run_job). | `jobs`, `space`, `node:jobs`, `admin`, `work` |
 | POST | `/api/v1/bb` | exact | `_bb_relay` | A bb verb from a session on a NODE, run here (roadmap #24). | `bb` |
@@ -142,6 +143,7 @@ listed; an `exact` one takes its path alone. The companion app's own contract is
 | POST | `/api/images` | exact | `_images` | Check for updates on the Containers page (imagecheck.py): every container's registry images on one node, or all, asked now. | a person's own sign-in, never a session's token, held by the dispatcher; then `docker-write` |
 | POST | `/api/storage` | exact | `_storage` | Measure now on the Storage page: a node's disks walked at once (nodes.node_storage_measure). | `admin` |
 | POST | `/api/schedules` | exact | `_schedules` | POST /api/schedules: save (add or change, turning one on or off among them), remove, or run now. | `schedules` |
+| POST | `/api/space-schedules` | exact | `_space_schedules` | POST /api/space-schedules {project, action: ls\\|add\\|pause\\|resume\\|run\\|rm, name, cron, does, args, why}: a space's own schedules, each one of its named actions and never a script (spaceschedules.py), from a session as `aeri | `space`, `docker-write`, `dial:schedules`, `deploy`, `unlocked` |
 | POST | `/api/extmounts` | exact | `_extmounts` | POST /api/extmounts: set (add or change), remove, or on and off (Eject is off: the agent unmounts within a minute). | an administrator's, held by the dispatcher |
 | POST | `/api/nasapps` | exact | `_nasapps` | POST /api/nasapps: one app's compose and environment with its blanks filled (its data folder, its media folder, the user it runs as, the time zone, its port), for the dialog to show before Create makes it as any containe | `docker-write`, `curate` |
 | POST | `/api/storebackups` | exact | `_storebackups` | POST /api/storebackups: set (add or change) or remove a backup's record; Run now is the nodes verb storage-backup. | an administrator's, held by the dispatcher |

@@ -166,7 +166,7 @@ class Handler(unittest.TestCase):
     def test_the_route_record_s_names_are_the_table_s(self):
         self.assertEqual(routegates.table_asks("prefs", "SAVE_ASKS"),
                          ["node:node", "node:node", "owner", "node:node", "nodes-write", "debug", "docker-write", "curate", "vms-write",
-                          "deploy", "settings", "settings"])
+                          "deploy", "settings", "settings", "settings"])
         self.assertEqual(routegates.asks(self.fns["_prefs_post"], self.fns),
                          ["space", "unlocked", "node:node", "owner", "nodes-write", "debug", "docker-write", "curate", "vms-write", "deploy", "settings"])
         self.assertEqual(routegates.table_asks("prefs", "NO_SUCH_ASKS"), [])

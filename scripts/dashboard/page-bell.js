@@ -383,7 +383,9 @@ function attRow(a){
       <div class="bsum">${esc(a.why)}</div>
       <div class="bfoot"><span>${a.at ? esc(ago(a.at)) : "on the Schedules page"}</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          ${a.job ? `<a href="#" data-bschedjob="${esc(a.job)}">Its log</a>` : `<a href="#" data-bsched>Schedules page</a>`}</span></div></div>`;
+          ${a.job ? `<a href="#" data-bschedjob="${esc(a.job)}">Its log</a>`
+            // A space's own is on its space's Docker view, which whoever works there reads.
+            : a.project ? `<a href="#" data-bschedspace="${esc(a.project)}">Its space</a>` : `<a href="#" data-bsched>Schedules page</a>`}</span></div></div>`;
   }
   // A container whose registry image moved: one note per node, to
   // the Docker tab on that node, where Update is on each row.
@@ -706,6 +708,10 @@ function askTag(a){
           // A tool a session asked for (aerie tool install): which one, and
           // the node Approve installs it on.
           : a.kind === "pack" ? `install ${esc(a.name || "a tool")} on ${esc(a.node_name || "its node")}: needs your answer`
+          // A schedule a session asked for (aerie schedule add): when it
+          // would run, what each run does, and where.
+          : a.kind === "schedule" ? `${esc(a.words || "a schedule")}, ${esc(a.said || "an action")} in ${esc(a.project ? projLabel(a.project) : "a space")}${
+              a.node_name ? ` on ${esc(a.node_name)}` : ""}: needs your answer`
           : "needs your answer");
 }
 
@@ -714,7 +720,7 @@ function askTag(a){
 // same of the same kinds.
 function askCmd(a){
   const pre = a.kind === "root" ? "# " : a.kind === "phone-use" ? ""
-    : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm"].includes(a.kind) ? "aerie " : "adb ";
+    : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm", "schedule"].includes(a.kind) ? "aerie " : "adb ";
   return pre + esc((a.cmd || []).join(" "));
 }
 
@@ -1081,6 +1087,9 @@ function wireNeeds(root, after = () => {}){
   });
   root.querySelectorAll("[data-bsched]").forEach(a => a.onclick = e => {
     e.preventDefault(); after(); openSchedulesTab();
+  });
+  root.querySelectorAll("[data-bschedspace]").forEach(a => a.onclick = e => {
+    e.preventDefault(); after(); openNotebook(a.dataset.bschedspace, "docker");
   });
   root.querySelectorAll("[data-bprojset]").forEach(a => a.onclick = e => {
     e.preventDefault(); after(); openProjectSettings(a.dataset.bprojset);

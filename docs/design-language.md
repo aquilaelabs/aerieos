@@ -1885,6 +1885,7 @@ Layout of a notebook: Docker on a desktop frame (12 columns by 8 rows), from the
   3. List (rows of like things): the space's own containers, each as the Docker tab draws one, across the bottom, rows 3 to 8 of 8
 Notes:
   The same rows as the Docker tab, for one space: a second drawing of them would be a second place to be wrong.
+  A space's own schedules are a section under its containers, and each row is the Schedules page's row (`schedRow`), never a second drawing: the name with its on or off pill and a set by an agent pill, then When, Does, Where, Last run, Next run and Allowed by as facts; Run now, Turn on or off and Remove in the row's bar for whoever may act on the space's containers, and no Edit, since what one does is asked for in a session (`aerie schedule`). The section is drawn only where the space has one: there is nothing here to add one with, so an empty section would be a heading over nothing. The Schedules page lists the same rows in a section of their own, Spaces' own, each saying its space in Where. The ask on the bell reads as the row will: the timetable in words, what a run does, the space and the node on its first line, then the reason and the command as it was typed.
 
 ### a notebook: Tests (Web app)
 

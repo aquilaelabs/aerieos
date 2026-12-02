@@ -899,7 +899,9 @@ const NB_VIEWS = [
   // status poll: a read of an agent node's docker is a round trip
   // through its agent, whose heartbeat moves the nodes token, whose watch
   // runs the status poll, which re-read docker again, 134 requests in 30 s.
-  {key: "docker", label: "Docker", group: "ship", read: nb => nbCoreLoadDocker(nb), watch: {devapp: nb => nbCoreLoadDocker(nb)}},
+  // ...with the space's own schedules under its containers, read beside them.
+  {key: "docker", label: "Docker", group: "ship", read: nb => { nbSchedLoad(nb); return nbCoreLoadDocker(nb); },
+   watch: {devapp: nb => { nbSchedLoad(nb); return nbCoreLoadDocker(nb); }}},
   {key: "vms", label: "VMs", group: "ship", read: nb => nbCoreLoadVms(nb), watch: {vms: nb => nbCoreLoadVms(nb)}},
   // What runs in the space's Kubernetes environments: read
   // again as an environment or a deploy moves.

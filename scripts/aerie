@@ -689,6 +689,18 @@ aerie discord apply --why "..."
                    Discord*: refused at deny, asked at ask, made at auto, and
                    whatever removes, changes a permission or reaches members
                    asks a person whatever it says
+aerie schedule [ls]
+                   this space's own schedules: each one's timetable in words,
+                   what a run does, its next run and its last
+aerie schedule add NAME "MIN HOUR DAY MONTH WEEKDAY" [--why "..."] -- ACTION [ARGS]
+                   one named action on a timetable, never a script: rebuild
+                   [CONTAINER], or deploy ENV [BRANCH|TAG|COMMIT]; cron's five
+                   fields in the controller's time, hourly at the most often;
+                   under the space's *Agents may: Set schedules* and the
+                   action's own dial: refused at deny, asked at ask, made at
+                   auto, and every run held to both again at its minute
+aerie schedule pause NAME | resume NAME | run NAME | rm NAME
+                   one of them put to sleep, woken, run once now, or removed
 aerie container       what container asks are waiting on an administrator
 aerie container new --why "..." --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]
                    a container built from a compose file the session wrote,
@@ -3392,6 +3404,15 @@ cmd_discord() {
     auth="$(bb_auth_or_die)"
     BB_AUTH_HEADER="$auth" BB_PROJECT="$(need_project --or-dir)" \
         exec python3 "$BB_LIB/discord-verbs.py" "$@"
+}
+
+# aerie schedule: the space's own schedules of its named actions, kept and
+# fired by the controller; schedule-verbs.py says each verb.
+cmd_schedule() {
+    local auth
+    auth="$(bb_auth_or_die)"
+    BB_AUTH_HEADER="$auth" BB_PROJECT="$(need_project --or-dir)" \
+        exec python3 "$BB_LIB/schedule-verbs.py" "$@"
 }
 
 # aerie container: ask for a container. The root shape applied to
@@ -6724,7 +6745,7 @@ esac
 # the record it takes, and capture and sign their own usage.
 case "${1:-}:${2:-}" in
     design:save) ;;
-    forge:*|design:*|tests:*|k8s:*|discord:*|devapp:*|jobs:*|map:*|vm:*|container:*|node:*|ci-log:*|dashboard:*)
+    forge:*|design:*|tests:*|k8s:*|discord:*|schedule:*|devapp:*|jobs:*|map:*|vm:*|container:*|node:*|ci-log:*|dashboard:*)
         for _a in "${@:2}"; do
             case "$_a" in -h|--help) verb_help "$1" && exit 0 ;; esac
         done ;;
@@ -6863,6 +6884,7 @@ case "${1:-help}" in
     vm)       shift; cmd_vm "$@" ;;
     k8s)      shift; cmd_k8s "$@" ;;
     discord)  shift; cmd_discord "$@" ;;
+    schedule) shift; cmd_schedule "$@" ;;
     doctor)   cmd_doctor ;;
     dashboard) shift; cmd_dashboard "$@" ;;
     drift)    shift; cmd_drift "$@" ;;

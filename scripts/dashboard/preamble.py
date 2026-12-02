@@ -250,13 +250,14 @@ DIALS = (("Add to roadmap", "gate.roadmap", "auto"), ("File bugs", "gate.bugs", 
          ("Add to the design", "gate.design", "auto"), ("Write the wiki", "gate.wiki", "auto"),
          ("Run its container", "devbuild", "deny"), ("Make VMs", "makevms", "deny"),
          ("Deploy to Kubernetes", "kube", "deny"), ("Manage Discord", "discord", "deny"),
+         ("Set schedules", "schedules", "ask"),
          ("Install a tool pack", "installpacks", "ask"),
          ("Report AerieOS bugs", "report", "auto"), ("Sign a build", "sign", "ask"),
          ("Manage signing keys", "keys", "ask"), ("Tag and publish a release", "release", "ask"),
          ("Use a lent PC", "pc", "deny"))
 # The dials a project with no repository keeps: what a session may
 # run and ask for, none of what it would enter into a notebook or ship.
-WORK_DIALS = ("devbuild", "makevms", "installpacks", "report", "pc")
+WORK_DIALS = ("devbuild", "makevms", "schedules", "installpacks", "report", "pc")
 # (project) -> what a session may move the version by (version.policy), set
 # where the version module is at hand.
 version_policy = None

@@ -4,6 +4,10 @@
 // Edit, Turn on or off, and Remove behind its More. New schedule in the
 // bar opens the same dialog a row's Edit does. The static analysis scan, once
 // built in: off until turned on, which asks for its node and its paths.
+// A space's own schedules (one of its named actions, asked for by its agents
+// with aerie schedule) are a section of their own under these, each row
+// saying its space: run, turned on or off and removed here, never edited,
+// since what one does is its space's to say.
 //
 // Chrome from docSurface; the hard rules are uniform.mjs's. Data from
 // /api/schedules, read when the page opens, after every press and on the
@@ -42,25 +46,29 @@ function schedWhen(s){
 const SCHED_STATE = {succeeded: ["ok", "succeeded"], failed: ["bad", "failed"], canceled: ["warn", "canceled"],
                      running: ["live", "running"], queued: ["", "waiting"], assigned: ["", "waiting"]};
 
-function schedRow(s, may){
-  const n = (schedData.nodes || []).find(x => x.id === s.node);
+// `own` is a space's own view of its row, where naming the space says nothing.
+function schedRow(s, may, own = false){
+  const n = (schedData?.nodes || []).find(x => x.id === s.node);
   const last = s.last || {}, st = SCHED_STATE[last.state] || ["", last.state || ""];
-  const where = !s.node ? "nowhere picked yet" : !n ? "on a node no longer enrolled"
+  const where = s.space && own ? (s.node_name ? `on ${s.node_name}` : "on its environment's cluster")
+    : s.space ? `in ${s.space_name || s.project || "its space"}${s.node_name ? `, on ${s.node_name}` : ""}`
+    : !s.node ? "nowhere picked yet" : !n ? "on a node no longer enrolled"
     : n.controller ? "on the controller" : `on ${n.name}${s.as === "root" ? " as root" : ""}`;
   const lastSaid = last.error ? `<span class="pill bad">not run</span> ${esc(last.error)}`
     : last.job ? `<span class="pill ${st[0]}">${esc(st[1])}</span> ${esc(ago(last.at))}${last.late ? `, late: it was due ${esc(last.late)}` : ""}
         <a href="#" data-schedlog="${esc(last.job)}">its log</a>` : "never run";
   const acts = !may ? "" : `<span class="actbar">
-      <button type="button" data-schedrun="${esc(s.id)}"${s.node ? "" : " disabled"} title="${s.node ? "run it now, once" : "pick its node first"}">Run now</button>
-      <button type="button" data-schededit="${esc(s.id)}">Edit</button>
+      <button type="button" data-schedrun="${esc(s.id)}"${s.node || s.space ? "" : " disabled"} title="${s.node || s.space ? "run it now, once" : "pick its node first"}">Run now</button>
+      ${s.space ? "" : `<button type="button" data-schededit="${esc(s.id)}">Edit</button>`}
       <button type="button" data-schedon="${esc(s.id)}" data-on="${s.on ? "0" : "1"}">${s.on ? "Turn off" : "Turn on"}</button>
       ${s.builtin ? "" : actMore([`<button type="button" class="danger" data-schedrm="${esc(s.id)}">Remove</button>`], true)}</span>`;
   return `<div class="row schedrow" data-sched="${esc(s.id)}">
       <div class="grow">
         <div class="top"><b>${esc(s.name || "")}</b> <span class="pill${s.on ? " ok" : ""}">${s.on ? "on" : "off"}</span>${
-          s.builtin ? ` <span class="pill">built in</span>` : ""}</div>
+          s.builtin ? ` <span class="pill">built in</span>` : ""}${s.space ? ` <span class="pill">set by an agent</span>` : ""}</div>
         ${factGrid([["When", s.words || ""], ...(s.does ? [["Does", s.does]] : []), ["Where", where], ["Last run", lastSaid, {html: true}],
-                    ["Next run", s.on && s.next_at ? schedWhen(s.next_at) : ""]], "schedfacts")}
+                    ["Next run", s.on && s.next_at ? schedWhen(s.next_at) : ""],
+                    ...(s.space ? [["Allowed by", s.allowed_by || "nobody: its space's settings let its agents set it"]] : [])], "schedfacts")}
       </div>${acts}
     </div>`;
 }
@@ -204,8 +212,10 @@ function renderSchedulesInto(i){
     drawHTML(d.list, `<div class="field"><div class="notice bad">${esc(schedErr)}</div></div>`);
     return;
   }
-  const rows = schedData.schedules || [], may = !!schedData.may;
-  const on = rows.filter(s => s.on), next = on.filter(s => s.next_at).sort((a, b) => a.next_at - b.next_at)[0];
+  const all = schedData.schedules || [], may = !!schedData.may;
+  const rows = all.filter(s => !s.space);
+  const theirs = all.filter(s => s.space).sort((a, b) => String(a.space_name || "").localeCompare(String(b.space_name || "")) || String(a.name).localeCompare(String(b.name)));
+  const on = all.filter(s => s.on), next = on.filter(s => s.next_at).sort((a, b) => a.next_at - b.next_at)[0];
   // New schedule on the head (not a row of its own).
   d.setBar("");
   // One line: how many run, and which is next; the count of all is
@@ -217,7 +227,10 @@ function renderSchedulesInto(i){
         rows.length ? `<div class="schedrows">${rows.map(s => schedRow(s, may)).join("")}</div>`
           // Nothing yet, said in words (the scan that used to stand here is
           // the Scanners page's own).
-          : `<div class="empty">No schedule yet. New schedule runs a command on a node at the times you set, as cron runs one; the static analysis scan has a schedule of its own on the Scanners page.</div>`));
+          : `<div class="empty">No schedule yet. New schedule runs a command on a node at the times you set, as cron runs one; the static analysis scan has a schedule of its own on the Scanners page.</div>`)
+    // A space's own, where any space has one.
+    + (theirs.length ? docSection("schedules", "spaces", "Spaces' own", `${theirs.length}`,
+        `<div class="schedrows">${theirs.map(s => schedRow(s, may)).join("")}</div>`) : ""));
   wireSchedules(d.el);
 }
 
@@ -232,7 +245,7 @@ function wireSchedules(root){
     const s = (schedData.schedules || []).find(x => x.id === b.dataset.schedon);
     // Turning on a schedule with no node opens its form: the server would
     // refuse it, saying what is missing.
-    if (turning && !s?.node){
+    if (turning && !s?.node && !s?.space){
       openSchedForm(s);
       return notify("pick its node first");
     }
@@ -250,7 +263,7 @@ function wireSchedules(root){
   });
   root.querySelectorAll("[data-schedrm]").forEach(b => b.onclick = async () => {
     const s = (schedData.schedules || []).find(x => x.id === b.dataset.schedrm);
-    if (!await askYes(`Remove ${s?.name || "this schedule"}?\n\nIts script goes with it; the logs of its runs stay on the Jobs page.`)) return;
+    if (!await askYes(`Remove ${s?.name || "this schedule"}?\n\n${s?.space ? "Its space's agents may ask for it again" : "Its script goes with it"}; the logs of its runs stay on the Jobs page.`)) return;
     await postSchedule({action: "remove", id: b.dataset.schedrm});
     loadSchedules();
   });

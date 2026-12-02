@@ -529,6 +529,7 @@ const PRINCIPAL_SYSTEM = {"auto-update": "automatic"};
 function principalWords(by){
   by = String(by || "");
   return by.startsWith("user:") ? by.slice(5)
+    : by.startsWith("space-schedule:") ? `the schedule ${by.slice(15)}`
     : by.startsWith("system:") ? PRINCIPAL_SYSTEM[by.slice(7)] || by.slice(7).replace(/-/g, " ")
     : by === "system" ? "automatic" : by;
 }

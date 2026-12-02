@@ -616,6 +616,8 @@ import notices                                                   # noqa: E402
 # Scheduled scripts: an administrator's cron, kept in the state and
 # never on the share.
 import schedules                                                # noqa: E402
+# ...and a space's own, of its named actions: spaceschedules.py.
+import spaceschedules                                           # noqa: E402
 # ...and AerieOS's own docs, read on the Help page: helpdocs.py.
 import helpdocs                                                  # noqa: E402
 
@@ -1940,6 +1942,10 @@ def schedule_queue(s, argv, by):
     node's jobs account, or a system job as root on a node provisioned as a
     sandbox, as `aerie root run` is (nodes.root_wait's gate), never waited
     for. {job} or {error}."""
+    # A space's own is one of its named actions through that action's own
+    # call (spaceschedules.run), and nothing of it is ever run as a command.
+    if s.get("space") or s.get("project"):
+        return spaceschedules.run(s)
     nid = s.get("node") or ""
     n = nodes.node(nid) if nid else None
     if not n:
@@ -1973,6 +1979,16 @@ def schedule_queue(s, argv, by):
 
 def _job_state(jid):
     return ((nodes.job(jid, with_log=False) or {}).get("state") or "") if jid else ""
+
+
+def _schedule_deploy(name, env, ref, principal, uid, said):
+    """A deploy a space's schedule starts (spaceschedules.run), as its own
+    job; its registry's token is the account's whose session set it."""
+    r = deploys.start(name, env, ref, principal, uid, said)
+    if r.get("ok"):
+        db.audit(principal, "deploy-deploy", repos.key_of(name), {"repo": name, "env": env, "ref": ref,
+                                                                 "commit": r.get("commit"), "job": r.get("job"), "by": said})
+    return r
 
 
 def _schedules_loop():
@@ -2228,7 +2244,9 @@ def _attention(who):
                + relocate.attention(lambda nid: (nodes.node(nid) or {}).get("name") or nid))
             # ...and a schedule whose last run failed or was skipped,
             # for whoever may read the Schedules page.
-            + ([] if users.may(who, "schedules-read") else schedules.attention(_job_state))
+            # ...and a space's own, for whoever works on that space.
+            + schedules.attention(_job_state, shown=(None if not users.may(who, "schedules-read") else
+                                                     lambda s: bool(s.get("space")) and users.may_work(who, s.get("project") or "")))
             # ...and an environment whose workloads are stuck or short,
             # for whoever reads its space's Deploy section.
             + kubeview.attention(lambda space: not users.may(who, "deploy-read", space))
@@ -4991,6 +5009,7 @@ def _release_withdrawer(project, plan, asker_name="", principal=""):
 DIALS = {"release": ("release it", "Tag and publish a release"),
          "kube": ("deploy it to Kubernetes", "Deploy to Kubernetes"),
          "discord": ("change its Discord server", "Manage Discord"),
+         "schedules": ("set its schedules", "Set schedules"),
          "sign": ("sign its builds", "Sign a build"),
          "keys": ("manage its signing keys", "Manage signing keys")}
 # The grant each dial stands for, which the session's account must hold as
@@ -6335,6 +6354,8 @@ ROUTES = (
     Route("POST", "exact", "/api/storage", "_storage", ("handler", "admin")),
     Route("POST", "exact", "/api/schedules", "_schedules", ("handler", "schedules"),
           instead="schedules are a person's: a session has no say in them"),
+    Route("GET", "exact", "/api/space-schedules", "_get_space_schedules", ("handler", "space", "docker-write", "write", "unlocked")),
+    Route("POST", "exact", "/api/space-schedules", "_space_schedules", ("handler", "space", "docker-write", "dial:schedules", "deploy", "unlocked"), session=True),
     Route("POST", "exact", "/api/extmounts", "_extmounts", ("admin", "the machine's other disks and shares are an administrator's")),
     Route("POST", "exact", "/api/nasapps", "_nasapps", ("handler", "docker-write", "curate")),
     Route("POST", "exact", "/api/storebackups", "_storebackups", ("admin", "the machine's backups are an administrator's")),
@@ -12856,6 +12877,12 @@ class Handler(BaseHTTPRequestHandler):
             last = r.get("last") or {}
             if last.get("job"):
                 last["state"] = _job_state(last["job"])
+            # A space's own says its space and what a run does, and where.
+            if r.get("space"):
+                r["does"] = spaceschedules.said(r.get("project") or "", r["space"])
+                r["space_name"] = registry.label(r.get("project") or "") or r.get("project") or ""
+                r["node"], r["node_name"] = spaceschedules.node_of(r.get("project") or "", r["space"])
+                r.pop("uid", None)
         # The controller first, as itself (its own runner, as the controller's
         # account), then every enrolled node.
         ns = [{"id": n["id"], "name": "the controller" if n.get("kind") == "local" else n["name"],
@@ -12884,12 +12911,76 @@ class Handler(BaseHTTPRequestHandler):
             s = schedules.get(field(req, "id"))
             if not s:
                 return self._json({"error": "no such schedule"}, 404)
-            if not s.get("node"):
+            if not s.get("node") and not s.get("space"):
                 return self._json({"error": "pick the node it runs on first"}, 400)
-            r = schedules.fire(s, by, schedule_queue)
+            r = schedules.fire({**s, "person": True, "run_by": by} if s.get("space") else s, by, schedule_queue)
         else:
             return self._json({"error": "action is save, remove or run"}, 400)
         return self._result(r)
+
+    def _space_schedules(self, req):
+        """POST /api/space-schedules {project, action: ls|add|pause|resume|run|rm,
+        name, cron, does, args, why}: a space's own schedules, each one of its
+        named actions and never a script (spaceschedules.py), from a session
+        as `aerie schedule` and from a person at the space's pages. A session
+        reaches its own space's alone, under its Set schedules dial and the
+        action's own: deny refuses, ask puts the schedule to a person on the
+        bell, auto makes it; and never past what its account may do with the
+        action itself. A person, who has taken the space on, pauses, turns
+        on, runs and removes with the action's own grant, and adds none: a
+        schedule is asked for by the space's agents."""
+        me = self._who() or {}
+        sess = me.get("session")
+        name = field(req, "project") or sess or ""
+        if sess and self._session_elsewhere(name, "a session reaches its own space's schedules alone"):
+            return None
+        if not registry.is_project(name):
+            return self._json({"error": f"not a space: {name}"}, 400)
+        act = field(req, "action") or "ls"
+        if act == "ls":
+            if not sess and self._not_project(name):
+                return None
+            return self._json(spaceschedules.listing(name) | {"may": not sess and not self._space_schedule_why(name)})
+        asker, by = str(me.get("name") or ""), self._principal()
+        if act == "add":
+            if not sess:
+                return self._json({"error": "a space's schedule is asked for by its agents: aerie schedule add, in a session there"}, 400)
+            if not self._dialed(name, "schedules", "; a person changes that in the space's settings"):
+                return None
+            does = field(req, "does")
+            if self._session_held("deploy" if does == "deploy" else "docker-write", name):
+                return None
+            return self._json(*spaceschedules.add(name, req, uid=users.whose(me) or "", asker=asker, principal=by))
+        if not sess:
+            if (why := self._space_schedule_why(name)):
+                return self._json({"error": why}, 403)
+            if self._readonly(name):
+                return None
+        return self._json(*spaceschedules.change(name, act, field(req, "name"), session=bool(sess),
+                                                  by=asker if not sess else f"a session of {asker}" if asker else "a session",
+                                                  principal=by, queue=schedule_queue))
+
+    def _get_space_schedules(self):
+        """GET /api/space-schedules?project=: one space's own schedules for
+        its Docker view, each with its timetable in words, what a run does,
+        its next run and its last run's state; and whether this account
+        runs, pauses and removes them. Whoever reads the space."""
+        name = self._project_asked()
+        if not name:
+            return None
+        got = spaceschedules.listing(name)
+        for r in got["schedules"]:
+            if (r.get("last") or {}).get("job"):
+                r["last"]["state"] = _job_state(r["last"]["job"])
+        who = self._who()
+        got["may"] = not (self._space_schedule_why(name) or users.may(who, "write", name)
+                          or projects.locked_out(name, users.whose(who)))
+        return self._json(got)
+
+    def _space_schedule_why(self, name):
+        """Why this person may not change a space's schedules, or "": Docker
+        Write on the space, as a container's own buttons ask."""
+        return users.may(self._who(), "docker-write", name)
 
     def _get_root_hooks(self):
         """GET /api/root-hooks: every startup hook in the state's
@@ -14070,6 +14161,7 @@ class Handler(BaseHTTPRequestHandler):
             if got.get("ok"):
                 membership.forget_project(key)
                 prefs.forget(key)
+                schedules.space_forget(key)
                 # What was given to it keeps running, given to no project.
                 got = dict(got, unassigned=devapp.unassign(key))
             return self._result(got, 409)
@@ -15235,6 +15327,11 @@ def wire():
     bellseen.configure(state=STATE, write_json=write_json)
     notices.configure(state=STATE, write_json=write_json)
     schedules.configure(state=STATE, write_json=write_json)
+    spaceschedules.configure(prefs_get=prefs.get, devapp=devapp, devactions=devactions, kube=kube, key_of=repos.key_of,
+                             label=registry.label, is_project=registry.is_project, deploy=_schedule_deploy,
+                             ask=phone.ask_schedule, audit=db.audit,
+                             owner=lambda project: (membership.owner_of(repos.key_of(project)),
+                                                    membership.owner_name(repos.key_of(project)) or "the space's owner"))
     # `aerie toolchains install|update|remove` refuses when CLAUDECODE is set, and the
     # message it prints tells the session to ask the operator to use this page.
     # So this page must never carry that variable, and it can: `aerie dashboard dev`
@@ -15812,6 +15909,7 @@ def wire():
     # it, the session named beside them on the job; a pack kept on the way is
     # the session's, allowed by them, as it was. An administrator's Allow, so
     # a pack that needs root may be kept.
+    give(phone, scheduler=spaceschedules.allowed)
     give(phone,
          pack_runner=lambda project, held, by: toolchains.session_do(
              held, f"user:{by} (for session:{project})", pack_by=f"session:{project} (allowed by {by})", may_root=True))
@@ -15971,7 +16069,7 @@ def wire():
          # A create that never took, and a project deleted for good, leave no owner,
          # owner role or account entry behind; the first its settings too.
          purged=lambda name: membership.forget_project(name, live=registry.live_dirs()),
-         unmade=lambda name: (prefs.forget(name), projects.purged(name), repos.forget(name)))
+         unmade=lambda name: (prefs.forget(name), projects.purged(name), repos.forget(name), schedules.space_forget(name)))
     gitrelay.configure(state=STATE, workspace=WORKSPACE,
                        push_record=lambda p: projects.load_push().get(p),
                        token_helper=projects.token_helpers, parse_url=forges.parse,

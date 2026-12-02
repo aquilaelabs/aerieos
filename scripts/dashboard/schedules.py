@@ -6,8 +6,14 @@ alone, as `aerie root run` is). Every run is a job, its log on the Jobs page.
 
 Kept out of every session's reach: the scripts are in the controller's own
 state (<state>/schedules.json, never the share), the API refuses a session's
-token, and bb has no verb for them. The page is its own role area
+token, and aerie has no verb for them. The page is its own role area
 (`schedules`), an administrator's, given to no other role by default.
+
+A space's own schedule is kept here too and is never a script: it names its
+space (`project`) and one action of a fixed table (`space`, which
+spaceschedules.py holds and runs), set by the space's agents as its Set
+schedules dial says. Nothing here turns one into a script or a script into
+one, and each kind's own door changes only its own.
 
 The timer (tick) fires a schedule's job on the minute it is due; one run of
 a schedule at a time, so one still going when the next falls due is said
@@ -27,6 +33,10 @@ write_json = None
 _lock = threading.Lock()
 
 MAX = 64                     # schedules kept
+# A space's own: how many each may have, and the shape of a name, which is a
+# word on its command line.
+SPACE_MAX = 8
+SPACE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 SCRIPT_MAX = 64 * 1024
 # A run is stopped after a day unless its schedule says less: the form asks
 # nothing about it, and a hung script holds its
@@ -311,6 +321,8 @@ def _clean(req, was):
             s["as"] = "root"
     if "on" in req:
         s["on"] = req.get("on") is True
+    if s.get("space") and (s.get("script") or s.get("system")):
+        return None, "a space's schedule is a named action, never a script"
     return s, ""
 
 
@@ -331,6 +343,10 @@ def save(req, by):
             was = rows.get(sid)
             if not was:
                 return {"error": "no such schedule"}
+            # A space's own is turned on and off here and nothing more: its
+            # timetable and its action are its space's, and it is no script.
+            if was.get("space") and set(req) - {"id", "on", "action"}:
+                return {"error": "a space's schedule runs a named action its space set: here it is turned on or off, run or removed"}
         else:
             if len(rows) >= MAX:
                 return {"error": f"{MAX} schedules are kept, the most there may be"}
@@ -345,8 +361,10 @@ def save(req, by):
         s, why = _clean(req, was)
         if why:
             return {"error": why}
-        if s.get("on") and not s.get("node"):
+        if s.get("on") and not s.get("node") and not s.get("space"):
             return {"error": "pick the node it runs on before it is turned on"}
+        if s.get("space") and s.get("on") and not was.get("on"):
+            s["allowed_by"] = by
         s["changed"] = int(time.time())
         s["changed_by"] = by
         # Due from now, never for a minute that went by while it was off.
@@ -375,6 +393,98 @@ def _record(sid, **fields):
         s.update(fields)
         rows[sid] = s
         _save(d)
+
+
+# ---- a space's own ------------------------------------------------------------------
+
+def of_space(project):
+    """One space's schedules, each with its words and its next run."""
+    return [s for s in listing() if s.get("space") and s.get("project") == project]
+
+
+def space_fit(project, name, cron):
+    """(name, timetable, "") for a schedule a space may have, or ("", "",
+    why): a name that is one word, cron's five fields naming one minute of
+    an hour (hourly at the most often), and room for it among the space's."""
+    name = str(name or "").strip()
+    if not SPACE_NAME.fullmatch(name):
+        return "", "", "a schedule's name is one word of letters, digits, dots and dashes, 40 at most: nightly-site"
+    cron = re.sub(r"\s+", " ", str(cron or "")).strip()
+    p = parse(cron)
+    if not p:
+        return "", "", ("a timetable is cron's five fields in quotes, minute hour day month weekday: "
+                        f"'0 4 * * *' is daily at 4:00, not '{cron[:40]}'")
+    if len(p[0]) != 1:
+        return "", "", f"a space's schedule runs hourly at the most often: name one minute, as '15 * * * *' does, not '{cron.split()[0][:20]}'"
+    rows = _load()["schedules"]
+    mine = [r for r in rows.values() if r.get("space") and r.get("project") == project]
+    if not any(r.get("name") == name for r in mine):
+        if len(mine) >= SPACE_MAX:
+            return "", "", f"a space keeps {SPACE_MAX} schedules at most: remove one first"
+        if len(rows) >= MAX:
+            return "", "", f"{MAX} schedules are kept here, the most there may be"
+    return name, cron, ""
+
+
+def space_add(project, name, cron, does, *, by, uid="", allowed_by=""):
+    """A space's schedule made, or the one of that name changed: `does` is
+    its action as spaceschedules.what held it. {schedule} or {error}."""
+    name, cron, why = space_fit(project, name, cron)
+    if why:
+        return {"error": why}
+    now = int(time.time())
+    with _lock:
+        d = _load()
+        rows = d["schedules"]
+        was = next((r for r in rows.values() if r.get("space") and r.get("project") == project and r.get("name") == name), None)
+        sid = was["id"] if was else "s_" + secrets.token_hex(4)
+        rows[sid] = {"id": sid, "name": name, "cron": cron, "node": "", "as": "job", "timeout": TIMEOUT_DEFAULT,
+                     "script": "", "on": True, "project": project, "space": dict(does),
+                     "by": by, "uid": str(uid or ""), "allowed_by": str(allowed_by or ""),
+                     "made": (was or {}).get("made") or now, "changed": now, "changed_by": by,
+                     "due": next_after(cron, now), **({"last": was["last"]} if (was or {}).get("last") else {})}
+        _save(d)
+    return {"schedule": get(sid)}
+
+
+def space_set(project, name, on, *, by, allowed_by=None):
+    """One of a space's schedules paused or turned on again; `allowed_by`
+    is the person who turned it on, where one did."""
+    with _lock:
+        d = _load()
+        s = next((r for r in d["schedules"].values() if r.get("space") and r.get("project") == project and r.get("name") == name), None)
+        if s is None:
+            return {"error": "no such schedule"}
+        s["on"] = bool(on)
+        if on and allowed_by:
+            s["allowed_by"] = str(allowed_by)
+        s["changed"], s["changed_by"] = int(time.time()), by
+        s["due"] = next_after(s["cron"], time.time()) if on else None
+        _save(d)
+    return {"ok": True}
+
+
+def space_remove(project, name):
+    with _lock:
+        d = _load()
+        sid = next((k for k, r in d["schedules"].items() if r.get("space") and r.get("project") == project and r.get("name") == name), "")
+        if not sid:
+            return {"error": "no such schedule"}
+        del d["schedules"][sid]
+        _save(d)
+    return {"ok": True}
+
+
+def space_forget(project):
+    """A space that is gone takes its schedules with it. How many went."""
+    with _lock:
+        d = _load()
+        gone = [k for k, r in d["schedules"].items() if r.get("space") and r.get("project") == project]
+        for k in gone:
+            del d["schedules"][k]
+        if gone:
+            _save(d)
+    return len(gone)
 
 
 # ---- running ----------------------------------------------------------------------
@@ -425,21 +535,26 @@ def tick(queue, job_state, now=None):
     return fired
 
 
-def attention(job_state):
+def attention(job_state, shown=None):
     """The bell's rows (kind schedule): a schedule whose last run failed, or
     could not be queued, or was skipped because the one before was still
-    going, each keyed on that run so a dismissal holds until the next."""
+    going, each keyed on that run so a dismissal holds until the next.
+    `shown(s)` says which this reader is shown, every one when not given; a
+    space's own names its space, for the row to open it."""
     out = []
     for s in listing():
+        if shown is not None and not shown(s):
+            continue
         last, skip = s.get("last") or {}, s.get("skipped") or {}
+        of = {"project": s["project"]} if s.get("space") and s.get("project") else {}
         if last.get("error"):
-            out.append({"kind": "schedule", "id": s["id"], "name": s.get("name", ""), "bad": True,
+            out.append({"kind": "schedule", "id": s["id"], "name": s.get("name", ""), "bad": True, **of,
                         "why": last["error"], "at": last.get("at", 0), "key": f"sched:{s['id']}@{last.get('at', 0)}"})
         elif last.get("job") and job_state(last["job"]) == "failed":
-            out.append({"kind": "schedule", "id": s["id"], "name": s.get("name", ""), "bad": True, "job": last["job"],
+            out.append({"kind": "schedule", "id": s["id"], "name": s.get("name", ""), "bad": True, "job": last["job"], **of,
                         "why": "its last run failed", "at": last.get("at", 0), "key": f"sched:{s['id']}@{last.get('at', 0)}"})
         if skip.get("at") and skip.get("at", 0) > last.get("at", 0):
-            out.append({"kind": "schedule", "id": s["id"], "name": s.get("name", ""), "bad": False,
+            out.append({"kind": "schedule", "id": s["id"], "name": s.get("name", ""), "bad": False, **of,
                         "why": "a run was skipped: the one before it was still going", "at": skip["at"],
                         "key": f"sched-skip:{s['id']}@{skip['at']}"})
     return out

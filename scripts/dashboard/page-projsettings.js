@@ -743,6 +743,8 @@ function rnFillPrefsRest(p){
   // ...and its deploys, Deploy Write's to hand a session.
   fieldDial("kube", GATE_MODES).closest(".fcell").hidden = state?.can?.deploy === false;
   fieldDial("discord", GATE_MODES);
+  // A schedule of what a session may already do by hand: ask unless set.
+  fieldDial("schedules", GATE_MODES);
   fieldDial("installpacks", GATE_MODES).closest(".fcell").hidden = state?.can?.curate === false;
   rnVmCapsSet(rnVmCapsOf(p));
   // What its VMs may hold, only where it may make VMs at all.
@@ -840,6 +842,7 @@ function rnDrawForms(){
         rnGate("rnGateVms", "Make VMs", "making, starting, stopping, snapshotting and removing this space's VMs, from a session"),
         rnGate("rnGateKube", "Deploy to Kubernetes", "deploying to and rolling back this space's Kubernetes environments, from a session"),
         rnGate("rnGateDiscord", "Manage Discord", "applying this space's Discord layout to its server, from a session"),
+        rnGate("rnGateSched", "Set schedules", "putting a rebuild of its container or a deploy on a timetable, from a session, each run held to that action's own setting"),
         rnGate("rnGatePacks", "Install a tool pack", "installing a toolchain, or a tool pack from the vetted catalog, on a session's node, from a session"),
         rnGate("rnGatePc", "Use a lent PC", "asking a person's Windows PC to run its lent verbs, from a session")]},
       // What its VMs may hold in all, whoever makes them, shown
@@ -2247,6 +2250,7 @@ const RN_FIELDS = [
   {k: "makevms", id: "rnGateVms", sect: "claude", label: "Agents may", dial: "deny"},
   {k: "kube", id: "rnGateKube", sect: "claude", label: "Agents may", dial: "deny"},
   {k: "discord", id: "rnGateDiscord", sect: "claude", label: "Agents may", dial: "deny"},
+  {k: "schedules", id: "rnGateSched", sect: "claude", label: "Agents may", dial: "ask"},
   {k: "vm_caps", sect: "claude", label: "Its VMs may hold"},
   {k: "installpacks", id: "rnGatePacks", sect: "claude", label: "Agents may", dial: "ask"},
   {k: "report", id: "rnGateReport", sect: "claude", label: "Agents may", dial: "auto"},

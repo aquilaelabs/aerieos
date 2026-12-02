@@ -788,6 +788,18 @@ aerie discord apply --why "..."
                    Discord*: refused at deny, asked at ask, made at auto, and
                    whatever removes, changes a permission or reaches members
                    asks a person whatever it says
+aerie schedule [ls]
+                   this space's own schedules: each one's timetable in words,
+                   what a run does, its next run and its last
+aerie schedule add NAME "MIN HOUR DAY MONTH WEEKDAY" [--why "..."] -- ACTION [ARGS]
+                   one named action on a timetable, never a script: rebuild
+                   [CONTAINER], or deploy ENV [BRANCH|TAG|COMMIT]; cron's five
+                   fields in the controller's time, hourly at the most often;
+                   under the space's *Agents may: Set schedules* and the
+                   action's own dial: refused at deny, asked at ask, made at
+                   auto, and every run held to both again at its minute
+aerie schedule pause NAME | resume NAME | run NAME | rm NAME
+                   one of them put to sleep, woken, run once now, or removed
 aerie container       what container asks are waiting on an administrator
 aerie container new --why "..." --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]
                    a container built from a compose file the session wrote,

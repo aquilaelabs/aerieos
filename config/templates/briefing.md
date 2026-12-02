@@ -669,7 +669,7 @@ program on the host finds it then, and `aerie gpu` says so.
 <!-- BUILDERBOT:END -->
 
 ## Containers
-<!-- BUILDERBOT:TOPIC containers: this project's containers, its dev instance (aerie devapp), aerie container new, hosting-only nodes, the nginx page, its VMs (aerie vm), its Kubernetes environments (aerie k8s), its Discord server (aerie discord) -->
+<!-- BUILDERBOT:TOPIC containers: this project's containers, its dev instance (aerie devapp), aerie container new, hosting-only nodes, the nginx page, its VMs (aerie vm), its Kubernetes environments (aerie k8s), its Discord server (aerie discord), its schedules (aerie schedule) -->
 
 A container belongs to one space or to none (the operator sets it on its
 Containers page row), and a session sees and works on its own space's only. `aerie
@@ -784,4 +784,14 @@ as it stands into it, `aerie discord plan` says what applying it would change,
 and `aerie discord apply --why "..."` makes it so under the space's Manage
 Discord setting, a removal or a permission changed always waiting on a person.
 The controller holds the bot's token; none is here to find.
+
+A space keeps schedules of its own, for what has to happen on a timetable (a
+site rebuilt daily): `aerie schedule add NAME "0 4 * * *" --why "..." -- rebuild
+[CONTAINER]` or `-- deploy ENV [REF]`, one of those named actions and never a
+script, cron's five fields in the controller's time, hourly at the most often.
+It is under the space's Set schedules setting and the action's own: where
+either asks, the schedule waits for a person on the bell, and their Allow is
+for every run. `aerie schedule` lists them with each one's next and last run,
+`pause`, `resume`, `run` and `rm` take a name, and a run that was refused says
+why there. There is no crontab to edit and no timer to leave running here.
 <!-- BUILDERBOT:END -->

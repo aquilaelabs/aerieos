@@ -108,6 +108,7 @@ scripts/
   lib/discord-verbs.py           `aerie discord` (R293): a space's Discord server from a session through /api/discord, its status, pull into deploy/discord.yml, plan and apply, an ask followed to its answer
   lib/k8s-verbs.py               `aerie k8s` (R281 step 6): a space's Kubernetes environments from a session through /api/k8s, status, a pod's log, deploy and rollback, an ask followed to its answer and a job to its end
   lib/pack-verbs.py              `aerie tool search` and `aerie tool install`: the vetted catalog looked through, a shipped toolchain or a pack asked for on the session's node as the space's Install a tool pack setting says (R169 step 5)
+  lib/schedule-verbs.py          `aerie schedule` (R317): a space's own schedules from a session through /api/space-schedules, add with its ask followed to its answer, ls, pause, resume, run and rm
   lib/vm-verbs.py                `aerie vm`: a project's VMs listed, made, started, stopped, snapshotted and removed (R91)
   lib/phone-verbs.py             `aerie phone`: status and run
   lib/root-verbs.py              `aerie root`: status and run
@@ -207,6 +208,7 @@ scripts/
     poolkeys.py                  the passphrases of the own machine's encrypted pools (R162 step 3): kept sealed, or asked after every boot and offered once; what the hello hands the agent, nothing in Safe mode
     nasapps.py                   the Docker apps New container offers (R164 step 2, R238): none shipped, each kept from the vetted catalog at the commit its signed index pins or added by a person; a compose file with every image held by its digest (pack format 5) or pinned to a tag, the fields its panel asks for filled into its environment by render_with, and a kept app's newer definition taken when the index pins another commit
     schedules.py                 the Schedules page's scripts (R117): an administrator's cron in the state, its timetable in words and its timer
+    spaceschedules.py            a space's own schedules (R317): one of its named actions on a timetable, set by its agents under Set schedules, each run held to that dial and the action's own
     tunnel.py                    the home tunnel the controller runs itself (R176): cloudflared as its child from the settings, and the hostname's record and rules through Cloudflare's API
     statefile.py                 writing a state file, and holding it while you read-modify-write one
     stateversion.py              /config's state version: the start's refusal of a newer or too old one, the copy before a migration, the JSON stores' migrations run, and /config put back with the start stopped when one fails

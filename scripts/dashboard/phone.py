@@ -98,6 +98,10 @@ release_withdrawer = None
 # (project) -> (payload, status): a release's APK looked for and signed
 # again (releasesign.check), what Allow on a session's ask runs.
 release_signer = None
+# (project, what was held, allowed by) -> {schedule, said} or {error}: a
+# space's schedule a session asked for, made on a person's Allow
+# (spaceschedules.allowed).
+scheduler = None
 container_free = None
 container_builds = None
 pusher = None         # a held push run after Approve: (record, by) -> {code, out, err, apply?}
@@ -777,6 +781,11 @@ def _req_public(r):
     # on which node; its address and pin stay off the row.
     if r.get("kind") == "pack":
         out["name"] = (r.get("pack") or {}).get("name") or ""
+    # A schedule is read as its row will say it: the timetable in words and
+    # what each run does.
+    if r.get("kind") == "schedule":
+        held = r.get("sched") or {}
+        out["name"], out["words"], out["said"] = held.get("name") or "", held.get("words") or "", held.get("said") or ""
     return out
 
 
@@ -801,7 +810,7 @@ def _for(r, uid, admin):
         return r["to"] == uid
     # A held push is the asking account's to answer, and an
     # administrator's, since what it would send is the project's.
-    if r.get("kind") == "push":
+    if r.get("kind") in ("push", "schedule"):
         return admin or r["to"] == uid
     if r["to"] == "admins":
         return bool(admin)
@@ -1406,6 +1415,26 @@ def ask_pack(why, project, held, asker_name=""):
                   "claude", "admins", "the administrators", asker_name, extra={"pack": keep})
 
 
+def ask_schedule(why, project, held, to_uid, to_name, asker_name=""):
+    """A session asking for a schedule of one of its space's named actions
+    (aerie schedule add), where its Set schedules dial or the action's own
+    says ask. `held` is what would be kept: the name, the timetable with its
+    words, the action and what it acts on, the node a run lands on. It goes
+    to whoever allows the action itself (the administrators for a rebuild,
+    the space's owner for a deploy), who reads when it would run and what
+    each run does; Allow makes the schedule, and every run is theirs."""
+    why = _reason(why)
+    if not why:
+        return {"error": "say what the schedule is for: --why \"...\" (the site reads a number that moves daily ...)"}
+    if not to_uid:
+        return {"error": f"{project} has no owner to ask"}
+    does = held.get("does") or {}
+    cmd = ["schedule", "add", str(held.get("name") or ""), f'"{held.get("cron") or ""}"', "--", str(does.get("action") or ""),
+           *[str(does[k]) for k in ("target", "ref") if does.get(k)]]
+    return _queue("schedule", why, cmd, str(held.get("node") or ""), str(held.get("node_name") or ""), project,
+                  "claude", to_uid, to_name, asker_name, extra={"sched": dict(held)})
+
+
 def _find(rid):
     for r in _reqs:
         if r["id"] == rid:
@@ -1643,6 +1672,12 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
             r.update(state="done", code=1 if res.get("error") else 0,
                      out=str(res.get("error") or res.get("job") or "done"))
         return {"error": res["error"]} if res.get("error") else {"ok": True}
+    if r.get("kind") == "schedule":
+        res = scheduler(r.get("project") or "", r.get("sched") or {}, name or "a person") \
+            if scheduler else {"error": "no schedule is wired up here"}
+        with _lock:
+            r.update(state="done", code=1 if res.get("error") else 0, out=str(res.get("error") or res.get("said") or "made"))
+        return {"error": res["error"]} if res.get("error") else {"ok": True, "said": str(res.get("said") or "")}
     if r.get("kind") == "pack":
         # A tool a session asked for, installed on the node it
         # asked from: the outcome names the job, for the session's verb, and

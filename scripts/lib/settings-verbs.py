@@ -235,6 +235,8 @@ def show():
                              ("Deploy to Kubernetes", "kube", "deny"),
                              # Aerie discord apply.
                              ("Manage Discord", "discord", "deny"),
+                             # Aerie schedule: its named actions on a timetable.
+                             ("Set schedules", "schedules", "ask"),
                              # A pack from the vetted catalog.
                              ("Install a tool pack", "installpacks", "ask"),
                              ("Report AerieOS bugs", "report", "auto"),
