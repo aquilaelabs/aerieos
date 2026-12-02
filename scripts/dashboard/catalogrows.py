@@ -103,6 +103,8 @@ def manifest_of(row):
             # Who the tool is by, and each of them where it carries several
             # makers' (packformat.maker_of), where the row says.
             **{k: row[k] for k in ("maker", "credits") if row.get(k)},
+            # Where its maker's notes for a version are (packformat.notes_refused).
+            **({"notes": row["notes"]} if row.get("notes") else {}),
             **({"framework": packformat.least(numbered)} if packformat.least(numbered) else {}),
             "platforms": row.get("platforms") or ["linux/amd64"], "terms": row.get("terms") or [],
             "layout": {k: v for k, v in lay.items() if k in ("bin", "env", "tool")},
@@ -119,7 +121,7 @@ def row_of(m):
     row = {"name": m.get("name"), "label": m.get("label"), "about": m.get("about", ""),
            "platforms": m.get("platforms") or [], "terms": m.get("terms") or [], "layout": lay}
     row.update({k: sh[k] for k in SHIPPED_KEYS if k in sh})
-    row.update({k: m[k] for k in ("maker", "credits") if m.get(k)})
+    row.update({k: m[k] for k in ("maker", "credits", "notes") if m.get(k)})
     if rev_of(sh) > 1:
         row["rev"] = rev_of(sh)
     return row

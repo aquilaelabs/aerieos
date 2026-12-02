@@ -292,6 +292,85 @@ class Kind(unittest.TestCase):
         self.assertIn("carries a Docker app", nasapps.check_app({"name": "x", "kind": "pack"}, "services: {}\n").get("error", ""))
 
 
+class History(unittest.TestCase):
+    """What each version an entry has served changed, kept beside its
+    manifest and shown when a person updates."""
+    ROWS = [{"on": "2026-12-02", "version": "6.4.3", "was": "6.4.2", "notes": "Three", "url": "https://x.example.org/6.4.3", "after": "b" * 40},
+            {"on": "2026-11-20", "version": "6.4.2", "was": "6.4.1", "says": "Two", "after": "a" * 40},
+            {"on": "2026-11-01", "version": "6.4.1", "moved": [{"what": "its download", "from": "", "to": "6.4.1"}]}]
+
+    def test_a_history_is_read_cut_down_to_what_this_build_knows(self):
+        raw = {"history": [{**self.ROWS[0], "notes": "Three\r\n\x07", "a key from later": 1}, *self.ROWS[1:]]}
+        rows, errors = packformat.history_checked(raw)
+        self.assertEqual((errors, rows), ([], self.ROWS))
+        for bad, why in (({"history": {}}, "the newest entry first"), ({"history": [{"version": "1"}]}, "on is the day"),
+                         ({"history": [{"on": "2026-12-02"}]}, "says a version, what moved"),
+                         ({"history": [{"on": "2026-12-02", "version": "a b"}]}, "version is a version"),
+                         ({"history": [{"on": "2026-12-02", "version": "1", "url": "http://x.example.org"}]}, "url is the https address"),
+                         ({"history": [{"on": "2026-12-02", "version": "1", "notes": "x" * (packformat.NOTES_MAX + 1)}]}, "notes is plain text"),
+                         ({"history": [{"on": "2026-12-02", "version": "1", "after": "abc"}]}, "after is the full commit"),
+                         ({"history": [{"on": "2026-12-02", "version": str(i)} for i in range(packformat.HISTORY_MOST + 1)]}, "at most")):
+            rows, errors = packformat.history_checked(bad)
+            self.assertEqual(rows, [], "one that reads wrong shows nothing")
+            self.assertTrue(any(why in e for e in errors), (why, errors))
+
+    def test_a_history_is_only_added_to_at_its_top(self):
+        self.assertEqual(packformat.history_grows(self.ROWS[1:], self.ROWS), "")
+        self.assertEqual(packformat.history_grows(self.ROWS, self.ROWS), "")
+        self.assertEqual(packformat.history_grows([], self.ROWS), "")
+        for now in (self.ROWS[1:], [self.ROWS[0], self.ROWS[2]], [{**self.ROWS[0], "notes": "Otherwise"}, *self.ROWS[1:]], [*reversed(self.ROWS)]):
+            self.assertIn("rewrites or drops", packformat.history_grows(self.ROWS, now))
+        # The oldest go only past the most it holds.
+        full = [{"on": "2026-12-02", "version": str(i)} for i in range(packformat.HISTORY_MOST, 0, -1)]
+        self.assertEqual(packformat.history_grows(full, [{"on": "2026-12-03", "version": "99"}, *full[:-1]]), "")
+        self.assertIn("rewrites or drops", packformat.history_grows(full, full[:-1]))
+
+    def test_what_is_shown_is_between_what_is_installed_and_what_is_served(self):
+        between = lambda **k: [e["version"] for e in packformat.history_between(self.ROWS, **k)]   # noqa: E731
+        self.assertEqual(between(served="6.4.3", installed="6.4.1"), ["6.4.3", "6.4.2"])
+        self.assertEqual(between(served="6.4.2", installed="6.4.1"), ["6.4.2"], "never an entry newer than what is served")
+        self.assertEqual(between(served="6.4.4", installed="6.4.1"), [], "a version served that no entry names shows none")
+        self.assertEqual(between(served="6.4.3", installed="6.0.0"), ["6.4.3", "6.4.2", "6.4.1"], "one installed from before it began sees all of it")
+        self.assertEqual(between(served="6.4.3", installed="6.4.3"), [])
+        # A pack pinned by its commit alone: down to the entry written on the commit kept.
+        self.assertEqual(between(kept="a" * 40), ["6.4.3", "6.4.2"])
+        self.assertEqual(between(kept="b" * 40), ["6.4.3"])
+
+    def test_where_a_maker_s_notes_are_is_the_entry_s_own_word(self):
+        rel = {"url": "https://github.com/kitworks/kit/releases/tag/v{version}", "from": "github-release"}
+        self.assertEqual((packformat.notes_refused(rel), packformat.notes_url(rel, "1.5.0")), ("", "https://github.com/kitworks/kit/releases/tag/v1.5.0"))
+        self.assertEqual(packformat.notes_url({"url": "https://kit.example.org/changes"}, "1.5.0"), "https://kit.example.org/changes")
+        self.assertEqual(packformat.notes_url(rel, ""), "", "an address with a version in it is none without one")
+        for bad, why in (("x", "notes is {url, from}"), ({"url": "ftp://x"}, "notes.url is the https address"), ({**rel, "from": "rss"}, "notes.from is one of"),
+                         ({"url": "https://kit.example.org/{version}", "from": "github-release"}, "reads the release notes.url names"),
+                         ({"url": "https://kit.example.org/changes", "from": "section"}, "notes.file is its https address")):
+            self.assertIn(why, packformat.notes_refused(bad))
+        pack = json.loads((KEPT / "5" / "quill.json").read_text())
+        clean, errors = toolpacks.validate({**pack, "notes": rel, "framework": "5.5"})
+        self.assertEqual((errors, clean["notes"]), ([], rel))
+        self.assertTrue(any("notes is catalog framework 5.5's" in e for e in toolpacks.validate({**pack, "notes": rel})[1]))
+        self.assertTrue(any("notes.from is one of" in e for e in toolpacks.validate({**pack, "notes": {**rel, "from": "rss"}, "framework": "5.5"})[1]))
+
+    def test_notes_are_kept_as_plain_text_within_what_an_entry_holds(self):
+        self.assertEqual(packformat.notes_plain("## Changes\r\n<!-- hidden -->\n- <b>Bold</b> thing  \n\n\n\n- Other\n"), "## Changes\n\n- Bold thing\n\n- Other")
+        long = "\n".join(f"- line {i} of the notes" for i in range(400))
+        cut = packformat.notes_plain(long)
+        self.assertLessEqual(len(cut), packformat.NOTES_MAX)
+        self.assertTrue(long.startswith(cut) and cut.endswith("of the notes"), "cut at a line's end")
+        self.assertEqual(packformat.notes_plain(None), "")
+
+    def test_the_version_an_entry_serves_is_read_wherever_its_kind_keeps_it(self):
+        pin = {"source": {"checksum": {"from": "pin", "version": "go1.27.4"}}}
+        self.assertEqual(packformat.version_of(pin), "go1.27.4")
+        self.assertEqual(packformat.version_of({"shipped": pin}), "go1.27.4")
+        self.assertEqual(packformat.version_of({"source": {"kind": "git", "commit": "a" * 40, "tag": "3.50.1"}}), "3.50.1")
+        fetch = [{"to": "a", "version": "1.5.20"}, {"to": "b", "version": "1.5.20"}, {"to": "c"}]
+        for doc in ({"install": {"fetch": fetch}}, {"fetch": fetch}, {"agent": {"install": {"fetch": fetch}}}):
+            self.assertEqual(packformat.version_of(doc), "1.5.20", doc)
+        self.assertEqual(packformat.version_of({"install": {"fetch": [*fetch, {"to": "d", "version": "9.0"}]}}), "", "several makers' tools name no one version")
+        self.assertEqual(packformat.version_of({"images": {"nginx": "nginx:1.31@sha256:" + "c" * 64}}), "")
+
+
 class Index(unittest.TestCase):
     def index(self, *packs, **top):
         idx, why = catalogindex.parse(json.dumps({"version": 1, "packs": list(packs), **top}).encode())

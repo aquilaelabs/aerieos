@@ -73,7 +73,9 @@ ADDED = {
     (5, 4): "a coding agent that cannot be told which aerie verbs need no asking saying why in a sentence "
             "(agent.allow.says beside how none), which its page on Installed shows",
     (5, 5): "what an entry is said in one word (kind: agent, toolchain, pack, service or app), which every surface reads "
-            "in place of working it out from how the entry was delivered",
+            "in place of working it out from how the entry was delivered; and what each version it has served changed, "
+            "kept beside its manifest (history.json) and shown when a person updates, with where its maker's notes for a "
+            "version are (notes)",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -1196,6 +1198,8 @@ def uses_of(doc):
             out.append(((2, 1), "credits"))
         if doc.get("kind") is not None:
             out.append(((5, 5), "kind"))
+        if notes_of(doc) is not None:
+            out.append(((5, 5), "notes"))
         # A pack says it in its install, a shipped row in its source, and
         # that row's pack under `shipped`.
         inst, row = doc.get("install"), doc.get("shipped")
@@ -1368,3 +1372,232 @@ def held_offer(entry):
     if word == "installer":
         return {"word": word, "why": online_checked(entry.get("online"))[0] or OFFER_INSTALLER}
     return {"word": word, "why": OFFER_OPEN}
+
+
+# ---- an entry's history ----
+# What each version an entry has served changed, kept with the entry and
+# never rewritten: history.json in its folder, beside its bbtool.json or
+# bbapp.json, so the index's sha256 of that folder signs it and a build
+# from before passes it over. One file for every kind of entry, newest
+# first:
+#
+#   {"history": [{"on": "2026-12-02", "version": "6.4.3", "was": "6.4.2",
+#                 "moved": [{"what": "its download", "from": "6.4.2", "to": "6.4.3"}],
+#                 "says": "what whoever moved the pin says of it",
+#                 "notes": "its maker's notes for 6.4.3, as plain text",
+#                 "url": "https://.../releases/tag/6.4.3",
+#                 "after": "<the commit the index pinned before>"}]}
+#
+# An entry says the day (`on`) and at least one of version, moved and says.
+# It is written when a pin moves, by the tool that moves it, so the notes
+# are those of exactly the version pinned and never of a maker's newest;
+# and it is read from the folder at the very pin an install serves, so
+# what a person is shown cannot be newer than what they are offered
+# (history_between). A key this build does not know is passed over.
+HISTORY = "history.json"
+HISTORY_MOST = 30
+HISTORY_BYTES = 256 << 10
+NOTES_MAX, SAYS_MAX, MOVED_MOST = 4000, 400, 40
+DAY = re.compile(r"^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
+
+
+def _plain(v, most, lines=True):
+    """Text as a page draws it plain: printable, its line ends kept where
+    `lines`, cut at `most`."""
+    if not isinstance(v, str):
+        return ""
+    s = "".join(c for c in v.replace("\r\n", "\n").replace("\r", "\n") if c == "\n" or c == "\t" or (c.isprintable() and c != "\x7f"))
+    s = "\n".join(ln.rstrip() for ln in s.split("\n")).strip("\n") if lines else " ".join(s.split())
+    return s[:most].rstrip()
+
+
+def notes_plain(text):
+    """A maker's notes as an entry keeps them: plain text (their Markdown
+    left as it reads, comments and tags of HTML gone, runs of empty lines
+    one), cut at a line's end within the most an entry holds."""
+    s = re.sub(r"<!--.*?-->", "", text if isinstance(text, str) else "", flags=re.S)
+    s = re.sub(r"</?[A-Za-z][^<>\n]{0,300}>", "", s)
+    s = re.sub(r"\n{3,}", "\n\n", _plain(s, 1 << 20))
+    if len(s) > NOTES_MAX:
+        s = s[:NOTES_MAX]
+        s = s[:s.rfind("\n")] if "\n" in s[NOTES_MAX // 2:] else s
+    return s.rstrip()
+
+
+def history_checked(doc):
+    """(entries, errors): a history.json as this build reads it, each entry
+    cut down to the keys above, and what is wrong with it as sentences. An
+    install shows the entries of one that reads clean and none of one that
+    does not; the catalog's check refuses the second."""
+    rows = doc.get("history") if isinstance(doc, dict) else None
+    if not isinstance(rows, list):
+        return [], ['history.json is {"history": [...]}, the newest entry first']
+    out, errors = [], []
+    if len(rows) > HISTORY_MOST:
+        errors.append(f"history holds at most {HISTORY_MOST} entries: the oldest go when a new one is written")
+    for i, e in enumerate(rows[:HISTORY_MOST]):
+        at = f"history entry {i + 1}"
+        if not isinstance(e, dict):
+            errors.append(f"{at} is an object")
+            continue
+        one = {}
+        if not (isinstance(e.get("on"), str) and DAY.fullmatch(e["on"])):
+            errors.append(f"{at}: on is the day the pin moved, as 2026-12-02")
+        else:
+            one["on"] = e["on"]
+        for k in ("version", "was"):
+            if e.get(k) is not None:
+                if isinstance(e[k], str) and PIN_VERSION.fullmatch(e[k]):
+                    one[k] = e[k]
+                else:
+                    errors.append(f"{at}: {k} is a version as a pin says one, up to 64 of letters, digits and . _ + -")
+        if e.get("moved") is not None:
+            moved = e["moved"] if isinstance(e["moved"], list) else None
+            if moved is None or len(moved) > MOVED_MOST or not all(
+                    isinstance(m, dict) and isinstance(m.get("what"), str) and m["what"].strip()
+                    and all(isinstance(m.get(k, ""), str) for k in ("from", "to")) for m in moved):
+                errors.append(f"{at}: moved is up to {MOVED_MOST} of {{what, from, to}}, each what moved in a few words")
+            else:
+                one["moved"] = [{"what": _plain(m["what"], 120, False), "from": _plain(m.get("from", ""), 80, False),
+                                 "to": _plain(m.get("to", ""), 80, False)} for m in moved]
+        for k, most in (("says", SAYS_MAX), ("notes", NOTES_MAX)):
+            if e.get(k) is not None:
+                if not isinstance(e[k], str) or len(e[k]) > most:
+                    errors.append(f"{at}: {k} is plain text of up to {most} characters")
+                elif _plain(e[k], most):
+                    one[k] = _plain(e[k], most)
+        if e.get("url") is not None:
+            if isinstance(e["url"], str) and HTTPS.fullmatch(e["url"]):
+                one["url"] = e["url"]
+            else:
+                errors.append(f"{at}: url is the https address of that version's notes at its maker")
+        if e.get("after") is not None:
+            if isinstance(e["after"], str) and COMMIT.fullmatch(e["after"]):
+                one["after"] = e["after"]
+            else:
+                errors.append(f"{at}: after is the full commit the index pinned before this one")
+        if "on" in one and not any(k in one for k in ("version", "moved", "says")):
+            errors.append(f"{at} says a version, what moved, or what changed in its submitter's words")
+        out.append(one)
+    return ([] if errors else out), errors
+
+
+def history_grows(before, now):
+    """Why `now` is no later state of the history `before` (each a list as
+    history_checked answers), or "": a history is only added to at its top.
+    Every entry it had is still there, unchanged and in its order, under
+    the new ones; the oldest alone may have gone, past the most it holds."""
+    if not before:
+        return ""
+    for skip in range(len(now) + 1):
+        kept = now[skip:]
+        if kept == before[:len(kept)] and (len(kept) == len(before) or len(now) == HISTORY_MOST):
+            return ""
+    return ("its history rewrites or drops an entry it had: a history is added to at the top, "
+            "and what it said of an earlier version stays as it was written")
+
+
+def history_between(entries, served="", installed="", kept=""):
+    """The entries a person updating is shown, newest first: from the one
+    whose version is the version served (`served`), down to and not
+    including the one that is installed. Where the entry served names no
+    version (a pack pinned by its commit alone, `served` empty), from the
+    top, down to and including the one written on the commit kept
+    (`kept`). An entry newer than what is served is never among them: with
+    a version served that no entry names, nothing is shown."""
+    rows = list(entries or [])
+    if served:
+        at = next((i for i, e in enumerate(rows) if e.get("version") == served), None)
+        if at is None:
+            return []
+        rows = rows[at:]
+    out = []
+    for e in rows:
+        if installed and e.get("version") == installed:
+            break
+        out.append(e)
+        if kept and e.get("after") == kept:
+            break
+    return out
+
+
+# Where a maker's notes for a version are, said at the top of the entry's
+# manifest whatever kind it is (a shipped row says it in the row, which
+# its pack's manifest repeats at its top), and read by the tool that moves
+# the pin; an install reads only the address, for the link it gives:
+#   {"url": "https://github.com/OWNER/REPO/releases/tag/v{version}", "from": "github-release"}
+# `url` is that version's notes as a person opens them, {version} standing
+# for the version, and is the link a page gives where there is no text.
+# `from` is how the text is read: github-release (the body of the release
+# the address names), section (the part of a changelog under the heading
+# that names the version; `file` is the changelog's own https address as
+# plain text), or none (the link alone).
+NOTES_FROM = ("github-release", "section", "none")
+GITHUB_RELEASE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]{1,100})/([A-Za-z0-9_.-]{1,100})/releases/tag/([\x21-\x7e]{1,200})$")
+
+
+def notes_refused(n):
+    """Why an entry's `notes` is not one this build reads, or ""."""
+    if not isinstance(n, dict):
+        return "notes is {url, from}: where its maker's notes for a version are, and how their text is read"
+    url, how = n.get("url"), n.get("from", "none")
+    if not (isinstance(url, str) and HTTPS.fullmatch(url.replace("{version}", "0"))):
+        return "notes.url is the https address of a version's notes at its maker, {version} standing for the version"
+    if how not in NOTES_FROM:
+        return f"notes.from is one of {', '.join(NOTES_FROM)}"
+    if how == "github-release" and not GITHUB_RELEASE.fullmatch(url.replace("{version}", "0")):
+        return "notes.from github-release reads the release notes.url names: https://github.com/OWNER/REPO/releases/tag/TAG"
+    if how == "section" and not (isinstance(n.get("file"), str) and HTTPS.fullmatch(n["file"].replace("{version}", "0"))):
+        return "notes.from section reads a changelog: notes.file is its https address as plain text"
+    return ""
+
+
+def notes_url(n, version):
+    """The address of `version`'s notes as an entry's `notes` says it, or
+    "": for the link a page gives beside the text, or in its place."""
+    if notes_refused(n):
+        return ""
+    if "{version}" not in n["url"]:
+        return n["url"]
+    return n["url"].replace("{version}", version) if isinstance(version, str) and PIN_VERSION.fullmatch(version) else ""
+
+
+def notes_of(doc):
+    """The `notes` a manifest or a shipped row carries at its top, or None."""
+    return doc["notes"] if isinstance(doc, dict) and isinstance(doc.get("notes"), dict) else None
+
+
+def version_of(doc):
+    """The version an entry serves, where it names one, or "": a shipped
+    row's pinned or signed version (or the tag its commit is fetched
+    under), or the one version every versioned download of a pack or of an
+    agent's install carries. An entry whose downloads carry several
+    versions (several makers' tools in one pack) names none, and neither
+    does one that only runs images. Read from a row, from a manifest as
+    written, or from one as toolpacks.validate keeps it."""
+    if not isinstance(doc, dict):
+        return ""
+    seen = []
+
+    def of_source(src):
+        if not isinstance(src, dict):
+            return
+        ck = src.get("checksum")
+        if isinstance(ck, dict) and isinstance(ck.get("version"), str) and ck["version"]:
+            seen.append(ck["version"])
+        if src.get("kind") == "git" and isinstance(src.get("tag"), str) and src["tag"]:
+            seen.append(src["tag"])
+        of_fetch(src.get("fetch"))
+
+    def of_fetch(fetch):
+        for f in fetch if isinstance(fetch, list) else ():
+            if isinstance(f, dict) and isinstance(f.get("version"), str) and f["version"]:
+                seen.append(f["version"])
+
+    row, agent = doc.get("shipped"), doc.get("agent")
+    of_source(doc.get("source"))
+    of_source(row.get("source") if isinstance(row, dict) else None)
+    of_fetch(doc.get("fetch"))
+    for d in (doc.get("install"), agent.get("install") if isinstance(agent, dict) else None):
+        of_fetch(d.get("fetch") if isinstance(d, dict) else None)
+    return seen[0] if len(set(seen)) == 1 and PIN_VERSION.fullmatch(seen[0]) else ""

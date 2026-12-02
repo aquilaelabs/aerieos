@@ -649,6 +649,15 @@ def trimmed(tag, spec):
     return tag
 
 
+def release_notes(repo, tag):
+    """What a GitHub release says of itself: the body of the release of
+    `repo` (owner/name) that `tag` names, as its publisher wrote it, or ""
+    where it wrote none. For the tool that moves a pin, which keeps the
+    notes of exactly the version it pins beside the entry."""
+    rel = json.loads(get(f"https://api.github.com/repos/{repo}/releases/tags/{urllib.parse.quote(tag, safe='')}"))
+    return str(rel.get("body") or "") if isinstance(rel, dict) else ""
+
+
 def newest(tc, spec=None):
     """(version, url) as a version resolver finds them now: what upstream
     currently offers. `spec` is the row's source.version when left out (a

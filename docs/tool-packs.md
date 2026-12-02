@@ -835,7 +835,7 @@ on its Details what that install leaves out.
 | 5.2 | Every download held to something its entry carries ([Declared downloads](#declared-downloads)): a shipped toolchain's download pinned to the version and the sha256 of the exact file (`checksum` kind `pin`); declared downloads for every kind of source; one named for a platform (`platform`) or held by its publisher's signature (`signed`) under a key the entry carries (`keyring`); an installer that keeps the network, with the sentence that says what it downloads by itself (`online`); a pack's word that it downloads nothing (an empty `install.fetch`), which cuts its steps from the network; and how a newer pin is found, read by the tool that proposes one and by no install: a pin's `found`, a declared download's `version`, `track` and `found`, a repository's `track` and the `tag` its commit is fetched under, and the resolvers `match`, `git-tag` and `git-branch`; and what a package manager installs held the same way: what the entry asks pip or npm for (`lock`), each file of the set a declared download under the lock's directory, up to 256 downloads an entry, and the small files an install of them reads carried by a shipped row itself (`files`). | Hides the entry: needs the first AerieOS that reads pack format 5. A shipped toolchain's newer row that uses them is refused there, and its own row stays. | the releases after 0.9.0-dev.5641 |
 | 5.3 | A tool that cannot run from a network share saying so in a sentence (`install.local_disk`, a shipped row's `source.local_disk`): a node whose toolchain store is a share keeps it on its own disk, mounted at its place in the store. | Takes the entry and leaves the sentence out: the tool installs into the store, share or not. | the releases after 0.9.0-dev.6168 |
 | 5.4 | A coding agent that cannot be told which `aerie` verbs need no asking saying why in a sentence (`agent.allow.says` beside `how` `none`): its page on Installed shows the sentence, so an agent left asking is explained there and not in AerieOS's own code. | Takes the entry and leaves the sentence out: the agent asks, with no word of why. | the releases after 0.9.0-dev.6752 |
-| 5.5 | What an entry is said in one word (`kind`: `agent`, `toolchain`, `pack`, `service` or `app`), which the Library's shelves, Update, the bell and Installed read in place of working it out from how the entry was delivered. | Takes the entry and leaves the word out: a pack that says `toolchain` is filed with the tool packs. | the releases after 0.9.0-dev.6752 |
+| 5.5 | What an entry is said in one word (`kind`: `agent`, `toolchain`, `pack`, `service` or `app`), which the Library's shelves, Update, the bell and Installed read in place of working it out from how the entry was delivered. What each version an entry has served changed, kept beside its manifest (`history.json`) and shown when a person updates, with where its maker's notes for a version are (`notes`). | Takes the entry and leaves these out: a pack that says `toolchain` is filed with the tool packs, and an update shows no notes. | the releases after 0.9.0-dev.6752 |
 
 ### What an entry is
 
@@ -862,6 +862,70 @@ does to that agent's sessions, exactly as one AerieOS ships. Its entry in
 the signed index repeats the word in the entry's own `kind`; an entry
 written before 5.5 says a coding agent with `"agent": true`, which is read
 the same way.
+
+### What an update changed
+
+An entry keeps a history of the versions it has served in `history.json`,
+in its folder beside its `bbtool.json` or `bbapp.json`. It is the same file
+for every kind of entry, the newest entry first:
+
+```json
+{"history": [
+  {"on": "2026-12-02", "version": "1.5.0", "was": "1.4.0",
+   "moved": [{"what": "dl/kit.tgz", "from": "1.4.0 0a1b2c3d4e5f", "to": "1.5.0 6f7a8b9c0d1e"}],
+   "says": "The new release, and the installer no longer needs curl.",
+   "notes": "## What changed\n\n- Faster kits\n- Fewer bugs",
+   "url": "https://github.com/kitworks/kit/releases/tag/v1.5.0",
+   "after": "0123456789abcdef0123456789abcdef01234567"}
+]}
+```
+
+| Key | What it is |
+|---|---|
+| `on` | The day the pin moved, as `2026-12-02`. Every entry says it. |
+| `version`, `was` | The version the entry serves from this pin on, and the one before, where the entry names a version. |
+| `moved` | Each part that moved, up to 40: `what` it is and what it went `from` and `to`, in a few words. |
+| `says` | What whoever moved the pin says of the change, in up to 400 characters of plain text. |
+| `notes` | The maker's own notes for that version, as plain text of up to 4000 characters. |
+| `url` | Where that version's notes are at its maker, an `https` address. |
+| `after` | The full commit the catalog's index pinned before this one. |
+
+An entry says the day and at least one of `version`, `moved` and `says`. The
+file holds at most 30 entries, the oldest going when a new one is written,
+and nothing in it is ever rewritten: the catalog's check holds each pull
+request's history to the one before it, entry for entry. A key an AerieOS
+does not know is passed over.
+
+A person meets it on **Update**. Whatever is being updated, the dialog says
+the version installed and the version the Library serves, what the update
+interrupts on that machine, and what changed in between: each entry from the
+one for the version served down to the one installed, with the maker's
+notes where the entry has them and the link to them where it has only that.
+The file is read from the entry's folder at the very commit the signed
+index pins, and an entry newer than the version served is never shown, so
+the notes a person reads are never for something newer than what they are
+about to get.
+
+You do not write the file by hand when a tool moves your pin. The catalog's
+own tool does it as part of the move, and reads your maker's notes for
+exactly the version it pins from where your manifest says they are:
+
+```json
+"notes": {"url": "https://github.com/kitworks/kit/releases/tag/v{version}", "from": "github-release"}
+```
+
+| Key | What it is |
+|---|---|
+| `url` | That version's notes as a person opens them, `{version}` standing for the version. It is the link the dialog gives, beside the text or in its place. |
+| `from` | How the text is read: `github-release` (the body of the release `url` names), `section` (the part of a changelog under the heading that names the version), or `none`, the link alone. Left out, it is `none`. |
+| `file` | With `section`: the changelog's own `https` address as plain text. |
+
+`notes` is said at the top of the manifest, whatever kind of entry it is,
+and only the tool that moves pins reads the text: an install never asks a
+maker anything when a person presses Update. A maker that publishes no
+notes for a version leaves the entry with the link alone, and the pin moves
+all the same. Moving a pin by hand, add the entry yourself, or run the tool
+in a checkout of your repository laid out as the catalog is.
 
 ### What stays AerieOS's own
 
@@ -1261,6 +1325,7 @@ the scripts it runs:
 |---|---|
 | `name` | The pack's name, 2 to 40 of `a-z`, `0-9` and `-`. It is the toolchain's name and the word after `aerie tool`, and it cannot be a shipped toolchain's. |
 | `label`, `about` | What the Library and the Installed page show. |
+| `notes` | Optional, framework 5.5. Where your tool's maker publishes its notes for a version, so an update can show what changed ([What an update changed](#what-an-update-changed)). |
 | `kind` | Optional, framework 5.5. What the entry is, in one word every page reads: `toolchain` (a compiler, an SDK or a runtime that sessions build with) or `pack` (tools and verbs for sessions), your choice between the two; left out, it is `pack`. A manifest with an `agent` block is `agent`, a Docker app's `bbapp.json` is `app`, and a word that is not what the manifest carries is refused ([What an entry is](#what-an-entry-is)). |
 | `format` | The pack format the manifest needs, a whole number; left out, it is 1. Say the number of the newest thing you use that an older AerieOS could not run ([The format, and what it promises](#the-format-and-what-it-promises)). |
 | `framework` | The framework's version the manifest is written for, as `"2.1"`: the newest thing it uses, whichever number brought it ([The framework's version](#the-frameworks-version)). |

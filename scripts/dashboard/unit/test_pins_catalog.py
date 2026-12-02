@@ -281,9 +281,10 @@ class Catalog(Case):
         rc, out = self.catalog("move")
         self.assertEqual(rc, 0, out)
         after = self.snapshot()
-        self.assertEqual(sorted(k for k in after if after[k] != before[k]),
+        self.assertEqual(sorted(k for k in after if after[k] != before.get(k) and not k.endswith(packformat.HISTORY)),
                          ["packs/aerie/kit/bbtool.json", "packs/agents/claude/bbtool.json", "packs/apps/web/compose.yml", "packs/services/nginx/bbtool.json"])
-        self.assertEqual(set(after), set(before))
+        # ...and what moved is an entry of each one's history, beside it.
+        self.assertEqual(sorted(set(after) - set(before)), [f"packs/{rel}/{packformat.HISTORY}" for rel in ("aerie/kit", "agents/claude", "apps/web", "services/nginx")])
         # A pack: the version and the digest of the download that moved, and no other line.
         self.assertEqual(after["packs/aerie/kit/bbtool.json"],
                          before["packs/aerie/kit/bbtool.json"].replace('"version": "1.4.0"', '"version": "1.5.0"').replace(sha("kit 1.4.0"), sha("kit 1.5.0")))
@@ -302,6 +303,52 @@ class Catalog(Case):
         for rel, official in (("aerie/kit", False), ("agents/claude", True), ("services/nginx", True)):
             self.assertEqual(toolpacks.validate(json.loads(after[f"packs/{rel}/bbtool.json"]), (), official=official)[1], [], rel)
         self.assertEqual(self.catalog("check")[0], 0)
+
+    def test_a_move_adds_an_entry_to_the_folder_s_history_with_the_maker_s_notes_for_that_version(self):
+        notes = {"url": "https://github.com/kitworks/kit/releases/tag/v{version}", "from": "github-release"}
+        self.put("packs/aerie/kit/bbtool.json", text({**self.pack, "framework": "5.5", "notes": notes}))
+        self.put("index.json", json.dumps({"version": 1, "packs": [{"name": "kit", "path": "packs/aerie/kit", "commit": "a" * 40}]}))
+        api = "https://api.github.com/repos/kitworks/kit/releases/tags/"
+        self.pages[api + "v1.5.0"] = json.dumps({"body": "## What changed\r\n<!-- a note to self -->\r\n- Faster <b>kits</b>\r\n\r\n\r\n\r\n- Fewer bugs  "})
+        self.pages[TRACK["url"]] = "1.5.0\n"
+        self.files[KIT.format(version="1.5.0")] = "kit 1.5.0"
+        rc, out = self.catalog("move", "kit", "--says", "Moved by   hand, to try it.")
+        self.assertEqual(rc, 0, out)
+        doc = json.loads(self.read(f"packs/aerie/kit/{packformat.HISTORY}"))
+        rows, errors = packformat.history_checked(doc)
+        self.assertEqual(errors, [])
+        self.assertEqual(rows, doc["history"], "written as an install reads it")
+        self.assertEqual(len(rows), 1)
+        e = dict(rows[0])
+        self.assertRegex(e.pop("on"), r"^20\d\d-\d\d-\d\d$")
+        self.assertEqual(e, {"version": "1.5.0", "was": "1.4.0",
+                             "moved": [{"what": "dl/kit.tgz", "from": "1.4.0 " + sha("kit 1.4.0")[:12], "to": "1.5.0 " + sha("kit 1.5.0")[:12]}],
+                             "says": "Moved by hand, to try it.",
+                             "notes": "## What changed\n\n- Faster kits\n\n- Fewer bugs",
+                             "url": "https://github.com/kitworks/kit/releases/tag/v1.5.0", "after": "a" * 40})
+        # The next move goes on top, and what was written stays as it was.
+        self.pages[TRACK["url"]] = "1.6.0\n"
+        self.files[KIT.format(version="1.6.0")] = "kit 1.6.0"
+        rc, out = self.catalog("move", "kit")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("its maker's notes for 1.6.0 could not be read", out, "a maker with no notes for it leaves the link, and the move stands")
+        later, errors = packformat.history_checked(json.loads(self.read(f"packs/aerie/kit/{packformat.HISTORY}")))
+        self.assertEqual((errors, [x.get("version") for x in later], "notes" in later[0], later[0]["url"]),
+                         ([], ["1.6.0", "1.5.0"], False, "https://github.com/kitworks/kit/releases/tag/v1.6.0"))
+        self.assertEqual(packformat.history_grows(rows, later), "")
+        self.assertEqual([x["version"] for x in packformat.history_between(later, "1.6.0", "1.4.0")], ["1.6.0", "1.5.0"])
+        self.assertEqual([x["version"] for x in packformat.history_between(later, "1.5.0", "1.4.0")], ["1.5.0"], "never one newer than what is served")
+
+    def test_a_changelog_s_section_for_the_version_is_its_notes(self):
+        log = "# Changelog\n\n## 2.1.326\n\n- Fixed a thing\n\n### Also\n\n- Another\n\n## 2.1.32\n\n- Older\n"
+        self.assertEqual(pins.section_of(log, "2.1.326"), "- Fixed a thing\n\n### Also\n\n- Another")
+        self.assertEqual(pins.section_of(log, "2.1.32"), "- Older")
+        self.assertEqual(pins.section_of(log, "2.1.3"), "")
+        self.assertEqual(pins.section_of("## [v1.2.0] - 2026-11-01\nA\n## [v1.1.0]\nB\n", "v1.2.0"), "A")
+        self.pages["https://raw.example.org/CHANGELOG.md"] = log
+        notes = {"url": "https://example.org/changes", "from": "section", "file": "https://raw.example.org/CHANGELOG.md"}
+        self.assertEqual((packformat.notes_refused(notes), pins.notes_text(notes, "2.1.326")), ("", "- Fixed a thing\n\n### Also\n\n- Another"))
+        self.assertEqual(pins.notes_text({"url": "https://example.org/changes"}, "1.0"), "", "the link alone")
 
     def test_a_shipped_toolchain_s_pack_moves_as_its_row_does(self):
         row = catalogrows.row_of(self.go)

@@ -103,7 +103,12 @@ for several platforms, which covers each of them; a row may name the platforms i
                     names. check, move, pin and verify read and write those files where they lie, a
                     manifest written back in the layout it had, so the catalog's scheduled pass is
                     one command too. What moved is the catalog's to commit and pin in its index
-                    (tools/packs-export.py --catalog DIR --entry FOLDER).
+                    (tools/packs-export.py --catalog DIR --entry FOLDER). A move there adds an
+                    entry to the folder's history.json (packformat.HISTORY): the day, the version
+                    before and after, what moved, and the maker's notes for exactly the version now
+                    pinned, read from where the manifest's notes says they are; where they cannot
+                    be read the entry carries their address alone, and the move stands.
+    --says "..."    with move in a catalog: what the mover says of the change, kept on the entry.
     --agents PATH   another file of the coding agents' recipes than the shipped one.
     --version V     with pin or move and one NAME: that version, not the one the resolver finds (a
                     release whose files for every platform are not out yet).
@@ -124,8 +129,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1199,6 +1206,106 @@ def lines(name, parts):
     return out
 
 
+# ---- an entry's history -------------------------------------------------------
+# What a move changed, written beside the manifest it moved
+# (packformat.HISTORY): the day, the version before and after, each part
+# that moved, the mover's own words (--says) and the maker's notes for
+# exactly the version now pinned, read from where the entry says they are
+# (its `notes`). Written in a checkout of the catalog, where an install
+# reads it at the pin its index names.
+def section_of(text, version):
+    """The part of a changelog under the heading that names `version`, up
+    to the next heading of its level or above, or ""."""
+    want = re.compile(r"(?<![0-9A-Za-z.])v?" + re.escape(version.removeprefix("v")) + r"(?![0-9A-Za-z])(?!\.[0-9])")
+    out, level = [], 0
+    for line in text.splitlines():
+        head = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if level and head and len(head.group(1)) <= level:
+            break
+        if level:
+            out.append(line)
+        elif head and want.search(head.group(2)):
+            level = len(head.group(1))
+    return "\n".join(out).strip()
+
+
+def notes_text(notes, version):
+    """A maker's notes for `version` as plain text, read the way the
+    entry's `notes` says, or "" where it says the link alone."""
+    how, url = notes.get("from", "none"), packformat.notes_url(notes, version)
+    if how == "github-release":
+        owner, repo, tag = packformat.GITHUB_RELEASE.fullmatch(url).groups()
+        return packformat.notes_plain(sdkmeta.release_notes(f"{owner}/{repo}", urllib.parse.unquote(tag)))
+    if how == "section":
+        return packformat.notes_plain(section_of(sdkmeta.get(notes["file"].replace("{version}", version)), version))
+    return ""
+
+
+def pinned_before(root, folder):
+    """The commit the catalog's index pins `folder` at now, or "": what a
+    history entry is written after."""
+    try:
+        packs = load(os.path.join(root, "index.json")).get("packs")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    rel = os.path.relpath(os.path.abspath(folder), os.path.abspath(root))
+    e = next((p for p in packs if isinstance(p, dict) and str(p.get("path") or "").strip("/") == rel), None) if isinstance(packs, list) else None
+    return e["commit"] if e and packformat.COMMIT.fullmatch(str(e.get("commit") or "")) else ""
+
+
+def history_entry(before, now, moves, opts, folder, out):
+    """The entry a move adds: `before` and `now` are the manifest (or an
+    app's bbapp.json) before and after, `moves` the parts that moved."""
+    version, was = packformat.version_of(now), packformat.version_of(before)
+    e = {"on": time.strftime("%Y-%m-%d", time.gmtime())}
+    if version:
+        e["version"] = version
+    if was and was != version:
+        e["was"] = was
+    moved_ = [{"what": " ".join(str(p["what"]).split())[:120], "from": str(p.get("old") or "")[:80], "to": str(p.get("new") or "")[:80]}
+              for p in moves][:packformat.MOVED_MOST]
+    if moved_:
+        e["moved"] = moved_
+    if opts.get("says"):
+        e["says"] = " ".join(str(opts["says"]).split())[:packformat.SAYS_MAX]
+    notes = packformat.notes_of(now)
+    if notes and not packformat.notes_refused(notes) and version and version != was:
+        if packformat.notes_url(notes, version):
+            e["url"] = packformat.notes_url(notes, version)
+        try:
+            text = notes_text(notes, version)
+        except ERRORS as err:
+            # The move stands without them: the link is the entry's then.
+            text = ""
+            out(f"{now.get('name')}: its maker's notes for {version} could not be read ({said(err)}): the entry carries the link alone")
+        if text:
+            e["notes"] = text
+    after = pinned_before(opts["catalog"], folder) if opts.get("catalog") else ""
+    if after:
+        e["after"] = after
+    return e
+
+
+def history_written(folder, entry, out, name=""):
+    """`entry` put at the top of the folder's history, the oldest past the
+    most it holds dropped; nothing written where the result is no history
+    an install reads."""
+    path = os.path.join(folder, packformat.HISTORY)
+    had = []
+    if os.path.isfile(path):
+        had, errors = packformat.history_checked(load(path))
+        if errors:
+            out(f"{name}: its {packformat.HISTORY} is left as it was, being none an install reads: {errors[0]}")
+            return False
+    rows, errors = packformat.history_checked({"history": [entry, *had][:packformat.HISTORY_MOST]})
+    if errors:
+        out(f"{name}: no entry is added to its {packformat.HISTORY}: {errors[0]}")
+        return False
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"history": rows}, indent=1, ensure_ascii=False) + "\n")
+    return True
+
+
 # ---- the verbs ----------------------------------------------------------------
 def load(path):
     with open(path, encoding="utf-8") as f:
@@ -1237,7 +1344,7 @@ def agent_rows(recipes):
 # What this tool keeps in the table's document beside the table: the
 # agents' rows, the file they came from, which of the two files moved, and
 # the name the table lists its rows under.
-BESIDE = ("_agents", "_recipes", "_moved", "_list", "_compose", "_text", "_file", "_agents_file", "_pack", "_npm", "_dockerfile")
+BESIDE = ("_agents", "_recipes", "_moved", "_list", "_compose", "_text", "_file", "_agents_file", "_pack", "_npm", "_dockerfile", "_parts")
 
 
 def agents_written(doc):
@@ -1348,6 +1455,8 @@ def cmd_move(doc, names, opts, out):
         if has_rev(doc, row):
             out(f"{name}: rev {catalogrows.rev_of(row)} to {new['rev']}")
         put(doc, row, new)
+        # What moved, for the entry its history gets (history_entry).
+        doc.setdefault("_parts", []).extend(p for p in parts if p.get("apply"))
         changed += 1
     return finish(doc, opts, out, changed, failed)
 
@@ -1460,10 +1569,13 @@ def finish(doc, opts, out, changed, failed):
     manifest where the row is that."""
     if changed and doc.get("_pack"):
         try:
-            pack_written(doc)
+            now = pack_written(doc)
         except Refused as e:
             out(f"{doc['_pack']['name']}: its manifest is left as it was: {e}")
             failed += 1
+        else:
+            pack = doc["_pack"]
+            history_written(pack["folder"], history_entry(pack["manifest"], now, doc.get("_parts") or [], opts, pack["folder"], out), out, pack["name"])
         return 1 if failed else 0
     if changed and doc.get("_npm"):
         npm_written(doc)
@@ -1478,6 +1590,11 @@ def finish(doc, opts, out, changed, failed):
         row = table(doc)[0]
         with open(doc["_compose"], "w", encoding="utf-8") as f:
             f.write(packformat.compose_repinned(doc["_text"], row["images"]))
+        # An app of the catalog: its history beside its bbapp.json.
+        folder = os.path.dirname(os.path.abspath(doc["_compose"]))
+        if opts.get("catalog") and os.path.isfile(os.path.join(folder, APP)):
+            meta = load(os.path.join(folder, APP))
+            history_written(folder, history_entry(meta, meta, doc.get("_parts") or [], opts, folder, out), out, row["name"])
         return 1 if failed else 0
     if changed:
         shipped = False
@@ -1738,7 +1855,7 @@ def pack_written(doc):
     """A catalog pack's manifest written with what its row holds now, in
     the layout it had, and a pack's lock's files into its folder. Refused,
     with nothing written, where the manifest would no longer be one an
-    install takes."""
+    install takes. Answers the manifest as written."""
     import toolpacks  # noqa: PLC0415 (the validator, and all it loads, for a catalog's manifest alone)
     pack = doc["_pack"]
     m = copy.deepcopy(pack["manifest"])
@@ -1768,6 +1885,7 @@ def pack_written(doc):
                 f.write(text)
     with open(pack["path"], "w", encoding="utf-8") as f:
         f.write(json.dumps(m, **laid_out(pack["text"], pack["manifest"])) + "\n")
+    return m
 
 
 # ---- a run over several tables -------------------------------------------------------
@@ -1800,7 +1918,7 @@ def main(argv, out=print):
     args = list(argv)
     while args:
         a = args.pop(0)
-        if a in ("--file", "--version", "--platform", "--agents", "--compose", "--catalog"):
+        if a in ("--file", "--version", "--platform", "--agents", "--compose", "--catalog", "--says"):
             if not args:
                 out(f"{a} takes a value")
                 return 1

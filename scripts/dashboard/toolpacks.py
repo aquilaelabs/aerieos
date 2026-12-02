@@ -853,6 +853,14 @@ def validate(m, shipped=(), official=False):
             out["images"] = refs
     if m.get("config") is not None:
         out["config"] = _config(m["config"], errors)
+    # Where its maker's notes for a version are, for the tool that moves
+    # its pin and for the link a page gives (packformat.notes_refused).
+    if packformat.notes_of(m) is not None:
+        if packformat.notes_refused(packformat.notes_of(m)):
+            errors.append(packformat.notes_refused(packformat.notes_of(m)))
+        else:
+            n = packformat.notes_of(m)
+            out["notes"] = {k: n[k] for k in ("url", "from", "file") if isinstance(n.get(k), str)}
     # What it is, in the one word every surface reads: its own where it
     # says one that is what it carries, and what it carries otherwise.
     if packformat.kind_refused(m):
