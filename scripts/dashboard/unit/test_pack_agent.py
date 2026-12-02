@@ -134,8 +134,22 @@ class Listed(unittest.TestCase):
         rows = library.rows(node, [], [], {"packs": [{"name": "otter", "url": "https://example.com/o", "commit": "b" * 40, "sha256": "c" * 64,
                                                       "tier": "vetted", "agent": True}]}, {})
         by = {r["name"]: r for r in rows}
-        self.assertEqual((by["kite"]["kind"], by["kite"].get("group")), ("pack", "agent"))
-        self.assertEqual((by["otter"]["kind"], by["otter"].get("group")), ("pack", "agent"))
+        # What it is is its kind, the one word every surface reads: a
+        # coding agent, kept or still an offer, however it came.
+        self.assertEqual((by["kite"]["kind"], "group" in by["kite"], bool(by["kite"]["pack"])), ("agent", False, True))
+        self.assertEqual((by["otter"]["kind"], "group" in by["otter"], bool(by["otter"]["catalog"])), ("agent", False, True))
+        self.assertNotIn("unoffered", by["kite"])
+
+    def test_a_coding_agent_this_install_does_not_list_is_still_one_and_says_why(self):
+        node = {"items": [{"name": "kite", "label": "Kite", "installed": "1.0", "pack": {"tier": "url", "kind": "agent", "agent": False}}]}
+        row = library.rows(node, [], [], {"packs": []}, {})[0]
+        self.assertEqual(row["kind"], "agent")
+        self.assertIn("Not offered to sessions", row["unoffered"])
+
+    def test_a_kept_pack_s_row_says_what_its_manifest_is(self):
+        rec = self.keep("vetted")
+        self.assertEqual(toolpacks.recipe(rec)["pack"]["kind"], "agent")
+        self.assertEqual(rec["manifest"]["kind"], "agent")
 
 
 

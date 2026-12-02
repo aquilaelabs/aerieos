@@ -245,7 +245,7 @@ def wanted(index, shipped_rows):
         # An index names a toolchain with its colon as a hyphen.
         name = next((n for n in have if n.replace(":", "-") == e.get("name")), None)
         rev = e.get("shipped_rev")
-        if name and e.get("tier") == "official" and not e.get("withdrawn") and e.get("kind", "pack") == "pack" \
+        if name and e.get("tier") == "official" and not e.get("withdrawn") and packformat.packed(e) \
                 and isinstance(rev, int) and not isinstance(rev, bool) and rev > have[name]:
             out.append((name, e))
     return out

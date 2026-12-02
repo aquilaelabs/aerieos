@@ -230,6 +230,31 @@ class Scratch(unittest.TestCase):
         self.assertEqual(got, [{k: v for k, v in e.items() if k != "older"} for e in before["packs"]], "the pin of that format, and nothing else")
         self.assertIsNone(packformat.pin_for(got[0], reads=2), "a build that reads only format 2 is no longer served")
 
+    def test_what_an_entry_is_is_written_in_one_word_once_asked(self):
+        # A pack whose manifest says it is a toolchain (framework 5.5).
+        self.put("packs/aerie/zigzag/bbtool.json", {**PACK, "name": "zigzag", "label": "Zigzag", "kind": "toolchain", "framework": "2.5",
+                                                    "layout": {"bin": ["bin"], "tool": "bin/zigzag"}})
+        self.commit("a toolchain of somebody's")
+        code, said = self.run_tool("--entry", "packs/aerie/zigzag", "packs/aerie/hexkit", "--tier", "aerie")
+        self.assertEqual(code, 0, said)
+        # Until asked, an entry is written as a release from before reads it.
+        self.assertNotIn("kind", self.entry("zigzag"))
+        self.assertEqual(catalogentry.differs(self.entry("zigzag"), self.url), [])
+        code, said = self.run_tool("--entry", "packs/aerie/zigzag", "packs/aerie/hexkit", "--kinds")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.entry("zigzag")["kind"], "toolchain")
+        self.assertNotIn("kind", self.entry("hexkit"), "a tool pack says none")
+        for name in ("zigzag", "hexkit"):
+            self.assertEqual(catalogentry.differs(self.entry(name), self.url), [], name)
+        idx, _ = catalogindex.parse(Path(self.cat, "index.json").read_bytes())
+        self.assertEqual({e["name"]: e["kind"] for e in idx["packs"]}, {"zigzag": "toolchain", "hexkit": "pack"})
+        self.assertIsNotNone(catalogindex.named(idx, "zigzag"), "found as what comes as a pack, whatever it is")
+        # ...and every later write of the entry keeps the word.
+        self.run_tool("--entry", "packs/aerie/zigzag")
+        self.assertEqual(self.entry("zigzag")["kind"], "toolchain")
+        self.assertEqual(catalogentry.differs({**self.entry("zigzag"), "kind": "agent"}, self.url),
+                         ["the entry says kind agent and its manifest toolchain"])
+
     def test_an_entry_that_says_another_word_than_its_folder_is_said(self):
         self.run_tool("--entry", "packs/aerie/hexkit", "packs/apps/whoami", "--tier", "aerie")
         e = self.entry("hexkit")

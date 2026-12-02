@@ -54,7 +54,7 @@ function loadInstalled(){
     if (!inst.error){
       toolchainsSeen(inst);
       if (instWantAgent){
-        const r = (inst.rows || []).find(x => x.kind === "agent" && x.agent === instWantAgent);
+        const r = (inst.rows || []).find(x => x.kind === "agent" && (x.agent || x.name) === instWantAgent);
         instWantAgent = "";
         // The agent's own page, at its sign-in, once drawn.
         if (r) wantPage = `agent:${r.name}`;
@@ -73,7 +73,7 @@ function instHere(r){
   // the Scanners) is here once the Library put it on the node.
   if (r.kind === "service") return r.installed || r.running || !!(r.config || []).length;
   if (r.machine) return true;
-  if (r.kind === "agent") return r.installed || r.agent === "claude";
+  if (r.kind === "agent" && !r.pack) return r.installed || r.agent === "claude";
   return r.installed || r.unknown || r.running;
 }
 
@@ -114,7 +114,7 @@ function instActs(r, may){
   // Edit on a pack a person added themselves, as on the Library's card: one
   // kept from the catalog is the catalog's, its kept copy reached from its
   // Details page there.
-  if (r.kind === "pack" && r.pack) return `${upd}${r.tier === "sideloaded" ? a("edit", "Edit") : ""}${r.installed ? a("remove", "Remove", "danger") : ""}`;
+  if (r.pack) return `${upd}${r.tier === "sideloaded" ? a("edit", "Edit") : ""}${r.installed ? a("remove", "Remove", "danger") : ""}`;
   return r.installed ? `${upd}${a("remove", "Remove", "danger")}` : "";
 }
 
@@ -153,7 +153,8 @@ function instAboutLines(r){
   if (r.about) lines.push(`<span class="sub">${esc(r.about)}</span>`);
   // Who it is by, as its Library card's Details say (makerLine).
   if (makerLine(r)) lines.push(makerLine(r));
-  if (r.kind === "toolchain" || r.kind === "pack"){
+  if (libStored(r)){
+    if (r.unoffered) lines.push(`<span class="sub warn">${esc(r.unoffered)}</span>`);
     if (r.tool) lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
     if (r.needs?.length) lines.push(`<span class="sub">Needs ${esc(r.needs.join(", "))}, installed with it.${r.needed_by?.length ? ` Needed by ${esc(r.needed_by.join(", "))}.` : ""}</span>`);
     else if (r.needed_by?.length) lines.push(`<span class="sub">Needed by ${esc(r.needed_by.join(", "))}.</span>`);
@@ -166,7 +167,7 @@ function instAboutLines(r){
     if (r.pinned?.length) lines.push(`<span class="sub">Pinned by ${esc(r.pinned.map(projLabel).join(", "))}.</span>`);
     if (r.pack) lines.push(`<span class="sub">${r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code> at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by ? `, added by ${esc(r.pack.by)}` : ""}.</span>`);
   }
-  if (r.kind === "agent"){
+  if (r.kind === "agent" && !libStored(r)){
     const a = agentById(r.agent);
     lines.push(`<span class="sub">${a?.product ? `${esc(a.product)}, installed` : "Installed"} for the node's session account; ${r.latest ? `the latest is ${esc(r.latest)}` : "its latest is not known yet"}.${
       a?.provider ? ` Signs in with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(a.provider) ? "an" : "a"} ${esc(a.provider)} account.` : ""}</span>`);
@@ -321,9 +322,9 @@ function renderInstalledInto(i){
   const where = inst.store?.root ? `<div class="field"><div class="hint">Kept in <code>${esc(inst.store.root)}</code>${
     inst.store.free_mb ? `, ${esc(humanBytes(inst.store.free_mb * 1048576))} free` : ""}.</div></div>` : "";
   const sects = INST_KINDS.map(([k, title]) => {
-    // By its group, as the Library sorts it: a pack that brings a coding
-    // agent sits with the coding agents.
-    const here = rows.filter(r => libGroup(r) === k);
+    // By what each is, as the Library sorts it: a coding agent a pack
+    // brings sits with the coding agents.
+    const here = rows.filter(r => r.kind === k);
     if (!here.length) return "";
     const body = `<div class="rows">${here.map(r => instRow(r, may)).join("")}</div>`;
     return docSection("installed", k, title, k === "agent" ? `${here.filter(r => r.installed).length} of ${here.length}` : String(here.length), body);
@@ -410,7 +411,7 @@ async function instAct(b, act, kind, name){
     return;
   }
   if (act === "update"){
-    if (kind === "agent"){ await agentUpdate(b, instNode, r, loadInstalled); return; }
+    if (kind === "agent" && !r.pack){ await agentUpdate(b, instNode, r, loadInstalled); return; }
     busy(b, "Updating");
     // The job reads the store's record of this node, not its rows: the
     // stand-in the page's read keeps will do.
@@ -420,7 +421,7 @@ async function instAct(b, act, kind, name){
     await loadInstalled();
     return;
   }
-  if (kind === "agent"){
+  if (kind === "agent" && !r.pack){
     if (!await askYes(`Remove ${r.label} from ${where}? Its sessions end, and none starts there until it is installed again.`)) return;
     await sayPost(b, "Removing", "/api/agents", {action: "remove", node: instNode, agent: r.agent || ""}, "", loadInstalled);
     return;

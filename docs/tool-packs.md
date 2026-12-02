@@ -835,6 +835,33 @@ on its Details what that install leaves out.
 | 5.2 | Every download held to something its entry carries ([Declared downloads](#declared-downloads)): a shipped toolchain's download pinned to the version and the sha256 of the exact file (`checksum` kind `pin`); declared downloads for every kind of source; one named for a platform (`platform`) or held by its publisher's signature (`signed`) under a key the entry carries (`keyring`); an installer that keeps the network, with the sentence that says what it downloads by itself (`online`); a pack's word that it downloads nothing (an empty `install.fetch`), which cuts its steps from the network; and how a newer pin is found, read by the tool that proposes one and by no install: a pin's `found`, a declared download's `version`, `track` and `found`, a repository's `track` and the `tag` its commit is fetched under, and the resolvers `match`, `git-tag` and `git-branch`; and what a package manager installs held the same way: what the entry asks pip or npm for (`lock`), each file of the set a declared download under the lock's directory, up to 256 downloads an entry, and the small files an install of them reads carried by a shipped row itself (`files`). | Hides the entry: needs the first AerieOS that reads pack format 5. A shipped toolchain's newer row that uses them is refused there, and its own row stays. | the releases after 0.9.0-dev.5641 |
 | 5.3 | A tool that cannot run from a network share saying so in a sentence (`install.local_disk`, a shipped row's `source.local_disk`): a node whose toolchain store is a share keeps it on its own disk, mounted at its place in the store. | Takes the entry and leaves the sentence out: the tool installs into the store, share or not. | the releases after 0.9.0-dev.6168 |
 | 5.4 | A coding agent that cannot be told which `aerie` verbs need no asking saying why in a sentence (`agent.allow.says` beside `how` `none`): its page on Installed shows the sentence, so an agent left asking is explained there and not in AerieOS's own code. | Takes the entry and leaves the sentence out: the agent asks, with no word of why. | the releases after 0.9.0-dev.6752 |
+| 5.5 | What an entry is said in one word (`kind`: `agent`, `toolchain`, `pack`, `service` or `app`), which the Library's shelves, Update, the bell and Installed read in place of working it out from how the entry was delivered. | Takes the entry and leaves the word out: a pack that says `toolchain` is filed with the tool packs. | the releases after 0.9.0-dev.6752 |
+
+### What an entry is
+
+Every entry is one of five kinds, and its kind is said once, in its
+manifest, for every page to read:
+
+| Kind | What it is | How a manifest says it |
+|---|---|---|
+| `agent` | A coding agent a session runs. | It carries an `agent` block. |
+| `toolchain` | A compiler, an SDK or a runtime that sessions build with. | `"kind": "toolchain"`. |
+| `pack` | A tool pack: tools and verbs for sessions. | `"kind": "pack"`, or no `kind` at all. |
+| `service` | Something AerieOS runs for the spaces. | It carries a `service` block (AerieOS's own packs). |
+| `app` | A Docker app. | It is a `bbapp.json` with its `compose.yml`. |
+
+What a manifest carries decides three of them, and a `kind` that disagrees
+is refused when the manifest is checked. Between `toolchain` and `pack` the
+author chooses, and nothing else differs between the two: both install into
+the node's toolchain store and both may give sessions verbs.
+
+The kind is what an entry is, never how it reached the install. A coding
+agent that comes as a pack is on the Coding agents shelf, is counted with
+the coding agents on the bell and on Installed, and its Update says what it
+does to that agent's sessions, exactly as one AerieOS ships. Its entry in
+the signed index repeats the word in the entry's own `kind`; an entry
+written before 5.5 says a coding agent with `"agent": true`, which is read
+the same way.
 
 ### What stays AerieOS's own
 
@@ -1234,6 +1261,7 @@ the scripts it runs:
 |---|---|
 | `name` | The pack's name, 2 to 40 of `a-z`, `0-9` and `-`. It is the toolchain's name and the word after `aerie tool`, and it cannot be a shipped toolchain's. |
 | `label`, `about` | What the Library and the Installed page show. |
+| `kind` | Optional, framework 5.5. What the entry is, in one word every page reads: `toolchain` (a compiler, an SDK or a runtime that sessions build with) or `pack` (tools and verbs for sessions), your choice between the two; left out, it is `pack`. A manifest with an `agent` block is `agent`, a Docker app's `bbapp.json` is `app`, and a word that is not what the manifest carries is refused ([What an entry is](#what-an-entry-is)). |
 | `format` | The pack format the manifest needs, a whole number; left out, it is 1. Say the number of the newest thing you use that an older AerieOS could not run ([The format, and what it promises](#the-format-and-what-it-promises)). |
 | `framework` | The framework's version the manifest is written for, as `"2.1"`: the newest thing it uses, whichever number brought it ([The framework's version](#the-frameworks-version)). |
 | `platforms` | Where it works, as `linux/amd64`, `linux/arm64`, `darwin/arm64` and so on; `linux/*` or `darwin/*` for any architecture of that system. A bare `*` is refused. |

@@ -178,8 +178,9 @@ def load_toolchains(packs=()):
                            # from, for the Library's card and the catalog's
                            # newer pin.
                            "tier": str(pk.get("tier") or "url")[:12], "path": str(pk.get("path") or "")[:200],
-                           # Whether it brings a coding agent.
-                           "agent": bool(pk.get("agent")),
+                           # What it is, and whether the coding agent it
+                           # brings is one this install lists.
+                           "kind": str(pk.get("kind") or "pack")[:12], "agent": bool(pk.get("agent")),
                            # ...and an icon of its own.
                            "icon": bool(pk.get("icon")),
                            "verbs": sorted(str(v) for v in (r.get("verbs") or {}))[:40],
@@ -1046,8 +1047,10 @@ def last_check(nid):
 
 def attention(project_nodes):
     """Bell rows, one per live agent node with a toolchain behind what is
-    out: every toolchain its last check found an update for, each as
-    {name, label, from, to} (the coding agents' are agent_attention's).
+    out: every toolchain and tool pack its last check found an update for,
+    each as {name, label, from, to} (the coding agents' are
+    agent_attention's, a pack's coding agent among them: what a thing is
+    decides its row, never how it came).
     One shape for all of them, with Open on the Library for that node,
     which is where each is updated. Computed on every
     poll, so a row leaves the moment its update lands. `project_nodes` is
@@ -1063,30 +1066,52 @@ def attention(project_nodes):
         rows, _ = last_check(n["id"])
         tools = [{"name": name, "label": labels[name], "from": r["installed"], "to": r["latest"]}
                  for name, r in sorted(rows.items(), key=lambda kv: labels.get(kv[0], kv[0]).lower())
-                 if r["status"] == "update" and name in labels and name not in running]
+                 if r["status"] == "update" and name in labels and name not in running and name not in pack_agents()]
         if tools:
-            live = claude_running(n["id"], project_nodes)
+            # (sessions and projects: Claude's there, as a reader from before reads them)
+            live = agent_running(n["id"], project_nodes, "claude")
             out.append({"kind": "toolchain", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out
+
+
+def pack_agents():
+    """{name: label} of the kept packs that are coding agents
+    (packformat.kind_of, on the pack's own row)."""
+    return {p["name"]: p["label"] for p in TOOLCHAINS if (p.get("pack") or {}).get("kind") == "agent"}
 
 
 def agent_attention(project_nodes):
     """Bell rows, one per live agent node with a coding agent behind what is
     out (agents have rows of their own), kind
     agents, in the toolchain rows' shape so the bell keys and dismisses
-    them alike, with Open on the Library for that node."""
+    them alike, with Open on the Library for that node. A coding agent a
+    pack brings is among them. Each tool says the sessions its update ends
+    there (`sessions`, with their `projects`): a shipped agent's own that
+    run now, and none for a pack's, whose update the node refuses while
+    one runs."""
     out = []
+    packed = pack_agents()
     for n in nodes.node_list() if nodes else []:
         if n.get("kind") != "agent" or not n.get("live"):
             continue
         tools = []
         for a in agentcode.tracked() if agentcode else ():
             if agentcode.behind(n, a.id) and not agentcode.updating(n["id"], a.id):
+                ends = agent_running(n["id"], project_nodes, a.id)
                 tools.append({"name": a.tool, "label": a.product,
-                              "from": agentcode.installed(n, a.id), "to": agentcode.offered(a.id)})
+                              "from": agentcode.installed(n, a.id), "to": agentcode.offered(a.id),
+                              "sessions": len(ends), "projects": sorted(set(ends))})
+        if packed:
+            running = set()
+            for j in nodes.jobs_for(node_id=n["id"], type="toolchain", active=True, n=20):
+                running |= {str(x) for x in ((j.get("spec") or {}).get("names") or [])}
+            rows, _ = last_check(n["id"])
+            tools += [{"name": name, "label": packed[name], "from": r["installed"], "to": r["latest"], "sessions": 0, "projects": []}
+                      for name, r in sorted(rows.items(), key=lambda kv: packed.get(kv[0], kv[0]).lower())
+                      if r["status"] == "update" and name in packed and name not in running]
         if tools:
-            live = claude_running(n["id"], project_nodes)
+            live = agent_running(n["id"], project_nodes, "claude")
             out.append({"kind": "agents", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out
@@ -1095,11 +1120,11 @@ def agent_attention(project_nodes):
 _OWNER = re.compile(r"^u_[0-9a-f]{8}~")
 
 
-def claude_running(node_id, project_nodes, agent="claude"):
-    """The project of each Claude session running on a node now, one entry
-    per session, from its last heartbeat. What an update of Claude Code
-    there ends: the projects bound to the node said 5, 6 or 7 with
-    one session running, or none."""
+def agent_running(node_id, project_nodes, agent):
+    """The project of each of one coding agent's sessions running on a node
+    now, one entry per session, from its last heartbeat. What an update of
+    that agent there ends: the projects bound to the node said 5, 6 or 7
+    with one session running, or none."""
     rows = ((nodes.node_sessions() or {}).get(node_id) or ("", []))[1] if nodes else []
     by_tmux = {tmux_name(p): p for p in project_nodes}
     out = []

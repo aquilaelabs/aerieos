@@ -853,6 +853,11 @@ def validate(m, shipped=(), official=False):
             out["images"] = refs
     if m.get("config") is not None:
         out["config"] = _config(m["config"], errors)
+    # What it is, in the one word every surface reads: its own where it
+    # says one that is what it carries, and what it carries otherwise.
+    if packformat.kind_refused(m):
+        errors.append(packformat.kind_refused(m))
+    out["kind"] = packformat.kind_of({**out, **({"kind": m["kind"]} if m.get("kind") in packformat.KINDS else {})})
     stands_in = "shipped" in out or "agent" in out or "service" in out or "pack_agent" in out
     plats = m.get("platforms") or []
     if not isinstance(plats, list) or not plats or not all(isinstance(p, str) and PLATFORM.fullmatch(p) for p in plats):
@@ -1731,7 +1736,9 @@ def recipe(rec):
                     # says, and a page that called it made here (every pack
                     # of the catalog, each a folder of it) was wrong.
                     "here": bool(rec.get("hosted")) and str(rec.get("url") or "").startswith(HERE),
-                    # It brings a coding agent: its card is filed with the
+                    # What it is (packformat.kind_of), as its manifest says or carries.
+                    "kind": packformat.kind_of(m),
+                    # It brings a coding agent this install lists with its
                     # agents, switched off or not.
                     "agent": brings_agent(rec),
                     # Switched off for not fitting this AerieOS, and why.

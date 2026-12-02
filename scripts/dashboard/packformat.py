@@ -59,7 +59,7 @@ import re
 FORMAT = 5
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 4
+MINOR = 5
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -72,6 +72,8 @@ ADDED = {
             "source.local_disk), which a node whose toolchain store is a share keeps on its own disk",
     (5, 4): "a coding agent that cannot be told which aerie verbs need no asking saying why in a sentence "
             "(agent.allow.says beside how none), which its page on Installed shows",
+    (5, 5): "what an entry is said in one word (kind: agent, toolchain, pack, service or app), which every surface reads "
+            "in place of working it out from how the entry was delivered",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -119,6 +121,82 @@ TIER_WORDS = {"official": "Packaged by Aerie", "aerie": "Packaged by Aerie", "ve
 def tier_of(word):
     """A signed entry's tier as this build keeps it."""
     return word if word in TIERS else "vetted"
+
+
+# What an entry is, said once and read by every surface (the Library's
+# shelf and card, the Update press, the bell's updates, Installed, the
+# briefing): one of five words, and never worked out from how the entry was
+# delivered, so a coding agent that comes as a pack is a coding agent
+# everywhere a shipped one is.
+#   agent      a coding agent a session runs
+#   toolchain  a compiler, an SDK or a runtime that sessions build with
+#   pack       a tool pack: tools and verbs for sessions
+#   service    something AerieOS runs for the spaces
+#   app        a Docker app
+# A manifest says it in `kind` (an extra, framework 5.5). What it carries
+# decides three of them, and a word that disagrees is refused: an agent
+# block is an agent, a service block a service, a bbapp.json an app. Between
+# toolchain and pack the author chooses. A manifest that says none reads as
+# it did: a shipped row's pack is a toolchain, any other a tool pack. The
+# index entry repeats the word in its own `kind`, where a build from before
+# reads any word but app and service as a pack.
+KINDS = ("agent", "toolchain", "pack", "service", "app")
+KIND_WORDS = {"agent": "coding agent", "toolchain": "toolchain", "pack": "tool pack", "service": "service", "app": "Docker app"}
+# The kinds that come as a pack's manifest an install keeps and installs on
+# a node: how one is fetched, kept and updated, which is not what it is.
+PACKED = ("agent", "toolchain", "pack")
+
+
+def kind_carried(doc, app=False):
+    """The kind a manifest's own blocks make it, or "": `app` is the
+    caller's word that the document is a Docker app's bbapp.json. A manifest
+    as toolpacks.validate keeps it carries a pack's agent as pack_agent."""
+    if app:
+        return "app"
+    if not isinstance(doc, dict):
+        return ""
+    if isinstance(doc.get("service"), dict):
+        return "service"
+    if isinstance(doc.get("agent"), dict) or doc.get("pack_agent"):
+        return "agent"
+    return ""
+
+
+def kind_of(doc, app=False):
+    """What an entry is, one of KINDS: read from a manifest (as written or
+    as kept), or from an index entry, which says the word itself (`agent`
+    true and an agent's install_rev being how an entry from before 5.5 says
+    a coding agent)."""
+    carried = kind_carried(doc, app)
+    if carried or not isinstance(doc, dict):
+        return carried or "pack"
+    if doc.get("kind") in KINDS:
+        return doc["kind"]
+    if doc.get("agent") is True or doc.get("install_rev"):
+        return "agent"
+    return "toolchain" if isinstance(doc.get("shipped"), dict) or doc.get("shipped_rev") else "pack"
+
+
+def packed(doc):
+    """Whether an entry comes as a pack's manifest (PACKED)."""
+    return kind_of(doc) in PACKED
+
+
+def kind_refused(doc, app=False):
+    """Why a manifest's `kind` is not one it can say, or "": a word outside
+    the five, or one that is not what the manifest carries."""
+    said = doc.get("kind") if isinstance(doc, dict) else None
+    if said is None:
+        return ""
+    if said not in KINDS:
+        return f"kind is one of {', '.join(KINDS)}"
+    carried = kind_carried(doc, app)
+    if carried and said != carried:
+        return f"kind {said} on a manifest that carries a {KIND_WORDS[carried]}: it says kind {carried}, or leaves kind out"
+    if not carried and said in ("agent", "service", "app"):
+        return (f"kind {said} is said by what a manifest carries (an agent block, a service block, a Docker app's bbapp.json), "
+                "and this one carries none: it says toolchain or pack, or leaves kind out")
+    return ""
 
 
 # Who a tool is by: the organization or the person
@@ -1116,6 +1194,8 @@ def uses_of(doc):
             out.append(((2, 1), "maker"))
         if doc.get("credits") is not None:
             out.append(((2, 1), "credits"))
+        if doc.get("kind") is not None:
+            out.append(((5, 5), "kind"))
         # A pack says it in its install, a shipped row in its source, and
         # that row's pack under `shipped`.
         inst, row = doc.get("install"), doc.get("shipped")

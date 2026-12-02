@@ -4284,11 +4284,13 @@ await section("Claude Code on a node", async () => {
   ok(/1 coding agent update on clbox/.test(agBell) && new RegExp(`Claude Code: 1\\.0\\.0 → ${PIN_RE}`).test(agBell) && /Library/.test(agBell)
      && /1 toolchain update on clbox/.test(tcBell) && /Go: 1\.27\.0 → 1\.28\.0/.test(tcBell) && !/Claude Code/.test(tcBell),
      `the bell says each in a line, the coding agents on their row and the toolchains on theirs, the versions under the fold (${agBell.slice(0, 100)} | ${tcBell.slice(0, 80)})`);
-  // What the update ends is the Claude sessions running there, counted,
-  // not the projects bound to the node.
-  const ends = /ends the Claude sessions there \((\d+) running\)/.exec(agBell);
-  ok(typeof agRow.sessions === 'number' && (agRow.sessions ? ends && +ends[1] === agRow.sessions : !ends && !/ends the Claude/.test(agBell)),
-     `...and its warning counts the Claude sessions running there (${agRow.sessions}: ${ends?.[0] || 'none said'})`);
+  // What the update ends is that agent's own sessions running there,
+  // counted on its tool, not the projects bound to the node.
+  const tool = agRow.tools.find(t => t.name === 'claude-code') || {};
+  const ends = /Updating ends the sessions running there: Claude Code (\d+)/.exec(agBell);
+  ok(typeof tool.sessions === 'number' && Array.isArray(tool.projects)
+     && (tool.sessions ? ends && +ends[1] === tool.sessions : !ends && !/ends the sessions/.test(agBell)),
+     `...and its warning counts that agent's sessions running there (${tool.sessions}: ${ends?.[0] || 'none said'})`);
   // Dismiss puts that version away for this account (bellseen.py),
   // with the drawer left open; Show again brings it back. The line counting
   // what was put away comes with the press, unrolling in as the row folds,

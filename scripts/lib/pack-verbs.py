@@ -49,7 +49,7 @@ def main(argv):
             return
         for r in rows:
             mark = " (added here)" if r.get("added") else ""
-            print(f"{r['name']:<24} {r.get('kind', 'pack'):<6} {r.get('tier') or '':<9} {r.get('about') or ''}{mark}")
+            print(f"{r['name']:<24} {r.get('kind', 'pack'):<10} {r.get('tier') or '':<9} {r.get('about') or ''}{mark}")
         if d.get("more"):
             print(f"... and {d['more']} more: add words to narrow it")
         print("\naerie tool install NAME --why \"what it is for\" installs one on this session's node, "

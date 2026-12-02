@@ -55,7 +55,11 @@ const LIB_KINDS = [["agent", "Coding agents"], ["toolchain", "Toolchains"], ["pa
 const LIB_STANDS = {installed: r => r.installed, update: r => r.update || !!r.repin};
 // The section a card sits in: its kind, or the group it names (a
 // pack that brings a coding agent is a pack's card under Coding agents).
-function libGroup(r){ return r.group || r.kind; }
+// Whether a row is a thing of the node's toolchain store: a toolchain, or
+// anything that comes as a pack's manifest (a tool pack, and a coding
+// agent or a toolchain somebody's pack brings), kept or still an offer.
+// How it is fetched and installed, never what it is: that is r.kind.
+function libStored(r){ return r.kind === "toolchain" || r.kind === "pack" || !!r.pack || (!!r.catalog && r.kind !== "app"); }
 // Who stands behind a card: what AerieOS ships or
 // its maintainers wrote, a verified vendor's own pack, anybody's pack the
 // maintainers reviewed, and what a person added themselves.
@@ -140,8 +144,8 @@ function loadLibrary(){
       const want = libWantAgent;
       libWantAgent = "";
       // An agent's card may be past the shelf's eight: asked for by kind.
-      const found = libFind(x => x.kind === "agent" && x.agent === want)
-        || ((await getJSON(`/api/library?node=${encodeURIComponent(node)}&view=browse&kind=agent&limit=60`)).rows || []).find(x => x.kind === "agent" && x.agent === want);
+      const found = libFind(x => x.kind === "agent" && (x.agent || x.name) === want)
+        || ((await getJSON(`/api/library?node=${encodeURIComponent(node)}&view=browse&kind=agent&limit=60`)).rows || []).find(x => x.kind === "agent" && (x.agent || x.name) === want);
       // The agent's own entry page, once the card is drawn.
       if (found) setTimeout(() => openEntry(libNode, `agent:${found.name}`));
     }
@@ -258,8 +262,8 @@ function libActs(r, may){
   if (!may.install || !n) return "";
   // One for other systems, shown when somebody asked to see them:
   // its Install dead, the card's state saying why.
-  if (r.wrong_platform && !r.installed) return a(r.kind === "pack" && r.catalog ? "add" : "install", "Install", "primary", r.wrong_platform);
-  if (r.kind === "pack" && !r.installed && r.catalog) return a("add", "Install", "primary", libHold);
+  if (r.wrong_platform && !r.installed) return a(r.catalog ? "add" : "install", "Install", "primary", r.wrong_platform);
+  if (!r.installed && r.catalog) return a("add", "Install", "primary", libHold);
   if (r.machine && (!r.machine.managed || r.machine.imaged)) return "";
   // The container toolkit installed but unknown to Docker is put right by
   // installing it again, which its line on the Installed page says.
@@ -273,7 +277,7 @@ function libActs(r, may){
   // Edit on what a person added themselves, as on an app: a pack kept from
   // the catalog is not theirs to edit (no Edit on
   // Gemini's card), and its kept copy is reached from its Details page.
-  const edit = r.kind === "pack" && r.pack && r.tier === "sideloaded" ? a("edit", "Edit") : "";
+  const edit = r.pack && r.tier === "sideloaded" ? a("edit", "Edit") : "";
   // The catalog pins a newer commit of a pack kept from it:
   // Manifest update, in the accent as every update is and named apart from
   // a program's Software update, opens the dialog on that
@@ -314,7 +318,8 @@ function libDetail(r){
   // is newer left out, said so nobody wonders where a part of it is.
   if (r.ahead) lines.push(`<span class="sub warn">It is ${esc(r.ahead)}.</span>`);
   if (r.platforms?.length) lines.push(`<span class="sub">Platforms: ${esc(r.platforms.join(", "))}</span>`);
-  if (r.kind === "toolchain" || r.kind === "pack"){
+  if (libStored(r)){
+    if (r.unoffered) lines.push(`<span class="sub warn">${esc(r.unoffered)}</span>`);
     if (r.tool) lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
     if (r.needs?.length) lines.push(`<span class="sub">Needs ${esc(r.needs.join(", "))}, installed with it.</span>`);
     lines.push(tcTermsLine(r));
@@ -322,7 +327,7 @@ function libDetail(r){
     if (r.size) lines.push(`<span class="sub">About ${esc(r.size)} on the store.</span>`);
     if (r.machine) lines.push(`<span class="sub">${r.name === TC_DRIVER ? "Built for the machine's kernel, installed as root, taking the card at the next restart." : "From NVIDIA's own package source, which installing adds and removing takes away."} Its state and Remove are on the Installed page.</span>`);
     if (r.pack) lines.push(`<span class="sub">${r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code>${r.pack.path ? ` (${esc(r.pack.path)})` : ""} at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by ? `, added by ${esc(r.pack.by)}` : ""}. A session has <code>aerie tool ${esc(r.name)}</code>.${
-      r.tier !== "sideloaded" && lib?.may?.install && !r.running ? ` <button type="button" class="link" data-libact="edit" data-libkind="pack" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : ""}</span>`);
+      r.tier !== "sideloaded" && lib?.may?.install && !r.running ? ` <button type="button" class="link" data-libact="edit" data-libkind="${esc(r.kind)}" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : ""}</span>`);
     if (r.catalog) lines.push(`<span class="sub">From <code>${esc(r.catalog.url)}</code>${r.catalog.path ? ` (${esc(r.catalog.path)})` : ""} at ${esc((r.catalog.commit || "").slice(0, 12))}, its archive's sha256 checked on the way in. Install opens the Add tool pack dialog on that commit, and Add keeps exactly that.</span>`);
     if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: Manifest update shows what it changes before it is kept.</span>`);
     if (r.config?.length) lines.push(`<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))} on each node, set on the Installed page once it is there.</span>`);
@@ -342,7 +347,7 @@ function libDetail(r){
     if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: Manifest update shows what it changes before it is kept.</span>`);
     if (r.config?.length) lines.push(`<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))}.</span>`);
   }
-  if (r.kind === "agent"){
+  if (r.kind === "agent" && !libStored(r)){
     const a = agentById(r.agent);
     lines.push(`<span class="sub">${a?.product ? `${esc(a.product)}, installed` : "Installed"} once per node for its session account${a?.provider ? `; each person signs in with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(a.provider) ? "an" : "a"} ${esc(a.provider)} account on the Installed page` : ""}.${r.latest ? ` The latest is ${esc(r.latest)}.` : ""}</span>`);
   }
@@ -638,7 +643,7 @@ function renderLibraryInto(i){
 // A card's glyph, or the pack's or app's own icon in its square, drawn
 // as an image alone; one that does not load shows the kind's glyph instead.
 function libIcon(r){
-  const glyph = (LIB_ICONS[libGroup(r)] || LIB_ICONS.toolchain)();
+  const glyph = (LIB_ICONS[r.kind] || LIB_ICONS.toolchain)();
   return r.icon && /^\/api\/pack-icon\?/.test(r.icon)
     ? `<span class="lcicon own"><img src="${esc(r.icon)}" alt="" loading="lazy" decoding="async" width="36" height="36">${glyph}</span>`
     : `<span class="lcicon">${glyph}</span>`;
@@ -741,7 +746,7 @@ async function libAct(b, act, kind, name){
     return;
   }
   if (kind === "service"){ await packDeploy(b, libNode, r, "install", libReload); return; }
-  if (kind === "agent"){ await agentUpdate(b, libNode, r, libReload); return; }
+  if (kind === "agent" && !libStored(r)){ await agentUpdate(b, libNode, r, libReload); return; }
   // Add, Edit and Update a pin open the pack's dialog once the store's rows
   // are read, which is a round trip where they are not held: awaited, so
   // the press wears its ring until the dialog is up (pressHold).

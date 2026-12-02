@@ -21,6 +21,11 @@ script's --check holds the two to each other in aerie lint.
     tools/packs-export.py --catalog DIR --drop-older N
                                                  drop every older pin written in pack format N; with --index or
                                                  --entry too, after they wrote
+    tools/packs-export.py --catalog DIR --index|--entry FOLDER... --kinds
+                                                 write what each entry written is in the one word (kind agent or
+                                                 toolchain, a tool pack saying none) in place of the agent mark: asked
+                                                 once no listed release reads the mark alone (the catalog's check
+                                                 holds an entry to each), and kept by every later write of that entry
 The catalog (the operator: the shipped toolchains and agents live
 in the catalog repository): every official pack is a folder of that repository,
 and its index entry pins the catalog's own commit, the folder as `path`, and
@@ -262,7 +267,7 @@ def entry_at(root, folder, commit, was=None, tier="", url="", topics=None):
         return None, "", "its manifest names no maker: an entry says who its tool is by"
     if topics and packformat.topics_refused({"topics": topics}):
         return None, "", packformat.topics_refused({"topics": topics})
-    entry, said = catalogentry.entry_with(was, pin, own, tier, url or catalog_url(root), folder, topics)
+    entry, said = catalogentry.entry_with(was, pin, own, tier, url or catalog_url(root), folder, topics, kinds=WRITE_KINDS)
     return entry, said, ""
 
 
@@ -394,7 +399,13 @@ def _values(argv, flag):
     return out
 
 
+# Whether this run writes each entry's kind in the one word (--kinds).
+WRITE_KINDS = False
+
+
 def main(argv):
+    global WRITE_KINDS  # noqa: PLW0603
+    WRITE_KINDS = "--kinds" in argv
     want = toolchain_packs() + agent_packs() + service_packs()
     if "--catalog" in argv:
         root = (_values(argv, "--catalog") or [""])[0]

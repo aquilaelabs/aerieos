@@ -13492,7 +13492,11 @@ class Handler(BaseHTTPRequestHandler):
         one = (q.get("key") or [""])[0]
         look = {}
         if one:
-            rows = [r for r in rows if f"{r['kind']}:{r['name']}" == one]
+            # (an address kept from before a pack's row said what it is
+            # names it pack:NAME: answered with the row of that name that
+            # comes as a pack)
+            rows = [r for r in rows if f"{r['kind']}:{r['name']}" == one] \
+                or [r for r in rows if one == f"pack:{r['name']}" and (r.get("pack") or r.get("catalog")) and r["kind"] in packformat.PACKED]
         elif (q.get("view") or [""])[0] == "browse":
             arg = lambda k, d="": (q.get(k) or [d])[0][:80]  # noqa: E731
             try:
@@ -13647,7 +13651,7 @@ class Handler(BaseHTTPRequestHandler):
             # AerieOS ships, which is no pack to add whatever is kept under
             # its name.
             have = set(toolpacks.packs()) - toolchains.shipped_names()
-            rows = [{"name": e["name"], "kind": e.get("kind", "pack"), "tier": e.get("tier"), "about": e.get("about", ""),
+            rows = [{"name": e["name"], "kind": packformat.kind_of(e), "tier": e.get("tier"), "about": e.get("about", ""),
                      "platforms": e.get("platforms") or [], "added": e["name"] in have}
                     for e in packformat.taken(idx.get("index"))
                     if not e.get("withdrawn") and all(w in f"{e['name']} {e.get('about', '')}".lower() for w in words)]

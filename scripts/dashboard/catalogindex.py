@@ -253,8 +253,10 @@ def parse(index_bytes):
         path = str(p.get("path") or "")
         if path and (not re.fullmatch(r"[a-z0-9][\w./-]{0,120}", path) or ".." in path.split("/")):
             continue
-        # What the entry is: a tool pack, a Docker app or a service.
-        kind = p.get("kind") if p.get("kind") in ("app", "service") else "pack"
+        # What the entry is, in the one word every surface reads
+        # (packformat.kind_of): its own where it says one, and for an entry
+        # from before it did, what its agent mark and its revs say.
+        kind = packformat.kind_of({k: p.get(k) for k in ("kind", "agent", "install_rev", "shipped_rev")})
         out.append({"name": name, "url": str(p["url"])[:300], "path": path, "kind": kind,
                     "tier": packformat.tier_of(p.get("tier")), "withdrawn": p.get("withdrawn") is True,
                     "about": str(p.get("about") or "")[:400], **pin})
@@ -315,7 +317,8 @@ def named(index, name, kind="pack", tier=""):
     no pin this build reads is answered too, for the caller to say what it
     needs (too_new)."""
     return next((e for e in packformat.taken(index)
-                 if e["name"] == name and e.get("kind", "pack") == kind and not e.get("withdrawn") and (not tier or e.get("tier") == tier)), None)
+                 if e["name"] == name and (packformat.packed(e) if kind == "pack" else packformat.kind_of(e) == kind)
+                 and not e.get("withdrawn") and (not tier or e.get("tier") == tier)), None)
 
 
 def official(index, name):
@@ -333,7 +336,7 @@ def pinning(index, url, commit, sha256, path=""):
     out, or None: the tier of what a page asks to add is this
     entry's, never the request's."""
     return next((e for e in packformat.taken(index)
-                 if e.get("kind", "pack") == "pack" and not e.get("withdrawn") and e["url"] == url and e["commit"] == commit
+                 if packformat.packed(e) and not e.get("withdrawn") and e["url"] == url and e["commit"] == commit
                  and e["sha256"] == sha256 and (e.get("path") or "") == (path or "")), None)
 
 

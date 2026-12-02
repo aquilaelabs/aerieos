@@ -316,6 +316,9 @@ def check_app(meta, compose):
     network = meta.get("network") or ""
     if network not in ("", "host"):
         errors.append('network is "host", the machine\'s own network, or left out')
+    # What it is, where it says: a bbapp.json is an app's and no other kind's.
+    if packformat.kind_refused(meta, app=True):
+        errors.append(packformat.kind_refused(meta, app=True))
     # The card and New container keep 200 characters of it, as a person's
     # own app is held to; said here, where the catalog's check hears it,
     # rather than cut mid-word on the card.

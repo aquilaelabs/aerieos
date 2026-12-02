@@ -278,9 +278,10 @@ function attRow(a){
         <span class="acts"><a href="#" data-bkube="${esc(a.repo || a.space)}">Kubernetes view</a></span></div></div>`;
   if (a.kind === "toolchain" || a.kind === "agents"){
     const keys = a.tools.map(t => t.key).filter(Boolean).join(" ");
-    // The Claude sessions running there now, which an update ends, not
-    // the projects bound to the node.
-    const cc = a.tools.some(t => t.name === "claude-code") && a.sessions > 0;
+    // The sessions running there now that an update ends, said for each
+    // coding agent whose own they are, not the projects bound to the node.
+    const ends = a.tools.filter(t => t.sessions > 0);
+    const cc = ends.length > 0;
     const n = a.tools.length;
     // A coding agent's update and a toolchain's are each a row of their own,
     // both opening the Library on the node, where Update is.
@@ -289,11 +290,10 @@ function attRow(a){
     return `<div class="bnote att">
       <div class="bt">${n} ${ag ? "coding agent" : "toolchain"} update${n === 1 ? "" : "s"} on ${esc(a.node)}</div>
       <div class="bsum">${a.tools.map(t => esc(t.label)).join(", ")}</div>
-      ${cc ? `<div class="bwarn">Updating Claude Code ends the Claude sessions there
-        (${a.sessions} running)</div>` : ""}
+      ${cc ? `<div class="bwarn">Updating ends the sessions running there: ${ends.map(t => `${esc(t.label)} ${t.sessions}`).join(", ")}</div>` : ""}
       <details class="bdetail chev"${sectAttr((ag ? "bell:ag:" : "bell:tc:") + a.id)}><summary>versions${cc ? " and sessions" : ""}</summary><pre>${
         a.tools.map(t => `${esc(t.label)}: ${esc(t.from || "?")} → ${t.to === "newer" ? "a newer version" : esc(t.to)}`).join("\n")}${
-        cc ? `\n\nsessions there: ${a.projects.map(esc).join(", ")}` : ""}</pre></details>
+        cc ? `\n\nsessions there: ${[...new Set(ends.flatMap(t => t.projects || []))].map(esc).join(", ")}` : ""}</pre></details>
       <div class="bfoot"><span>in the ${where}</span>
         <span class="acts">${keys ? `<a href="#" data-bdismiss="${esc(keys)}">Dismiss</a>` : ""}
           <a href="#" ${ag ? "data-bag" : "data-btc"}="${esc(a.id)}">${where}</a></span></div></div>`;

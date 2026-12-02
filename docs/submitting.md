@@ -324,7 +324,7 @@ AerieOS's own validators as every supported release carries them.
    | `format` | The manifest's `format`, when it is more than 1. |
    | `held` | What the manifest's downloads are held to, the word **Look** shows for your pack: `pinned` or `installer`. With `installer`, `online` repeats the manifest's sentence. The check works the word out from your manifest and refuses an entry that says another, says none, or reads `open`. |
    | `works_with` | The manifest's `works_with`, when it names any: an install on another release line does not list the entry. |
-   | `kind` | `"app"` for a Docker app; left out for a pack. |
+   | `kind` | `"app"` for a Docker app; left out for a pack. What your entry is ([What an entry is](tool-packs.md#what-an-entry-is)) is read from your manifest, and the catalog's own tool writes the word here for you. |
    | `agent`, `label` | `true` and the agent's name, for a pack that brings a coding agent. |
    | `withdrawn` | `false`. |
 

@@ -50,7 +50,7 @@ def errors_of(m, **kw):
 class Manifest(unittest.TestCase):
     def test_the_kept_manifests_of_format_5_use_each_new_part(self):
         self.assertEqual(packformat.FORMAT, 5)
-        self.assertEqual(packformat.VERSION, "5.4")
+        self.assertEqual(packformat.VERSION, "5.5")
         quill, _ = toolpacks.validate(kept(5, "quill"))
         self.assertEqual([(f["to"], f.get("platform")) for f in quill["fetch"]],
                          [("dl/quill.tar.gz", "linux/amd64"), ("dl/quill.tar.gz", "linux/arm64"), ("dl/rules.tar.gz", None)])

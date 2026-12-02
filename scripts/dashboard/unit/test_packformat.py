@@ -251,6 +251,47 @@ class Tiers(unittest.TestCase):
             self.assertEqual(bool(toolpacks.offers_agent({"manifest": m, "tier": tier})), offered, tier)
 
 
+class Kind(unittest.TestCase):
+    """What an entry is, in one word that every surface reads."""
+
+    def test_what_a_manifest_carries_decides_and_the_rest_is_its_author_s_word(self):
+        self.assertEqual(packformat.kind_of({"agent": {"command": "kite"}}), "agent")
+        self.assertEqual(packformat.kind_of({"pack_agent": {"command": "kite"}}), "agent", "as toolpacks.validate keeps one")
+        self.assertEqual(packformat.kind_of({"service": {"kind": "router"}}), "service")
+        self.assertEqual(packformat.kind_of({"name": "whoami"}, app=True), "app")
+        self.assertEqual(packformat.kind_of({"shipped": {"source": {}}}), "toolchain")
+        self.assertEqual(packformat.kind_of({"install": {"steps": []}}), "pack")
+        self.assertEqual(packformat.kind_of({"install": {"steps": []}, "kind": "toolchain"}), "toolchain")
+
+    def test_an_index_entry_says_the_word_or_what_one_from_before_said(self):
+        self.assertEqual([packformat.kind_of(e) for e in ({"kind": "app"}, {"kind": "service"}, {"agent": True}, {"install_rev": 3},
+                                                           {"shipped_rev": 2}, {}, {"kind": "agent"}, {"kind": "toolchain"}, {"kind": "zebra"})],
+                         ["app", "service", "agent", "agent", "toolchain", "pack", "agent", "toolchain", "pack"])
+        self.assertEqual([packformat.packed({"kind": k}) for k in packformat.KINDS], [True, True, True, False, False])
+
+    def test_a_word_that_is_not_what_the_manifest_carries_is_refused(self):
+        self.assertEqual(packformat.kind_refused({"install": {}}), "")
+        self.assertEqual(packformat.kind_refused({"kind": "toolchain"}), "")
+        self.assertEqual(packformat.kind_refused({"kind": "agent", "agent": {}}), "")
+        self.assertIn("one of agent, toolchain, pack, service, app", packformat.kind_refused({"kind": "plugin"}))
+        self.assertIn("carries a coding agent", packformat.kind_refused({"kind": "pack", "agent": {}}))
+        self.assertIn("this one carries none", packformat.kind_refused({"kind": "agent"}))
+        self.assertIn("carries a Docker app", packformat.kind_refused({"kind": "pack"}, app=True))
+
+    def test_the_validators_hold_it_and_keep_it(self):
+        pack = json.loads((KEPT / "5" / "quill.json").read_text())
+        clean, errors = toolpacks.validate(pack)
+        self.assertEqual((errors, clean["kind"]), ([], "pack"), "one that says none reads as it did")
+        said = {**pack, "kind": "toolchain", "framework": f"{packformat.FORMAT}.5"}
+        clean, errors = toolpacks.validate(said)
+        self.assertEqual((errors, clean["kind"]), ([], "toolchain"))
+        _, errors = toolpacks.validate({**pack, "kind": "toolchain"})
+        self.assertTrue(any("kind is catalog framework 5.5's" in e for e in errors), errors)
+        _, errors = toolpacks.validate({**said, "kind": "agent"})
+        self.assertTrue(any("this one carries none" in e for e in errors), errors)
+        self.assertIn("carries a Docker app", nasapps.check_app({"name": "x", "kind": "pack"}, "services: {}\n").get("error", ""))
+
+
 class Index(unittest.TestCase):
     def index(self, *packs, **top):
         idx, why = catalogindex.parse(json.dumps({"version": 1, "packs": list(packs), **top}).encode())

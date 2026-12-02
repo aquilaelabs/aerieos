@@ -31,7 +31,10 @@ function openThing(node, key, at = ""){
 let thingAt = "";    // a section to open on once drawn (configure)
 
 function thingRow(){
-  return (inst?.rows || []).find(r => `${r.kind}:${r.name}` === thingKey) || null;
+  // (an address kept from before a pack's row said what it is names it
+  // pack:NAME: the row of that name that comes as a pack)
+  return (inst?.rows || []).find(r => `${r.kind}:${r.name}` === thingKey)
+    || (inst?.rows || []).find(r => r.pack && `pack:${r.name}` === thingKey) || null;
 }
 function thingLabel(){ return thingRow()?.label || thingKey.split(":").slice(1).join(":") || "Installed"; }
 
@@ -57,7 +60,7 @@ const THING_SECTS = {
     // its own session's terminal, said here, where every agent's sign-in is
     // looked for.
     ["signin", "Your sign-in", r => {
-      const a = r.group === "agent" ? agentById(r.name) : null;
+      const a = r.kind === "agent" ? agentById(r.name) : null;
       const n = (nodesList || []).find(x => x.id === instNode);
       if (a && r.installed && a.signin && n) return signinBlock(n, a.id);
       return a && r.installed ? `<span class="sub">${esc(a.name)} signs in${a.provider ? ` with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(a.provider) ? "an" : "a"} ${esc(a.provider)} account` : ""} in its own terminal: start a ${esc(a.name)} session on a space on ${esc(inst?.name || "this node")} (Start agent on the space's card), open the link it shows, and paste the code it gives back into that terminal.</span>
@@ -99,7 +102,9 @@ function renderThingInto(i){
     // draws it (the two pressed pages one shape).
     .replace('<div class="name">', `<div class="name">${libIcon(r)}`);
   const bad = packJobErr(r, inst?.job), err = bad && `<div class="field">${bad}</div>`;
-  const sects = (THING_SECTS[r.kind] || THING_SECTS.toolchain).map(([k, title, body]) => {
+  // A thing that comes as a pack has a pack's sections, whatever it is: its
+  // coding agent's sign-in is among them.
+  const sects = (THING_SECTS[r.pack ? "pack" : r.kind] || THING_SECTS.toolchain).map(([k, title, body]) => {
     const html = body(r);
     return html ? docSection("thing", k, title, "", `<div class="field irow idetail" data-irow="${esc(thingKey)}">${html}</div>`, {open: true}) : "";
   }).join("");

@@ -67,6 +67,7 @@ def said_at(url, commit, sha256, folder, kind="pack", official=False):
              "maker": packformat.maker_of(meta)}
         held = nasapps.held_of({"compose": compose})
         own["kind"] = "app"
+        full = "app"
     else:
         if official:
             # One of AerieOS's own: its manifest alone, as large as a shipped
@@ -92,6 +93,7 @@ def said_at(url, commit, sha256, folder, kind="pack", official=False):
             if got.get("error"):
                 return None, None, got["error"]
             m, held = got["manifest"], got["held"]
+        full = packformat.kind_of(m)
         if m.get("service"):
             own["kind"] = "service"
         # A pack that brings a coding agent says so, and the Library files
@@ -105,6 +107,11 @@ def said_at(url, commit, sha256, folder, kind="pack", official=False):
             pin["install_rev"] = rev
         if catalogrows.rev_of(m.get("shipped")) > 1:
             pin["shipped_rev"] = catalogrows.rev_of(m["shipped"])
+    # What it is in the one word of five (packformat.kind_of), beside the
+    # words an entry from before 5.5 says it in (kind app or service, agent
+    # true): entry_with writes whichever the index is at, differs holds an
+    # entry to the one it says.
+    own["_kind"] = full
     # An index names a shipped toolchain with its colon as a hyphen.
     own.update(name=m["name"].replace(":", "-"), about=m["about"] or m["label"], **({"maker": m["maker"]} if m.get("maker") else {}))
     pin["platforms"] = list(m["platforms"])
@@ -129,7 +136,7 @@ def _older(pin):
     return {"format": packformat.of(pin), **{k: pin[k] for k in packformat.ENTRY_PIN if k in pin and k != "format"}}
 
 
-def entry_with(was, pin, own, tier, url, folder, topics=None):
+def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False):
     """(entry, said): the index's entry `was` (None for a new one) with
     `pin` placed by its pack format, and what that did to the pins it held,
     in a few words. `topics` says what it is about in the place of what
@@ -138,8 +145,15 @@ def entry_with(was, pin, own, tier, url, folder, topics=None):
     releases that read only its format; one in the newest's format takes
     its place; one in an earlier format takes the place of the older pin of
     that format, or stands among them where there was none. No pin is
-    dropped here (drop_older)."""
+    dropped here (drop_older). `kinds` writes what the entry is in the
+    one word (kind agent or toolchain, a tool pack saying none) in place of
+    the agent mark: for the maintainers to ask once no listed release reads
+    the mark alone, and kept from then on for an entry that says so."""
     was = was or {}
+    full = own.get("_kind") or "pack"
+    own = {k: v for k, v in own.items() if not k.startswith("_")}
+    if kinds or was.get("kind") in ("agent", "toolchain"):
+        own = {k: v for k, v in own.items() if k not in ("kind", "agent")} | ({} if full == "pack" else {"kind": full})
     fmt, had = pin.get("format", 1), packformat.of(was) if was else None
     older = [dict(o) for o in was.get("older") or []] if not packformat.older_refused(was) else []
     said, newest = "", True
@@ -203,6 +217,12 @@ def differs(entry, url=""):
             want, got = want or f"{pin.get('format', 1)}.0", got or f"{pin.get('format', 1)}.0"
         if want != got:
             bad.append(f"the entry says {k} {got if got is not None else '(nothing)'} and its manifest {want if want is not None else '(nothing)'}")
+    # An entry that says what it is in the one word is held to it, and
+    # need not carry the agent mark beside it.
+    full = own.pop("_kind", "pack")
+    if entry.get("kind") in ("agent", "toolchain"):
+        own = {k: v for k, v in own.items() if k != "agent"} | {"kind": full}
+        entry = {k: v for k, v in entry.items() if k != "agent"}
     for k in ("name", "kind", "agent", "maker"):
         want, got = own.get(k, "pack" if k == "kind" else None), entry.get(k, "pack" if k == "kind" else None)
         if want != got and not (k == "maker" and want is None):
