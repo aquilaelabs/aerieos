@@ -112,6 +112,36 @@
   --float-btn:#545a6c;  --float-btn:color-mix(in srgb, var(--float), #ffffff 10%);
   --float-btn-hi:#5f6576; --float-btn-hi:color-mix(in srgb, var(--float), #ffffff 16%);
   --float-sunk:#313645; --float-sunk:color-mix(in srgb, var(--float), #000000 25%);
+  /* Surfaces are lit and carry color (Perch's Vivid): the page's sheet has
+     a glow of the scheme's two hues at its top corners, a card a lit top
+     edge and a shadow under it, a heading a band from the accent to the
+     second color, a tile and a state's pill a fill of their own hue, the
+     header a band with an accent line. The color is hue and chroma, never
+     lightness: each tinted surface takes its hue from the scheme at a
+     lightness this sheet fixes (below, where the engine can), no lighter
+     than the panel in the dark half and no darker than the page in the
+     light, so what is written on one reads as it does on the panel whatever
+     the scheme's colors are. These are the plain mixes for an engine
+     without relative colors. */
+  --glow-a:color-mix(in srgb, var(--accent) 16%, transparent);
+  --glow-b:color-mix(in srgb, var(--lit) 11%, transparent);
+  --band-a:color-mix(in srgb, var(--accent) 14%, var(--panel));
+  --band-b:color-mix(in srgb, var(--note) 6%, var(--panel));
+  --bar-a:color-mix(in srgb, var(--accent) 12%, var(--panel));
+  --bar-b:color-mix(in srgb, var(--lit) 7%, var(--panel));
+  /* A tile's and a pill's fill, by the hue each names (--hue): the
+     lightness and chroma of a tile's two stops, its edge, and a pill's. */
+  --tile-l1:.33; --tile-c1:.085; --tile-l2:.25; --tile-c2:.045; --tile-le:.5; --tile-ce:.1;
+  --pill-l:.285; --pill-c:.065;
+  --sheet-glow:radial-gradient(980px 440px at 6% -8%, var(--glow-a), transparent 66%),
+               radial-gradient(860px 420px at 102% -2%, var(--glow-b), transparent 62%);
+  --band:linear-gradient(90deg, var(--band-a), var(--band-b));
+  --bar-band:linear-gradient(90deg, var(--bar-a), var(--bar-b));
+  --card-rim:color-mix(in srgb, var(--accent) 50%, var(--line));
+  --card-shadow:0 18px 34px -24px rgba(0,0,0,.85), 0 2px 6px -3px rgba(0,0,0,.45);
+  --stat-glow:0 0 22px;
+  --bar-shadow:0 12px 30px -20px var(--accent);
+  --lit-glow:0 6px 16px -8px var(--lit);
   /* The tail matters on Android: none of the named desktop faces exist
      there, and bare `monospace` lets Chrome and Firefox each pick their own
      default: the same page in two fonts. Roboto/Noto/Droid Mono are what
@@ -276,6 +306,16 @@
   :root{
     --accent-deep:oklch(from color-mix(in srgb, var(--lit), #000000 40%)
                         calc(min(l, 0.48)) c h);
+    /* The lit surfaces' colors at a fixed lightness (see the tokens above):
+       the sheet's glow under the panel's lightness, a heading's band and
+       the header's a step over it, where the ink and the quiet voice still
+       read as on the panel. */
+    --glow-a:oklch(from var(--accent) .31 .09 h);
+    --glow-b:oklch(from var(--lit) .29 .075 h);
+    --band-a:oklch(from var(--accent) .345 .085 h);
+    --band-b:oklch(from var(--note) .34 .045 h);
+    --bar-a:oklch(from var(--accent) .35 .075 h);
+    --bar-b:oklch(from var(--lit) .31 .05 h);
   }
 }
 /* ---- color schemes ----------------------------------------------------
@@ -367,11 +407,44 @@ html[data-mode="light"]{
   --float-btn:#ededed;  --float-btn:color-mix(in srgb, var(--float), #000000 7%);
   --float-btn-hi:#e3e3e3; --float-btn-hi:color-mix(in srgb, var(--float), #000000 11%);
   --float-sunk:#f0f0f0; --float-sunk:color-mix(in srgb, var(--float), #000000 6%);
+  /* The lit surfaces in the light half: pale washes of the hue no darker
+     than the page, a softer shadow in the scheme's own color, no glow on a
+     number. */
+  --glow-a:color-mix(in srgb, var(--accent) 10%, transparent);
+  --glow-b:color-mix(in srgb, var(--lit) 8%, transparent);
+  --band-a:color-mix(in srgb, var(--accent) 10%, var(--panel));
+  --band-b:color-mix(in srgb, var(--note) 4%, var(--panel));
+  --bar-a:color-mix(in srgb, var(--accent) 6%, var(--panel));
+  --bar-b:color-mix(in srgb, var(--lit) 3%, var(--panel));
+  --tile-l1:.985; --tile-c1:.02; --tile-l2:.935; --tile-c2:.05; --tile-le:.74; --tile-ce:.09;
+  --pill-l:.968; --pill-c:.035;
+  --card-rim:color-mix(in srgb, var(--accent) 45%, var(--line));
+  --card-shadow:0 20px 36px -26px color-mix(in srgb, var(--accent) 45%, rgba(0,0,0,.55)), 0 2px 5px -3px rgba(0,0,0,.14);
+  --stat-glow:0 0 0;
+  --bar-shadow:0 10px 26px -20px var(--accent);
   --purple:#6b45a8; --purple-edge:#dcd0f0;
   --green2:#2f7a3e; --green2-edge:#cfe8d4;
   --blue2:#2b6fa8;  --blue2-edge:#d3e4f3;
   --gold:#8a6a1c;   --gold-edge:#efe3bf;
   --red2:#b03a30;   --red2-edge:#f3cdc9;
+}
+/* The light half's lit surfaces at their fixed lightness, after its plain
+   mixes above (the same weight, so the later one is the one in force). */
+@supports (color: oklch(from red calc(min(l, 0.5)) c h)){
+  html[data-mode="light"]{
+    --glow-a:oklch(from var(--accent) .965 .045 h);
+    --glow-b:oklch(from var(--lit) .965 .04 h);
+    --band-a:oklch(from var(--accent) .92 .062 h);
+    --band-b:oklch(from var(--note) .95 .03 h);
+    --bar-a:oklch(from var(--accent) .965 .03 h);
+    --bar-b:oklch(from var(--lit) .975 .018 h);
+  }
+}
+/* Less of it for whoever asks the system for more contrast: the sheet's
+   glow, the shadows and the glows go, and the bands are the plain head. */
+@media (prefers-contrast: more){
+  :root,html[data-mode="light"]{--glow-a:transparent; --glow-b:transparent; --band-a:var(--head-bg); --band-b:var(--head-bg);
+    --bar-a:var(--panel); --bar-b:var(--panel); --card-shadow:none; --stat-glow:0 0 0; --bar-shadow:none; --lit-glow:none}
 }
 html[data-mode="light"],html[data-mode="light"] .sw[data-theme="default"]{
   --bg:#dee3ea; --panel:#ffffff; --line:#a8b5c8; --ink:#101925;

@@ -337,11 +337,11 @@ body.firstrun .rail, body.firstrun .railbar, body.firstrun .railmore{display:non
 @media(max-width:900px){ .homegrid{grid-template-columns:minmax(0,1fr)}
 }
 .hcard,.hsect{background:var(--panel);border:var(--hair) solid var(--line);border-radius:var(--r-surface);
-  overflow:hidden;min-width:0}
+  overflow:hidden;min-width:0;border-top-color:var(--card-rim);box-shadow:var(--card-shadow)}
 /* Home's cards keep the inset every card's words have, 16px, the tiles'
    too (the headings sat 4px left of the tiles'). */
 .hcard h3,.hsect h3{margin:0;padding:12px 16px;min-height:46px;box-sizing:border-box;display:flex;align-items:center;
-  font:var(--f-sect);border-bottom:var(--hair) solid var(--line);background:var(--head-bg)}
+  font:var(--f-sect);border-bottom:var(--hair) solid var(--line);background:var(--band)}
 /* Its colors sit under the look a disabled button keeps when pointed at (a
    press leaves its button disabled while it works), which outranks them. */
 .hcard .hjob{background:none;border:0;border-bottom:var(--hair) solid var(--line)}
@@ -448,7 +448,7 @@ button,.pane .bar .x{transition:background-color .15s ease,
 button:active:not(:disabled),.pane .bar .x:active{
   transform:translateY(1px);filter:brightness(.82)}
 button:disabled{opacity:.5;cursor:default}
-button.primary{background:var(--accent-deep);border-color:var(--accent-mid);color:var(--on-fill)}
+button.primary{background:var(--accent-deep);border-color:var(--accent-mid);color:var(--on-fill);box-shadow:var(--lit-glow)}
 button.on{background:var(--accent-deep);border-color:var(--accent-mid);color:var(--on-fill)}
 .macros{display:flex;flex-wrap:wrap;gap:6px;padding:var(--row-y) var(--row-x)}
 .tc{display:flex;gap:10px;align-items:flex-start;padding:var(--row-y) var(--row-x);margin:0;
@@ -1496,7 +1496,7 @@ details.guards>summary{font:var(--f-note);color:var(--note);cursor:pointer;width
    as in front of anything. A card, a section and a table are the panel on
    the page; a button is lighter than its card and a field darker (the
    skin's --btn and --sunk). */
-.pane .stack:has(> .doc.on:is(.nbhost,.flush)){background:var(--bg)}
+.pane .stack:has(> .doc.on:is(.nbhost,.flush)){background:var(--sheet-glow), var(--bg)}
 /* The same reading width the notebook's bands take, so a row's controls do
    not end up an ultrawide pane away from the name they act on. */
 .projtab,.dmtab,.fxtab,.doctab{display:block;max-width:var(--doc-w);margin-inline:auto}
@@ -1541,6 +1541,11 @@ details.guards>summary{font:var(--f-note);color:var(--note);cursor:pointer;width
     border-top:var(--hair) solid var(--line);border-top-left-radius:var(--r-surface);border-top-right-radius:var(--r-surface)}
   :is(.doctab>.doclist, .doctab>.doclist>.skt, .doctab>.doclist>:is(.phonetab, [data-stnode]), .doctab>.doclist>.skt>.phonetab)>:is(.row:last-child, .row:has(+:not(.row))){margin-bottom:0;
     border-bottom:var(--hair) solid var(--line);border-bottom-left-radius:var(--r-surface);border-bottom-right-radius:var(--r-surface)}
+  /* ...lit as every card is: the first row's top edge in the card's rim,
+     and the card's shadow under each row, of which the next row covers all
+     but the last's. */
+  :is(.doctab>.doclist, .doctab>.doclist>:is(.phonetab, [data-stnode]))>:is(.row:first-child, :not(.row)+.row){border-top-color:var(--card-rim)}
+  :is(.doctab>.doclist, .doctab>.doclist>:is(.phonetab, [data-stnode]))>.row{box-shadow:var(--card-shadow)}
   /* A page's template floats as the page will (R262): a
      run of its placeholder rows is one card, its table a card. */
   .doctab>.doclist>.skt>.sk-row{margin:0 var(--row-x);background:var(--panel);
@@ -1586,7 +1591,15 @@ details.guards>summary{font:var(--f-note);color:var(--note);cursor:pointer;width
 @media(min-width:1280px){ .rail .ritem .rlbl{display:block} .rail .ritem{min-height:52px}
 }
 .ritem:hover{background:var(--btn-hi);color:var(--ink)}
-.ritem.on{color:var(--ink);background:var(--sunk)}
+/* The rail's pictures carry the scheme's hues, three in turn (the accent,
+   the second color, what is lit), each of which the scheme holds at AA on
+   the page; the group one is in is filled, as every chosen control is. */
+:is(.rail,.railbar) .ritem svg{color:var(--accent)}
+:is(.rail,.railbar) .ritem:nth-child(3n+2) svg{color:var(--note)}
+:is(.rail,.railbar) .ritem:nth-child(3n) svg{color:var(--lit)}
+.ritem.on{color:var(--on-fill);background:var(--accent-deep)}
+.rail .ritem.on{box-shadow:var(--lit-glow)}
+.rail .ritem.on svg{color:var(--on-fill)}
 .rail .ritem.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;
   border-radius:0 2px 2px 0;background:var(--accent)}
 .ritem:focus-visible{outline:2px solid var(--accent-mid);outline-offset:-2px}
@@ -1928,10 +1941,26 @@ button:has(> svg:only-child),a.btn:has(> svg:only-child){display:inline-flex;ali
 }
 @media(max-width:900px){ .tiles{grid-template-columns:repeat(2,1fr)}
 }
-.tile{background:var(--sunk);border:var(--hair) solid var(--line);border-radius:var(--r-control);
-  padding:12px 16px;min-width:0;display:flex;flex-direction:column;gap:4px}
-.tile .tv{font:var(--f-stat);font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--ink);
+/* A tile carries a hue (--hue): the scheme's accent unless it says another,
+   its state's where it has one (below). Its fill is that hue at the
+   lightness and chroma the skin fixes for a tile, lit from its top corner,
+   and its number is the hue itself, which every scheme holds at AA on the
+   panel and the page. Home's tiles take theirs by what each counts. */
+.tile{--hue:var(--accent);background:color-mix(in srgb, var(--hue) 12%, var(--sunk));
+  border:var(--hair) solid color-mix(in srgb, var(--hue) 40%, var(--line));border-radius:var(--r-control);
+  padding:12px 16px;min-width:0;display:flex;flex-direction:column;gap:4px;box-shadow:var(--card-shadow)}
+@supports (color: oklch(from red calc(min(l, 0.5)) c h)){
+  .tile{background:linear-gradient(160deg, oklch(from var(--hue) var(--tile-l1) var(--tile-c1) h),
+                                           oklch(from var(--hue) var(--tile-l2) var(--tile-c2) h) 72%);
+    border-color:oklch(from var(--hue) var(--tile-le) var(--tile-ce) h)}
+}
+.tile .tv{font:var(--f-stat);font-variant-numeric:tabular-nums;letter-spacing:-.02em;color:var(--hue);
+  text-shadow:var(--stat-glow) color-mix(in srgb, var(--hue) 45%, transparent);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile:is(.ok){--hue:var(--pass)} .tile.warn{--hue:var(--warn)} .tile.bad{--hue:var(--bad)}
+.hometiles .tile:is([data-htile="containers"],[data-htile="updates"]){--hue:var(--note)}
+.hometiles .tile:is([data-htile="jobs"],[data-htile="ci"]){--hue:var(--purple)}
+.hometiles .tile:is(.ok){--hue:var(--pass)} .hometiles .tile.warn{--hue:var(--warn)} .hometiles .tile.bad{--hue:var(--bad)}
 .tile .tv .tu{font:var(--f-ui);color:var(--dim);margin-left:4px}
 .tile .tl{font:var(--f-note);color:var(--dim)}
 .tile .ts{font:var(--f-note);color:var(--dim);opacity:.85}
@@ -2368,7 +2397,7 @@ button.eye.bare{background:none;--sheen:none;border:0;padding:5px 4px;min-width:
    a head. --head-bg is the ink mixed into the panel, so every scheme, light
    or dark, gets its own step. */
 :is(.doctab,.nbview) details.sect:not(details.sect details.sect):not(.row:not(.ndrow) details.sect)>summary{
-  background:var(--head-bg)}
+  background:var(--band)}
 .sect>summary::before{content:"\25B8";color:var(--dim);font-size:11px;width:9px;flex:0 0 auto}
 .sect[open]>summary::before{content:"\25BE"}
 .sect>summary .t{font:var(--f-sect);flex:0 1 auto;min-width:0}
@@ -2684,11 +2713,20 @@ button.eye svg,button.ic svg,#bTrashTab svg{width:16px;height:16px;display:block
    scheme, as the doctor does (a healthy container
    read red in a scheme whose accent is red): --pass, --bad and --warn,
    never the accent. */
-.pill.ok{color:var(--pass);border-color:var(--green2-edge)}
-.pill.devmark{color:var(--gold);border-color:var(--gold-edge)}
-.pill.bad{color:var(--bad);border-color:var(--red2-edge)}
-.pill.warn{color:var(--warn);border-color:var(--gold-edge)}
-.pill.note{color:var(--note);border-color:color-mix(in srgb, var(--note) 35%, var(--panel))}
+.pill.ok{color:var(--pass);border-color:var(--green2-edge);--hue:var(--pass)}
+.pill.devmark{color:var(--gold);border-color:var(--gold-edge);--hue:var(--gold)}
+.pill.bad{color:var(--bad);border-color:var(--red2-edge);--hue:var(--bad)}
+.pill.warn{color:var(--warn);border-color:var(--gold-edge);--hue:var(--warn)}
+.pill.note{color:var(--note);border-color:color-mix(in srgb, var(--note) 35%, var(--panel));--hue:var(--note)}
+.row .name .pill.stat.off{--hue:var(--purple)}
+/* A pill that says a state is filled with its own hue, at the lightness
+   and chroma the skin fixes for a pill (darker than the panel in the dark
+   half, paler than the page in the light, so its word reads better on it
+   than beside it), with a firmer edge of the same. */
+@supports (color: oklch(from red calc(min(l, 0.5)) c h)){
+  .pill:is(.ok,.devmark,.bad,.warn,.note,.stat.off){background:oklch(from var(--hue) var(--pill-l) var(--pill-c) h);
+    border-color:color-mix(in srgb, var(--hue) 55%, transparent)}
+}
 /* A bar for a measure the running thing reports itself (pctBar, page-docs.js):
    a thin track in the line color, the accent as far as it has come. */
 progress.pbar{display:block;width:100%;max-width:var(--ctl-w);height:6px;margin:6px 0 2px;appearance:none;-webkit-appearance:none;border:0;
@@ -2852,7 +2890,12 @@ html[data-mode="light"] .pane .bar{background:color-mix(in srgb, var(--bg) 70%, 
 .pane .stack > .doc.leaving{visibility:visible;animation:docOut .09s ease-in forwards}
 .pane .doc{overflow:auto;padding:12px;
   -webkit-overflow-scrolling:touch}
-.pane .stack:has(> .doc.on){background:var(--bg)}
+/* The sheet is the page's color with a glow of the scheme's two hues at its
+   top corners (--glow-a, --glow-b: hue and chroma at a lightness the skin
+   fixes, so words on the sheet read as they do on the plain page). It is
+   the stack's, which does not scroll: the light stays where it is while
+   the page moves under it. */
+.pane .stack:has(> .doc.on){background:var(--sheet-glow), var(--bg)}
 /* A document has a reading width. Left to fill an ultrawide pane, every row
    here becomes a name at one end of two thousand pixels and the control that
    acts on it at the other (the bin, the Revert, the version pill) with the
