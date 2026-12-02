@@ -1212,7 +1212,9 @@ async function dmAction(project, instance, act, btn){
   if (act === "update" || act === "nginx-update"){
     const d = (dockerList?.instances || []).find(i => i.project === project && i.instance === instance);
     const nginx = act === "nginx-update";
-    const plan = {from: "", to: nginx ? (d?.nginx_to || "the newest line") : (d?.images_behind || []).join(", "),
+    // What is pulled is what the button pressed was drawn with: the list
+    // may have been read again since, and say nothing of it for a moment.
+    const plan = {from: "", to: btn?.dataset.dmto || (nginx ? (d?.nginx_to || "the newest line") : (d?.images_behind || []).join(", ")),
                   interrupts: {sessions: 0, stops: true, says: nginx
                     ? "Every site this machine's nginx answers for is down while it pulls the new image and starts again."
                     : "It is down while its newer image is pulled and it is started again."},
@@ -2331,9 +2333,9 @@ function dmRowsHtml(ins, job, blind){
               : "Start it: docker compose up -d"}">Up</button>`}
         ${shellAt ? `<button type="button" data-dmshell="${esc(shellAt[0].name)}"${shellWhy ? " disabled" : ""}
           title="a shell inside ${esc(shellAt[0].service || shellAt[0].name)}, in the dock">Shell</button>` : ""}
-        ${(d.images_behind || []).length ? `<button type="button" data-dm="update"${held("update")}
+        ${(d.images_behind || []).length ? `<button type="button" data-dm="update" data-dmto="${esc(d.images_behind.join(", "))}"${held("update")}
           title="pull the newer images and start it again: docker compose pull, then up -d">Update</button>` : ""}
-        ${d.nginx_to ? `<button type="button" data-dm="nginx-update"
+        ${d.nginx_to ? `<button type="button" data-dm="nginx-update" data-dmto="${esc(d.nginx_to)}"
           title="pin the image's digest on the nginx page's record and rebuild with it">Update</button>` : ""}
         `}
         ${busy ? abortBtn('data-dm="abort"', job.aborting || pend === "abort", "stop this build; what is already built is kept") : ""}
