@@ -5,6 +5,7 @@
 ### Changed
 
 - A coding agent no longer asks a person about each aerie command the first time it meets it: every agent is told that the commands that only read (status, help, map, jobs, logs, the tests and the rest) need no asking, beside the ones a space's Agents may already decides; what runs a command of the session's own choosing (aerie run, gpu run, shell) is still the agent's to judge (7da1d4c)
+- Copilot CLI's page on Installed says why it still asks before each aerie command: its own rules can allow aerie only as a whole, which would let aerie run through unasked, so it is handed none; its prompt's own choice to stop asking for a space is yours to press (f5eddff)
 
 ## 0.9.0-dev.6752: 2026-12-01
 
