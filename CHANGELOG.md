@@ -17,6 +17,7 @@
 - The page is lit and carries color where it read flat: a glow of the scheme's two colors behind each page, a lit edge and a shadow on every card, headings and the header as bands of the scheme's colors, Home's tiles and every state's pill filled with color, the group you are in filled on the rail. A color that differs says something differs: a tile turns green, amber or red only for what it reports, and the rail's color only says where you are. In all twelve schemes, dark and light, with every word on a tinted surface measured at AA; asking the system for more contrast turns it plain (81814a9, 891ec2b)
 - Typing on a phone: the page is sized to the on-screen keyboard, so in the dock's terminal the header and the tabs stay on the screen, the terminal fits the room above the keyboard with its key row on the keyboard's edge, the bottom bar is put away while you type, and a dialog and the chat's box end at the keyboard. Chrome on Android used to lay the keyboard over the page and scroll the top of it away (51c8241)
 - Updating a coding agent that came as a pack ends its sessions on the machine first, as updating one AerieOS ships does, and a pack whose catalog pin moved is one Software update in the place of a separate Manifest update. (bcc3b91)
+- Update on a container's row, on nginx's own page and on the Scanners' opens the same dialog, saying what is pulled and what is down meanwhile. (fb82914)
 
 ### Fixed
 
