@@ -9,6 +9,10 @@
 - A page shows what it last read at once after a reload, an update's reload included, where it used to sit on placeholders until its slowest read answered: Containers, VMs, the Library, Installed, nginx, a space's Git and Artifacts views, Jobs, Storage, Users, Roles and Schedules; the fresh answer replaces it when it comes. What is kept is the signed-in account's, in that browser tab alone, and is cleared at Sign out and on the sign-in page (666d67c)
 - Containers, a space's Git view and its version also come up at once in a browser tab that has read nothing yet, from what the controller last answered that account, and a read still unanswered after four seconds says what it is asking and of which node in place of a silent placeholder (1d3f11b)
 
+### Fixed
+
+- A space's Git view and the version on its Artifacts view were each read twice every time they opened, the second as soon as the first had landed, which on a large repository doubled the wait (3fef5b0)
+
 ## 0.9.0-dev.6752: 2026-12-01
 
 ### Added
