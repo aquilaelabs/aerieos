@@ -7,6 +7,7 @@
 - A coding agent no longer asks a person about each aerie command the first time it meets it: every agent is told that the commands that only read (status, help, map, jobs, logs, the tests and the rest) need no asking, beside the ones a space's Agents may already decides; what runs a command of the session's own choosing (aerie run, gpu run, shell) is still the agent's to judge (7da1d4c)
 - Copilot CLI's page on Installed says why it still asks before each aerie command: its own rules can allow aerie only as a whole, which would let aerie run through unasked, so it is handed none; its prompt's own choice to stop asking for a space is yours to press (f5eddff)
 - A page shows what it last read at once after a reload, an update's reload included, where it used to sit on placeholders until its slowest read answered: Containers, VMs, the Library, Installed, nginx, a space's Git and Artifacts views, Jobs, Storage, Users, Roles and Schedules; the fresh answer replaces it when it comes. What is kept is the signed-in account's, in that browser tab alone, and is cleared at Sign out and on the sign-in page (666d67c)
+- Containers, a space's Git view and its version also come up at once in a browser tab that has read nothing yet, from what the controller last answered that account, and a read still unanswered after four seconds says what it is asking and of which node in place of a silent placeholder (1d3f11b)
 
 ## 0.9.0-dev.6752: 2026-12-01
 
