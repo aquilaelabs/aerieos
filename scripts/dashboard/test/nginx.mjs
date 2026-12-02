@@ -419,13 +419,16 @@ ok(await page.$eval('.dmtab .row[data-inst="nginx-sandbox|main"]', r => /^nginx:
    'the Containers page\'s row of a node\'s nginx says the image is out, by its tag, with Update as on every row');
 await page.evaluate(() => openNginxTab());
 await page.waitForSelector(`${sect} [data-ngupdate]`, { timeout: 10000 });
-await page.click(`${sect} [data-ngupdate]`);   // its confirm is accepted by lib.mjs's dialog handler
+const ngAsked = page.dialogs.length;
+await page.click(`${sect} [data-ngupdate]`);   // the Update dialog, answered by lib.mjs's dialog handler
 await page.waitForFunction(id => !(nginxList || []).find(n => n.node === id)?.behind, sandbox.node, { timeout: 20000 });
 const pinned = await api('/api/container', { action: 'read', name: 'nginx-sandbox' });
 ok(/image: nginx:1\.29-alpine@sha256:b{64}/.test(pinned.compose || '')
    && await page.$eval(`${sect} .ngimage`, e => e.textContent.trim() === 'nginx:1.29-alpine')
    && !(await page.$(`${sect} [data-ngupdate]`)),
    'Update pins the digest into the compose file and rebuilds, and the node is not behind any more');
+ok(/nginx:1\.29-alpine/.test(page.dialogs.slice(ngAsked).join(' | ')) && /Every site this machine's nginx answers for is down/.test(page.dialogs.slice(ngAsked).join(' | ')),
+   `...asked through the dialog every update opens, which says its sites are down meanwhile (${page.dialogs.slice(ngAsked).join(' | ').slice(0, 160)})`);
 ok((await api('/api/nginx', { action: 'update', node: sandbox.node })).same === true, 'a second Update has nothing to move to and says so');
 // The same tag under another digest is a newer build, not the tag named twice.
 await section("The same tag under another digest is a newer build, not the tag named twice", async () => {

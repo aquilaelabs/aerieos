@@ -3598,8 +3598,12 @@ await section("a registry image that moved", async () => {
      'the bell carries a container-update note of its own, with Dismiss');
   await page.click('#bBell');
   const before = dockerLog().length;
+  const asked = page.dialogs.length;
   await page.click('.dmtab .row[data-inst="radarr|main"] [data-dm="update"]');
   await page.waitForFunction(() => !document.querySelector('.dmtab .row[data-inst="radarr|main"] .dmimages'), null, { timeout: 30000 });
+  const updlg = page.dialogs.slice(asked).join(' | ');
+  ok(/^To radarr \(lscr\.io\/linuxserver\/radarr:latest\)/.test(updlg) && /It is down while its newer image is pulled and it is started again\./.test(updlg),
+     `Update opens the dialog every update opens, saying what is pulled and that it is down meanwhile (${updlg.slice(0, 160)})`);
   const said = dockerLog().slice(before);
   ok(/compose .*pull --ignore-buildable/.test(said) && /compose .* up -d/.test(said),
      `Update pulls the registry images and starts it again, and the row stops saying it is behind (${said.split('\n').filter(l => /pull|up -d/.test(l)).length} lines)`);

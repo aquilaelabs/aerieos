@@ -181,10 +181,17 @@ function wireScannersTab(root){
   act("[data-scandeployall]", () => scannersAct({action: "deploy-all"}));
   // Behind a deploy still going on that node it is queued (one compose job
   // at a time on the scanners' container), and said so.
-  act("[data-scanupdate]", b => {
+  // Update opens the dialog every update opens (page-update.js), then is
+  // the press it was.
+  root.querySelectorAll("[data-scanupdate]").forEach(b => b.onclick = async () => {
     const n = (scannersData?.nodes || []).find(x => x.node === b.dataset.scanupdate);
+    const out = Object.keys(n?.behind || {}).map(k => `${SCAN_NAMES[k] || k} ${n.behind[k]}`);
+    if (!await updateAsk(b.dataset.scanupdate, {label: "the scanners"}, () => ({from: "", to: out.join(", "),
+          interrupts: {sessions: 0, says: "Nothing is interrupted: the newer images are pulled, and the next scan runs them."},
+          changes: [], more: false, link: ""}))) return;
+    busyFor(b);
     const queued = !!n?.deploy_state && !["succeeded", "failed", "canceled"].includes(n.deploy_state);
-    return scannersAct({action: "update", node: b.dataset.scanupdate}, {queued});
+    await scannersAct({action: "update", node: b.dataset.scanupdate}, {queued});
   });
   act("[data-scanrun]", b => scannersAct({action: "run", node: b.dataset.scanrun}));
   act("[data-scanrunall]", () => scannersAct({action: "run"}));

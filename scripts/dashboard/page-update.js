@@ -1,7 +1,9 @@
 // The one Update dialog: every press that updates something the Library
 // installs on a node (a coding agent, a toolchain, a tool pack; on a
 // Library card, an entry's page, an Installed row) opens it, whatever the
-// thing is and however it came. It says the version there and the version
+// thing is and however it came, and so does Update on a container's row
+// (a newer image of it, and nginx's own newer line), which says what is
+// pulled and that the container starts again. It says the version there and the version
 // served, what the update interrupts on that node, and what changed
 // between the two: the entry's own history, kept beside its manifest in
 // the catalog and read by the server at the pin the signed index names
@@ -56,7 +58,9 @@ function updateBody(p, r){
   if (!p) return `<div class="field"><div class="hint">Reading what this update changes<span class="dots"></span></div></div>`;
   if (p.error) return `<div class="field"><div class="hint bad">${esc(p.error)}</div></div>`;
   const span = p.from && p.to ? `${esc(p.from)} to ${esc(p.to)}` : p.to ? `To ${esc(p.to)}` : p.from ? `From ${esc(p.from)}` : "";
-  const ends = p.interrupts?.sessions > 0;
+  // In the warning voice where something stops: an agent's sessions, or a
+  // container that is down while it is pulled and started again.
+  const ends = p.interrupts?.sessions > 0 || !!p.interrupts?.stops;
   const changes = (p.changes || []).map(updateChange).join("");
   const none = p.link
     ? `<p class="asksaid">No notes are kept here for this version: <a href="${esc(p.link)}" target="_blank" rel="noopener">its notes at its maker</a>.</p>`
@@ -75,7 +79,9 @@ function updateBody(p, r){
 
 // updateAsk(node, r): the dialog, opened at once. Its answer is the plan
 // when Update is pressed and null for Cancel, Escape or a press around it.
-function updateAsk(node, r){
+// `read` answers what the update is, the server's for a row of the Library
+// (updatePlan) and the caller's own for what the page already knows.
+function updateAsk(node, r, read = () => updatePlan(node, r)){
   const where = nodeNameOf(node);
   return new Promise(resolve => {
     const id = `upd${++updSeq}`;
@@ -87,7 +93,7 @@ function updateAsk(node, r){
     m.hidden = true;
     let plan = null, over = false;
     const draw = () => {
-      const ends = plan?.interrupts?.sessions > 0;
+      const ends = plan?.interrupts?.sessions > 0 || !!plan?.interrupts?.stops;
       drawHTML(m, `<div class="box">
         <h3 id="${id}T">Update ${esc(r.label)} on ${esc(where)}?</h3>
         <div data-updbody>${updateBody(plan, r)}</div>
@@ -111,7 +117,7 @@ function updateAsk(node, r){
     m.onclick = e => { if (e.target === m) done(null); };
     m.hidden = false;
     requestAnimationFrame(() => m.querySelector("[data-updcancel]")?.focus());
-    updatePlan(node, r).then(p => {
+    Promise.resolve(read()).then(p => {
       if (over) return;
       plan = p;
       draw();
@@ -119,7 +125,7 @@ function updateAsk(node, r){
       // The test harness answers it as it answers a question (lib.mjs): told
       // the words, it says which button to press, 0 for Update, -1 for Cancel.
       if (typeof window.__bbAsk === "function" && !plan.error){
-        const said = [`${plan.from || "?"} to ${plan.to || "?"}`, plan.interrupts?.says || "",
+        const said = [plan.from && plan.to ? `${plan.from} to ${plan.to}` : plan.to ? `To ${plan.to}` : plan.from ? `From ${plan.from}` : "", plan.interrupts?.says || "",
                       ...(plan.changes || []).map(c => [c.version, c.says, c.notes].filter(Boolean).join(": ")),
                       plan.link && !(plan.changes || []).length ? `notes: ${plan.link}` : ""].filter(Boolean).join("\n\n");
         Promise.resolve(window.__bbAsk({title: `Update ${r.label} on ${where}?`, text: said, choices: ["Update"]}))

@@ -645,7 +645,12 @@ function wireNginxTab(root){
   };
   const upd = sect.querySelector("[data-ngupdate]");
   if (upd) upd.onclick = async e => {
-    if (!await askYes(`Update nginx on ${n.name} to ${n.behind === n.image?.tag ? "the newer build of " : ""}nginx:${n.behind}?\n\nIt is rebuilt with the new image, so its sites are down while the node pulls it.`)) return;
+    // The dialog every update opens (page-update.js): what is pulled, and
+    // that its sites are down meanwhile.
+    if (!await updateAsk(nid, {label: "nginx"}, () => ({from: n.image?.tag ? `nginx:${n.image.tag}` : "",
+          to: `${n.behind === n.image?.tag ? "the newer build of " : ""}nginx:${n.behind}`,
+          interrupts: {sessions: 0, stops: true, says: "Every site this machine's nginx answers for is down while it pulls the new image and starts again."},
+          changes: [], more: false, link: ""}))) return;
     nginxReadDraft(sect, n);
     busy(e.target, "Updating");
     await nginxAct({action: "update", node: nid});

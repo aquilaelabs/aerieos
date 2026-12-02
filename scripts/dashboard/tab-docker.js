@@ -1205,11 +1205,23 @@ async function dmAction(project, instance, act, btn){
     await dmGo(project, instance, "abort", () => postJSON("/api/devapp", {project, instance, action: "abort"}));
     return;
   }
+  // Update on a row opens the dialog every update opens (page-update.js):
+  // what is pulled, and that the container is down while it is pulled and
+  // started again. The row already knows both, so nothing is asked of the
+  // server for it; no notes are kept for an image yet.
+  if (act === "update" || act === "nginx-update"){
+    const d = (dockerList?.instances || []).find(i => i.project === project && i.instance === instance);
+    const nginx = act === "nginx-update";
+    const plan = {from: "", to: nginx ? (d?.nginx_to || "the newest line") : (d?.images_behind || []).join(", "),
+                  interrupts: {sessions: 0, stops: true, says: nginx
+                    ? "Every site this machine's nginx answers for is down while it pulls the new image and starts again."
+                    : "It is down while its newer image is pulled and it is started again."},
+                  changes: [], more: false, link: ""};
+    if (!await updateAsk(dockerList?.node || dockerNode, {label: dmCalled(project, instance)}, () => plan)) return;
+  }
   // A node's nginx behind the newest line: the nginx tab's verb,
   // from the row it is about.
   if (act === "nginx-update"){
-    const d = (dockerList?.instances || []).find(i => i.project === project && i.instance === instance);
-    if (!await askYes(`Update nginx on this node to ${d?.nginx_to || "the newest line"}?\n\nIt is rebuilt with the new image, so its sites are down while the node pulls it.`)) return;
     if (btn) busy(btn, "Updating");
     try{
       const j = await postJSON("/api/nginx", {action: "update", node: dockerList?.node || dockerNode});
@@ -1221,10 +1233,9 @@ async function dmAction(project, instance, act, btn){
     readMoved("docker"); drawPanes(); loadDocker();
     return;
   }
-  // Up, Down, Rebuild and an image's update lose nothing and ask nothing:
-  // the row says what the press started.
-  // nginx's update above keeps its question, since every space's sites on
-  // the node are down while it pulls.
+  // Up, Down and Rebuild lose nothing and ask nothing: the row says what
+  // the press started. An update, an image's or nginx's, opened the Update
+  // dialog above, as every update does.
   if (act === "remove" && !await askYes(
       `Remove ${dmCalled(project, instance)}?\n\n`
       // Which of the two halves is actually going to happen. A row whose
