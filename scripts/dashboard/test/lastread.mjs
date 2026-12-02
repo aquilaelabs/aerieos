@@ -103,4 +103,75 @@ await section('whose it is, and what is never kept', async () => {
   ok(out.before > 0 && out.after === 0 && out.signOut, `Sign out forgets every one of them (${JSON.stringify(out)})`);
 });
 
+await section('a tab that has read nothing is handed what the controller last answered', async () => {
+  // A slow read leaves its answer with the controller, for the account that asked.
+  const path = '/api/git?project=alpha&what=all&n=100';
+  const left = await page.evaluate(async p => {
+    const j = await getJSON(p);
+    const l = await getJSON('/api/last?path=' + encodeURIComponent(p));
+    const none = await getJSON('/api/last?path=' + encodeURIComponent('/api/git?project=nobody-read-this&what=all'));
+    return { read: (j.commits || []).length, error: j.error, last: (l?.j?.commits || []).length, at: l?.at, commits: Array.isArray(l?.j?.commits), none: JSON.stringify(none) };
+  }, path);
+  ok(!left.error && left.last === left.read && left.at > 0 && left.commits, `a space's Git read is left as the account's last answer (${JSON.stringify(left)})`);
+  ok(left.none === '{}', `an address nobody read answers nothing (${left.none})`);
+  // A new page's life with nothing in the tab, and the read held three seconds.
+  await page.evaluate(() => lastForget());
+  await page.reload();
+  await ready(page);
+  await page.evaluate(() => lastForget());
+  let asked = 0, lasts = 0;
+  await page.route('**/api/git?*', async route => { asked++; await sleep(3000); await route.continue().catch(() => {}); });
+  page.on('request', r => { if (r.url().includes('/api/last?')) lasts++; });
+  const got = await page.evaluate(async p => {
+    const t0 = performance.now();
+    let agains = 0;
+    window.__again = new Promise(res => { window.__landed = res; });
+    const first = await getLast(p, () => { agains++; window.__landed(performance.now() - t0); }, { slow: true });
+    const took = performance.now() - t0;
+    const landed = await Promise.race([window.__again, new Promise(res => setTimeout(() => res(-1), 9000))]);
+    const fresh = await getLast(p, () => {}, { slow: true });
+    return { took: Math.round(took), kept: Number(first.last_at) > 0, target: (first.commits || []).length, landed: Math.round(landed), agains,
+      fresh: fresh.last_at === undefined && Array.isArray(fresh.commits), mine: !!sessionStorage.getItem('bb.last.' + p) };
+  }, path);
+  ok(got.kept && got.target === left.read && got.took < 1500, `the read answers in ${got.took} ms with what the controller last gave, marked with its age (${JSON.stringify(got)})`);
+  ok(got.landed >= 2500 && got.agains === 1 && got.fresh, `the read's own answer follows ${got.landed} ms on, through the page's own load`);
+  ok(asked === 1 && lasts === 1, `...one read of the slow thing and one ask for the last (${asked} and ${lasts})`);
+  ok(got.mine, '...and the tab keeps it from there');
+  // A read that is not marked slow asks the controller nothing.
+  const plain = await page.evaluate(async () => { lastForget(); await getLast('/api/vms?x=1', () => {}); return true; });
+  ok(plain && lasts === 1, `a read not marked slow asks for no last (${lasts})`);
+  await page.unroute('**/api/git?*');
+});
+
+await section('a read still out after four seconds says what it is asking', async () => {
+  await page.evaluate(() => lastForget());
+  await page.reload();
+  await ready(page);
+  await page.evaluate(() => lastForget());
+  let held = true;
+  await page.route('**/api/git?*', async route => {
+    if (!/what=all/.test(route.request().url())) return route.continue();
+    const t0 = Date.now();
+    while (held && Date.now() - t0 < 12000) await sleep(100);
+    await route.continue().catch(() => {});
+  });
+  await page.evaluate(() => { openNotebook('alpha', 'git'); });
+  const line = () => page.evaluate(() => [...document.querySelectorAll('[data-stillask]')].filter(e => e.offsetParent).map(e => e.textContent.trim()));
+  await sleep(2500);
+  // The controller's last answer is on show by now (the section before left one), and nothing is said yet.
+  const early = await line();
+  ok(early.length === 0, `nothing is said of a read two and a half seconds out (${JSON.stringify(early)})`);
+  const said = await until(async () => { const l = await line(); return l.length ? l : null; }, 5000, 150);
+  ok(said && said.length === 1 && /^Still reading this space's tree with git[:.]/.test(said[0]),
+     `after four it says what it is still reading, once (${JSON.stringify(said)})`);
+  ok(said && /: what is shown was read \d+[smhd] ago\.$/.test(said[0]), '...and how old what is shown is');
+  const voice = await page.evaluate(() => { const n = document.querySelector('[data-stillask] .notice'); const cs = n && getComputedStyle(n);
+    return n && { note: n.classList.contains('note'), bar: cs.borderLeftWidth, role: n.getAttribute('role') }; });
+  ok(voice && voice.note && voice.bar === '3px' && voice.role === 'status', `in the note voice (${JSON.stringify(voice)})`);
+  held = false;
+  const gone = await until(async () => (await line()).length === 0, 8000, 150);
+  ok(gone, 'the line goes when the read answers');
+  await page.unroute('**/api/git?*');
+});
+
 await done(browser);

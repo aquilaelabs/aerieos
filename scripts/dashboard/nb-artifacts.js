@@ -597,7 +597,8 @@ function nbArtLoadVersion(av){
   return reading(`${project}:version`, async () => {
     const box = $("verBox");
     try{
-      av.ver = await getLast("/api/version?project=" + encodeURIComponent(project), () => nbArtLoadVersion(av));
+      av.ver = await getLast("/api/version?project=" + encodeURIComponent(project), () => nbArtLoadVersion(av), {slow: true,
+        asking: () => ({el: $("verBox"), said: "Still reading this space's version from its tree"})});
     }catch(e){ box.textContent = "version: " + e; return; }
     const ver = av.ver;
     if (ver.error && !ver.target){

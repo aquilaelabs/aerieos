@@ -48,6 +48,7 @@ REFUSE_NOBODY = {
     },
     "own": {
         "GET /api/notices": "what the page said to this account",
+        "GET /api/last": "what this account was last answered by a slow read",
         "POST /api/notices": "the same, kept or cleared",
         "POST /api/layout": "this account's open tabs",
         "POST /api/bell": "this account's bell",

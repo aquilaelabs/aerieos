@@ -204,7 +204,11 @@ function loadDocker(){
     dmSlowTimer = setTimeout(() => {
       if (readBusy("docker")){ dmSlow = true; readMoved("docker"); drawPanes(); }
     }, DM_SLOW_MS);
-    const got = await getLast("/api/docker" + (asked ? "?node=" + encodeURIComponent(asked) : ""), loadDocker);
+    const got = await getLast("/api/docker" + (asked ? "?node=" + encodeURIComponent(asked) : ""), loadDocker, {slow: true,
+      // A node's daemon is asked through its agent, and one that is busy
+      // or out of reach answers late or not at all: said with its name.
+      asking: () => ({el: document.querySelector(".pane .doc.on .dmtab"),
+        said: `Still asking ${(nodesList || []).find(n => n.id === (asked || dockerNode))?.name || "the node"} for its containers`})});
     if (got.error && !got.containers) got.containers = [];
     // Every answer is that node's in the cache, the page falling back to it
     // while it has no list; reading lands them in the order asked, so an

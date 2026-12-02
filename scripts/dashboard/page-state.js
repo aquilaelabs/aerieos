@@ -245,7 +245,35 @@ function lastForget(){
     sessionStorage.removeItem(LAST_WHO);
   }catch(e){ /* private mode */ }
 }
-function getLast(path, again){
+//
+// A tab that has read nothing yet has nothing of its own to paint. For a
+// read that takes seconds whoever asks (`slow`: a node's daemon, git over a
+// space's tree) the controller holds what this account was last answered
+// (GET /api/last), asked beside the read itself: whichever lands first is
+// drawn, and the read's own answer follows the other as it does above.
+//
+// A read still out after LAST_LONG_MS says so on the page, where a silent
+// placeholder or a list from before read as a hang: `asking()` answers
+// {el, said}, the surface the line goes at the top of and what is still
+// being asked and of whom ("Still asking NODE for its containers"), and the
+// line says besides how old what is shown is, where that is a kept answer.
+// It goes when the read ends, answered or not.
+const LAST_LONG_MS = 4000;
+function lastSay(path, a, at){
+  lastUnsay(path);
+  if (!a?.el?.isConnected || !a.said) return;
+  const d = document.createElement("div");
+  d.className = "field stillask";
+  d.dataset.own = "";
+  d.dataset.stillask = path;
+  drawHTML(d, `<div class="notice note" role="status">${esc(a.said)}${
+    at ? `: what is shown was read ${esc(coarse(Math.max(1, (Date.now() - at) / 1000)))} ago` : ""}.</div>`);
+  a.el.prepend(d);
+}
+function lastUnsay(path){
+  for (const e of document.querySelectorAll("[data-stillask]")) if (e.dataset.stillask === path) e.remove();
+}
+function getLast(path, again, {slow = false, asking = null} = {}){
   if (lastFresh.has(path)){
     const j = lastFresh.get(path);
     lastFresh.delete(path);
@@ -255,16 +283,31 @@ function getLast(path, again){
   // its way (a page asks twice as it opens) shares that read: the answer is
   // the same one, and a second read of a slow thing is what this spares.
   if (lastFlying.has(path)) return lastFlying.get(path);
-  const k = !lastAsked.has(path) && lastTake(path);
+  const first = !lastAsked.has(path), k = first && lastTake(path);
   lastAsked.add(path);
   const real = getJSON(path).then(j => { lastKeep(path, j); return j; });
-  if (!k) return real;
+  let shownAt = 0;
+  if (asking){
+    const tick = setTimeout(() => { try{ lastSay(path, asking(), shownAt); }catch(e){ console.error(e); } }, LAST_LONG_MS);
+    const over = () => { clearTimeout(tick); lastUnsay(path); };
+    real.then(over, over);
+  }
   // The kept answer now, marked with when it was read; the real one lands
   // through the page's own load, so everything that load does is done for it.
-  lastFlying.set(path, real);
-  real.then(j => { lastFlying.delete(path); lastFresh.set(path, j); try{ again(); }catch(e){ console.error(e); } },
-            () => lastFlying.delete(path));
-  return Promise.resolve({...k.j, last_at: k.at});
+  const behind = (j, at) => {
+    shownAt = at;
+    lastFlying.set(path, real);
+    real.then(r => { lastFlying.delete(path); lastFresh.set(path, r); try{ again(); }catch(e){ console.error(e); } },
+              () => lastFlying.delete(path));
+    return {...j, last_at: at};
+  };
+  if (k) return Promise.resolve(behind(k.j, k.at));
+  if (!slow || !first) return real;
+  // Nothing kept by this tab: the controller's, if it lands before the read does.
+  const never = new Promise(() => {});
+  const theirs = getJSON("/api/last?path=" + encodeURIComponent(path))
+    .then(l => (l && l.j && typeof l.j === "object" && !Array.isArray(l.j)) ? l : never, () => never);
+  return Promise.race([real.then(j => ({j})), theirs.then(l => ({l}))]).then(w => w.l ? behind(w.l.j, w.l.at) : w.j);
 }
 async function answerOf(req, opts){
   let r;

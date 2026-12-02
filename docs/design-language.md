@@ -1039,6 +1039,8 @@ a caret or a focus by hand. A find box acts once a word is whole
 (`onTyping`): never in the middle of an input method's composition, and once
 at its end. `patch.mjs` holds every rule.
 
+**A page shows what it last read while it reads again.** A read asked through `getLast(path, again)` leaves its answer in the tab (for the account that read it, cleared at Sign out and on the sign-in page), and the next life of the page, a reload or an update's, paints it at once and lands the real answer through the page's own load: placeholders are for a page that has never been read. A read that takes seconds whoever asks (`slow`: a node's daemon, git over a space's tree) is also left with the controller for the account (`lastread.py`, GET /api/last), and a tab with nothing of its own asks for that beside the read and draws whichever lands first. Nothing kept ever stands in for a read: the read is always made, and its answer always follows. A read still out after four seconds says so at the top of its surface in the note voice, one sentence naming what is asked and of whom (`asking`: "Still asking NODE for its containers"), with how old what is shown is where that is a kept answer; the line goes when the read ends. `test/lastread.mjs` holds all of it with reads held back.
+
 ### words-on-the-screen
 
 Applies to: scripts/dashboard; hint, wording, text, copy, sentence, empty, state, line

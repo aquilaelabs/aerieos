@@ -120,7 +120,8 @@ function nbGitView({$, nb, project}){
     return reading(`${project}:git`, async () => {
       const hint = $("gitHint"), body = $("gitBody");
       try{
-        git = await getLast("/api/git?project=" + encodeURIComponent(project) + "&what=all&n=" + gitWant(), loadGit);
+        git = await getLast("/api/git?project=" + encodeURIComponent(project) + "&what=all&n=" + gitWant(), loadGit, {slow: true,
+          asking: () => ({el: $("gitBody"), said: "Still reading this space's tree with git"})});
       }catch(e){ rowGone(); glanceBad(hint, "git", e); return; }
       if (git.error){
         rowGone();

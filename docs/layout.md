@@ -353,6 +353,7 @@ scripts/
     timing.py                    where a request's time went: named parts and its own CPU, for aerie dashboard trace
     share.py                     a part's share of what a session is sent: the rules, the roadmap and the bugs say less per row before they leave one out
     layout.py                    what the page keeps here: each account's tabs and panes, the dock's terminals among them
+    lastread.py                  what an account was last answered by a read that takes seconds (a node's daemon, git over a space's tree), handed to a page that has read nothing yet beside the read itself
     bellseen.py                  what each account has dismissed from its bell: an update to one version, until a newer one is out
     migrations/                  numbered schema files for /config/builderbot.db, applied at boot
     labrecord.py                 the lab's own record: what each lab suite walked, on what and when, written by `aerie tests lab` into lab-record.json beside it, which a system's vetted line is read from

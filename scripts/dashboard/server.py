@@ -5117,6 +5117,7 @@ import vmtemplate                                                # noqa: E402
 
 # Release's forge half (Gitea and GitLab): the release beside a pushed tag.
 import forgerelease                                              # noqa: E402
+import lastread                                                  # noqa: E402
 import featuresoff                                               # noqa: E402
 # A release's APK, built unsigned in CI and signed on the project's node with
 # its sideload key: a release made from the panel is looked for at once.
@@ -6174,6 +6175,7 @@ ROUTES = (
     Route("GET", "prefix", "/api/snapshots", "_get_snapshots", ("person", "a space's snapshots are the operator's"),
           needs_repo=True, asks=("settings", "space")),
     Route("GET", "prefix", "/api/transcript", "_get_transcript", ("handler", "own", "space"), session=True),
+    Route("GET", "exact", "/api/last", "_get_last", ("handler", "own")),
     Route("GET", "prefix", "/api/git", "_get_git", ("handler", "space"),
           instead="a session reads its repository with aerie git and git itself", needs_repo=True),
     Route("GET", "exact", "/api/forge-access", "_get_forge_access", ("handler", "space"),
@@ -8822,7 +8824,20 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(body, dict) and not body.get("error") and q.get("what", [""])[0] in ("", "all", "status"):
             # Whose token a press would use, by name.
             body["token"] = _token_said(name, users.uid_of(self._who()))
+            # The whole view is the slow one (git over the tree, on a share
+            # seconds): left as this account's last answer, for a page that
+            # has read nothing yet (lastread).
+            if not (q.get("sha", [""])[0] or q.get("path", [""])[0] or q.get("branch", [""])[0]):
+                lastread.keep(users.uid_of(self._who()), urllib.parse.unquote(self.path), body)
         return self._result(body)
+
+    def _get_last(self):
+        """GET /api/last?path=ADDRESS: what this account was last answered at
+        that address by one of the reads that take seconds (lastread.take:
+        {at, j}), or {} with nothing kept. The page asks it beside the read
+        itself and draws whichever lands first; a session is kept nothing."""
+        q = self._q()
+        return self._json(*lastread.take(users.uid_of(self._who() or {}), q.get("path", [""])[0][:600]))
 
     def _get_forge_access(self):
         """GET /api/forge-access: what an agent may do on this project's git
@@ -8922,7 +8937,8 @@ class Handler(BaseHTTPRequestHandler):
         # What would keep a release's APK from being signed,
         # said by Release's confirm before the tag is made.
         rs = releasesign.readiness(name)
-        return self._json(version_payload(name) | {"release_sign": rs["why"] if rs["wanted"] else ""})
+        return self._json(lastread.keep(users.uid_of(self._who() or {}), urllib.parse.unquote(self.path),
+                                        version_payload(name) | {"release_sign": rs["why"] if rs["wanted"] else ""}))
 
     def _get_artifacts(self):
         """GET /api/artifacts: artifacts.tab_view, for a project this account
@@ -9473,7 +9489,9 @@ class Handler(BaseHTTPRequestHandler):
                     got["blind"] = bool(got.get("blind")) or bool(more.get("blind"))
             if places is not None:
                 got = dict(got, nodes=[{"id": n, "name": devapp.node_name(n)} for n in places])
-        return self._json(got)
+        # A node's daemon is asked through its agent: left as this account's
+        # last answer, for a page that has read nothing yet (lastread).
+        return self._json(lastread.keep(users.uid_of(me), urllib.parse.unquote(self.path), got))
 
     def _get_containers(self):
         """GET /api/containers."""
@@ -15858,6 +15876,11 @@ def wire():
     # What each of a release's files is for, over its notes.
     give(forgerelease, files_setting=lambda p: (prefs.get(p).get("files_table", True), prefs.get(p).get("files") or []))
     forgerelease.configure(state=STATE, workspace=WORKSPACE, write_json_fn=write_json)
+    # What an account was last answered is its to be handed only while who may
+    # see what is as it was then: the accounts, the roles and the spaces' owners.
+    lastread.configure(state=STATE, write_json_fn=write_json,
+                       stamp=lambda: "/".join(str(_mtime(STATE / f)) for f in
+                                              ("users.json", "roles.json", "project-owners.json", "invites.json")))
     give(releasesign, ask_release_sign=phone.ask_release_sign, owner_of=membership.owner_of, owner_name=membership.owner_name)
     releasesign.configure(state=STATE, workspace=WORKSPACE, write_json_fn=write_json,
                           projects=lambda: sorted(d.name for d in WORKSPACE.iterdir()
