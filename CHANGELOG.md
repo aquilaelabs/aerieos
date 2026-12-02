@@ -23,6 +23,7 @@
 
 - A space's Git view and the version on its Artifacts view were each read twice every time they opened, the second as soon as the first had landed, which on a large repository doubled the wait (3fef5b0)
 - A coding agent that comes as a catalog pack, such as Gemini, was counted among the toolchain updates on the bell; it is a coding agent there and on every page, and the bell counts each agent's own sessions an update ends. (b57394a)
+- A restart no longer forgets when the toolchains' versions were last checked on an install that keeps a pack or has taken a newer row from the catalog. (ade9038)
 
 ## 0.9.0-dev.6752: 2026-12-01
 
