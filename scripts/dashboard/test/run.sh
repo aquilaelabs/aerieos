@@ -1221,6 +1221,25 @@ if [ "${1:-}" = toolchains ]; then
         if [ "$n" != "$1" ]; then printf '%s/%s' "${ANDROID_HOME:?}" "$n"
         else printf '%s/%s' "${SDK_TEST_ROOT:?}" "$n"; fi
     }
+    # A pack kept here (a person's own, or one of the catalog's): the commit
+    # it is kept at and the file its layout runs, tab-separated, and nothing
+    # for any other name. With no name, the names of every pack kept. So a
+    # pack installs, says what it was installed from and falls behind a
+    # newer version of its manifest, as a real store's copy does.
+    _pack() {
+        python3 - "$(dirname "$0")/../state/toolpacks.json" "${1:-}" <<'PY' 2>/dev/null
+import json, sys
+try:
+    packs = json.load(open(sys.argv[1]))["packs"]
+except Exception:
+    sys.exit(0)
+if not sys.argv[2]:
+    print(" ".join(sorted(packs)))
+elif sys.argv[2] in packs:
+    p = packs[sys.argv[2]]
+    print(str(p.get("commit") or "")[:8] + "\t" + str(((p.get("manifest") or {}).get("layout") or {}).get("tool") or ""))
+PY
+    }
     case "${2:-}" in
         root)    printf '%s\n' "${SDK_TEST_ROOT:?}" ;;
         versions) # local only: installed version, no upstream asked. Called
@@ -1228,14 +1247,27 @@ if [ "${1:-}" = toolchains ]; then
                  for n in ${3:-playwright flutter dotnet swift go rust zig android:emulator}; do
                      if [ -d "$(_d "$n")" ]; then printf '%s\t1.0\t-\tlocal\n' "$n"
                      else printf '%s\t-\t-\tabsent\n' "$n"; fi
-                 done ;;
+                 done
+                 # ...and each pack kept here that the store holds, by the
+                 # commit its copy was made from.
+                 if [ -z "${3:-}" ]; then
+                     for n in $(_pack); do
+                         if [ -d "$(_d "$n")" ]; then printf '%s\t%s\t-\tlocal\n' "$n" "$(cat "$(_d "$n")/marker" 2>/dev/null)"; fi
+                     done
+                 fi ;;
         check)   # one line per name: installed, latest, status. Absent rows
                  # answer too: what they would install is the other half of
                  # what the button is for.
                  # A fifth column on the absent rows: what an install would
                  # download, which is the only size a toolchain this box has
                  # never had can honestly show.
-                 if [ ! -d "$(_d "$3")" ];  then printf '%s\t-\t9.9\tabsent\t123456789\n' "$3"
+                 pk="$(_pack "$3")"
+                 if [ -n "$pk" ] && [ -d "$(_d "$3")" ]; then
+                     # A pack: current while its copy is of the commit kept now.
+                     have="$(cat "$(_d "$3")/marker" 2>/dev/null)"; now="${pk%%$'\t'*}"
+                     if [ "$have" = "$now" ]; then printf '%s\t%s\t%s\tcurrent\n' "$3" "$have" "$now"
+                     else printf '%s\t%s\t%s\tupdate\n' "$3" "$have" "$now"; fi
+                 elif [ ! -d "$(_d "$3")" ];  then printf '%s\t-\t9.9\tabsent\t123456789\n' "$3"
                  elif [ "$3" = flutter ];   then printf '%s\t1.0\t2.0\tupdate\n' "$3"
                  else                            printf '%s\t1.0\t1.0\tcurrent\n' "$3"; fi ;;
         update)  printf 'updated %s\n' "$3" ;;
@@ -1280,6 +1312,14 @@ if [ "${1:-}" = toolchains ]; then
                      mkdir -p "$d" && : > "$d/marker"
                      need="$(awk -F'\t' -v n="$3" '$1 == n {print $2}' "$(dirname "$0")/../tc-needs.tsv" 2>/dev/null)"
                      if [ -n "$need" ]; then mkdir -p "$(dirname "$d/$need")" && : > "$d/$need"; fi
+                     # A pack: its marker says the commit it was made from,
+                     # and the file its layout runs is laid down.
+                     pk="$(_pack "$3")"
+                     if [ -n "$pk" ]; then
+                         printf '%s' "${pk%%$'\t'*}" > "$d/marker"
+                         t="${pk#*$'\t'}"
+                         if [ -n "$t" ]; then mkdir -p "$(dirname "$d/$t")" && : > "$d/$t"; fi
+                     fi
                  else rm -rf "$d"; fi
                  printf '%sed %s\n' "${2%e}" "$3" ;;
     esac
