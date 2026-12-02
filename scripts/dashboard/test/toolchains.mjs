@@ -389,6 +389,11 @@ spec = importlib.util.spec_from_file_location("pk", "${REPO}/scripts/dashboard/t
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 m.configure(run=lambda *a, **k: {"code": 1, "out": ""},
             write_json=lambda p, d: None, state="${DIR}/state")
+# As a start does: the rows this install took from the vetted catalog are
+# in the table before the stored check is held to it.
+m.catalogrows.configure(state="${DIR}/state", write_json=lambda p, d: None)
+m.refresh_packs()
+m.reload_versions()
 ${extra}
 print(json.dumps({"at": m._tc_checked, "local": bool(m._tc_local.get("versions"))}))`],
     { encoding: 'utf8' });

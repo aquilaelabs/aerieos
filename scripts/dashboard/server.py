@@ -15398,6 +15398,9 @@ def wire():
     give(toolpacks, sideload_agents=lambda: bool("settings" in globals() and settings.get("sideload_agents")))
     give(toolchains, packs_rows=toolpacks.recipes)
     toolchains.refresh_packs()
+    # ...and what the last check found is read against the catalog with
+    # those rows in it, which is the catalog it answered.
+    toolchains.reload_versions()
     notify.configure(run=run,
                      # A session on a node: found by the name the page uses,
                      # told through its agent (roadmap #24). Resolved at call

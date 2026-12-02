@@ -250,6 +250,17 @@ def refresh_packs():
     TOOLCHAINS[:] = load_toolchains(packs_rows() if packs_rows else ())
     globals()["CATALOG_DIGEST"] = _digest()
 
+def reload_versions():
+    """The stored check read again, against the catalog as it stands whole.
+    At start it is first read while the table holds only what AerieOS
+    ships (configure), and its date is kept only where the catalog it
+    answered is the one loaded; with a pack kept here, or a row taken from
+    the vetted catalog, that was never so, and every restart forgot when
+    the versions were last checked. Read again once those rows are in
+    (the server, after its first refresh_packs)."""
+    globals().update(zip(("_tc_versions", "_tc_checked", "_tc_remembered", "_tc_local"), load_versions(), strict=True))
+
+
 # What the last check found, kept on the state volume. Held only in memory
 # until now, which meant a dashboard restart (or a container update) wiped
 # every version the tab had been told, and the rows for things that are not
