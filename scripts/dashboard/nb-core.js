@@ -141,6 +141,7 @@ function openNotebook(name, view){
 //   drawDesign          redraws the Design view from what is in hand; nbDesignView
 //   loadWiki            reads and draws the Wiki view; nbWikiView
 //   wikiNews            whether a wiki token's move is worth a re-read; nbWikiView
+//   gitNews, verNews    the same for the Git view and the version block; nbGitView, nbArtifactsView
 //   wikiAt              opens the wiki page an address names; nb-wiki.js
 //   loadRules           reads and draws the rules; nbRulesView
 //   drawRules           redraws the rules from what is in hand; nbRulesView
@@ -874,7 +875,10 @@ const NB_VIEWS = [
   {key: "settings", label: "Settings", group: "overview"},
   {key: "roadmap", label: "Roadmap", group: "plan"},
   {key: "bugs", label: "Bugs", group: "plan", read: nb => { if (!nb.bugs) nb.loadBugs(); }},
-  {key: "git", label: "Git", group: "code", read: nb => nb.loadGit(), watch: {"git:": nb => nb.loadGit()}},
+  {key: "git", label: "Git", group: "code", read: nb => nb.loadGit(),
+   // Read again for a token the view has not read up to: the token first
+   // appearing on the page, a moment after the view opened, is not one.
+   watch: {"git:": (nb, k) => { if (nb.gitNews(k)) nb.loadGit(); }}},
   {key: "tests", label: "Tests", group: "code", read: nb => { if (!nb.tests) nb.loadTests(); }},
   {key: "analysis", label: "Analysis", group: "code", read: nb => nb.loadAnalysis(),
    watch: {reports: nb => nb.loadAnalysis(), findings: nb => nb.loadAnalysis()}},
@@ -883,12 +887,12 @@ const NB_VIEWS = [
     // A session bumping while this tab is open, and the policy changing from
     // anywhere else. Both are file mtimes on the server: neither costs a git
     // call to notice.
-    "ver:": nb => nb.loadVersion(),
+    "ver:": (nb, k) => { if (nb.verNews(k)) nb.loadVersion(); },
     vpolicy: nb => nb.loadVersion(),
     devapp: nb => nb.loadArtifacts(),
     // A commit changes what the dev row says about the build being current,
     // and what the version block computes since the target last moved.
-    "git:": nb => { nb.loadArtifacts(); nb.loadVersion(); },
+    "git:": (nb, k) => { if (nb.verNews(k)){ nb.loadArtifacts(); nb.loadVersion(); } },
     "phone.dev": nb => nb.loadArtifacts()}},
   // The Docker view re-reads on the manager's token, as the Docker tab
   // does: a job queued, taken or finished, an instance written. Not on the

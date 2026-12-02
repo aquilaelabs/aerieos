@@ -819,5 +819,8 @@ function nbGitView({$, nb, project}){
     box.scrollIntoView({block: "start"});
   }
 
-  return {loadGit};
+  // Whether a move of the space's git: token is one this view has not read
+  // up to: its answer carries the token as it was before the read.
+  const gitNews = k => !git || !!git.error || git.last_at !== undefined || revs[k] !== git.rev;
+  return {loadGit, gitNews};
 }

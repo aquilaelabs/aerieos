@@ -48,6 +48,9 @@ function nbArtifactsView({$, nb, project, root, sheet}){
   // share a search box's contents.
 
   return {loadArtifacts: kept => nbArtLoad(av, kept), loadVersion: () => nbArtLoadVersion(av),
+    // Whether a move of the space's ver: or git: token is one the version
+    // block has not read up to (its answer carries both as they were).
+    verNews: k => !av.ver || av.ver.last_at !== undefined || revs[k] !== (k.startsWith("git:") ? av.ver.rev_git : av.ver.rev_ver),
           drawVersion: () => nbArtDrawVersion(av), postArtifacts: body => nbArtPost(av, body),
           postVersion: (body, quiet) => nbArtPostVersion(av, body, quiet)};
 }

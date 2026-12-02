@@ -151,6 +151,28 @@ await section('a tab that has read nothing is handed what the controller last an
   await page.unroute('**/api/git?*');
 });
 
+await section('a view reads its slow answer once as it opens', async () => {
+  // The space's own tokens first appear on the page a moment after its view
+  // opens, and a token appearing is news: each view read everything again.
+  await page.reload();
+  await ready(page);
+  const asked = { git: 0, version: 0 };
+  const count = r => { const u = r.url(); if (r.method() !== 'GET') return;
+    if (/\/api\/git\?/.test(u) && /what=all/.test(u)) asked.git++; else if (/\/api\/version\?/.test(u)) asked.version++; };
+  page.on('request', count);
+  await page.evaluate(() => { openNotebook('alpha', 'git'); });
+  await page.waitForFunction(() => typeof revs !== 'undefined' && revs['git:alpha'] !== undefined, null, { timeout: 15000 });
+  await sleep(4000);
+  ok(asked.git === 1, `the Git view asks for its whole answer once (${asked.git})`);
+  await page.evaluate(() => { openNotebook('alpha', 'artifacts'); });
+  await sleep(5000);
+  ok(asked.version === 1, `the version block asks once (${asked.version})`);
+  const carried = await page.evaluate(async () => { const g = await getJSON('/api/git?project=alpha&what=all&n=100'), v = await getJSON('/api/version?project=alpha');
+    return { git: g.rev === revs['git:alpha'], ver: v.rev_ver === revs['ver:alpha'] && v.rev_git === revs['git:alpha'] }; });
+  ok(carried.git && carried.ver, `each answer carries the tokens it was read at (${JSON.stringify(carried)})`);
+  page.off('request', count);
+});
+
 await section('a read still out after four seconds says what it is asking', async () => {
   await page.evaluate(() => lastForget());
   await page.reload();

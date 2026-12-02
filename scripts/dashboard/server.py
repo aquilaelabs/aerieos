@@ -5590,6 +5590,18 @@ def _derived(path, name, fn):
     return v
 
 
+def _ver_rev(name):
+    """A space's ver: token, which a read of its version carries too
+    (rev_ver), so the view knows a token it has already read up to."""
+    return _mtime(WORKSPACE / name / "VERSION")
+
+
+def _git_rev(name):
+    """A space's git: token, the time of its reflog; a read of its Git view
+    or its version carries it (rev, rev_git) as it was before the read."""
+    return _mtime(WORKSPACE / name / ".git" / "logs" / "HEAD")
+
+
 def revisions(who=None, projects=None):
     """Every token a view watches, with each node's row read once for all of
     them (nodes.held): the nodes token, the VMs' and the live sessions' each
@@ -5692,14 +5704,14 @@ def _revisions(who=None, projects=None):
         # A session may bump while the operator has the tab open, and the
         # policy file moves when they change who may bump. Both are cheap
         # stats; neither shells out to git.
-        revs[f"ver:{n}"] = _mtime(WORKSPACE / n / "VERSION")
+        revs[f"ver:{n}"] = _ver_rev(n)
         # The project's reflog: it moves on every commit, which is what the
         # dev row's "the code has moved since the last build" is derived
         # from. Without it that verdict only refreshed when something else
         # happened to move: a Rebuild button that wakes on the next poll
         # rather than the next time you happen to touch the tab. A stat, not
         # a git call.
-        revs[f"git:{n}"] = _mtime(WORKSPACE / n / ".git" / "logs" / "HEAD")
+        revs[f"git:{n}"] = _git_rev(n)
         # The notebook's six halves. COUNTERS, not mtimes, and that is the
         # whole of why this is not three more stats: each of these panels
         # holds the number it last read, so it can tell somebody else's write
@@ -8818,12 +8830,17 @@ class Handler(BaseHTTPRequestHandler):
             n = int(q.get("n", ["0"])[0])
         except ValueError:
             n = 0
+        # The space's git: token as it is before the read: the view holds it
+        # and reads again only for a token past it (the token first appearing
+        # on the page read the whole view a second time, every time it opened).
+        rev = _git_rev(name)
         body = gitview.view(name, q.get("what", [""])[0], sha=q.get("sha", [""])[0],
                             path=q.get("path", [""])[0], n=n,
                             branch=q.get("branch", [""])[0])
         if isinstance(body, dict) and not body.get("error") and q.get("what", [""])[0] in ("", "all", "status"):
             # Whose token a press would use, by name.
             body["token"] = _token_said(name, users.uid_of(self._who()))
+            body["rev"] = rev
             # The whole view is the slow one (git over the tree, on a share
             # seconds): left as this account's last answer, for a page that
             # has read nothing yet (lastread).
@@ -8942,8 +8959,10 @@ class Handler(BaseHTTPRequestHandler):
         # What would keep a release's APK from being signed,
         # said by Release's confirm before the tag is made.
         rs = releasesign.readiness(name)
+        # The tokens the view watches, as they are before the read (see _get_git).
+        at = {"rev_git": _git_rev(name), "rev_ver": _ver_rev(name)}
         return self._json(lastread.keep(users.uid_of(self._who() or {}), urllib.parse.unquote(self.path),
-                                        version_payload(name) | {"release_sign": rs["why"] if rs["wanted"] else ""}))
+                                        version_payload(name) | {"release_sign": rs["why"] if rs["wanted"] else ""} | at))
 
     def _get_artifacts(self):
         """GET /api/artifacts: artifacts.tab_view, for a project this account
