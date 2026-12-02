@@ -760,9 +760,12 @@ await section("tool packs (R77)", async () => {
   ok(true, '...and Update keeps the pack at the newer commit');
   // From the vetted catalog: a pack kept at the index's pin
   // wears vetted, a sha256 the index does not pin is refused, and
-  // when the index pins a newer commit the card offers Manifest update, in the look of any update: the
-  // dialog on that pin with what it changes marked, Update keeping it there
-  // with its tier. The catalog's address is a dead one here, so each
+  // when the index pins a newer commit of a pack kept here and not on this
+  // node, its card installs from that pin and is no update to count; its
+  // Details page says the newer pin, and its source line opens the pack's
+  // dialog on it with what it changes marked, Manifest update keeping it
+  // with its tier. (One installed on the node is a Software update like any
+  // other, through the one dialog: update.mjs.) The catalog's address is a dead one here, so each
   // read falls back to the index kept in the state.
   {
     const { createHash } = await import('node:crypto');
@@ -783,40 +786,41 @@ await section("tool packs (R77)", async () => {
     g('commit', '-qam', 'vetted again');
     const next = g('rev-parse', 'HEAD');
     pin(next);
-    const REPIN = `.doc.on .librarytab .lcard[data-lrow="pack:hexkit"] [data-libact="repin"]`;
+    const HEXC = `.doc.on .librarytab .lcard[data-lrow="pack:hexkit"]`;
     // As a person meets it: the Library read, and the Toolchains page's own
     // rows never, which the Library stands in for with the job alone. Taken
     // for the rows, the dialog sent no address and its Add was refused.
     await page.evaluate(() => { toolchains = null; loadLibrary(); });
-    await page.waitForSelector(REPIN, { timeout: 20000 });
+    await page.waitForFunction(() => !!(lib?.rows || []).find(r => r.name === 'hexkit')?.repin, null, { timeout: 20000 });
+    await page.waitForSelector(HEXC, { timeout: 20000 });
     const vcard = await page.evaluate(() => [...document.querySelectorAll('.doc .librarytab .lcard[data-lrow="pack:hexkit"] .lcmeta .pill')].map(p => p.textContent.trim()));
     ok(vcard.includes('vetted'), `the kept pack's card wears vetted (${vcard.join(', ')})`);
-    // A newer pin is an update, drawn as every other and named apart from a
-    // program's: Manifest update in the accent, the
-    // card's one verb, its state in the warning voice saying which update
-    // it is, and counted under Updates.
-    const offer = await page.evaluate(sel => { const b = document.querySelector(sel), c = b.closest('.lcard');
-      return { word: b.textContent.trim(), accent: b.classList.contains('primary'), verbs: [...c.querySelectorAll('[data-libact]')].map(x => x.dataset.libact).join(),
-               state: c.querySelector('.state')?.textContent.trim() || '', warn: /warn/.test(c.querySelector('.state')?.className || ''),
-               counted: (lib.rows || []).filter(LIB_STANDS.update).some(r => r.name === 'hexkit') }; }, REPIN);
-    ok(offer.word === 'Manifest update' && offer.accent && offer.verbs === 'repin' && offer.state === 'manifest update available' && offer.warn && offer.counted,
-       `the catalog's newer pin is offered as Manifest update, in the accent, the card saying a manifest update is available (${JSON.stringify(offer)})`);
-    await page.click(REPIN);
+    const offer = await page.evaluate(sel => { const c = document.querySelector(sel);
+      return { verbs: [...c.querySelectorAll('[data-libact]')].map(x => `${x.dataset.libact}:${x.textContent.trim()}`).join(),
+               state: c.querySelector('.state')?.textContent.trim() || '',
+               counted: (lib.rows || []).filter(LIB_STANDS.update).some(r => r.name === 'hexkit') }; }, HEXC);
+    ok(offer.verbs === 'install:Install' && !offer.counted && !/update available/.test(offer.state),
+       `kept here and not on this node, its card installs and is no update to count, whatever the catalog pins (${JSON.stringify(offer)})`);
+    await page.click(`${HEXC} [data-libmore]`);
+    const SRC = '.pane .doc.on [data-libact="edit"][data-libname="hexkit"]';
+    await page.waitForSelector(SRC, { timeout: 20000 });
+    const told = await page.$eval('.pane .doc.on', e => e.textContent.replace(/\s+/g, ' '));
+    ok(new RegExp(`pins a newer commit, ${next.slice(0, 12)}: Install takes it`).test(told),
+       `its Details page says the catalog's newer pin and that Install takes it (${(told.match(/The vetted catalog pins[^.]*\./) || [''])[0]})`);
+    await page.click(SRC);
     await page.waitForSelector('#tpmodal:not([hidden]) .tpseen', { timeout: 20000 });
     const upd = await page.$eval('#tpmodal', e => e.textContent.replace(/\s+/g, ' '));
     ok(/strings -a \{args\} changed was \{dir\}\/bin\/hexkit strings \{args\}/.test(upd) && /the vetted catalog's newer pin/.test(upd)
        && upd.includes(next.slice(0, 12)),
-       `Manifest update opens the dialog on the index's newer pin, what it changes marked (${upd.slice(0, 240)})`);
+       `its source line opens the pack's dialog on the index's newer pin, what it changes marked (${upd.slice(0, 240)})`);
     await page.click('#tpmodal [data-tpadd]');
     await page.waitForFunction(c => (toolchains?.items || []).find(i => i.name === 'hexkit')?.pack?.commit === c, next, { timeout: 20000 });
     const after = await page.evaluate(() => (toolchains.items || []).find(i => i.name === 'hexkit').pack.tier);
-    ok(after === 'vetted', `...and Update keeps it at that pin, still vetted (${after})`);
-    // ...and the Updates chip counts one fewer, as the card leaves it.
-    await page.waitForFunction(() => !(lib?.rows || []).find(r => r.name === 'hexkit')?.repin, null, { timeout: 20000 }).catch(() => {});
-    const left = await page.evaluate(() => ({ counted: (lib?.rows || []).filter(LIB_STANDS.update).some(r => r.name === 'hexkit'),
-      state: document.querySelector('.doc.on .librarytab .lcard[data-lrow="pack:hexkit"] .state')?.textContent.trim() || '' }));
-    ok(!left.counted && !/manifest update available/.test(left.state),
-       `...and it is no longer counted under Updates (${JSON.stringify(left)})`);
+    ok(after === 'vetted', `...and Manifest update keeps it at that pin, still vetted (${after})`);
+    await toLibrary('pack');
+    await page.waitForFunction(() => { const r = (lib?.rows || []).find(x => x.name === 'hexkit'); return r && !r.repin; }, null, { timeout: 20000 }).catch(() => {});
+    const left = await page.evaluate(() => !!(lib?.rows || []).find(r => r.name === 'hexkit')?.repin);
+    ok(!left, '...and the card no longer names a newer pin');
     // Kept from the catalog, its card has no Edit, which is for what a
     // person added themselves: the source line of its Details page opens
     // the same dialog, with its Remove.

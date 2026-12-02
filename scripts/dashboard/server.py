@@ -13501,8 +13501,8 @@ class Handler(BaseHTTPRequestHandler):
             # What its Update is, for the dialog the press opens
             # (updates.plan): asked with the row, by whoever may install
             # there; the pack at a newer pin is read out to whoever may look.
-            if (q.get("update") or [""])[0] == "1" and rows and n and not users.may_node(who, "toolchains-write", nid):
-                look["update"] = updates.plan(rows[0], nid, tc.get("name") or n.get("name") or "",
+            if (q.get("update") or [""])[0] == "1" and rows and may_install and (not n or not users.may_node(who, "toolchains-write", nid)):
+                look["update"] = updates.plan(rows[0], nid, tc.get("name") or (n or {}).get("name") or "",
                                               may_look=not users.may(who, "curate"))
                 # ...and the agreements it installs under, a person's to
                 # accept by name there (a shipped coding agent has none).

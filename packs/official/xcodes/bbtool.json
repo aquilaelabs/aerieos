@@ -1,7 +1,7 @@
 {
  "about": "Installs and switches Xcode versions on a Mac: run xcodes install --latest on the node, with an Apple ID the first time.",
  "format": 5,
- "framework": "5.1",
+ "framework": "5.5",
  "label": "xcodes (Xcode installer)",
  "layout": {
   "bin": [
@@ -12,6 +12,10 @@
  },
  "maker": "XcodesOrg",
  "name": "xcodes",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/XcodesOrg/xcodes/releases/tag/{version}"
+ },
  "platforms": [
   "darwin/*"
  ],

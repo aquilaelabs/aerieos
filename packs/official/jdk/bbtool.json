@@ -1,7 +1,7 @@
 {
  "about": "Java 21, which Gradle, sdkmanager and the emulator tools need. The first thing a node needs for Android work.",
  "format": 5,
- "framework": "5.1",
+ "framework": "5.5",
  "label": "JDK 21 (Temurin)",
  "layout": {
   "bin": [
@@ -14,6 +14,10 @@
  },
  "maker": "Eclipse Adoptium",
  "name": "jdk",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/adoptium/temurin21-binaries/releases/tag/{version}"
+ },
  "platforms": [
   "linux/amd64",
   "linux/arm64",

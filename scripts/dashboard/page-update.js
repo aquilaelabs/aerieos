@@ -152,7 +152,7 @@ async function updateRun(b, node, r, after){
   // The job reads the store's record of this node: read afresh where the
   // page holds only its stand-in for it, or the pack kept has just changed.
   if (p.repin || !toolchains || toolchains.nonode || toolchains.error) await loadToolchains();
-  await tcAct("install", [r.name], {accept: (p.accept || []).map(t => t.label)});
+  await tcAct("install", [r.name], {accept: (p.accept || []).map(t => t.label), asked: true});
   await after?.();
   return true;
 }

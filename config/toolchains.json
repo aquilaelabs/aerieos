@@ -204,6 +204,10 @@
       ],
       "about": "Java 21, which Gradle, sdkmanager and the emulator tools need. The first thing a node needs for Android work.",
       "maker": "Eclipse Adoptium",
+      "notes": {
+        "url": "https://github.com/adoptium/temurin21-binaries/releases/tag/{version}",
+        "from": "github-release"
+      },
       "source": {
         "kind": "tarball",
         "fresh_only": true,
@@ -623,6 +627,11 @@
       ],
       "about": "Flutter with its Dart SDK. Builds Android apps on Linux, and iOS too on a Mac with Xcode.",
       "maker": "Google",
+      "notes": {
+        "url": "https://github.com/flutter/flutter/blob/master/CHANGELOG.md",
+        "from": "section",
+        "file": "https://raw.githubusercontent.com/flutter/flutter/master/CHANGELOG.md"
+      },
       "source": {
         "kind": "git",
         "url": "https://github.com/flutter/flutter.git",
@@ -707,6 +716,10 @@
       ],
       "about": "Go, which cross-compiles to Windows, macOS, Linux and ARM with nothing else to install.",
       "maker": "Google",
+      "notes": {
+        "url": "https://go.dev/doc/devel/release#{version}",
+        "from": "none"
+      },
       "source": {
         "kind": "tarball",
         "fresh_only": true,
@@ -864,6 +877,10 @@
       ],
       "about": "Node.js and npm, for a project built with npm and for anything that drives a browser with Playwright.",
       "maker": "OpenJS Foundation",
+      "notes": {
+        "url": "https://github.com/nodejs/node/releases/tag/{version}",
+        "from": "github-release"
+      },
       "source": {
         "kind": "tarball",
         "fresh_only": true,
@@ -918,6 +935,10 @@
       "updatable": true,
       "about": "uv and a Python 3.12 with pip and venv, for a project's own dependencies: uv venv, then uv pip install -r requirements.txt. The node's own python3 has neither.",
       "maker": "AerieOS",
+      "notes": {
+        "url": "https://github.com/astral-sh/uv/releases/tag/{version}",
+        "from": "github-release"
+      },
       "credits": [
         {
           "name": "uv",
@@ -2467,6 +2488,10 @@
       "updatable": true,
       "about": "What aerie tool diagrams runs: PlantUML and Mermaid, diagrams drawn from text. Needs jdk and playwright beside it.",
       "maker": "AerieOS",
+      "notes": {
+        "url": "https://github.com/plantuml/plantuml/releases/tag/{version}",
+        "from": "github-release"
+      },
       "credits": [
         {
           "name": "PlantUML",
@@ -4357,6 +4382,10 @@
       ],
       "about": "The Swift toolchain for Linux: shared logic, server-side Swift, and compiling packages. Not an iOS SDK.",
       "maker": "Apple",
+      "notes": {
+        "url": "https://github.com/swiftlang/swift/releases/tag/swift-{version}-RELEASE",
+        "from": "github-release"
+      },
       "source": {
         "kind": "tarball",
         "fresh_only": true,
@@ -4453,6 +4482,10 @@
       ],
       "about": "Installs and switches Xcode versions on a Mac: run xcodes install --latest on the node, with an Apple ID the first time.",
       "maker": "XcodesOrg",
+      "notes": {
+        "url": "https://github.com/XcodesOrg/xcodes/releases/tag/{version}",
+        "from": "github-release"
+      },
       "source": {
         "kind": "script",
         "fresh_only": true,

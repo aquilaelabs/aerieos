@@ -152,15 +152,16 @@ await section("a pack that brings a coding agent sits with the agents", async ()
   // take a row the fixture's node does not hold away again.
   const got = await page.evaluate(() => {
     agentsAdopt([{ id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example' }]);
-    const row = { kind: 'pack', group: 'agent', tier: 'vetted', name: 'kite', label: 'Kite', about: 'A coding agent from a pack.', installed: true,
+    // What it is is its kind, a coding agent; that it came as a pack is its pack.
+    const row = { kind: 'agent', tier: 'vetted', name: 'kite', label: 'Kite', about: 'A coding agent from a pack.', installed: true,
                   version: '1.0', pack: { url: 'https://example.test/kite', commit: 'a'.repeat(40), tier: 'vetted' } };
     inst.rows.push(row);
     readMoved('installed'); drawPanes();
-    const at = sel => !!document.querySelector(`.doc.on .installedtab details.sect[data-sect="${sel}"] .irow[data-irow="pack:kite"]`);
+    const at = sel => !!document.querySelector(`.doc.on .installedtab details.sect[data-sect="${sel}"] .irow[data-irow="agent:kite"]`);
     const signin = THING_SECTS.pack.find(s => s[0] === 'signin')[2];
     const out = { agents: at('installed:agent'), packs: at('installed:pack'),
                   says: signin(row).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
-                  plain: signin({ ...row, group: undefined }), away: signin({ ...row, installed: false }) };
+                  plain: signin({ ...row, kind: 'pack' }), away: signin({ ...row, installed: false }) };
     // One whose pack says how it signs in is signed in here, as a shipped
     // agent is: the card by what the flow says of itself, a
     // field for a code pasted back, the code itself for one typed on the

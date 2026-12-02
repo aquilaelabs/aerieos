@@ -1,6 +1,6 @@
 {
  "about": "The Swift toolchain for Linux: shared logic, server-side Swift, and compiling packages. Not an iOS SDK.",
- "framework": "2.1",
+ "framework": "5.5",
  "label": "Swift",
  "layout": {
   "bin": [
@@ -11,6 +11,10 @@
  },
  "maker": "Apple",
  "name": "swift",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/swiftlang/swift/releases/tag/swift-{version}-RELEASE"
+ },
  "platforms": [
   "linux/amd64"
  ],

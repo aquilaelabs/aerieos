@@ -1,7 +1,7 @@
 {
  "about": "Flutter with its Dart SDK. Builds Android apps on Linux, and iOS too on a Mac with Xcode.",
  "format": 5,
- "framework": "5.3",
+ "framework": "5.5",
  "label": "Flutter",
  "layout": {
   "bin": [
@@ -12,6 +12,11 @@
  },
  "maker": "Google",
  "name": "flutter",
+ "notes": {
+  "file": "https://raw.githubusercontent.com/flutter/flutter/master/CHANGELOG.md",
+  "from": "section",
+  "url": "https://github.com/flutter/flutter/blob/master/CHANGELOG.md"
+ },
  "platforms": [
   "linux/*",
   "darwin/*"

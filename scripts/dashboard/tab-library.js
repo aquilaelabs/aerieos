@@ -52,7 +52,7 @@ const LIB_KINDS = [["agent", "Coding agents"], ["toolchain", "Toolchains"], ["pa
 // update puts a newer program on the node, Manifest update keeps the
 // catalog's newer definition of a pack, and two presses reading Update for
 // two different things were confusing.
-const LIB_STANDS = {installed: r => r.installed, update: r => r.update || !!r.repin};
+const LIB_STANDS = {installed: r => r.installed, update: r => r.update};
 // The section a card sits in: its kind, or the group it names (a
 // pack that brings a coding agent is a pack's card under Coding agents).
 // Whether a row is a thing of the node's toolchain store: a toolchain, or
@@ -747,7 +747,9 @@ async function libAct(b, act, kind, name){
   // are read, which is a round trip where they are not held: awaited, so
   // the press wears its ring until the dialog is up (pressHold).
   if (act === "add"){ await libWithToolchains(() => tpOpenCatalog({...r.catalog, name: r.name, tier: r.tier, about: r.about, platforms: r.platforms})); return; }
-  if (act === "edit"){ await libWithToolchains(() => tpOpen(r.name)); return; }
+  // (on the pin the catalog serves, where the row knows a newer one: the
+  // dialog's own copy of the index may be from before it moved)
+  if (act === "edit"){ await libWithToolchains(() => tpOpen(r.name, r.repin || undefined)); return; }
   // One kept here and not on this node is installed from the pin the
   // catalog serves: its newer manifest is kept first.
   if (act === "install" && r.pack && r.repin && !r.installed){

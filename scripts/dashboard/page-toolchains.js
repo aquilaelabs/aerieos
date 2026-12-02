@@ -767,7 +767,7 @@ function tcBehind(job = toolchains?.job){
 // the job running), is drawn once the questions are answered and just
 // before it is sent, and taken back by what it returns when nothing was
 // queued. The answer comes back, or null when there was none to give.
-async function tcAct(action, only, {now, accept = []} = {}){
+async function tcAct(action, only, {now, accept = [], asked = false} = {}){
   // A press while a job runs is queued behind it, here and on a node alike.
   if (action === "abort"){
     // On a node the install is a job, and stopping it is the queue's Cancel.
@@ -793,7 +793,8 @@ async function tcAct(action, only, {now, accept = []} = {}){
   // ...and the toolkit is the one that adds a package source of somebody
   // else's to the machine. Both in one press are one question.
   const kit = names.includes(TC_TOOLKIT) && action === "install";
-  if ((drv || kit) && !await askYes("", {title: `Install on ${toolchains?.name || "this node"}?`, verb: "Install", parts: [
+  // (`asked`: the press came through a dialog that said it, the Update dialog's)
+  if ((drv || kit) && !asked && !await askYes("", {title: `Install on ${toolchains?.name || "this node"}?`, verb: "Install", parts: [
     {head: "NVIDIA's driver", lines: drv ? ["It takes the card only when the machine restarts, which ends every session on it."] : []},
     {head: "The NVIDIA container toolkit", lines: kit ? ["It adds NVIDIA's own package source to the machine. Running containers keep running."] : []}]}))
     return null;
