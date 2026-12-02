@@ -1306,6 +1306,8 @@ As built (R218 step 5, 14 Oct): page-home.js and /api/home (home.py). The tiles:
 
 **The tiles' rows are even at every width (the operator, 2 Dec: five across and one left over on a row of its own is uneven).** However many tiles an install has and however wide the page is, they stand in as many rows as the width needs with the same number on each, every row across the whole width: six where five fit are three and three, never five and one. A last row one short shares the row's width, as an odd number does on a phone (the tiles rule). The count and the width decide it in the stylesheet (`.hometiles` in page-components.css: `--n` tiles, `--fit` to a line by the row's own width, `--cols` on each), and `test/home.mjs` measures it at four widths with six tiles and with seven: each row flush to both edges, no row more than one tile short of another.
 
+The stretched last row is the operator's choice (2 Dec, by dialog), over tiles of one size with a gap at the row's end and over one line of narrower tiles.
+
 ##### the-dashboard/notifications
 
 Applies to: scripts/dashboard/page-bell.js, scripts/dashboard/page-notices.js; toast, toasts, notification, notifications, bell, notice, notices
