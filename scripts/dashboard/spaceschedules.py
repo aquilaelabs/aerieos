@@ -179,6 +179,8 @@ def add(project, req, *, uid="", asker="", principal=""):
     # a deploy the space's owner's.
     to_uid, to_name = ("admins", "the administrators") if does["action"] == "rebuild" else (owner(project) if owner else ("", ""))
     held = {"name": name, "cron": cron, "does": does, "uid": uid, "by": by, "principal": principal,
+            # The action's words as they were typed, for the row's command.
+            "args": [str(x)[:120] for x in (req.get("args") if isinstance(req.get("args"), list) else [])][:3],
             "words": schedules.words(cron), "said": said(project, does), "node": nid, "node_name": node}
     r = ask(str(req.get("why") or ""), project, held, to_uid, to_name or "the space's owner", asker_name=asker) \
         if ask else {"error": "no ask is wired up here"}

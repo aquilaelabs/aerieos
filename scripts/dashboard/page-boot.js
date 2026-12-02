@@ -755,6 +755,9 @@ function bootAway(){
   onRev("chat", () => { if (chatWith && tabOf(panes[1])?.kind === "chat") loadChat(); });
   // The queue moved: a job taken, a step, a result, a cancel. Same rule: an
   // open Jobs tab refetches, and nothing about jobs rides the status poll.
+  // A schedule made, changed, run or refused: a refused run is no job, so
+  // the page has a token of its own.
+  onRev("schedules", () => { if (shown("schedules")) loadSchedules(); });
   onRev("jobs", () => {
     if (shown("jobs")) loadJobs();
     // ...and the Schedules page, whose last runs are jobs.

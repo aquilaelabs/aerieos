@@ -901,7 +901,7 @@ const NB_VIEWS = [
   // runs the status poll, which re-read docker again, 134 requests in 30 s.
   // ...with the space's own schedules under its containers, read beside them.
   {key: "docker", label: "Docker", group: "ship", read: nb => { nbSchedLoad(nb); return nbCoreLoadDocker(nb); },
-   watch: {devapp: nb => { nbSchedLoad(nb); return nbCoreLoadDocker(nb); }}},
+   watch: {devapp: nb => nbCoreLoadDocker(nb), schedules: nb => nbSchedLoad(nb)}},
   {key: "vms", label: "VMs", group: "ship", read: nb => nbCoreLoadVms(nb), watch: {vms: nb => nbCoreLoadVms(nb)}},
   // What runs in the space's Kubernetes environments: read
   // again as an environment or a deploy moves.

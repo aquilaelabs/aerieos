@@ -1430,7 +1430,7 @@ def ask_schedule(why, project, held, to_uid, to_name, asker_name=""):
         return {"error": f"{project} has no owner to ask"}
     does = held.get("does") or {}
     cmd = ["schedule", "add", str(held.get("name") or ""), f'"{held.get("cron") or ""}"', "--", str(does.get("action") or ""),
-           *[str(does[k]) for k in ("target", "ref") if does.get(k)]]
+           *[str(x) for x in held.get("args") or []]]
     return _queue("schedule", why, cmd, str(held.get("node") or ""), str(held.get("node_name") or ""), project,
                   "claude", to_uid, to_name, asker_name, extra={"sched": dict(held)})
 

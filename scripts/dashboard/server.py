@@ -5704,6 +5704,9 @@ def _revisions(who=None, projects=None):
         # A release's APK being looked for and signed: the Signing
         # view follows a look to its end, and the bell's row goes with it.
         "releasesign": releasesign.rev(),
+        # A schedule made, changed, run or refused: the Schedules page and a
+        # space's Docker view re-read theirs on it (a refused run is no job).
+        "schedules": schedules.rev(),
         "jobs": 0 if NODES_DOWN else nodes.jobs_rev(),
         # Who has a session where, and whether it is working: the project
         # rows fetch /api/live when this moves.
@@ -12941,7 +12944,9 @@ class Handler(BaseHTTPRequestHandler):
             if not sess and self._not_project(name):
                 return None
             return self._json(spaceschedules.listing(name) | {"may": not sess and not self._space_schedule_why(name)})
-        asker, by = str(me.get("name") or ""), self._principal()
+        # Who asks, by the account a session works for, as a rebuild's ask says it.
+        asker = str(((users.account_of(me) if sess else me) or {}).get("name") or "")
+        by = self._principal()
         if act == "add":
             if not sess:
                 return self._json({"error": "a space's schedule is asked for by its agents: aerie schedule add, in a session there"}, 400)

@@ -188,8 +188,8 @@ class TheDials(Case):
             self.assertEqual((status, r["asked"], r["name"]), (200, True, "nightly"), dials)
             self.assertEqual(schedules.of_space("site"), [], "nothing is made until a person allows it")
             why, project, held, to = self.asked[0]
-            self.assertEqual((to, held["words"], held["said"], held["node_name"]),
-                             ("admins", "daily at 4:00", "rebuild site", "bench"))
+            self.assertEqual((to, held["words"], held["said"], held["node_name"], held["args"]),
+                             ("admins", "daily at 4:00", "rebuild site", "bench", []))
             made = spaceschedules.allowed("site", held, "Sam")
             self.assertEqual((made["schedule"]["allowed_by"], made["schedule"]["by"]), ("Sam", "a session of ann"))
             schedules.space_remove("site", "nightly")
@@ -281,6 +281,15 @@ class TheRun(Case):
         fired = schedules.tick(self.queue, lambda j: "succeeded", now=s["next_at"] + 5)
         self.assertEqual(fired, [s["id"]])
         self.assertEqual(len(self.devactions.built), 1)
+
+    def test_the_token_moves_when_a_schedule_is_written(self):
+        was = schedules.rev()
+        self.add()
+        made = schedules.rev()
+        self.assertNotEqual(made, was)
+        self.prefs["devbuild"] = "deny"
+        self.fire()
+        self.assertNotEqual(schedules.rev(), made, "a refused run is a change a page must hear of")
 
     def test_a_space_that_is_gone_takes_its_schedules_with_it(self):
         self.add()

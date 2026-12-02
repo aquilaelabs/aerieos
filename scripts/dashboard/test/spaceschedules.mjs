@@ -71,7 +71,7 @@ await section('the bell says when it would run, what a run does and where; Allow
   ok(/^daily at 4:00, rebuild \S+ in \S+.*: needs your answer$/.test(row.tag || '')
      && (!asked.body.node || row.tag.includes(` on ${asked.body.node}:`)),
      `the row's first line is the timetable in words, the action, the space and the node (${row.tag}; node ${asked.body.node || 'none'})`);
-  ok(/number that moves daily/.test(row.why) && /^aerie schedule add nightly "0 4 \* \* \*" -- rebuild/.test(row.cmd),
+  ok(/number that moves daily/.test(row.why) && /^aerie schedule add nightly "0 4 \* \* \*" -- rebuild$/.test((row.cmd || '').trim()),
      `under it the reason, and the command as it was typed (${row.cmd})`);
   await page.keyboard.press('Escape');
   const allowed = await call('/api/phone', { action: 'allow', id: asked.body.id });
@@ -106,6 +106,12 @@ await section("on the space's Docker view, under its containers", async () => {
   await page.click(`${V} #dkSched [data-schedon]`);
   await page.waitForFunction(v => [...document.querySelectorAll(`${v} #dkSched .schedrow .pill`)].some(p => p.textContent === 'on'), V, { timeout: 10000 });
   ok((await sched({ action: 'ls' })).body.schedules[0].on === true, 'a person turns it on again there');
+  // A change made elsewhere reaches the view by itself, on the schedules' own token.
+  const paused = await sched({ action: 'pause', name: 'nightly' });
+  await page.waitForFunction(v => [...document.querySelectorAll(`${v} #dkSched .schedrow .pill`)].some(p => p.textContent === 'off'), V, { timeout: 15000 });
+  ok(paused.status === 200, "a session's pause shows on the view without it being opened again");
+  await page.click(`${V} #dkSched [data-schedon]`);
+  await page.waitForFunction(v => [...document.querySelectorAll(`${v} #dkSched .schedrow .pill`)].some(p => p.textContent === 'on'), V, { timeout: 10000 });
 });
 
 await section("on the Schedules page as a space's own, never edited into a script", async () => {

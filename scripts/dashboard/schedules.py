@@ -237,6 +237,15 @@ def words(expr):
 
 # ---- the store ------------------------------------------------------------------
 
+def rev():
+    """A token that moves when a schedule is written: made, changed, run,
+    refused or removed. The pages that show schedules re-read on it."""
+    try:
+        return FILE.stat().st_mtime_ns
+    except (OSError, AttributeError):
+        return 0
+
+
 def _load():
     try:
         d = json.loads(FILE.read_text())
