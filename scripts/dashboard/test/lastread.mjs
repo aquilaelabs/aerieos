@@ -37,8 +37,16 @@ await section('the next page life paints it before the read answers', async () =
   // The page comes back on the VMs page it was on and asks at once, before
   // the status read has said who is signed in.
   t0 = Date.now();
-  // Counted from the new page: one the page being left was still making is not its.
-  page.once('framenavigated', () => { asked = 0; when.length = 0; });
+  // Counted in the new page itself: a read the page being left was still
+  // making is not its, and under load one was counted for it.
+  await page.addInitScript(() => {
+    window.__vmsAsked = [];
+    const f = window.fetch;
+    window.fetch = function(u, o){
+      try{ if (/\/api\/vms$/.test(String(u?.url || u)) && (!o || !o.method || o.method === 'GET')) window.__vmsAsked.push(Math.round(performance.now())); }catch(e){ /* counted or not */ }
+      return f.apply(this, arguments);
+    };
+  });
   await page.reload();
   await page.waitForFunction(() => typeof vmsData !== 'undefined' && vmsData && Array.isArray(vmsData.vms), null, { timeout: 2600 }).catch(() => {});
   const early = await page.evaluate(() => ({ drawn: !!(typeof vmsData !== 'undefined' && vmsData && Array.isArray(vmsData.vms)), kept: Number(vmsData?.last_at) > 0,
@@ -50,9 +58,9 @@ await section('the next page life paints it before the read answers', async () =
   // The real answer lands through the page's own load, and takes no second read to do it.
   await page.waitForFunction(() => vmsData && vmsData.last_at === undefined, null, { timeout: 12000 }).catch(() => {});
   const late = await page.evaluate(() => ({ fresh: !!vmsData && vmsData.last_at === undefined, vms: Array.isArray(vmsData?.vms) }));
-  const reads = asked;
+  const mine = await page.evaluate(() => window.__vmsAsked || []);
   ok(late.fresh && late.vms, `the real answer replaces it when it comes (${JSON.stringify(late)})`);
-  ok(reads === 1, `...with the one read the page made (${reads} asked, at ${when.join(' and ')} ms; fresh by ${Date.now() - t0} ms)`);
+  ok(mine.length === 1, `...with the one read the page made (${mine.length} asked by it, at ${mine.join(' and ')} ms of its life; the route saw ${asked}, at ${when.join(' and ')} ms)`);
   await page.unroute('**/api/vms');
   await ready(page);
 });
