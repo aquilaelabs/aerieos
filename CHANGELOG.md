@@ -5,6 +5,7 @@
 ### Added
 
 - A space's agents can put a rebuild of its container or a deploy on a timetable: aerie schedule add in a session asks for one, under a new Agents may setting, Set schedules, that starts on ask and puts each schedule on your bell with when it runs and what it does; every run is held to that setting and the action's own again, and the Schedules page and the space's Docker view list them to run, pause or remove (50fd3c6)
+- A pack's manifest can say what it is in one word, kind: a compiler or SDK somebody packs says toolchain and is filed with the toolchains (catalog framework 5.5). (b57394a)
 
 ### Changed
 
@@ -18,6 +19,7 @@
 ### Fixed
 
 - A space's Git view and the version on its Artifacts view were each read twice every time they opened, the second as soon as the first had landed, which on a large repository doubled the wait (3fef5b0)
+- A coding agent that comes as a catalog pack, such as Gemini, was counted among the toolchain updates on the bell; it is a coding agent there and on every page, and the bell counts each agent's own sessions an update ends. (b57394a)
 
 ## 0.9.0-dev.6752: 2026-12-01
 
