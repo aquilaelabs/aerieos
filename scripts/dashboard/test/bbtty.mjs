@@ -731,10 +731,8 @@ sleep 60
       const dirs = existsSync(`${cpArgv}.dirs`) ? readFileSync(`${cpArgv}.dirs`, 'utf8') : '';
       ok(alive(`copilot-${proj}`) && cp[0] === '--no-auto-update',
          `signed in, a Copilot session starts, its own updater off (${cp.slice(0, 1).join(' ')})`);
-      const cpa = cp.indexOf('shell(aerie version:*)');
-      ok(cpa > 0 && cp[cpa - 1] === '--allow-tool' && cp.includes('shell(aerie status:*)')
-         && !cp.some(a => /shell\(aerie (run|gpu|shell|browser|-p)\b|shell\(aerie tests probe\b/.test(a)),
-         `...told with its own option which aerie verbs need no asking, the reading ones among them (${cp.filter(a => a === '--allow-tool').length} rules)`);
+      ok(!cp.includes('--allow-tool') && !cp.some(a => /^shell\(aerie/.test(a)),
+         `...and handed no rule about aerie: its own rules name a command by its first word alone, which would let aerie run through (${cp.filter(a => a === '--allow-tool').length} rules)`);
       const rcp = await respawn('copilot');
       ok(rcp.includes('--continue'), `...and a respawn continues Copilot's newest session (${rcp.slice(-3).join(' ')})`);
       const cph = existsSync(join(HOMEDIR, '.copilot', 'hooks', 'builderbot.json'))

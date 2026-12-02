@@ -171,6 +171,8 @@ function instAboutLines(r){
     lines.push(`<span class="sub">${a?.product ? `${esc(a.product)}, installed` : "Installed"} for the node's session account; ${r.latest ? `the latest is ${esc(r.latest)}` : "its latest is not known yet"}.${
       a?.provider ? ` Signs in with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(a.provider) ? "an" : "a"} ${esc(a.provider)} account.` : ""}</span>`);
     if (r.error) lines.push(`<span class="sub bad">${esc(r.error)}</span>`);
+    // Why it is told nothing about the aerie verbs, in its manifest's own sentence.
+    if (r.asks) lines.push(`<span class="sub">${esc(r.asks)}</span>`);
     if (r.agent === "open"){
       const rt = (inst?.rows || []).find(x => x.kind === "service" && x.service === "router");
       lines.push(rt?.installed ? `<span class="sub">Runs through the model router on this node${(rt.status?.models || []).length ? `, ${rt.status.models.filter(m => !m.wild).length} models known` : ""}.</span>`

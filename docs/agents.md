@@ -340,8 +340,13 @@ How each is told is its manifest's `allow` (the table in `agents.py` for the
 agents AerieOS ships, a pack's `agent.allow` for one a pack brings,
 [tool-packs.md](tool-packs.md)): Claude Code by rules in the settings file
 its session starts with, where a rule is decided before its classifier is
-asked; Grok Build and Copilot CLI by an option on their command line; Codex
+asked; Grok Build by an option on its command line; Codex
 CLI by a rules file under the account's home, written at each start;
+Copilot CLI is told nothing, since its rules name a command by its first
+word and match a subcommand only for git, gh, npm and their like: a rule
+for one `aerie` verb matched nothing, and one for all of `aerie` would let
+`aerie run` through, so it asks, its Installed page says why, and its own
+prompt's "don't ask again for aerie in this repo" is the person's to press;
 OpenCode is started with every command allowed already; a pack's agent
 whose rules live in the person's own settings file by its hook's answer
 before a tool, which approves one of these verbs typed alone and nothing

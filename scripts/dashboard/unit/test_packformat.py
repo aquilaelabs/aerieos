@@ -194,6 +194,10 @@ class Framework(unittest.TestCase):
             # is 5.3's.
             if ((m.get("shipped") or {}).get("source") or {}).get("local_disk"):
                 want = f"{packformat.of(m)}.3"
+            # ...and an agent that says why it is told nothing about the
+            # aerie verbs says it in a sentence, which is 5.4's.
+            if ((m.get("agent") or {}).get("allow") or {}).get("says"):
+                want = f"{packformat.of(m)}.4"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":
                 self.assertTrue(toolpacks.validate(dict(m, framework="2.1"))[1], f"{f.parent.name}: what it uses is held to the version it says")

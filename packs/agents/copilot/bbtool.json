@@ -2,9 +2,8 @@
  "about": "Copilot CLI, run by sessions as copilot",
  "agent": {
   "allow": {
-   "flag": "--allow-tool",
-   "how": "flag",
-   "rule": "shell({cmd}:*)"
+   "how": "none",
+   "says": "Copilot asks before each aerie command: its own rules can allow aerie only as a whole, which would let aerie run through unasked, so AerieOS hands it none. Its prompt offers Yes, and don't ask again for aerie in this repo, which is yours to choose for a space."
   },
   "briefing": "instructions-file",
   "command": "copilot",
@@ -115,7 +114,7 @@
   "update_job": "copilot-update"
  },
  "format": 5,
- "framework": "5.2",
+ "framework": "5.4",
  "label": "Copilot",
  "maker": "GitHub",
  "name": "copilot",

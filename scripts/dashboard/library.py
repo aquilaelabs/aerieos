@@ -137,6 +137,8 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
                     "installed": bool(r.get("installed")), "version": r.get("installed") or "", "latest": r.get("latest") or "",
                     "update": r.get("state") == "update", "running": bool(r.get("running")), "doing": r.get("action") or "",
                     "error": r.get("error") or "",
+                    # Why it is told nothing about the aerie verbs, where its manifest says so.
+                    "asks": agents.allow_says(r.get("agent", "")),
                     "verb": "update" if r.get("state") == "update" else ("" if r.get("installed") else "install")})
     # What is the machine's own rather than the store's: the
     # NVIDIA driver and the container toolkit where the node has the card,

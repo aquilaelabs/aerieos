@@ -136,7 +136,10 @@ class TheTablesData(unittest.TestCase):
                 # reads now: its second number is 2.2's, and its first the
                 # format its recipe is written in (5, since it holds what
                 # it fetches).
-                self.assertEqual(m.get("framework"), f"{packformat.of(m)}.2", f"{a.id}: who is signed in read from a named file is 2.2's")
+                # ...unless it also says why it is told nothing about the
+                # aerie verbs, a sentence that is 5.4's.
+                second = 4 if (a.allow or {}).get("says") else 2
+                self.assertEqual(m.get("framework"), f"{packformat.of(m)}.{second}", f"{a.id}: who is signed in read from a named file is 2.2's")
                 self.assertEqual(packformat.of(m), packformat.HELD_FORMAT if "steps" in a.install else 1, a.id)
 
     def test_who_and_forget_are_held_to_plain_keys(self):

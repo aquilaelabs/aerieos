@@ -157,7 +157,14 @@ TABLE = (
           briefing="instructions-file", guards="hooks", state="hooks",
           transcripts=".copilot/session-state", tool="copilot-cli", live=True,
           latest_url="https://registry.npmjs.org/@github/copilot/latest",
-          allow={"how": "flag", "flag": "--allow-tool", "rule": "shell({cmd}:*)"},
+          # Told nothing, and saying why: Copilot's rules name a command by
+          # its first word and match a subcommand for git, gh, npm and
+          # their like alone (`copilot help permissions`), so
+          # shell(aerie status:*) matched nothing and it asked anyway, and
+          # shell(aerie:*) would hand it `aerie run -- anything` unasked.
+          allow={"how": "none", "says": "Copilot asks before each aerie command: its own rules can allow aerie only as a whole, "
+                 "which would let aerie run through unasked, so AerieOS hands it none. Its prompt offers Yes, and don't ask "
+                 "again for aerie in this repo, which is yours to choose for a space."},
           # A device login (1.0.102). With no keyring on the machine it
           # asks, once GitHub has the code, whether to keep its token in
           # its config file: answered yes, the file being the account's
@@ -265,6 +272,15 @@ READ_VERBS = (("status",), ("help",), ("catchup",), ("preamble",), ("brief",), (
 OWN_NAMES = ("aerie",)
 
 
+def allow_says(agent_id):
+    """Why this agent is told nothing about the aerie verbs, in its
+    manifest's own sentence, or "": a shipped agent's from its row, a pack
+    agent's from its adapter."""
+    a = get(agent_id)
+    spec, _why = allow_checked((a.allow if a else None) or ((a.pack or {}).get("allow") if a else None))
+    return (spec or {}).get("says", "") if (spec or {}).get("how") == "none" else ""
+
+
 def own_patterns():
     """Every command an agent need not ask about, as its first words: a
     pattern each, ("aerie", "roadmap") or ("aerie", "tests", "run")."""
@@ -278,11 +294,15 @@ def own_command(words):
     return any(words[:len(p)] == p for p in own_patterns())
 # How an agent takes the list, which its row here or its pack's manifest
 # says (agent.allow): a rule in the settings file its session starts with
-# (Claude Code), an option repeated on its command line (Grok, Copilot), a
+# (Claude Code), an option repeated on its command line (Grok), a
 # rules file under its home (Codex), its own hook's answer before a tool
 # (Antigravity CLI, whose rules are in the person's own settings file),
-# or no way at all.
+# or no way at all, with a sentence where there is a reason a person should
+# read (`says`, shown on the agent's Installed page: an agent left asking
+# with no word reads as broken). Nothing here or on the page names an
+# agent: what one agent cannot do is its manifest's to say.
 ALLOW_HOW = ("none", "settings", "flag", "rules-file", "hook")
+_ALLOW_SAYS = re.compile(r"[A-Za-z0-9 ,.:;'()/-]{10,400}")
 _ALLOW_FLAG = re.compile(r"--[a-z][a-z0-9-]{1,30}")
 _ALLOW_RULE = re.compile(r"[A-Za-z0-9_ ()\[\]{}=,:.*\"'-]{3,120}")
 _ALLOW_FILE = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._-]{1,60}){0,5}")
@@ -299,7 +319,12 @@ def allow_checked(spec):
         return None, f"agent.allow.how is one of {', '.join(ALLOW_HOW)}"
     how = spec["how"]
     if how == "none":
-        return None, ""
+        says = spec.get("says")
+        if says is None:
+            return None, ""
+        if not (isinstance(says, str) and _ALLOW_SAYS.fullmatch(says)):
+            return None, "agent.allow.says is one plain sentence a person reads on the agent's page: why it is told nothing"
+        return {"how": "none", "says": says}, ""
     if how == "hook":
         # No rule of its own: bb-agent-hook answers for each verb (own_verb).
         return {"how": "hook"}, ""
@@ -329,7 +354,7 @@ def allow_plan(agent_id, spec=None):
     a = get(agent_id)
     spec, _why = allow_checked(spec or (a.allow if a else None) or ((a.pack or {}).get("allow") if a else None))
     plan = {"settings": [], "args": [], "file": None}
-    if not spec or spec["how"] == "hook":
+    if not spec or spec["how"] in ("hook", "none"):
         return plan
     rules = [spec["rule"].replace("{cmd}", " ".join(p)).replace("{argv}", json.dumps(list(p))) for p in own_patterns()]
     if spec["how"] == "settings":

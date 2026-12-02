@@ -21,8 +21,17 @@ class Allow(unittest.TestCase):
         self.assertEqual((claude["args"], claude["file"]), ([], None))
         grok = agents.allow_plan("grok")["args"]
         self.assertEqual(grok[:2], ["--allow", "Bash(aerie version:*)"])
-        copilot = agents.allow_plan("copilot")["args"]
-        self.assertEqual(copilot[:2], ["--allow-tool", "shell(aerie version:*)"])
+        # Copilot's rules name a command by its first word alone, so a rule
+        # for one aerie verb matched nothing and one for all of aerie would
+        # hand it `aerie run`: it is told nothing, and its page says why.
+        self.assertEqual(agents.allow_plan("copilot"), {"settings": [], "args": [], "file": None})
+        self.assertIn("Copilot asks before each aerie command", agents.allow_says("copilot"))
+        self.assertEqual(agents.allow_says("claude"), "")
+        # The sentence is the manifest's: no page script names an agent to say it.
+        here = os.path.join(os.path.dirname(__file__), "..")
+        for name in ("page-agents.js", "tab-installed.js"):
+            with open(os.path.join(here, name), encoding="utf-8") as f:
+                self.assertNotIn("Copilot asks", f.read(), name)
         codex = agents.allow_plan("codex")["file"]
         self.assertEqual(codex["path"], ".codex/rules/aerieos.rules")
         self.assertIn('prefix_rule(pattern=["aerie", "version"], decision="allow")', codex["text"])
@@ -32,7 +41,7 @@ class Allow(unittest.TestCase):
             self.assertEqual(agents.allow_plan(nobody), {"settings": [], "args": [], "file": None})
 
     def test_nothing_that_runs_a_command_of_the_sessions_own(self):
-        plans = [agents.allow_plan(a) for a in ("claude", "codex", "copilot", "grok")]
+        plans = [agents.allow_plan(a) for a in ("claude", "codex", "grok")]
         said = json.dumps(plans)
         for verb in ("run", "gpu", "shell", "browser", "login", "token", "users", "-p"):
             self.assertNotIn(f"aerie {verb}", said, verb)
@@ -77,6 +86,13 @@ class Allow(unittest.TestCase):
         self.assertEqual(agents.allow_checked(ok), (ok, ""))
         self.assertEqual(agents.allow_checked(None), (None, ""))
         self.assertEqual(agents.allow_checked({"how": "none"}), (None, ""))
+        why = {"how": "none", "says": "It asks before each aerie command: its rules name a command by its first word."}
+        self.assertEqual(agents.allow_checked(why), (why, ""))
+        self.assertEqual(agents.allow_plan("zed", why), {"settings": [], "args": [], "file": None})
+        for bad in ({"how": "none", "says": "<b>x</b> " * 4}, {"how": "none", "says": "short"}, {"how": "none", "says": ["a list"]}):
+            spec, said = agents.allow_checked(bad)
+            self.assertIsNone(spec, bad)
+            self.assertTrue(said, bad)
         for bad in ({"how": "magic", "rule": "x {cmd}"}, {"how": "flag", "flag": "allow", "rule": "x({cmd})"},
                     {"how": "flag", "flag": "--allow", "rule": "no place for the command"},
                     {"how": "flag", "flag": "--allow", "rule": "x({cmd}); rm -rf $HOME"},

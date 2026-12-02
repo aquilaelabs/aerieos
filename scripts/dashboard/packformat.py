@@ -59,7 +59,7 @@ import re
 FORMAT = 5
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 3
+MINOR = 4
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -70,6 +70,8 @@ ADDED = {
             "and whose sign-out takes keys out of a settings file (signin.flow.forget)",
     (5, 3): "a tool that cannot run from a network share saying so in a sentence (install.local_disk, a shipped row's "
             "source.local_disk), which a node whose toolchain store is a share keeps on its own disk",
+    (5, 4): "a coding agent that cannot be told which aerie verbs need no asking saying why in a sentence "
+            "(agent.allow.says beside how none), which its page on Installed shows",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -1120,6 +1122,9 @@ def uses_of(doc):
         src = row.get("source") if isinstance(row, dict) else None
         if any(isinstance(d, dict) and d.get("local_disk") is not None for d in (inst, src, doc.get("source"))):
             out.append(((5, 3), "local_disk"))
+        allow = (doc.get("agent") or {}).get("allow") if isinstance(doc.get("agent"), dict) else None
+        if isinstance(allow, dict) and allow.get("says") is not None:
+            out.append(((5, 4), "agent.allow.says"))
     return out
 
 
