@@ -410,8 +410,10 @@ async function instAct(b, act, kind, name){
     await packDeploy(b, instNode, r, act, loadInstalled);
     return;
   }
+  // Every update is the one dialog, then what it said (updateRun); Install
+  // again, on a copy an earlier manifest made, is the store's job alone.
+  if (act === "update" && r.update){ await updateRun(b, instNode, r, loadInstalled); return; }
   if (act === "update"){
-    if (kind === "agent" && !r.pack){ await agentUpdate(b, instNode, r, loadInstalled); return; }
     busy(b, "Updating");
     // The job reads the store's record of this node, not its rows: the
     // stand-in the page's read keeps will do.

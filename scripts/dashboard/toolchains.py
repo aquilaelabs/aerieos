@@ -181,6 +181,8 @@ def load_toolchains(packs=()):
                            # What it is, and whether the coding agent it
                            # brings is one this install lists.
                            "kind": str(pk.get("kind") or "pack")[:12], "agent": bool(pk.get("agent")),
+                           # The version of its tool the pack as kept serves, "" where it names none.
+                           "version": str(pk.get("version") or "")[:64],
                            # ...and an icon of its own.
                            "icon": bool(pk.get("icon")),
                            "verbs": sorted(str(v) for v in (r.get("verbs") or {}))[:40],

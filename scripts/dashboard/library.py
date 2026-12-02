@@ -174,12 +174,28 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
         # What it is, in its manifest's own word (packformat.kind_of): a
         # coding agent that comes as a pack is a coding agent's row.
         kind = (pack.get("kind") or ("agent" if pack.get("agent") else "pack")) if pack else "toolchain"
+        version, latest, behind = i.get("version") or "", i.get("latest") or "", i.get("state") == "update"
+        repin = _repin(pack, pins.get(i["name"])) if pack else None
+        if pack:
+            # A pack's copy on a node is known by the commit it was made
+            # from; what a person reads is its tool's version, where the
+            # pack as kept names one: the node's when its copy is the pack
+            # as kept, and what an update brings when it is behind it.
+            if pack.get("version") and i.get("installed") and not behind and not i.get("unknown"):
+                version = pack["version"]
+            if pack.get("version") and behind:
+                latest = pack["version"]
+            # The index pinning a newer commit is an update of what is
+            # installed here like any other, counted and offered as one;
+            # which version it brings is read when Update is pressed.
+            if repin and i.get("installed"):
+                behind, latest = True, "newer"
         out.append({"kind": kind, "tier": t, "name": i["name"], "label": i.get("label") or i["name"],
                     "maker": "" if t == "sideloaded" else i.get("maker") or said.get(i["name"].replace(":", "-"), ""),
                     "credits": [] if t == "sideloaded" else i.get("credits") or [],
                     "about": i.get("about") or "", "platforms": i.get("platforms") or [], "terms": i.get("terms") or [],
-                    "installed": bool(i.get("installed")), "unknown": bool(i.get("unknown")), "version": i.get("version") or "",
-                    "latest": i.get("latest") or "", "update": i.get("state") == "update", "updatable": bool(i.get("updatable")),
+                    "installed": bool(i.get("installed")), "unknown": bool(i.get("unknown")), "version": version,
+                    "latest": latest, "update": behind, "updatable": bool(i.get("updatable")),
                     "running": busy_on == i["name"], "doing": job.get("action") or "" if busy_on == i["name"] else "",
                     "queued": i["name"] in waiting and busy_on != i["name"],
                     "size": i.get("size") or "", "wrong_platform": i.get("wrong_platform") or "", "pinned": i.get("pinned_by") or i.get("pinned") or [],
@@ -190,18 +206,18 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
                     "held": i.get("held"),
                     # ...and each download it declares, as a page reads one: {to, url, held, sha256, keys, sig, platform}.
                     "downloads": i.get("downloads") or [],
-                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "disabled")} if pack else None,
+                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "disabled", "runs", "steps", "fetch")} if pack else None,
                     # What it asks for per node, and what it has been given here.
                     "config": i.get("config") or [], "values": pack_values.get(i["name"]) if i.get("config") else None,
                     "mine": pack_mine.get(i["name"]),
-                    "repin": _repin(pack, pins.get(i["name"])) if pack else None,
+                    "repin": repin,
                     # A coding agent this install does not list with its
                     # agents, and why: one from a pack added here, where the
                     # install's own setting does not offer those to sessions.
                     **({"unoffered": UNOFFERED} if pack and kind == "agent" and not pack.get("agent") else {}),
                     # Its own icon's address, the pin in it so an update is a new one.
                     "icon": f"/api/pack-icon?name={i['name']}&v={str(pack.get('commit') or '')[:12]}" if pack and pack.get("icon") else "",
-                    "verb": "update" if i.get("state") == "update" else ("" if i.get("installed") else "install")})
+                    "verb": "update" if behind else ("" if i.get("installed") else "install")})
     for s in services or []:
         m, st = s.get("manifest") or {}, s.get("status") or {}
         deployed = bool(st.get("deployed"))
@@ -356,7 +372,7 @@ SHELF = 8
 PAGE_MOST = 60
 SORTS = ("match", "name", "added")
 STANDS = {"installed": lambda r: bool(r.get("installed")),
-          "update": lambda r: bool(r.get("update") or r.get("repin"))}
+          "update": lambda r: bool(r.get("update"))}
 TIER_ORDER = {"official": 0, "verified": 1, "vetted": 2, "sideloaded": 3}
 
 

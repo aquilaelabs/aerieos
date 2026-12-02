@@ -300,10 +300,11 @@ function packDeploy(b, node, r, act, after){
   return sayPost(b, off ? "Removing" : "Deploying", "/api/library", {action: act, node, pack: r.name},
     j => j.job ? `${off ? "removing" : "deploying"} ${r.label}: its row on the Containers page has the build` : "", after);
 }
-// Install a coding agent on a node, or update the one there. An update ends
-// the agent's sessions on the node first, so it is asked.
+// Install a coding agent AerieOS ships on a node; one there already is
+// updated, through the dialog every update opens (updateRun), which says
+// that its sessions on the node end first.
 async function agentUpdate(b, node, r, after){
-  if (r.installed && !await askYes(`Update ${r.label} on ${nodeNameOf(node)}? Its sessions there end first; they start again from the space rows.`)) return;
+  if (r.installed){ await updateRun(b, node, r, after); return; }
   await sayPost(b, "Asking", "/api/agents", {action: "install", node, agent: r.agent || ""}, "", after);
 }
 // ---- tool packs -------------------------------------------------------
@@ -766,7 +767,7 @@ function tcBehind(job = toolchains?.job){
 // the job running), is drawn once the questions are answered and just
 // before it is sent, and taken back by what it returns when nothing was
 // queued. The answer comes back, or null when there was none to give.
-async function tcAct(action, only, {now} = {}){
+async function tcAct(action, only, {now, accept = []} = {}){
   // A press while a job runs is queued behind it, here and on a node alike.
   if (action === "abort"){
     // On a node the install is a job, and stopping it is the queue's Cancel.
@@ -803,7 +804,8 @@ async function tcAct(action, only, {now} = {}){
   const draw = () => { try{ undo = now?.() || null; }catch(e){ console.error(e); } };
   const back = () => { try{ undo?.(); }catch(e){ console.error(e); } undo = null; };
   try{
-    const body = {action, names, node: tcNode, ...(drv && tcDriverPick ? {driver: tcDriverPick} : {})};
+    // (the agreements a person already accepted where the press was asked, the Update dialog's)
+    const body = {action, names, node: tcNode, ...(drv && tcDriverPick ? {driver: tcDriverPick} : {}), ...(accept.length ? {accept} : {})};
     draw();
     let j = await postJSON("/api/toolchains", body);
     // An agreement a toolchain installs under (Google's Android SDK terms,

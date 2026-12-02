@@ -13504,6 +13504,10 @@ class Handler(BaseHTTPRequestHandler):
             if (q.get("update") or [""])[0] == "1" and rows and n and not users.may_node(who, "toolchains-write", nid):
                 look["update"] = updates.plan(rows[0], nid, tc.get("name") or n.get("name") or "",
                                               may_look=not users.may(who, "curate"))
+                # ...and the agreements it installs under, a person's to
+                # accept by name there (a shipped coding agent has none).
+                if not rows[0].get("agent"):
+                    look["update"]["accept"] = toolchains.agreements([rows[0]["name"]])
         elif (q.get("view") or [""])[0] == "browse":
             arg = lambda k, d="": (q.get(k) or [d])[0][:80]  # noqa: E731
             try:

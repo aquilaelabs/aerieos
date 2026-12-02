@@ -286,6 +286,18 @@ html:not([data-theme]) .logo.away,.logo.away{color:var(--dim)}
 /* What one yes covers: a short heading over its lines, each a point. */
 .askdlg .askpart ul{padding:0 0 0 1.1em;list-style:disc}
 .askdlg .askpart li+li{margin-top:4px}
+/* The Update dialog (page-update.js): a question's words, then what changed
+   as plain text a person reads, each version under its own line. The notes
+   keep their maker's line ends and scroll inside their own box, so a long
+   release does not push the foot off the dialog. */
+.upddlg .asksaid{margin:0;font:var(--f-ui);color:var(--ink);overflow-wrap:anywhere}
+.upddlg .asksaid.warn{color:var(--warn)}
+.upddlg .asksaid.sub{color:var(--dim)}
+.upddlg .updspan{font:var(--f-data)}
+.upddlg .updchg+.updchg{margin-top:12px}
+.upddlg .updhead{font:var(--f-data);color:var(--ink)}
+.upddlg .updnotes{font:var(--f-ui);white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;margin:6px 0 0;padding:8px;
+  background:var(--sunk);border-radius:var(--r-control)}
 .modal .box.prose{display:flex;flex-direction:column}
 .modal .box.prose>*{flex:none}
 .modal .box.prose>.about{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}

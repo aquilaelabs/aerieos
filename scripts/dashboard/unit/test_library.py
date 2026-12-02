@@ -118,6 +118,26 @@ class Rows(unittest.TestCase):
         r = offers[0]
         self.assertEqual((r["tier"], r["verb"], r["catalog"]["sha256"], r["latest"]), ("vetted", "add", "e" * 64, "d" * 12))
 
+    def test_a_pack_s_row_reads_its_tool_s_version_and_a_moved_pin_is_an_update(self):
+        url, a, b = "https://example.com/kit", "a" * 40, "b" * 40
+        pack = {"url": url, "commit": a, "path": "", "tier": "vetted", "kind": "pack", "version": "1.4.0"}
+        index = {"packs": [{"name": "kit", "url": url, "commit": a, "sha256": "c" * 64, "tier": "vetted"}]}
+        row = lambda item, idx=index: next(r for r in library.rows({"items": [item]}, [], [], idx, {}) if r["name"] == "kit")   # noqa: E731
+        # Its copy on the node is the pack as kept: the tool's version, not the commit.
+        r = row({"name": "kit", "installed": True, "version": "aaaaaaaa", "latest": "aaaaaaaa", "state": "current", "pack": pack})
+        self.assertEqual((r["version"], r["update"], r["repin"], r["verb"]), ("1.4.0", False, None, ""))
+        # Behind the pack as kept: what the update brings is said by its version.
+        r = row({"name": "kit", "installed": True, "version": "99999999", "latest": "aaaaaaaa", "state": "update", "pack": pack})
+        self.assertEqual((r["version"], r["latest"], r["update"], r["verb"]), ("99999999", "1.4.0", True, "update"))
+        # The index pins a newer commit: an update like any other, counted once, on every page.
+        moved = {"packs": [{**index["packs"][0], "commit": b}]}
+        r = row({"name": "kit", "installed": True, "version": "aaaaaaaa", "latest": "aaaaaaaa", "state": "current", "pack": pack}, moved)
+        self.assertEqual((r["update"], r["latest"], r["verb"], r["repin"]["commit"]), (True, "newer", "update", b))
+        self.assertTrue(library.STANDS["update"](r))
+        # ...and one kept here but not on this node is installed, not updated.
+        r = row({"name": "kit", "installed": False, "pack": pack}, moved)
+        self.assertEqual((r["update"], r["verb"], bool(r["repin"]), library.STANDS["update"](r)), (False, "install", True, False))
+
     def test_the_open_rows_lines_ride_along(self):
         # Step 2: what a toolchain's open row says comes with the row.
         node = self.by[("toolchain", "node")]

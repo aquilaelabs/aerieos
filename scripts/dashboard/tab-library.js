@@ -227,10 +227,7 @@ function libState(r){
   // A pack kept here that does not fit this AerieOS is switched off until
   // one that does is kept: said in the warning
   // voice, since it was working before the update.
-  if (r.pack?.disabled) return w(esc(r.pack.disabled) + (r.repin ? ": Manifest update keeps one that fits" : r.tier === "sideloaded" ? ": Edit keeps a version that names this one" : ""), "warn");
-  // The catalog pins a newer commit of a pack kept from it: said as what
-  // it is, the pack's manifest and not the program on the node.
-  if (r.repin) return w("manifest update available", "warn");
+  if (r.pack?.disabled) return w(esc(r.pack.disabled) + (r.repin ? ": Software update keeps one that fits" : r.tier === "sideloaded" ? ": Edit keeps a version that names this one" : ""), "warn");
   return packHeldState(r);
 }
 
@@ -272,22 +269,19 @@ function libActs(r, may){
     || !!(r.installed && r.receipt?.stale);
   // One switched off for not fitting this AerieOS is not installed anywhere
   // new: its way back is the catalog's newer pin, below.
-  const verb = r.pack?.disabled ? "" : r.update ? a("install", "Software update", "primary", libHold) : again ? a("install", "Install again", "primary", libHold)
+  // Software update is one press for everything that updates, whatever it
+  // is and however it came: a newer version of the program, a pack's copy
+  // behind the pack as kept, the catalog pinning a newer manifest of it.
+  // It opens the one dialog (updateRun), which says which and what changes.
+  // One switched off for not fitting is offered the catalog's newer
+  // manifest the same way, its way back.
+  const verb = r.pack?.disabled ? (r.repin && may.packs ? a("update", "Software update", "primary") : "")
+    : r.update ? a("update", "Software update", "primary", libHold) : again ? a("install", "Install again", "primary", libHold)
     : r.installed ? "" : a("install", "Install", "primary", libHold);
   // Edit on what a person added themselves, as on an app: a pack kept from
   // the catalog is not theirs to edit (no Edit on
   // Gemini's card), and its kept copy is reached from its Details page.
   const edit = r.pack && r.tier === "sideloaded" ? a("edit", "Edit") : "";
-  // The catalog pins a newer commit of a pack kept from it:
-  // Manifest update, in the accent as every update is and named apart from
-  // a program's Software update, opens the dialog on that
-  // pin, its changes marked, before anything is kept. It is the card's one
-  // verb while it stands. A pack has no version of its own to compare, so
-  // its card never carries a Software update: the manifest is what moves.
-  // Keeping one changes what the controller and its sessions read at once
-  // and reinstalls nothing: a node's copy made by the earlier manifest's
-  // install steps stays, and its card then offers Install again.
-  if (r.repin && may.packs) return `${a("repin", "Manifest update", "primary")}${edit}`;
   return `${verb}${edit}`;
 }
 
@@ -329,7 +323,7 @@ function libDetail(r){
     if (r.pack) lines.push(`<span class="sub">${r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code>${r.pack.path ? ` (${esc(r.pack.path)})` : ""} at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by ? `, added by ${esc(r.pack.by)}` : ""}. A session has <code>aerie tool ${esc(r.name)}</code>.${
       r.tier !== "sideloaded" && lib?.may?.install && !r.running ? ` <button type="button" class="link" data-libact="edit" data-libkind="${esc(r.kind)}" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : ""}</span>`);
     if (r.catalog) lines.push(`<span class="sub">From <code>${esc(r.catalog.url)}</code>${r.catalog.path ? ` (${esc(r.catalog.path)})` : ""} at ${esc((r.catalog.commit || "").slice(0, 12))}, its archive's sha256 checked on the way in. Install opens the Add tool pack dialog on that commit, and Add keeps exactly that.</span>`);
-    if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: Manifest update shows what it changes before it is kept.</span>`);
+    if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: ${r.installed ? "Software update shows what it changes before it is kept" : "Install takes it"}.</span>`);
     if (r.config?.length) lines.push(`<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))} on each node, set on the Installed page once it is there.</span>`);
     if (r.wrong_platform) lines.push(`<span class="sub warn">${esc(r.wrong_platform)}</span>`);
     if (r.pack?.disabled) lines.push(`<span class="sub warn">It is ${esc(r.pack.disabled)}. No session uses it, and it offers no agent, until a version that names this AerieOS is kept; where it is installed it stays.</span>`);
@@ -746,13 +740,22 @@ async function libAct(b, act, kind, name){
     return;
   }
   if (kind === "service"){ await packDeploy(b, libNode, r, "install", libReload); return; }
+  // Every update is the one dialog, then what it said (updateRun).
+  if (act === "update"){ await updateRun(b, libNode, r, libReload); return; }
   if (kind === "agent" && !libStored(r)){ await agentUpdate(b, libNode, r, libReload); return; }
   // Add, Edit and Update a pin open the pack's dialog once the store's rows
   // are read, which is a round trip where they are not held: awaited, so
   // the press wears its ring until the dialog is up (pressHold).
   if (act === "add"){ await libWithToolchains(() => tpOpenCatalog({...r.catalog, name: r.name, tier: r.tier, about: r.about, platforms: r.platforms})); return; }
   if (act === "edit"){ await libWithToolchains(() => tpOpen(r.name)); return; }
-  if (act === "repin"){ await libWithToolchains(() => tpOpen(r.name, r.repin)); return; }
+  // One kept here and not on this node is installed from the pin the
+  // catalog serves: its newer manifest is kept first.
+  if (act === "install" && r.pack && r.repin && !r.installed){
+    busy(b, "Installing");
+    const j = await postJSON("/api/toolpacks", {action: "add", url: r.repin.url, commit: r.repin.commit, sha256: r.repin.sha256, path: r.repin.path || ""});
+    if (j.error){ notify(j.error, true); await libReload(); return; }
+    await libWithToolchains(() => {});
+  }
   // Install or update a toolchain or an added pack: the Toolchains job,
   // with its agreements asked the way that page asks them. While another
   // job runs on the node it is queued behind it, never refused:

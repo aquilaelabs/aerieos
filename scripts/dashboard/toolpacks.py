@@ -1781,8 +1781,9 @@ def recipe(rec):
                     # says, and a page that called it made here (every pack
                     # of the catalog, each a folder of it) was wrong.
                     "here": bool(rec.get("hosted")) and str(rec.get("url") or "").startswith(HERE),
-                    # What it is (packformat.kind_of), as its manifest says or carries.
-                    "kind": packformat.kind_of(m),
+                    # What it is (packformat.kind_of), as its manifest says or carries,
+                    # and the version of its tool it serves, where it names one.
+                    "kind": packformat.kind_of(m), "version": packformat.version_of(m),
                     # It brings a coding agent this install lists with its
                     # agents, switched off or not.
                     "agent": brings_agent(rec),
