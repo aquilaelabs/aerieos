@@ -1173,10 +1173,12 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def fetch_folder(url, commit, sha256, path, files, cap=256 << 10):
+def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=False):
     """A catalog entry's folder at the commit it pins (an app's
     bbapp.json and compose.yml), its archive's sha256 checked as a pack's
-    is: {files: {name: bytes}} or {error}. Only the files named are read."""
+    is: {files: {name: bytes}} or {error}. Only the files named are read;
+    one named in `maybe` is left out where the folder has none. `top` lets
+    the folder be the repository's own top, where a pack with no path is."""
     url = str(url or "").strip()
     local = seams.get("BB_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
     if not (URL.fullmatch(url) or local):
@@ -1184,7 +1186,7 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10):
     if not re.fullmatch(r"[0-9a-f]{40}", str(commit or "")) or not re.fullmatch(r"[0-9a-f]{64}", str(sha256 or "")):
         return {"error": "a catalog entry pins a full commit and its archive's sha256"}
     path = str(path or "").strip("/")
-    if not path or not PATH_IN.fullmatch(path) or ".." in path.split("/"):
+    if (not path and not top) or (path and (not PATH_IN.fullmatch(path) or ".." in path.split("/"))):
         return {"error": "a catalog entry's folder is a plain relative path inside the repository"}
     tmp = tempfile.mkdtemp(prefix="catalog-")
     try:
@@ -1202,9 +1204,11 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10):
         if why:
             return {"error": why}
         out = {}
-        for name in files:
-            g = subprocess.run(["git", "-C", tmp, "show", f"FETCH_HEAD:{path}/{name}"], capture_output=True, timeout=30, check=False)
+        for name in (*files, *maybe):
+            g = subprocess.run(["git", "-C", tmp, "show", f"FETCH_HEAD:{f'{path}/' if path else ''}{name}"], capture_output=True, timeout=30, check=False)
             if g.returncode != 0:
+                if name in maybe:
+                    continue
                 return {"error": f"{url} has no {name} in {path}"}
             if len(g.stdout) > cap:
                 return {"error": f"{path}/{name} is over {cap // 1024} KB"}
@@ -1212,6 +1216,37 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10):
         return {"files": out}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+# An entry's history at a pin, kept by the commit it was read at: a pin's
+# folder never changes, so one read serves every look at that update.
+_histories = {}
+HISTORIES_KEPT = 64
+
+
+def history_at(url, commit, sha256, path=""):
+    """What each version an entry has served changed (packformat.HISTORY),
+    read from its folder at the pin the signed index names and held to that
+    pin's sha256 as everything fetched from it is: the entries as this
+    build reads them, newest first, or [] for an entry that keeps none, one
+    that reads wrong, or a pin that cannot be fetched. Never an error: an
+    update is said without its notes sooner than not at all."""
+    key = (str(url), str(commit), str(sha256), str(path or ""))
+    if key not in _histories:
+        got = fetch_folder(url, commit, sha256, path, (), cap=packformat.HISTORY_BYTES, maybe=(packformat.HISTORY,), top=True)
+        if got.get("error"):
+            return []
+        rows = []
+        if packformat.HISTORY in got["files"]:
+            try:
+                rows, errors = packformat.history_checked(json.loads(got["files"][packformat.HISTORY].decode("utf-8")))
+            except (ValueError, UnicodeDecodeError):
+                rows, errors = [], ["not JSON"]
+            rows = [] if errors else rows
+        while len(_histories) >= HISTORIES_KEPT:
+            _histories.pop(next(iter(_histories)))
+        _histories[key] = rows
+    return _histories[key]
 
 
 def _examine(read, shipped, missing, official=False):
@@ -1734,6 +1769,8 @@ def recipe(rec):
     row = {"name": m["name"], "label": m["label"], "probe": m["name"], "about": m["about"] or m["label"],
            "platforms": m["platforms"], "layout": m["layout"], "source": src, "terms": m["terms"],
            "maker": m.get("maker") or "", "credits": m.get("credits") or [],
+           # Where its maker says what a version changed (the link an update gives).
+           **({"notes": m["notes"]} if m.get("notes") else {}),
            "verbs": m["verbs"],
            "pack": {"url": rec["url"], "commit": rec["commit"], "path": rec.get("path", ""), "by": rec.get("by", ""), "at": rec.get("at", 0),
                     "tier": rec.get("tier") or ("here" if rec.get("hosted") else "url"),

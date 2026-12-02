@@ -198,6 +198,10 @@ class Framework(unittest.TestCase):
             # aerie verbs says it in a sentence, which is 5.4's.
             if ((m.get("agent") or {}).get("allow") or {}).get("says"):
                 want = f"{packformat.of(m)}.4"
+            # ...and one that says where its maker's notes for a version
+            # are says it in its notes, which is 5.5's.
+            if m.get("notes"):
+                want = f"{packformat.of(m)}.5"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":
                 self.assertTrue(toolpacks.validate(dict(m, framework="2.1"))[1], f"{f.parent.name}: what it uses is held to the version it says")

@@ -4250,6 +4250,7 @@ import toolchains                                                  # noqa: E402
 # The tool packs a person added: rows of the same catalog, kept under
 # /config, and carried to the nodes in the bundle beside the shipped one.
 import toolpacks                                                   # noqa: E402
+import updates                                                     # noqa: E402
 import catalogindex                                              # noqa: E402
 import catalogmirror                                             # noqa: E402
 import library                                                   # noqa: E402
@@ -13497,6 +13498,12 @@ class Handler(BaseHTTPRequestHandler):
             # comes as a pack)
             rows = [r for r in rows if f"{r['kind']}:{r['name']}" == one] \
                 or [r for r in rows if one == f"pack:{r['name']}" and (r.get("pack") or r.get("catalog")) and r["kind"] in packformat.PACKED]
+            # What its Update is, for the dialog the press opens
+            # (updates.plan): asked with the row, by whoever may install
+            # there; the pack at a newer pin is read out to whoever may look.
+            if (q.get("update") or [""])[0] == "1" and rows and n and not users.may_node(who, "toolchains-write", nid):
+                look["update"] = updates.plan(rows[0], nid, tc.get("name") or n.get("name") or "",
+                                              may_look=not users.may(who, "curate"))
         elif (q.get("view") or [""])[0] == "browse":
             arg = lambda k, d="": (q.get(k) or [d])[0][:80]  # noqa: E731
             try:
@@ -15336,6 +15343,20 @@ def wire():
     bellseen.configure(state=STATE, write_json=write_json)
     notices.configure(state=STATE, write_json=write_json)
     schedules.configure(state=STATE, write_json=write_json)
+    # What an Update is, for the one dialog every Update press opens: the
+    # signed index's entry at the pin this build takes, an entry's history
+    # and a pack at a pin, the pack kept here, where a row's maker says
+    # what changed, and an agent's sessions running on a node.
+    updates.configure(
+        history_at=toolpacks.history_at,
+        entry_of=lambda name, official: (catalogindex.official if official else catalogindex.named)(
+            catalogindex.index(settings.get("catalog_url") or None).get("index"), name),
+        look=lambda url, commit, sha256, path: toolpacks.fetch(url, commit, shipped={r["name"] for r in toolchains.load_toolchains()},
+                                                               sha256=sha256, path=path),
+        kept=lambda name: (toolpacks.packs().get(name) or {}).get("manifest"),
+        notes_of=lambda row: (getattr(agents.get(row["agent"]), "notes", None) if row.get("agent")
+                              else next((p.get("notes") for p in toolchains.TOOLCHAINS if p["name"] == row["name"]), None)),
+        running=lambda nid, agent: toolchains.agent_running(nid, {p: (pr.get("node") or "") for p, pr in prefs.all_projects().items()}, agent))
     spaceschedules.configure(prefs_get=prefs.get, devapp=devapp, devactions=devactions, kube=kube, key_of=repos.key_of,
                              label=registry.label, is_project=registry.is_project, deploy=_schedule_deploy,
                              ask=phone.ask_schedule, audit=db.audit,

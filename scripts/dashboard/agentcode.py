@@ -300,8 +300,10 @@ def start_hold(project, node_id, agent_id):
     return ""
 
 
-def _end_sessions(node_id, a):
-    """End this agent's sessions on the node, before its binary is swapped."""
+def end_sessions(node_id, a):
+    """End this agent's sessions on the node, before its binary is swapped:
+    a shipped agent's by its own update here, and a pack's by the toolchain
+    job that updates or removes its pack (toolchains.verb)."""
     ended = []
     for s in node_sessions() if node_sessions else []:
         got, _stem = agents.of_session(tmux_base(s["name"]))
@@ -335,7 +337,7 @@ def update(principal, node_id, agent_id):
         # Read before its sessions are ended: a catalog asked for the first
         # time takes a moment, and nothing should be down while it does.
         how = recipe_spec(a.id)
-        ended = _end_sessions(node_id, a)
+        ended = end_sessions(node_id, a)
         # The version asked for: the one the recipe pins where it pins the
         # program, else the newest its vendor names.
         to = agents.install_pins(how.get("recipe")) or latest(a.id)["version"]
@@ -365,7 +367,7 @@ def remove(principal, node_id, agent_id):
     if (same := next((j["id"] for j in nodes.jobs_for(node_id, n=20, type=a.update_job, active=True) if ((j.get("spec") or {}).get("action") or "update") == "remove"), "")):
         return {"ok": True, "job": same, "already": True}
     how = recipe_spec(a.id)
-    ended = _end_sessions(node_id, a)
+    ended = end_sessions(node_id, a)
     r = nodes.job_add(principal, {"node": node_id}, a.update_job, {"timeout": 300, "action": "remove", "ended": ended, **how})
     if r.get("ok") and audit:
         audit(principal, f"node-{a.id}-remove", node_id, {"ended": ended})

@@ -109,10 +109,15 @@
   "update_job": "claude-update"
  },
  "format": 5,
- "framework": "5.2",
+ "framework": "5.5",
  "label": "Claude",
  "maker": "Anthropic",
  "name": "claude",
+ "notes": {
+  "file": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+  "from": "section",
+  "url": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+ },
  "platforms": [
   "linux/*"
  ],

@@ -91,10 +91,14 @@
   "update_job": "codex-update"
  },
  "format": 5,
- "framework": "5.2",
+ "framework": "5.5",
  "label": "ChatGPT",
  "maker": "OpenAI",
  "name": "codex",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/openai/codex/releases/tag/rust-v{version}"
+ },
  "platforms": [
   "linux/*"
  ],

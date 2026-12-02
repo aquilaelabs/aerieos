@@ -53,6 +53,7 @@ class Agent:
     allow: dict = field(default=None, compare=False, hash=False)  # how it is told a command needs no asking (ALLOW_HOW), None for no way
     install: dict = field(default=None, compare=False, hash=False)  # its install recipe (install_checked), None for one a pack installs
     signin: dict = field(default=None, compare=False, hash=False)  # how it signs in, as a pack's manifest says its own (agent.signin), None for none
+    notes: dict = field(default=None, compare=False, hash=False)  # where its maker's notes for a version are (packformat.notes_refused), None for none
 
     @property
     def arg(self):
@@ -87,15 +88,24 @@ def _recipes():
     (tools/packs-export.py), and nothing holds a second copy. A reader
     with no such file beside it (the node's bundle carries this table
     alone, and is handed each recipe with its job) has none."""
+    return _recipes_file("recipes")
+
+
+def _recipes_file(key):
+    """One of the maps agent-recipes.json holds by an agent's id: its
+    `recipes`, and beside them `notes`, where each one's maker says what a
+    version changed (packformat.notes_refused), which the pin tool reads
+    when it moves a recipe's pin."""
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent-recipes.json"), encoding="utf-8") as f:
-            got = json.load(f).get("recipes")
+            got = json.load(f).get(key)
     except (OSError, ValueError, AttributeError):
         return {}
     return got if isinstance(got, dict) else {}
 
 
 RECIPES = _recipes()
+NOTES = _recipes_file("notes")
 # What holds the guards: the agent's own hooks (Claude's seven), or its
 # approval policy and sandbox with the bb-session view and the bb wrapper
 # holding what it has no hook for.
@@ -127,7 +137,7 @@ TABLE = (
           # it an install is refused until the pin moves. It is handed no
           # version: the one asked for is read from the versions folder it
           # leaves (fresh).
-          install=RECIPES.get("claude")),
+          install=RECIPES.get("claude"), notes=NOTES.get("claude")),
     Agent(id="codex", name="ChatGPT", product="Codex CLI", command="codex",
           provider="OpenAI", reported="codex", update_job="codex-update",
           login_job="codex-login", logout_job="codex-logout",
@@ -150,7 +160,7 @@ TABLE = (
           # sha256 GitHub states for it: it lays a package out under
           # ~/.codex with links into it, which no step here could stand in
           # for, and downloads that package by itself.
-          install=RECIPES.get("codex")),
+          install=RECIPES.get("codex"), notes=NOTES.get("codex")),
     Agent(id="copilot", name="Copilot", product="Copilot CLI", command="copilot",
           provider="GitHub", reported="copilot", update_job="copilot-update",
           login_job="copilot-login", logout_job="copilot-logout",
@@ -180,7 +190,7 @@ TABLE = (
           # The program itself, pinned: its release's tarball for each
           # platform, held to the sha256 GitHub states and unpacked into
           # ~/.local/bin, which is all its vendor's installer does with it.
-          install=RECIPES.get("copilot")),
+          install=RECIPES.get("copilot"), notes=NOTES.get("copilot")),
     # Grok Build: xAI's coding agent, checked against its user
     # guide on 25 Oct (xai-org/grok-build, Apache-2.0). Its hooks are
     # Claude's events (PreToolUse, UserPromptSubmit, Stop), its sign-in a
@@ -204,7 +214,7 @@ TABLE = (
           # installer checks none, so the pin is the sha256 of the file as
           # it was when the pin was made. Put where the installer keeps it
           # (~/.grok/downloads) with the command a link to it.
-          install=RECIPES.get("grok")),
+          install=RECIPES.get("grok"), notes=NOTES.get("grok")),
     # Any model: OpenCode, the open agent, pointed at a node's
     # model router (router.py) rather than signed in to anybody: its keys
     # are the router's, handed to a session at its start with the models
@@ -225,7 +235,7 @@ TABLE = (
           # say), puts the program in ~/.opencode/bin whatever it is told
           # (read off the script on 11 Nov), and is asked not to write the
           # account's shell files; the old place goes with a removal.
-          install=RECIPES.get("open")),
+          install=RECIPES.get("open"), notes=NOTES.get("open")),
 )
 
 _BY_ID = {a.id: a for a in TABLE}

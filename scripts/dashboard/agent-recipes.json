@@ -243,5 +243,24 @@
       ],
       "fresh": ""
     }
+  },
+  "notes": {
+    "claude": {
+      "url": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md",
+      "from": "section",
+      "file": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+    },
+    "codex": {
+      "url": "https://github.com/openai/codex/releases/tag/rust-v{version}",
+      "from": "github-release"
+    },
+    "copilot": {
+      "url": "https://github.com/github/copilot-cli/releases/tag/v{version}",
+      "from": "github-release"
+    },
+    "open": {
+      "url": "https://github.com/anomalyco/opencode/releases/tag/v{version}",
+      "from": "github-release"
+    }
   }
 }

@@ -114,10 +114,14 @@
   "update_job": "copilot-update"
  },
  "format": 5,
- "framework": "5.4",
+ "framework": "5.5",
  "label": "Copilot",
  "maker": "GitHub",
  "name": "copilot",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/github/copilot-cli/releases/tag/v{version}"
+ },
  "platforms": [
   "linux/*"
  ],

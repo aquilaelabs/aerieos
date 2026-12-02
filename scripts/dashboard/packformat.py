@@ -1497,6 +1497,14 @@ def history_grows(before, now):
             "and what it said of an earlier version stays as it was written")
 
 
+def same_version(a, b):
+    """Whether two words name one version: alike past what stands before
+    the first digit, since a pin says go1.27.4 or v26.13.1 of what the
+    program itself reports as 1.27.4 and 26.13.1."""
+    a, b = (re.sub(r"^[^0-9]*", "", v) if isinstance(v, str) else "" for v in (a, b))
+    return bool(a) and a == b
+
+
 def history_between(entries, served="", installed="", kept=""):
     """The entries a person updating is shown, newest first: from the one
     whose version is the version served (`served`), down to and not
@@ -1507,13 +1515,13 @@ def history_between(entries, served="", installed="", kept=""):
     a version served that no entry names, nothing is shown."""
     rows = list(entries or [])
     if served:
-        at = next((i for i, e in enumerate(rows) if e.get("version") == served), None)
+        at = next((i for i, e in enumerate(rows) if same_version(e.get("version"), served)), None)
         if at is None:
             return []
         rows = rows[at:]
     out = []
     for e in rows:
-        if installed and e.get("version") == installed:
+        if installed and same_version(e.get("version"), installed):
             break
         out.append(e)
         if kept and e.get("after") == kept:

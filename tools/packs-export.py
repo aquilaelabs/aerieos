@@ -87,6 +87,9 @@ def agent_packs():
              # Who the agent is by: its provider, or its maker where it runs
              # any provider's model.
              "maker": library.AGENT_MAKERS.get(a.id) or a.provider, "framework": "2.1",
+             # Where its maker says what a version changed, for the catalog's
+             # tool to read when it moves the recipe's pin.
+             **({"notes": a.notes} if a.notes else {}),
              "platforms": ["linux/*"], "terms": [],
              # ...with how it is told a command needs no asking, where the
              # table says a way (agents.allow_plan).

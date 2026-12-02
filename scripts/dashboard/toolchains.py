@@ -1087,9 +1087,9 @@ def agent_attention(project_nodes):
     agents, in the toolchain rows' shape so the bell keys and dismisses
     them alike, with Open on the Library for that node. A coding agent a
     pack brings is among them. Each tool says the sessions its update ends
-    there (`sessions`, with their `projects`): a shipped agent's own that
-    run now, and none for a pack's, whose update the node refuses while
-    one runs."""
+    there (`sessions`, with their `projects`): that agent's own that run
+    now, whatever brought it (verb, below, ends a pack agent's as
+    agentcode.update ends a shipped one's)."""
     out = []
     packed = pack_agents()
     for n in nodes.node_list() if nodes else []:
@@ -1107,9 +1107,11 @@ def agent_attention(project_nodes):
             for j in nodes.jobs_for(node_id=n["id"], type="toolchain", active=True, n=20):
                 running |= {str(x) for x in ((j.get("spec") or {}).get("names") or [])}
             rows, _ = last_check(n["id"])
-            tools += [{"name": name, "label": packed[name], "from": r["installed"], "to": r["latest"], "sessions": 0, "projects": []}
-                      for name, r in sorted(rows.items(), key=lambda kv: packed.get(kv[0], kv[0]).lower())
-                      if r["status"] == "update" and name in packed and name not in running]
+            for name, r in sorted(rows.items(), key=lambda kv: packed.get(kv[0], kv[0]).lower()):
+                if r["status"] == "update" and name in packed and name not in running:
+                    ends = agent_running(n["id"], project_nodes, name)
+                    tools.append({"name": name, "label": packed[name], "from": r["installed"], "to": r["latest"],
+                                  "sessions": len(ends), "projects": sorted(set(ends))})
         if tools:
             live = agent_running(n["id"], project_nodes, "claude")
             out.append({"kind": "agents", "node": n["name"], "id": n["id"], "tools": tools,
@@ -2663,7 +2665,18 @@ def verb(action, req, principal):
             names = [n for n in (req.get("names") or []) if n in known]
             if not names:
                 return {"error": "nothing selected"}, 400
+        # A coding agent a pack brings is a coding agent: its sessions on the
+        # node end before its program is replaced or taken away, as a shipped
+        # agent's do, and are said on the answer.
+        ended = []
+        if action in ("install", "remove") and agentcode:
+            for name in names:
+                a = agents.get(name) if name in pack_agents() else None
+                if a:
+                    ended += agentcode.end_sessions(nid, a)
         r = node_job(principal, nid, action, names, driver=field(req, "driver"))
+        if ended and not r.get("error"):
+            r = {**r, "ended": ended}
         return r, (400 if r.get("error") else 200)
     if action == "abort":
         return {"ok": abort_job()}, 200

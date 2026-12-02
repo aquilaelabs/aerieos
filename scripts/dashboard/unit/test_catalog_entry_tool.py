@@ -230,6 +230,26 @@ class Scratch(unittest.TestCase):
         self.assertEqual(got, [{k: v for k, v in e.items() if k != "older"} for e in before["packs"]], "the pin of that format, and nothing else")
         self.assertIsNone(packformat.pin_for(got[0], reads=2), "a build that reads only format 2 is no longer served")
 
+    def test_an_entry_s_history_is_read_at_the_pin_its_index_names(self):
+        self.run_tool("--entry", "packs/aerie/hexkit", "--tier", "aerie")
+        first = self.entry("hexkit")
+        self.assertEqual(toolpacks.history_at(self.url, first["commit"], first["sha256"], first["path"]), [], "an entry that keeps none has none")
+        rows = [{"on": "2026-12-02", "version": "1.5.0", "was": "1.4.0", "notes": "Faster.", "after": first["commit"]}]
+        self.put("packs/aerie/hexkit/history.json", {"history": rows})
+        self.commit("a move, with what it changed")
+        self.run_tool("--entry", "packs/aerie/hexkit")
+        e = self.entry("hexkit")
+        self.assertNotEqual((e["commit"], e["sha256"]), (first["commit"], first["sha256"]), "the folder's sha256 signs its history")
+        self.assertEqual(toolpacks.history_at(self.url, e["commit"], e["sha256"], e["path"]), rows)
+        self.assertEqual(catalogentry.differs(e, self.url), [], "a file beside the manifest changes nothing an entry says")
+        # One that is not what the index vetted, or reads wrong, shows nothing.
+        self.assertEqual(toolpacks.history_at(self.url, e["commit"], "0" * 64, e["path"]), [])
+        self.put("packs/aerie/hexkit/history.json", {"history": [{"version": "1.6.0"}]})
+        self.commit("a history that says no day")
+        self.run_tool("--entry", "packs/aerie/hexkit")
+        bad = self.entry("hexkit")
+        self.assertEqual(toolpacks.history_at(self.url, bad["commit"], bad["sha256"], bad["path"]), [])
+
     def test_what_an_entry_is_is_written_in_one_word_once_asked(self):
         # A pack whose manifest says it is a toolchain (framework 5.5).
         self.put("packs/aerie/zigzag/bbtool.json", {**PACK, "name": "zigzag", "label": "Zigzag", "kind": "toolchain", "framework": "2.5",

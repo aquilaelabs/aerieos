@@ -50,10 +50,14 @@
   "update_job": "opencode-update"
  },
  "format": 5,
- "framework": "5.1",
+ "framework": "5.5",
  "label": "Any model",
  "maker": "Anomaly",
  "name": "open",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/anomalyco/opencode/releases/tag/v{version}"
+ },
  "platforms": [
   "linux/*"
  ],
