@@ -21,9 +21,14 @@ const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches
 
 await section('the page asks the engine to size it to the keyboard', async () => {
   const vp = await page.evaluate(() => document.querySelector('meta[name=viewport]').content);
-  ok(/interactive-widget=resizes-content/.test(vp), `the page's viewport line says so (${vp})`);
+  const reads = ENGINE !== 'webkit';
+  ok(/interactive-widget=resizes-content/.test(vp) === reads,
+     `the page's viewport line says so where the engine reads the key, and nowhere else (${vp})`);
   const term = readFileSync(new globalThis.URL('../terminal.html', import.meta.url), 'utf8');
-  ok(/name="viewport"[^>]*interactive-widget=resizes-content/.test(term), "a terminal in its own window says so too");
+  const line = (term.match(/<meta name="viewport"[^>]*>/) || [''])[0];
+  ok(line && !/interactive-widget/.test(line) && /interactive-widget=resizes-content/.test(term),
+     "a terminal in its own window asks the same way");
+  ok(!page.errors.some(e => /interactive-widget/.test(e)), "no engine says it does not know the key");
   ok(await page.evaluate(() => !document.documentElement.classList.contains('kbup') && !document.documentElement.style.getPropertyValue('--kb')),
      'with no keyboard the page says nothing of one');
 });

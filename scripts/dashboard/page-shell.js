@@ -1060,8 +1060,9 @@ function wireJump(){
 }
 
 // ---- the on-screen keyboard ------------------------------------------------
-// One measure for the whole page. The viewport line asks the engine to size
-// the page to the keyboard (interactive-widget=resizes-content), so the body,
+// One measure for the whole page. The viewport line is made to ask the engine
+// to size the page to the keyboard (interactive-widget=resizes-content, added
+// by kbAsk where the engine reads it), so the body,
 // which is the viewport's height, ends at the keyboard's edge and everything
 // in it lays itself out in the room left: the header stays, the dock is the
 // room between it and the keyboard, a dialog ends above it. Chrome laid the
@@ -1128,7 +1129,17 @@ function kbSettled(){
   }
   if (typeof termFitAll === "function") termFitAll();
 }
+// The key is asked of the engines that read it and of no other: WebKit says in
+// its console, on every page, that it does not know it, and lays its keyboard
+// over the page whatever is asked. No feature says which engine reads it, so
+// this goes by the engine's name; one left out is read off the visual viewport.
+function kbAsk(){
+  const m = document.querySelector('meta[name="viewport"]');
+  if (m && /(Chrome|Chromium|Firefox)\/\d/.test(navigator.userAgent) && !/interactive-widget/.test(m.content))
+    m.content += ", interactive-widget=resizes-content";
+}
 function kbWire(){
+  kbAsk();
   const vv = window.visualViewport;
   if (!vv) return;
   vv.addEventListener("resize", kbRead);
