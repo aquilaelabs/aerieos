@@ -73,6 +73,39 @@ await section("a job that fails shows on Home by itself, through the jobs token"
   ok(true, 'a row on Last jobs opens its job on the Jobs page, brought into view with its log open');
 });
 
+// ---- the tiles' rows are even at every width ---------------------------------
+await section("the tiles' rows are even at every width", async () => {
+  await page.click('#rail [data-rail="home"]');
+  await page.waitForSelector('.doc.on .hometiles .tile', { timeout: 15000 });
+  // Each row of tiles: how many stand on it, and how far it stops short of
+  // the row's own edges.
+  const rows = () => page.$$eval('.doc.on .hometiles > .tile', ts => {
+    const box = ts[0].parentElement.getBoundingClientRect(), by = {};
+    ts.forEach(t => { const r = t.getBoundingClientRect(); (by[Math.round(r.top)] ||= []).push(r); });
+    return Object.keys(by).map(Number).sort((a, b) => a - b).map(k => ({ n: by[k].length,
+      left: Math.round(by[k][0].left - box.left), right: Math.round(box.right - by[k].at(-1).right) }));
+  });
+  const even = rs => rs.every(r => r.left <= 1 && r.right <= 1) && Math.max(...rs.map(r => r.n)) - Math.min(...rs.map(r => r.n)) <= 1;
+  const seen = [];
+  const own = await page.$$eval('.doc.on .hometiles > .tile', ts => ts.length);
+  for (const extra of [0, 1]){
+    for (const width of [1440, 1180, 1040, 940]){
+      await page.setViewportSize({ width, height: 900 });
+      // ...with one more tile than the fixture has, as an install with a
+      // cluster or a backup kept has (put back where a redraw took it).
+      await page.evaluate(want => { const ts = document.querySelector('.doc.on .hometiles');
+        while (ts.children.length < want) ts.append(ts.lastElementChild.cloneNode(true)); }, own + extra);
+      await sleep(150);
+      const rs = await rows();
+      seen.push({ tiles: rs.reduce((a, r) => a + r.n, 0), width, rows: rs.map(r => r.n).join('+'), even: even(rs) });
+    }
+  }
+  ok(seen.every(s => s.even) && seen.some(s => /\+/.test(s.rows)),
+     `every row is across the whole width and no row is more than one tile short of another, at each width and count (${seen.map(s => `${s.tiles}@${s.width}: ${s.rows}${s.even ? '' : ' UNEVEN'}`).join(', ')})`);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => loadHome());
+});
+
 // ---- a tile is a link into its page ----------------------------------------
 await section("a tile is a link into its page", async () => {
   await page.click('#rail [data-rail="home"]');

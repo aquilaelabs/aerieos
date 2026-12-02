@@ -293,7 +293,11 @@ body:has(.modal:not([hidden])) :is(.tourcard,.tourring){display:none}
 /* The time zone: its pick and Apply on a line, what times
    read under it. */
 .uimenu .tzrow{display:flex;gap:6px}
-.uimenu .uimotion{display:flex;align-items:center;gap:var(--field-gap);margin-top:var(--field-gap);
+/* Appearance is one line: dark, light or the system's at its left, and
+   Reduce motion at its right, on the line under it only where the menu is
+   too narrow for both. */
+.uimenu .uilook{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--field-gap) 16px}
+.uimenu .uimotion{display:flex;align-items:center;gap:var(--field-gap);
   min-height:var(--tap);font:var(--f-ui);color:var(--ink)}
 .uimenu .uimotion input{margin:0;flex:0 0 auto}
 .uimenu .tzrow select{flex:1 1 auto;min-width:0}

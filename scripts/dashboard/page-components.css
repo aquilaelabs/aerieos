@@ -1956,6 +1956,32 @@ button:has(> svg:only-child),a.btn:has(> svg:only-child){display:inline-flex;ali
 }
 @media(max-width:900px){ .tiles{grid-template-columns:repeat(2,1fr)}
 }
+/* Home's row of tiles is even at every width: as many rows as its width
+   needs, each with the same number of tiles and each across the whole
+   row, never five and one left over. How many there are (--n) and how
+   many fit on a line (--fit, by the row's own width) give the rows, and
+   the rows give how many stand on each (--cols): six where five fit are
+   three and three. A last row one short shares the row's width. */
+@supports (width: round(up, 1px, 1px)){
+  @media(min-width:901px){
+    .field:has(> .hometiles){container:tilesrow / inline-size}
+    .hometiles{--n:1;--fit:8;--rows:round(up, var(--n) / var(--fit), 1);--cols:round(up, var(--n) / var(--rows), 1);
+      display:flex;flex-wrap:wrap}
+    .hometiles:has(> .tile:nth-child(2)){--n:2} .hometiles:has(> .tile:nth-child(3)){--n:3}
+    .hometiles:has(> .tile:nth-child(4)){--n:4} .hometiles:has(> .tile:nth-child(5)){--n:5}
+    .hometiles:has(> .tile:nth-child(6)){--n:6} .hometiles:has(> .tile:nth-child(7)){--n:7}
+    .hometiles:has(> .tile:nth-child(8)){--n:8} .hometiles:has(> .tile:nth-child(9)){--n:9}
+    .hometiles > .tile{flex:1 1 calc((100% - (var(--cols) - 1) * var(--field-gap)) / var(--cols) - 1px);min-width:0}
+    .hometiles:has(> .tile:only-child) > .tile{flex:0 1 14rem}
+    /* A tile is 9.5rem at the least, with the gap between two. */
+    @container tilesrow (max-width: 81rem){ .hometiles{--fit:7} }
+    @container tilesrow (max-width: 70.5rem){ .hometiles{--fit:6} }
+    @container tilesrow (max-width: 60.5rem){ .hometiles{--fit:5} }
+    @container tilesrow (max-width: 50rem){ .hometiles{--fit:4} }
+    @container tilesrow (max-width: 40rem){ .hometiles{--fit:3} }
+    @container tilesrow (max-width: 29.5rem){ .hometiles{--fit:2} }
+  }
+}
 /* A tile carries a hue (--hue): the scheme's accent unless it says another,
    its state's where it has one (below). Its fill is that hue at the
    lightness and chroma the skin fixes for a tile, lit from its top corner,

@@ -185,11 +185,11 @@ function drawUiMenu(){
   const mode = currentMode();
   drawHTML(el, `<div class="popbar"><b>Preferences</b></div>
     <h4>Appearance</h4><div class="popbody">
-    <div class="pseg modeseg" role="group" aria-label="dark or light">${MODES.map(([id, label]) => `
+    <div class="uilook"><div class="pseg modeseg" role="group" aria-label="dark or light">${MODES.map(([id, label]) => `
       <button type="button" data-mode="${id}" class="${id === mode ? "on" : ""}"
         role="menuitemradio" aria-checked="${id === mode}">${esc(label)}</button>`).join("")}</div>
     <label class="uimotion"><input type="checkbox" id="uiMotion"${document.documentElement.dataset.motion === "reduce" ? " checked" : ""}> Reduce motion${
-      helpIcon("pages switch, menus open and sections fold at once, in every browser you sign in to; off, the page follows what this device asks for")}</label></div>
+      helpIcon("pages switch, menus open and sections fold at once, in every browser you sign in to; off, the page follows what this device asks for")}</label></div></div>
     <h4>Color scheme</h4><div class="popbody">
     <div class="swgrid">${THEMES.map(([id, label]) => `
       <button type="button" class="sw${id === cur ? " on" : ""}" data-theme="${id}"

@@ -1276,6 +1276,8 @@ As built (R218 step 3, 14 Oct): the doctor dot (#bDocDot) sits after the bell in
 
 **The header is a lit band (R321).** From the accent's hue at the mark to what is lit at the buttons (`--bar-band`), over a 2px line of the accent with a soft light under it; its words and its quiet text read on it as on the panel (`test/lit.mjs`).
 
+The gear's menu, Preferences, opens with Appearance on one line (the operator, 2 Dec, to save room): Dark, Light and System at its left and Reduce motion at its right, on the line under it only where the menu is too narrow for both. `test/cards.mjs` holds the two to one line.
+
 ##### the-dashboard/pages
 
 Applies to: scripts/dashboard/page-shell.js, scripts/dashboard/page-docs.js, scripts/dashboard/tab-*.js; page, address, docsurface, route
@@ -1301,6 +1303,8 @@ Five or six tiles across the top (the tiles rule), each a number across the whol
 As built (R218 step 5, 14 Oct): page-home.js and /api/home (home.py). The tiles: nodes online of enrolled and containers running of all (only for an account that reads the Nodes area; a node that does not answer within eight seconds counts as unknown and the tile says "as last seen"), jobs running with the ones failed today (bad) or waiting under it, sessions open (claude_where), updates due (the attention rows, each toolchain behind counted), CI red. A tile opens its page (CI red, the first red space's Git view). Attention is the bell's own rows (needsRows) with Dismiss and Show again; Last jobs opens a job's row on the Jobs page with its log open and marked (openJob). Favorites is this person's favorite spaces, each its name (opening its page), branch, session state and one notice. It reads /api/home whole on open and light (the queue and the node counts, the containers kept) on the jobs token; not on the nodes token, which moves with every check-in and would make Home a poll. It redraws from the poll, painted only when it changed. A fresh browser with no page on show lands on Home.
 
 **A tile's color is its state (R321; the operator, 2 Dec).** Its fill is its hue at the tile's fixed lightness, lit from its top corner, and its number is the hue itself, with a soft glow of it in a dark half. The hue is the accent on every tile, whatever it counts, and a tile whose number is news wears its verdict instead (`--pass`, `--warn`, `--bad`): two tiles that differ in color differ in what they report, never in kind or in place. A tile elsewhere (a container's CPU, memory, network and processes) is the accent's too. `test/lit.mjs` holds that Home's tiles with no state are one hue.
+
+**The tiles' rows are even at every width (the operator, 2 Dec: five across and one left over on a row of its own is uneven).** However many tiles an install has and however wide the page is, they stand in as many rows as the width needs with the same number on each, every row across the whole width: six where five fit are three and three, never five and one. A last row one short shares the row's width, as an odd number does on a phone (the tiles rule). The count and the width decide it in the stylesheet (`.hometiles` in page-components.css: `--n` tiles, `--fit` to a line by the row's own width, `--cols` on each), and `test/home.mjs` measures it at four widths with six tiles and with seven: each row flush to both edges, no row more than one tile short of another.
 
 ##### the-dashboard/notifications
 

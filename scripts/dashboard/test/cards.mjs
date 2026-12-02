@@ -893,6 +893,10 @@ await section("The scheme's other half", async () => {
   // Reduce motion sits beside Dark, Light and System, the account's own and
   // kept as the scheme is: on <html> at once, in this browser, and on
   // the account; every animation then ends where it would have, at once.
+  const look = await page.evaluate(() => { const seg = document.querySelector('#uiMenu .modeseg').getBoundingClientRect(),
+    mo = document.querySelector('#uiMenu .uimotion').getBoundingClientRect();
+    return { same: Math.abs((seg.top + seg.bottom) / 2 - (mo.top + mo.bottom) / 2) <= 2, right: mo.left >= seg.right, menu: Math.round(document.querySelector('#uiMenu').getBoundingClientRect().width) }; });
+  ok(look.same && look.right, `Reduce motion is on the line of Dark, Light and System, at its right (${JSON.stringify(look)})`);
   await page.check('#uiMenu #uiMotion');
   await page.waitForFunction(() => document.documentElement.dataset.motion === 'reduce', null, { timeout: 5000 });
   const still = await page.evaluate(async () => {
