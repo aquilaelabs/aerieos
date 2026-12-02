@@ -136,5 +136,16 @@ class Packs(Case):
         self.assertEqual((len(p["changes"]), p["more"]), (updates.SHOWN_MOST, True))
 
 
+class Rows(unittest.TestCase):
+    def test_a_shipped_row_keeps_where_its_maker_s_notes_are_for_the_link(self):
+        import packformat  # noqa: PLC0415
+        import toolchains  # noqa: PLC0415
+        rows = {r["name"]: r for r in toolchains.load_toolchains()}
+        notes = rows["swift"].get("notes")
+        self.assertEqual(packformat.notes_refused(notes), "")
+        self.assertEqual(packformat.notes_url(notes, "6.4.3"), "https://github.com/swiftlang/swift/releases/tag/swift-6.4.3-RELEASE")
+        self.assertNotIn("notes", rows["dotnet"], "one that names none carries none")
+
+
 if __name__ == "__main__":
     unittest.main()

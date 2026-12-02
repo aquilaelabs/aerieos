@@ -149,6 +149,11 @@ def load_toolchains(packs=()):
             row["maker"] = packformat.maker_of(r)
         if packformat.credits_of(r):
             row["credits"] = packformat.credits_of(r)
+        # Where its maker says what a version changed: the link an update
+        # gives, and what the pin tool reads (packformat.notes_refused).
+        notes = packformat.notes_of(r)
+        if notes and not packformat.notes_refused(notes):
+            row["notes"] = {k: notes[k] for k in ("url", "from", "file") if isinstance(notes.get(k), str)}
         lay = r.get("layout")
         if isinstance(lay, dict):
             row["layout"] = {
