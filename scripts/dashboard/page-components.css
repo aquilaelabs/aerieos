@@ -532,7 +532,7 @@ div.tc{cursor:default}
      looked at, and it bobs: a few pixels, every frame, for as long as the
      toolbar is moving. The header does not move with it, because the header
      is anchored to the top and only a centered thing feels a height change. */
-  height:100dvh;
+  height:calc(100dvh - var(--kb, 0px));   /* less what a keyboard laid over the page covers */
   /* ...and when the box is taller than the viewport, THIS is the scroller.
      Without this, reaching its end hands the scroll on to the page behind,
      which is why a dialog on a phone drags the whole page around under it. */
@@ -1620,6 +1620,12 @@ details.guards>summary{font:var(--f-note);color:var(--note);cursor:pointer;width
 .nbtabs .nbsub>.slmark{bottom:0;height:2px;background:var(--note)}
 .railbar{display:none}
 .railmore{display:none}
+/* A phone's keyboard is up (page-shell.js kbRead): the body ends at its edge,
+   by the engine sizing the page to it or, where it is laid over the page,
+   by giving up what it covers (--kb); and the bottom bar is put away, its
+   row the terminal's or the form's while one is typing. */
+body{height:calc(100% - var(--kb, 0px))}
+html.kbup .railbar,html.kbup .railmore{display:none}
 @media(max-width:900px){
   .rail{display:none}
   .railbar{display:flex;flex:0 0 auto;gap:2px;padding:4px 4px calc(4px + env(safe-area-inset-bottom));

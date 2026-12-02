@@ -1059,6 +1059,85 @@ function wireJump(){
   document.addEventListener("click", e => { if (!e.target.closest(".jump")) list.hidden = true; });
 }
 
+// ---- the on-screen keyboard ------------------------------------------------
+// One measure for the whole page. The viewport line asks the engine to size
+// the page to the keyboard (interactive-widget=resizes-content), so the body,
+// which is the viewport's height, ends at the keyboard's edge and everything
+// in it lays itself out in the room left: the header stays, the dock is the
+// room between it and the keyboard, a dialog ends above it. Chrome laid the
+// keyboard over the page and scrolled the page to the caret, the header and
+// the dock's tabs off the top of the screen. An engine that still lays it
+// over (Safari) is read off the visual viewport: what the keyboard covers is
+// --kb, which the body's height gives up, and the page is held at its top.
+//
+// Whether a keyboard is up is the page's to know either way (kbup on the
+// root, kbUp() to code): the phone's bottom bar is put away while one is,
+// and what is being typed in is brought into view once the keyboard has
+// settled (kbSettled), which is also when a terminal fits its rows, never
+// on each frame of the slide. Only where the pointer is a finger: a window
+// made shorter on a desk is not a keyboard.
+const KB_MIN = 150, KB_SETTLE_MS = 140;
+let kbTall = 0, kbWide = 0, kbOn = false, kbTimer = 0, kbMovedAt = 0;
+function kbUp(){ return kbOn; }
+// Whether the keyboard is still on its way up or down: a fit made now would be made again.
+function kbMoving(){ return Date.now() - kbMovedAt < KB_SETTLE_MS; }
+function kbTyping(el){
+  return !!el && (el.isContentEditable || el.tagName === "TEXTAREA"
+    || (el.tagName === "INPUT" && !/^(checkbox|radio|button|submit|range|color|file)$/.test(el.type)));
+}
+// What is on show of the page, in its own pixels (a pinch is not a keyboard).
+function kbShown(){
+  const vv = window.visualViewport;
+  return vv ? Math.round(vv.height * vv.scale) : innerHeight;
+}
+function kbRead(){
+  const vv = window.visualViewport, root = document.documentElement;
+  if (!vv || !matchMedia("(pointer: coarse)").matches) return;
+  const shown = kbShown();
+  if (innerWidth !== kbWide){ kbWide = innerWidth; kbTall = 0; }
+  // The tallest the page has been at this width is the room with no
+  // keyboard (a browser's own bar coming and going is under KB_MIN); with
+  // nothing typed in, the room there is now is (kbSettled).
+  const typing = kbTyping(document.activeElement);
+  if (shown > kbTall) kbTall = shown;
+  const up = typing && kbTall - shown >= KB_MIN;
+  // Laid over the page: the page is still its whole height under it.
+  const over = up ? Math.max(0, Math.round(innerHeight - shown)) : 0;
+  kbMovedAt = Date.now();
+  if (root.style.getPropertyValue("--kb") !== (over ? over + "px" : "")){
+    if (over) root.style.setProperty("--kb", over + "px"); else root.style.removeProperty("--kb");
+  }
+  if (up !== kbOn){ kbOn = up; root.classList.toggle("kbup", up); }
+  clearTimeout(kbTimer);
+  kbTimer = setTimeout(kbSettled, KB_SETTLE_MS);
+}
+// The keyboard has stopped: the page is held at its top where the keyboard
+// is laid over it, what is typed in is in view with its label, and each
+// terminal on show fits its rows to the room it has now.
+function kbSettled(){
+  const el = document.activeElement;
+  // A window made shorter with nothing typed in (a split screen) is its
+  // room from here, not a keyboard the next field would be taken to have.
+  if (!kbTyping(el)) kbTall = kbShown();
+  if (kbOn && document.documentElement.style.getPropertyValue("--kb") && (scrollX || scrollY)) scrollTo(0, 0);
+  if (kbOn && kbTyping(el) && !el.closest(".xterm")){
+    const row = el.closest(".setrow, .formfield, label") || el;
+    const r = row.getBoundingClientRect(), vv = window.visualViewport;
+    const foot = vv ? vv.offsetTop + vv.height : innerHeight;
+    if (r.bottom > foot - 8 || r.top < 0) (r.height < foot ? row : el).scrollIntoView({block: "nearest"});
+  }
+  if (typeof termFitAll === "function") termFitAll();
+}
+function kbWire(){
+  const vv = window.visualViewport;
+  if (!vv) return;
+  vv.addEventListener("resize", kbRead);
+  vv.addEventListener("scroll", kbRead);
+  addEventListener("focusin", kbRead);
+  addEventListener("focusout", () => setTimeout(kbRead, 0));
+  kbRead();
+}
+
 // ---- the project page's header -----------------------------
 
 // A project is a page: its pane's bar is the header the design names (the

@@ -308,7 +308,7 @@ function termMount(el, t, key){
     }
     term.onResize(({cols, rows}) => termSend(rec, 1, new TextEncoder().encode(JSON.stringify({cols, rows}))));
     // Its box changes size with the pane, the dock and the keyboard.
-    rec.ro = new ResizeObserver(() => termFit(rec));
+    rec.ro = new ResizeObserver(() => termFitSoon(rec));
     rec.ro.observe(el.querySelector(".xhost"));
     termFit(rec);
     termTouch(rec);
@@ -518,6 +518,17 @@ function termSend(rec, kind, body){
 function termFit(rec){
   if (!rec?.fit || rec.gone || !rec.el.isConnected || !rec.el.offsetParent) return;
   try{ rec.fit.fit(); }catch(e){ /* a box with no size yet */ }
+}
+// Its box changed size. While a phone's keyboard is on its way up or down
+// the box changes on every frame, and each fit is a resize sent to the
+// program in the terminal, which draws its screen again: those wait for
+// the keyboard to settle (kbSettled fits every terminal on show then).
+function termFitSoon(rec){
+  if (typeof kbMoving === "function" && kbMoving()) return;
+  termFit(rec);
+}
+function termFitAll(){
+  for (const rec of TERMS.values()) termFit(rec);
 }
 
 // Open (or open again) the tab's socket. A reconnect re-attaches the tmux

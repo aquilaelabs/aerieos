@@ -269,6 +269,8 @@ function bootMoreMenus(){
   document.addEventListener("pointerup", chipsUp);
   window.addEventListener("resize", () => chipsEdges());
   addEventListener("resize", floatSoon);
+  // A phone's keyboard coming and going (page-shell.js).
+  kbWire();
 }
 
 // ---- panes -----------------------------------------------------------
