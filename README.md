@@ -9,6 +9,14 @@
 </p>
 
 <p align="center">
+  <a href="https://aerieos.org">aerieos.org</a> ·
+  <a href="docs/install.md">Install</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="docs/features.md">Features</a> ·
+  <a href="https://github.com/aquilaelabs/aerieos-catalog">Catalog</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/aquilaelabs/aerieos/actions/workflows/build-image.yml"><img src="https://github.com/aquilaelabs/aerieos/actions/workflows/build-image.yml/badge.svg" alt="build image"></a>
   <a href="https://github.com/aquilaelabs/aerieos/actions/workflows/dashboard.yml"><img src="https://github.com/aquilaelabs/aerieos/actions/workflows/dashboard.yml/badge.svg" alt="dashboard tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache 2.0 license"></a>
@@ -106,6 +114,16 @@ open for 15 minutes after AerieOS starts, so nobody else on your network can
 claim it first. The dashboard walks you through
 the rest: a machine for the agents, an agent on it, and your first space.
 Every option is in [the install guide](docs/install.md).
+
+## Build on it
+
+What the Library offers is made of entries anyone can write: a tool pack, a
+coding agent or a Docker app.
+
+- [Write a tool pack](docs/tool-packs.md) and try it on your own install: the
+  Library's **Add your own** reads it and shows what it would fetch and run
+- [Submit it to the catalog](docs/submitting.md), with a worked example of each kind
+- [The vetted catalog](https://github.com/aquilaelabs/aerieos-catalog): every entry pinned and signed
 
 ## Learn more
 
