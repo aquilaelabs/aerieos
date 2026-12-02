@@ -173,6 +173,18 @@ def _save(d):
         pass
 
 
+def grants_stamp():
+    """A short text that moves when what any account may see moves: each
+    account's role, its roles of your own and its spaces. Never with a
+    sign-in, which writes the same store (an account's `seen`): whatever
+    keeps an answer for an account while its rights stand asks this, not the
+    file's time."""
+    rows = sorted((str(u.get("uid", "")), str(u.get("role", "user")), sorted(map(str, u.get("roles") or [])),
+                   sorted(map(str, u.get("projects") or [])))
+                  for u in load()["users"].values() if isinstance(u, dict))
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:16]
+
+
 def all_users():
     """Every account, without the hashes. What a listing is allowed to see."""
     out = []

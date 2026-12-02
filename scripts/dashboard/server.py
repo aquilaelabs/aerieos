@@ -15882,10 +15882,11 @@ def wire():
     give(forgerelease, files_setting=lambda p: (prefs.get(p).get("files_table", True), prefs.get(p).get("files") or []))
     forgerelease.configure(state=STATE, workspace=WORKSPACE, write_json_fn=write_json)
     # What an account was last answered is its to be handed only while who may
-    # see what is as it was then: the accounts, the roles and the spaces' owners.
+    # see what is as it was then: each account's rights (not the accounts'
+    # file, which a sign-in writes), the roles and the spaces' owners.
     lastread.configure(state=STATE, write_json_fn=write_json,
-                       stamp=lambda: "/".join(str(_mtime(STATE / f)) for f in
-                                              ("users.json", "roles.json", "project-owners.json", "invites.json")))
+                       stamp=lambda: users.grants_stamp() + "/" + "/".join(
+                           str(_mtime(STATE / f)) for f in ("roles.json", "project-owners.json", "invites.json")))
     give(releasesign, ask_release_sign=phone.ask_release_sign, owner_of=membership.owner_of, owner_name=membership.owner_name)
     releasesign.configure(state=STATE, workspace=WORKSPACE, write_json_fn=write_json,
                           projects=lambda: sorted(d.name for d in WORKSPACE.iterdir()

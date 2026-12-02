@@ -285,6 +285,11 @@ function getLast(path, again, {slow = false, asking = null} = {}){
   if (lastFlying.has(path)) return lastFlying.get(path);
   const first = !lastAsked.has(path), k = first && lastTake(path);
   lastAsked.add(path);
+  // The controller's last is asked first where it will be: a view that
+  // opens on several slow reads at once fills the browser's connections,
+  // and a last asked after them waited its turn behind the reads it was to
+  // stand in for.
+  const theirs = !k && slow && first ? getJSON("/api/last?path=" + encodeURIComponent(path)) : null;
   const real = getJSON(path).then(j => { lastKeep(path, j); return j; });
   let shownAt = 0;
   if (asking){
@@ -302,12 +307,11 @@ function getLast(path, again, {slow = false, asking = null} = {}){
     return {...j, last_at: at};
   };
   if (k) return Promise.resolve(behind(k.j, k.at));
-  if (!slow || !first) return real;
+  if (!theirs) return real;
   // Nothing kept by this tab: the controller's, if it lands before the read does.
   const never = new Promise(() => {});
-  const theirs = getJSON("/api/last?path=" + encodeURIComponent(path))
-    .then(l => (l && l.j && typeof l.j === "object" && !Array.isArray(l.j)) ? l : never, () => never);
-  return Promise.race([real.then(j => ({j})), theirs.then(l => ({l}))]).then(w => w.l ? behind(w.l.j, w.l.at) : w.j);
+  const last = theirs.then(l => (l && l.j && typeof l.j === "object" && !Array.isArray(l.j)) ? l : never, () => never);
+  return Promise.race([real.then(j => ({j})), last.then(l => ({l}))]).then(w => w.l ? behind(w.l.j, w.l.at) : w.j);
 }
 async function answerOf(req, opts){
   let r;

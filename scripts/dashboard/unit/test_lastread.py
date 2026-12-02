@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import lastread  # noqa: E402
@@ -72,6 +73,41 @@ class LastRead(unittest.TestCase):
             (self.tmp / "lastread.json").write_text(text)
             self.conf()
             self.assertEqual(lastread.take("u1", "/api/x"), ({}, 200), text)
+
+
+class TheStampOfWhoMaySeeWhat(unittest.TestCase):
+    """users.grants_stamp is what server.py stamps a kept answer with: it
+    moves with an account's rights and never with a sign-in, which writes
+    the same store."""
+
+    def setUp(self):
+        import users
+        self.users = users
+        self.rows = {"ann": {"uid": "u_1", "role": "owner", "roles": [], "projects": [], "seen": 0},
+                     "bo": {"uid": "u_2", "role": "user", "roles": ["builder"], "projects": ["alpha"], "seen": 0}}
+        patch = mock.patch.object(users, "load", lambda: {"users": self.rows})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_sign_in_does_not_move_it(self):
+        before = self.users.grants_stamp()
+        self.rows["bo"]["seen"] = 1_800_000_000
+        self.rows["bo"]["prefs"] = {"theme": "moss"}
+        self.assertEqual(self.users.grants_stamp(), before)
+
+    def test_a_role_a_space_or_an_account_does(self):
+        seen = {self.users.grants_stamp()}
+        self.rows["bo"]["role"] = "admin"
+        seen.add(self.users.grants_stamp())
+        self.rows["bo"]["projects"] = ["alpha", "beta"]
+        seen.add(self.users.grants_stamp())
+        self.rows["bo"]["roles"] = []
+        seen.add(self.users.grants_stamp())
+        self.rows["cy"] = {"uid": "u_3", "role": "user", "roles": [], "projects": []}
+        seen.add(self.users.grants_stamp())
+        del self.rows["ann"]
+        seen.add(self.users.grants_stamp())
+        self.assertEqual(len(seen), 6)
 
 
 if __name__ == "__main__":
