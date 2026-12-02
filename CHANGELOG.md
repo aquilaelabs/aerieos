@@ -8,6 +8,7 @@
 - Copilot CLI's page on Installed says why it still asks before each aerie command: its own rules can allow aerie only as a whole, which would let aerie run through unasked, so it is handed none; its prompt's own choice to stop asking for a space is yours to press (f5eddff)
 - A page shows what it last read at once after a reload, an update's reload included, where it used to sit on placeholders until its slowest read answered: Containers, VMs, the Library, Installed, nginx, a space's Git and Artifacts views, Jobs, Storage, Users, Roles and Schedules; the fresh answer replaces it when it comes. What is kept is the signed-in account's, in that browser tab alone, and is cleared at Sign out and on the sign-in page (666d67c)
 - Containers, a space's Git view and its version also come up at once in a browser tab that has read nothing yet, from what the controller last answered that account, and a read still unanswered after four seconds says what it is asking and of which node in place of a silent placeholder (1d3f11b)
+- The page is lit and carries color where it read flat: a glow of the scheme's two colors behind each page, a lit edge and a shadow on every card, headings and the header as bands of the scheme's colors, Home's tiles and every state's pill filled with their own color, the rail's pictures in color. In all twelve schemes, dark and light, with every word on a tinted surface measured at AA; asking the system for more contrast turns it plain (81814a9)
 
 ### Fixed
 
