@@ -18,6 +18,7 @@
 - Typing on a phone: the page is sized to the on-screen keyboard, so in the dock's terminal the header and the tabs stay on the screen, the terminal fits the room above the keyboard with its key row on the keyboard's edge, the bottom bar is put away while you type, and a dialog and the chat's box end at the keyboard. Chrome on Android used to lay the keyboard over the page and scroll the top of it away (51c8241)
 - Updating a coding agent that came as a pack ends its sessions on the machine first, as updating one AerieOS ships does, and a pack whose catalog pin moved is one Software update in the place of a separate Manifest update. (bcc3b91)
 - Update on a container's row, on nginx's own page and on the Scanners' opens the same dialog, saying what is pulled and what is down meanwhile. (fb82914)
+- Home's tiles stand in even rows at every width, never five across and one left over, and Reduce motion sits beside Dark, Light and System in the gear's menu. (86a5c3a)
 
 ### Fixed
 
