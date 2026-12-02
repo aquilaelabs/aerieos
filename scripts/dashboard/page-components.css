@@ -1591,15 +1591,12 @@ details.guards>summary{font:var(--f-note);color:var(--note);cursor:pointer;width
 @media(min-width:1280px){ .rail .ritem .rlbl{display:block} .rail .ritem{min-height:52px}
 }
 .ritem:hover{background:var(--btn-hi);color:var(--ink)}
-/* The rail's pictures carry the scheme's hues, three in turn (the accent,
-   the second color, what is lit), each of which the scheme holds at AA on
-   the page; the group one is in is filled, as every chosen control is. */
-:is(.rail,.railbar) .ritem svg{color:var(--accent)}
-:is(.rail,.railbar) .ritem:nth-child(3n+2) svg{color:var(--note)}
-:is(.rail,.railbar) .ritem:nth-child(3n) svg{color:var(--lit)}
+/* Color on the rail says one thing, where one is: every picture is its
+   item's own quiet voice, and the group one is in is filled, as every
+   chosen control is. A picture colored for its place in the list said
+   nothing, and a color that says nothing costs the ones that do. */
 .ritem.on{color:var(--on-fill);background:var(--accent-deep)}
 .rail .ritem.on{box-shadow:var(--lit-glow)}
-.rail .ritem.on svg{color:var(--on-fill)}
 .rail .ritem.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;
   border-radius:0 2px 2px 0;background:var(--accent)}
 .ritem:focus-visible{outline:2px solid var(--accent-mid);outline-offset:-2px}
@@ -1951,7 +1948,8 @@ button:has(> svg:only-child),a.btn:has(> svg:only-child){display:inline-flex;ali
    its state's where it has one (below). Its fill is that hue at the
    lightness and chroma the skin fixes for a tile, lit from its top corner,
    and its number is the hue itself, which every scheme holds at AA on the
-   panel and the page. Home's tiles take theirs by what each counts. */
+   panel and the page. A tile's color is its state and nothing else: two
+   tiles that differ in color differ in what they report. */
 .tile{--hue:var(--accent);background:color-mix(in srgb, var(--hue) 12%, var(--sunk));
   border:var(--hair) solid color-mix(in srgb, var(--hue) 40%, var(--line));border-radius:var(--r-control);
   padding:12px 16px;min-width:0;display:flex;flex-direction:column;gap:4px;box-shadow:var(--card-shadow)}
@@ -1964,9 +1962,6 @@ button:has(> svg:only-child),a.btn:has(> svg:only-child){display:inline-flex;ali
   text-shadow:var(--stat-glow) color-mix(in srgb, var(--hue) 45%, transparent);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tile:is(.ok){--hue:var(--pass)} .tile.warn{--hue:var(--warn)} .tile.bad{--hue:var(--bad)}
-.hometiles .tile:is([data-htile="containers"],[data-htile="updates"]){--hue:var(--note)}
-.hometiles .tile:is([data-htile="jobs"],[data-htile="ci"]){--hue:var(--purple)}
-.hometiles .tile:is(.ok){--hue:var(--pass)} .hometiles .tile.warn{--hue:var(--warn)} .hometiles .tile.bad{--hue:var(--bad)}
 .tile .tv .tu{font:var(--f-ui);color:var(--dim);margin-left:4px}
 .tile .tl{font:var(--f-note);color:var(--dim)}
 .tile .ts{font:var(--f-note);color:var(--dim);opacity:.85}

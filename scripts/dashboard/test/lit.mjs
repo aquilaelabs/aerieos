@@ -102,13 +102,37 @@ await section('the surfaces wear them', async () => {
     const stack = document.querySelector('.pane .stack:has(> .doc.on)'), header = document.querySelector('header');
     return { tile: cs(tile).backgroundImage.includes('gradient'), number: cs(tv).color !== cs(document.body).color,
       head: !!head && cs(head).backgroundImage.includes('gradient'), sheet: cs(stack).backgroundImage.includes('radial-gradient'),
-      header: cs(header).backgroundImage.includes('gradient'), rail: cs(document.querySelector('.rail .ritem:not(.on) svg')).color !== cs(document.querySelector('.rail .ritem:not(.on)')).color };
+      header: cs(header).backgroundImage.includes('gradient') };
   });
   ok(got.sheet, "the page's sheet carries its glow");
   ok(got.header, 'the header is a band');
   ok(got.head, "a card's heading is a band");
   ok(got.tile && got.number, `a tile is filled with its hue and its number wears it (${JSON.stringify(got)})`);
-  ok(got.rail, "the rail's pictures carry color");
+});
+
+// A color that differs says something differs: nothing is colored for its
+// place in a list or for what kind of thing it counts.
+await section('a color says a state or where one is, never a place in a list', async () => {
+  // At rest: the item just left fades back to the quiet voice, and a
+  // pointer over one lights it.
+  await page.mouse.move(640, 500);
+  await page.waitForFunction(() => new Set([...document.querySelectorAll('.rail .ritem:not(.on) svg')].map(s => getComputedStyle(s).color)).size === 1,
+                             null, { timeout: 5000 }).catch(() => {});
+  const got = await page.evaluate(() => {
+    const cs = e => getComputedStyle(e);
+    const rest = [...document.querySelectorAll('.rail .ritem:not(.on)')], on = document.querySelector('.rail .ritem.on');
+    const plain = [...document.querySelectorAll('.hometiles .tile:not(.ok):not(.warn):not(.bad)')];
+    const said = [...document.querySelectorAll('.hometiles .tile:is(.ok,.warn,.bad)')];
+    return { rail: [...new Set(rest.map(i => cs(i.querySelector('svg')).color))], n: rest.length,
+      quiet: rest.every(i => cs(i.querySelector('svg')).color === cs(i).color),
+      on: !!on && cs(on).backgroundColor !== cs(rest[0]).backgroundColor && cs(on.querySelector('svg')).color === cs(on).color,
+      tiles: [...new Set(plain.map(t => cs(t.querySelector('.tv')).color))], plain: plain.length,
+      states: said.map(t => [t.className.match(/\b(ok|warn|bad)\b/)[1], cs(t.querySelector('.tv')).color]) };
+  });
+  ok(got.n > 3 && got.rail.length === 1 && got.quiet, `every rail picture not chosen is one color, its item's own quiet voice (${got.n} items: ${got.rail.join(', ')})`);
+  ok(got.on, 'and the group one is in is the one filled');
+  ok(got.plain > 1 && got.tiles.length === 1, `Home's tiles that report no state are all one hue, whatever each counts (${got.plain} tiles: ${got.tiles.join(', ')})`);
+  ok(got.states.every(([, c]) => c !== got.tiles[0]), `and one that reports a state wears that state's (${got.states.map(s => s.join(' ')).join('; ') || 'none on show'})`);
 });
 
 await done(browser);
