@@ -23,11 +23,15 @@
 // notebook picture opens (the first one shown otherwise), README_SHOT_VIEW
 // the view it opens on (roadmap otherwise), README_SHOT_OPEN the number of a
 // roadmap item to show unfolded, with its steps.
+// README_SHOT_HOST is the host the terminal picture's prompt names (the
+// compose file's own, aerie-workshop, otherwise).
 import { createRequire } from 'node:module';
 // require, not import: ESM resolution ignores NODE_PATH (test/lib.mjs).
 const { chromium } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.README_SHOT_URL, [USER, PASS] = (process.env.README_SHOT_AUTH || ':').split(':');
 const OUT = process.argv[2];
+// The host a terminal's prompt names in a picture: the compose file's own.
+const HOST = /^[a-z0-9-]{1,40}$/.test(process.env.README_SHOT_HOST || '') ? process.env.README_SHOT_HOST : 'aerie-workshop';
 const SHOW = process.env.README_SHOT_PROJECTS ? process.env.README_SHOT_PROJECTS.split(',').map(x => x.trim()) : null;
 if (!BASE || !USER || !OUT){
   console.error('usage: README_SHOT_URL=... README_SHOT_AUTH=user:password node tools/readme-shots.mjs DIR');
@@ -150,11 +154,21 @@ const shell = async (page, tidy) => {
   const input = page.locator('.xterm-helper-textarea').first();
   if (input && tidy && await input.count()){
     await input.focus();
-    await page.keyboard.type('clear', { delay: 20 }); await page.keyboard.press('Enter');
+    // The prompt names the host an install's own compose file gives it,
+    // never the instance's: kept aside first and put back by unshell.
+    await page.keyboard.type(`BB_SHOT_PS1=$PS1; PS1='\\[\\e[1;32m\\]\\u@${HOST}\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ '; clear`, { delay: 5 });
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(600);
     await page.keyboard.type(tidy, { delay: 15 }); await page.keyboard.press('Enter');
     await page.waitForTimeout(1500);
+    return true;
   }
+  return false;
+};
+// ...and the shell as it was found, for one that was the account's own.
+const unshell = async page => {
+  await page.keyboard.type('PS1=$BB_SHOT_PS1; unset BB_SHOT_PS1; clear', { delay: 5 }); await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
 };
 // A document tab opened in the left pane, given time for its first fetch.
 const tab = async (page, open, settle = 4000) => {
@@ -211,7 +225,8 @@ if (process.env.README_SHOT_SCREEN){
 { const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'dash');
   await page.waitForTimeout(1200); await shoot(page, 'phone-dashboard.png'); await ctx.close(); }
 { const { ctx, page, opened } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, 'terminal');
-  await shell(page, 'ls /workspace/droid'); await shoot(page, 'phone-terminal.png');
+  const typed = await shell(page, 'ls /workspace/droid'); await shoot(page, 'phone-terminal.png');
+  if (typed && !opened) await unshell(page);
   if (opened) await page.evaluate(async () => { const t = tabs.find(x => x.kind === 'term'); if (t) await endSession(sessionOf(t.arg)); });
   await ctx.close(); }
 await browser.close();
