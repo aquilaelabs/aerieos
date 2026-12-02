@@ -61,7 +61,7 @@ function nbGitView({$, nb, project}){
     try{
       // What it last read, at once after a reload: a view with seven changed
       // files sat on seven placeholders for as long as its slowest diff took.
-      const j = await getLast(url, () => keptLoad(kind, d, sel, id, url, render));
+      const j = await getLast(url, () => keptLoad(kind, d, sel, id, url, render), {slow: kind === "file"});
       html = j.error ? `<div class="hint bad">${esc(j.error)}</div>` : render(j);
       ok = !j.error;
     }catch(e){ html = `<div class="hint bad">${esc(String(e))}</div>`; }

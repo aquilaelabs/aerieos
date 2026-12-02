@@ -8829,6 +8829,11 @@ class Handler(BaseHTTPRequestHandler):
             # has read nothing yet (lastread).
             if not (q.get("sha", [""])[0] or q.get("path", [""])[0] or q.get("branch", [""])[0]):
                 lastread.keep(users.uid_of(self._who()), urllib.parse.unquote(self.path), body)
+        elif (isinstance(body, dict) and not body.get("error") and q.get("what", [""])[0] == "diff"
+              and q.get("path", [""])[0] and not q.get("sha", [""])[0]):
+            # ...and each changed file's diff, which the view opens with and
+            # which is one more git over the tree apiece.
+            lastread.keep(users.uid_of(self._who()), urllib.parse.unquote(self.path), body)
         return self._result(body)
 
     def _get_last(self):

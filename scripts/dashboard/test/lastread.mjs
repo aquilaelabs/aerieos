@@ -114,6 +114,14 @@ await section('a tab that has read nothing is handed what the controller last an
   }, path);
   ok(!left.error && left.last === left.read && left.at > 0 && left.commits, `a space's Git read is left as the account's last answer (${JSON.stringify(left)})`);
   ok(left.none === '{}', `an address nobody read answers nothing (${left.none})`);
+  // A changed file's diff is one more git over the tree: left too, and a commit's own (it never changes) is not.
+  const diff = await page.evaluate(async () => {
+    const p = '/api/git?project=alpha&what=diff&path=README.md';
+    const j = await getJSON(p);
+    const l = await getJSON('/api/last?path=' + encodeURIComponent(p));
+    return { error: j.error || '', kept: 'diff' in (l?.j || {}), same: l?.j?.diff === j.diff };
+  });
+  ok(diff.error ? !diff.kept : diff.kept && diff.same, `a file's diff is left as the account's last answer, an error never (${JSON.stringify(diff)})`);
   // A new page's life with nothing in the tab, and the read held three seconds.
   await page.evaluate(() => lastForget());
   await page.reload();
