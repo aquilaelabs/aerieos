@@ -29,10 +29,12 @@ async function updatePlan(node, r){
   }catch(e){ return {error: "what this update is could not be read: " + failWords(e)}; }
 }
 
-// A day as a history entry says it (2026-12-02), in a few words.
+// A day as a history entry says it (2026-12-02), in a few words, through
+// the page's one way of showing a time; read at its noon, so a person's own
+// time zone names the same day.
 function updateDay(on){
-  const d = new Date(`${on}T00:00:00Z`);
-  return Number.isNaN(+d) ? String(on || "") : d.toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
+  const t = Date.parse(`${on}T12:00:00Z`);
+  return Number.isNaN(t) ? String(on || "") : fmtTime(t, {day: "numeric", month: "short", year: "numeric"});
 }
 
 // One entry of what changed: the version and its day, what whoever moved
