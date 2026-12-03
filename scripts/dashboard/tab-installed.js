@@ -173,7 +173,10 @@ function instAboutLines(r){
     if (r.error) lines.push(`<span class="sub bad">${esc(r.error)}</span>`);
     // Why it is told nothing about the aerie verbs, in its manifest's own sentence.
     if (r.asks) lines.push(`<span class="sub">${esc(r.asks)}</span>`);
-    if (r.agent === "open"){
+    // Where what starts and guards it comes from, said only when it is not
+    // this release's own: the vetted catalog's newer adapter in its place.
+    if (a?.adapter === "catalog") lines.push(`<span class="sub">How it is started, guarded and signed in is the vetted catalog's, newer than this release's (revision ${esc(String(a.rev || ""))}).</span>`);
+    if (a?.model_from === "router"){
       const rt = (inst?.rows || []).find(x => x.kind === "service" && x.service === "router");
       lines.push(rt?.installed ? `<span class="sub">Runs through the model router on this node${(rt.status?.models || []).length ? `, ${rt.status.models.filter(m => !m.wild).length} models known` : ""}.</span>`
         : `<span class="sub warn">Needs the model router on this node: under Services on the Installed page.</span>`);

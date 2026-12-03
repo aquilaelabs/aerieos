@@ -575,7 +575,9 @@ def page_rows():
                # The census key a node reports its version under.
                "reported": a.reported,
                # Where Start's models are read, and the keys this account's kept pick is under.
-               "model_from": a.model_from if a.model_from in MODEL_FROM else "list", "kept": list(kept_keys(a))}
+               "model_from": a.model_from if a.model_from in MODEL_FROM else "list", "kept": list(kept_keys(a)),
+               # Whose its adapter is where it is not this release's own row's, and its revision.
+               "adapter": a.adapter_from, "rev": a.rev}
         says = a.page or {}
         guards = str(says.get("guards") or "")
         if a.pack and not guards:
