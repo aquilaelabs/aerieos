@@ -21,6 +21,8 @@
 - Home's tiles stand in even rows at every width, never five across and one left over, and Reduce motion sits beside Dark, Light and System in the gear's menu. (86a5c3a)
 - Start, Resume, Restart and End work the same way for every coding agent, by the same presses, and a new space's first-session dialog names the agent it starts. (6ab39cd)
 - The coding agents AerieOS ships are rows of data, one file: a model list, a flag or a hook's name is corrected there, and the page, the server, the session's guard and its launcher name no agent. (a58fc51)
+- A space's settings can switch off any coding agent, the first included, as long as one stays on: the last one ticked is held and says so, and Start opens the first agent left on. (2586f20)
+- No coding agent starts without its guards: where an agent's hooks or settings cannot be written its session is refused with the reason in its tab, where some agents used to start with a warning. (7e75154)
 
 ### Fixed
 
@@ -30,6 +32,8 @@
 - A coding agent the page does not sign in (Any model, or a pack's agent that signs in in its own terminal) could not be started on a node: Start said it was not signed in there and offered a sign-in that did not exist. (6ab39cd)
 - A node's line of coding agents left out one whose program is not called by its id, so Any model was never listed where it was installed. (6ab39cd)
 - aerie tidy in a ChatGPT, Copilot, Grok or Any model session found nothing a tool call had left running in the background: it knew only one agent's program. (40aef67)
+- A session refused with a reason (not signed in on the node, an agent not installed) also said its terminal had ended before it started, at an unknown line. (04eabe1)
+- On a phone, a press that opens an installed thing's page at one section (Sign in from Start, a card's Configure) left that section folded. (e4a5e7e)
 
 ## 0.9.0-dev.6752: 2026-12-01
 
