@@ -18,9 +18,11 @@ import os
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 
 import packformat
+import seams
 
 STATE = None
 mirror_index = None      # catalogmirror.index: the imported mirror's index, for when the catalog does not answer
@@ -490,12 +492,29 @@ def _kept(base=None):
         return None
 
 
+OFFLINE = "a test world asks no catalog over the network"
+
+
+def _here(base):
+    """Whether a catalog's address is on this machine."""
+    try:
+        return (urllib.parse.urlsplit(base).hostname or "") in ("127.0.0.1", "localhost", "::1")
+    except ValueError:
+        return False
+
+
 def fetch(url=None, opener=None):
     """The index from the catalog, verified, kept and answered: {index}
     or {error, index: the one kept before, if any}. One made before the
     one kept is refused as a wrong signature is (older). `opener(url)`
     returns bytes, for a test to stand in for the network."""
     base = (url or DEFAULT_URL).rstrip("/") + "/"
+    # A test world's result must not move with what the catalog holds that
+    # day: there (the seam BB_CATALOG_OFFLINE, read in the source tree
+    # alone) only a catalog on this machine is asked, and any other address
+    # answers as one that is down, with what is kept.
+    if not opener and seams.get("BB_CATALOG_OFFLINE") == "1" and not _here(base):
+        return {"error": f"the catalog did not answer: {OFFLINE}", "index": _fallback(base)}
     get = opener or (lambda u: urllib.request.urlopen(u, timeout=20).read(MAX_BYTES + 1))
     try:
         data = get(base + "index.json")

@@ -34,6 +34,8 @@ SEAMS = {
     "BB_RELEASE_SIGNERS": "who may sign a release's files: another file than the shipped config/release-signers",
     "BB_APPS_RELEASES_URL": "where AerieOS's releases are asked for, GitHub's API in an install's place",
     "BB_WENT_BACK": "the line a bare-metal update that went back leaves for the controller (count.py), in /etc/aerieos-controller/went-back's place",
+    "BB_CATALOG_OFFLINE": "the vetted catalog asked nowhere but on this machine (catalogindex.py): a test world reads the index kept in its "
+                          "state, or one a suite serves itself, never the network's",
     "BB_COUNT_URL": "where an install's count is asked (count.py), AerieOS's site in an install's place; unset, the source tree counts nowhere",
     "BB_IMAGE_DIGESTS_FILE": "the digests a registry would answer for an image, read from a file",
     "BB_DOCKER_BIN": "the docker program a dev instance and a container run with",

@@ -1082,6 +1082,12 @@ echo '{"delta": {"by": "u_0000aaaa", "admin": true}}' > "$S/state/locked-project
 # a pin in a catalog that is made up (catalog-apps.json), every image by
 # its digest. A suite that wants another writes it beside them.
 cp "$HERE/catalog-apps.json" "$S/state/sideapps.json"
+# The world's vetted catalog: an index kept in its state, read a moment
+# ago and holding nothing, and no catalog asked over the network (the seam
+# BB_CATALOG_OFFLINE below). A run's result then never moves with what the
+# real catalog holds that day; a suite that wants an entry writes this file
+# with it, as the Library keeps what it last read.
+printf '{"fetched_at": %s, "generated": "%s", "packs": []}\n' "$(date +%s)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$S/state/catalog-index.json"
 # alpha may push, on the deploy key its remote uses. Stated here rather than
 # left to a migration: the one-off that used to grant this on first boot went
 # at 0.5.0, and a fixture that leans on a migration is a fixture that breaks
@@ -1871,7 +1877,7 @@ rm -rf "$S/agentsrc"; cp -r "$DASH/../agent" "$S/agentsrc"
     BB_SERVICE_IMAGES_FILE="$S/service-images.json" BB_NGINX_CHECK_DELAY=3600 \
     BB_APPS_RELEASES_URL="file://$S/releases.json" BB_APPS_BOOT_DELAY=3600 \
     BB_RELEASE_SIGNERS="$S/release-signers" \
-    BB_TOOLPACKS_FILE_URLS=1 \
+    BB_TOOLPACKS_FILE_URLS=1 BB_CATALOG_OFFLINE=1 \
     BB_IMAGE_DIGESTS_FILE="$S/image-digests.json" BB_IMAGE_CHECK_DELAY=3600 \
     BUILDERBOT_IDLE_UNIT=1 \
     BB_COMPAT_SWEEP=1 \

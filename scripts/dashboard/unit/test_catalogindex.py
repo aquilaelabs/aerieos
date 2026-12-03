@@ -291,6 +291,29 @@ class Index(unittest.TestCase):
         self.assertIsNone(r5["index"])
         self.assertEqual(len(catalogindex.index("https://catalog.example/", opener=down)["index"]["packs"]), 1)
 
+    def test_a_test_world_asks_no_catalog_but_one_on_its_own_machine(self):
+        kept = {"packs": [dict(ENTRY)], "fetched_at": 0}
+        json.dump(kept, open(os.path.join(self.d, "catalog-index.json"), "w"))
+        asked = []
+
+        def urlopen(u, timeout=0):
+            asked.append(u)
+            raise OSError("nobody home")
+        with mock.patch.object(catalogindex.urllib.request, "urlopen", urlopen):
+            with mock.patch.dict(os.environ, {"BB_CATALOG_OFFLINE": "1"}):
+                for url in (None, "https://example.com/catalog/", "http://192.0.2.1/c/"):
+                    got = catalogindex.fetch(url)
+                    self.assertEqual((got["error"], got["index"]["packs"][0]["name"]), ("the catalog did not answer: " + catalogindex.OFFLINE, "ghidra"), url)
+                self.assertEqual(asked, [], "nothing went out")
+                # One a suite serves itself is asked as ever, and so is a reader handed in.
+                self.assertIn("nobody home", catalogindex.fetch("http://127.0.0.1:9/")["error"])
+                self.assertEqual(asked, ["http://127.0.0.1:9/index.json"])
+                self.assertIn("handed", catalogindex.fetch("https://example.com/catalog/", lambda u: (_ for _ in ()).throw(OSError("handed")))["error"])
+            # Without the seam the catalog is asked.
+            os.environ.pop("BB_CATALOG_OFFLINE", None)
+            self.assertIn("nobody home", catalogindex.fetch("https://example.com/catalog/")["error"])
+            self.assertEqual(len(asked), 2)
+
     def test_the_index_as_last_read_is_answered_without_asking(self):
         # What a press on Update reads: never the network.
         self.assertIsNone(catalogindex.known("https://catalog.example/"))
