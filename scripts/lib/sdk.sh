@@ -2191,14 +2191,17 @@ sdk_wall() {
     local -a ask=(--own "$real")
     for h in "${hide[@]}"; do ask+=(--hide "$h"); done
     [ -z "$keep" ] || ask+=(--keep-net)
+    local why="no bb-netcut that makes one for this account"
     # shellcheck disable=SC2016  # for the sh the helper starts
     if [ -n "$su" ] && [ -n "$sh" ] && [ -n "$real" ] && [ -x "$SDK_NETCUT_BIN" ] \
-            && "$su" -n "$SDK_NETCUT_BIN" "${ask[@]}" -- sh -c '[ "${BB_NETCUT_WALL:-}" = walled ]' 2>/dev/null; then
+            && { why="$("$su" -n "$SDK_NETCUT_BIN" "${ask[@]}" -- sh -c '[ "${BB_NETCUT_WALL:-}" = walled ]' 2>&1 >/dev/null)"; } ; then
         SDK_CUT=("$sh" -c "$SDK_WALL_RELAY" "$SDK_NETCUT_BIN" "$su" "$real" "$keep" "${#hide[@]}" "${hide[@]}")
         log "${what}: its steps run in a view of their own, where its folder alone is theirs to write"
         printf 'walled\n' > "$d/.bb-wall" 2>/dev/null || true
     else
-        log "${what}: this node cannot give a pack's steps a view of their own (no bb-netcut that makes one for this account), so they run as this account does, with its files in reach"
+        # The helper's own sentence where it gave one, its first line, cut to a line.
+        why="$(printf '%s\n' "$why" | sed -n '1{s/^bb-netcut: //;s/[^[:print:]]//g;p;}' | cut -c1-200)"
+        log "${what}: this node cannot give a pack's steps a view of their own (${why:-the helper refused, and said nothing}), so they run as this account does, with its files in reach"
         printf 'open\n' > "$d/.bb-wall" 2>/dev/null || true
     fi
 }
