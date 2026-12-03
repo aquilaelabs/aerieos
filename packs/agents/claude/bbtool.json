@@ -7,7 +7,32 @@
   },
   "briefing": "system-prompt-file",
   "command": "claude",
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
   "guards": "hooks",
+  "hooks": {
+   "events": {
+    "asking": "Notification",
+    "pre": "PreToolUse",
+    "prompt": "UserPromptSubmit",
+    "recall": "SessionStart",
+    "stop": "Stop"
+   },
+   "log": {
+    "from": "payload"
+   },
+   "matchers": {
+    "asking": "permission_prompt",
+    "recall": "compact"
+   },
+   "payload": "snake",
+   "shape": "settings"
+  },
   "install": {
    "also": [
     ".local/share/claude"
@@ -68,11 +93,84 @@
    ]
   },
   "latest_url": "",
+  "launch": {
+   "base": [
+    "--remote-control",
+    "{project}"
+   ],
+   "briefing": {
+    "flag": "--append-system-prompt-file",
+    "how": "flag-file"
+   },
+   "effort_args": [
+    "--effort",
+    "{effort}"
+   ],
+   "first_prompt": {
+    "how": "after-dashdash"
+   },
+   "model_args": [
+    "--model",
+    "{model}"
+   ],
+   "respawn": {
+    "flag": "--resume",
+    "newest": ""
+   },
+   "resume": {
+    "args": [
+     "--resume",
+     "{id}"
+    ],
+    "store": {
+     "own": true
+    }
+   },
+   "signed_in": {
+    "here": true,
+    "out_squeezed": "\"loggedIn\":false",
+    "plan": "subscriptionType",
+    "status": [
+     "claude",
+     "auth",
+     "status",
+     "--json"
+    ]
+   },
+   "trust": {
+    "how": "own"
+   }
+  },
+  "log": "messages",
   "login_job": "claude-login",
   "logout_job": "claude-logout",
+  "mcp": {
+   "file": ".claude.json",
+   "key": "mcpServers"
+  },
+  "model_from": "space",
+  "models": [
+   "opus",
+   "sonnet",
+   "haiku",
+   "fable"
+  ],
+  "page": {
+   "extras": "Changed with /plugin and /mcp in a Claude session, for you alone.",
+   "guards": "every guard, through Claude Code's own hooks: the hold while AerieOS updates, the node's turn limit, the house rules' command guard and their recall after a summary, the work note, the prompt relay, the stop check and the asking mark",
+   "plugins": true
+  },
+  "plugins": {
+   "enabled": {
+    "file": ".claude/settings.json",
+    "key": "enabledPlugins"
+   },
+   "installed": ".claude/plugins/installed_plugins.json"
+  },
   "product": "Claude Code",
   "provider": "Anthropic",
   "reported": "claude",
+  "rev": 1,
   "signin": {
    "flow": {
     "ends": "exit",
@@ -104,12 +202,13 @@
    ]
   },
   "state": "hooks",
+  "state_from": "title",
   "tool": "claude-code",
   "transcripts": ".claude/projects",
   "update_job": "claude-update"
  },
- "format": 5,
- "framework": "5.5",
+ "format": 6,
+ "framework": "6.5",
  "label": "Claude",
  "maker": "Anthropic",
  "name": "claude",

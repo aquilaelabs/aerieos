@@ -4,6 +4,29 @@
   "briefing": "instructions-file",
   "command": "opencode",
   "guards": "plugin",
+  "hooks": {
+   "events": {
+    "asking": "permission.ask",
+    "pre": "tool.execute.before",
+    "prompt": "chat.message",
+    "recall": "session.compacted",
+    "stop": "session.idle"
+   },
+   "file": "plugins/builderbot.js",
+   "home": ".config/opencode",
+   "home_env": "OPENCODE_CONFIG_DIR",
+   "log": {
+    "from": "own"
+   },
+   "payload": {
+    "cwd": "cwd",
+    "input": "args",
+    "prompt": "prompt",
+    "session": "session_id",
+    "tool": "tool"
+   },
+   "shape": "plugin"
+  },
   "install": {
    "also": [
     ".local/bin/opencode"
@@ -39,18 +62,67 @@
    ]
   },
   "latest_url": "https://registry.npmjs.org/opencode-ai/latest",
+  "launch": {
+   "briefing": {
+    "how": "config"
+   },
+   "env": {
+    "OPENCODE_DISABLE_AUTOUPDATE": "1"
+   },
+   "env_from": {
+    "BB_ROUTER_KEY": "{router_key}",
+    "BB_TRANSCRIPT_DIR": "{tdir}/{id}",
+    "OPENCODE_CONFIG": "{dir}/opencode.json"
+   },
+   "first_prompt": {
+    "how": "after-dashdash"
+   },
+   "model_args": [
+    "--model",
+    "builderbot/{model}"
+   ],
+   "more_dirs": [
+    "--add-dir",
+    "{dir}"
+   ],
+   "respawn": [
+    "--continue"
+   ],
+   "resume": {
+    "args": [
+     "--session",
+     "{id}"
+    ],
+    "store": {
+     "bring": [
+      "import",
+      "{file}"
+     ],
+     "has": [
+      "export",
+      "{id}"
+     ]
+    }
+   }
+  },
+  "log": "export",
   "login_job": "",
   "logout_job": "",
+  "model_from": "router",
+  "page": {
+   "guards": "the same guards through a plugin of AerieOS's in OpenCode (before a tool, a prompt, the stop, its permission ask and after a summary); its keys are the router's, never a sign-in of its own"
+  },
   "product": "OpenCode",
   "provider": "",
   "reported": "opencode",
+  "rev": 1,
   "state": "plugin",
   "tool": "opencode",
   "transcripts": ".local/share/opencode",
   "update_job": "opencode-update"
  },
- "format": 5,
- "framework": "5.5",
+ "format": 6,
+ "framework": "6.5",
  "label": "Any model",
  "maker": "Anomaly",
  "name": "open",

@@ -1,0 +1,178 @@
+{
+  "about": "A coding agent whose manifest says how it is launched in the words AerieOS's own agents are said in.",
+  "agent": {
+    "command": "dunlin",
+    "efforts": [
+      "low",
+      "high"
+    ],
+    "hooks": {
+      "events": {
+        "pre": "PreToolUse",
+        "prompt": "UserPromptSubmit",
+        "stop": "Stop"
+      },
+      "file": "hooks/aerieos.json",
+      "home": ".dunlin",
+      "home_env": "DUNLIN_HOME",
+      "keep": "others",
+      "log": {
+        "else": "sessions/{session}/log.jsonl",
+        "from": "payload"
+      },
+      "payload": "snake",
+      "shape": "grouped",
+      "tools": {
+        "edit": [
+          "write_file"
+        ],
+        "shell": [
+          "run_command"
+        ]
+      }
+    },
+    "launch": {
+      "base": [
+        "--no-update-check"
+      ],
+      "briefing": {
+        "args": [
+          "--set",
+          "instructions={json}"
+        ],
+        "how": "arg-json"
+      },
+      "effort_args": [
+        "--set",
+        "effort=\"{effort}\""
+      ],
+      "env": {
+        "DUNLIN_TELEMETRY": "off"
+      },
+      "env_from": {
+        "DUNLIN_STATE_DIR": "{dir}/dunlin"
+      },
+      "first_prompt": {
+        "flag": "-i",
+        "how": "flag"
+      },
+      "model_args": [
+        "--model",
+        "{model}"
+      ],
+      "more_dirs": [
+        "--add-dir",
+        "{dir}"
+      ],
+      "own_server": "--no-daemon",
+      "respawn": {
+        "else": [
+          "--continue"
+        ],
+        "flag": "--resume",
+        "newest": "dunlin"
+      },
+      "resume": {
+        "args": [
+          "--resume",
+          "{id}"
+        ],
+        "store": {
+          "find": "sessions",
+          "path": "*/{id}/log.jsonl",
+          "put": "sessions/{date}/{id}/log.jsonl"
+        }
+      },
+      "signed_in": {
+        "env": [
+          "DUNLIN_API_KEY"
+        ],
+        "field": [
+          "account",
+          "email"
+        ],
+        "file": "auth.json"
+      },
+      "trust": {
+        "file": "config.toml",
+        "how": "toml-table",
+        "line": "trusted = true",
+        "table": "folders"
+      }
+    },
+    "log": "messages",
+    "mcp": {
+      "file": ".dunlin/mcp.json",
+      "key": "mcpServers"
+    },
+    "model_from": "list",
+    "models": [
+      "dunlin-2",
+      "dunlin-2-mini"
+    ],
+    "name": "Dunlin",
+    "page": {
+      "extras": "Set up in Dunlin's own configuration, for you alone.",
+      "guards": "the same guards through Dunlin's own hooks (before a tool, a prompt and the stop)"
+    },
+    "product": "Dunlin CLI",
+    "provider": "Dunlin Works",
+    "signin": {
+      "env": "DUNLIN_API_KEY",
+      "file": ".dunlin/auth.json",
+      "login": [
+        "dunlin",
+        "login"
+      ]
+    },
+    "state_from": "hooks",
+    "transcripts": {
+      "dir": ".dunlin/sessions",
+      "file": "{session}/log.jsonl",
+      "session_key": "session_id"
+    }
+  },
+  "format": 6,
+  "framework": "6.5",
+  "install": {
+    "fetch": [
+      {
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        "to": "dl/dunlin.tar.gz",
+        "url": "https://get.dunlin.example.org/2.4.0/dunlin-linux.tar.gz"
+      }
+    ],
+    "steps": [
+      [
+        "tar",
+        "-xzf",
+        "{dir}/dl/dunlin.tar.gz",
+        "-C",
+        "{dir}"
+      ]
+    ],
+    "verify": [
+      "{dir}/bin/dunlin",
+      "--version"
+    ]
+  },
+  "label": "Dunlin",
+  "layout": {
+    "bin": [
+      "bin"
+    ],
+    "tool": "bin/dunlin"
+  },
+  "maker": "Dunlin Works",
+  "name": "dunlin",
+  "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+  ],
+  "terms": [
+    {
+      "label": "MIT",
+      "url": "https://opensource.org/license/mit"
+    }
+  ]
+}

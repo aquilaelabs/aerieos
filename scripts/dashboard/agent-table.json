@@ -4,7 +4,8 @@
     "The first row is the one a record that names no agent is read as. A key that starts with // is a note for whoever reads this file, and nothing reads it.",
     "session_word is what a record stores for a change a session made, whichever agent ran it: it is on disk in every notebook, so it never changes, and the agent that made a record is named beside it (agent).",
     "log is the shape of the conversation log an agent's program writes, which is how its conversations are read back: messages (a line a message, its content in blocks), rollout (response items), events (typed events with their data), acp (session updates, a message streamed in chunks), export (a line holding the whole conversation's messages and parts).",
-    "mcp is where an agent keeps the MCP servers an account set it up with, read by name only for the Profile page: a JSON file and the key they are under, or a TOML file and the table they are tables of. plugins is the same for the plugins an account installed: the file that lists them and the setting that says which are on."
+    "mcp is where an agent keeps the MCP servers an account set it up with, read by name only for the Profile page: a JSON file and the key they are under, or a TOML file and the table they are tables of. plugins is the same for the plugins an account installed: the file that lists them and the setting that says which are on.",
+    "rev is a row's adapter revision, 1 where it says none: the vetted catalog's copy of an agent's adapter (how its guards reach it, how it is launched, what Start offers, how it signs in) takes the row's place on an install when its rev is higher, so raise it with any change to those words that the catalog should carry to installs of an earlier release."
   ],
   "session_word": "claude",
   "agents": [

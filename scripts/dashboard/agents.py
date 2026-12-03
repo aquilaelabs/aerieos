@@ -28,7 +28,13 @@ unit/test_agents.py.
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, field, fields
+
+# lib/agentids.py, which a bundle carries beside this folder: the one rule
+# for the catalog's newer adapter taking a row's place.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import agentids  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -65,6 +71,8 @@ class Agent:
     log: str = "events"     # the shape of the conversation log its program writes (transcripts.py reads by it): messages, rollout, events, acp, export
     state_from: str = "hooks"  # where working and waiting are read: what its hooks last said (hooks), or the title its program sets on its pane (title)
     page: dict = field(default=None, compare=False, hash=False)  # what the page says of it in its own words: `guards`, which of AerieOS's guards hold for it and through what; `plugins`, that it has plugins of its own an account adds, listed with its MCP servers; `extras`, how those are changed
+    adapter_from: str = ""  # "catalog" where its adapter is the vetted catalog's newer copy and not this release's row
+    rev: int = 1            # its adapter's revision: the catalog's copy of a shipped agent's adapter takes this row's place when its own is higher (catalogagents.py)
     mcp: dict = field(default=None, compare=False, hash=False)  # where it keeps the MCP servers an account set it up with (scripts/lib/login-list.py reads their names): a JSON file and key, or a TOML file and table
     plugins: dict = field(default=None, compare=False, hash=False)  # where it keeps the plugins an account installed, and the setting that says which are on (login-list.py)
 
@@ -135,6 +143,11 @@ def _table_file():
     return got if isinstance(got, dict) else {}
 
 
+# The catalog's newer adapters as the controller keeps them, {id: adapter
+# with its rev} (catalogagents.py hands them over through retable).
+_newer: dict = {}
+
+
 def _table():
     """The shipped agents' rows, read from agent-table.json beside this
     file: each in the words a pack's manifest says its own agent, so the
@@ -146,6 +159,11 @@ def _table():
     file beside it has no shipped agent, and says nothing: bb-tty and the
     hook then know the packs' alone."""
     rows = _table_file().get("agents")
+    if isinstance(rows, list):
+        # The catalog's newer adapter in a row's place: the ones this
+        # bundle carries (a node), then the ones the controller keeps and
+        # hands this module (retable).
+        rows = agentids.merged(agentids.merged(rows, agentids._newer(os.path.dirname(os.path.realpath(agentids.__file__)))), _newer)
     known, out = {f.name for f in fields(Agent)} - {"install", "notes", "pack"}, []
     for r in rows if isinstance(rows, list) else ():
         if not (isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]):
@@ -503,7 +521,13 @@ def _pack_rows():
                               login_job=PACK_LOGIN if signs_in else "", logout_job=PACK_LOGOUT if signs_in else "",
                               briefing="instructions-file" if (a.get("briefing") or {}).get("how") == "env-file" else "system-prompt-file",
                               guards="hooks", state="hooks", transcripts=(a.get("transcripts") or {}).get("dir") or "",
-                              live=True, tool=name, pack=a, allow=allow_checked(a.get("allow"))[0]))
+                              live=True, tool=name, pack=a, allow=allow_checked(a.get("allow"))[0],
+                              # What a pack's manifest may say as a shipped
+                              # row does (pack format 6, agentwords.py).
+                              models=tuple(a.get("models") or ()), efforts=tuple(a.get("efforts") or ()),
+                              model_from=a.get("model_from") or "list", state_from=a.get("state_from") or "hooks",
+                              log=a.get("log") or "events", hooks=a.get("hooks"), launch=a.get("launch"),
+                              page=a.get("page"), mcp=a.get("mcp"), plugins=a.get("plugins")))
         _packs.update(key=got, rows=tuple(rows))
     return _packs["rows"]
 
@@ -552,15 +576,15 @@ def page_rows():
                "reported": a.reported,
                # Where Start's models are read, and the keys this account's kept pick is under.
                "model_from": a.model_from if a.model_from in MODEL_FROM else "list", "kept": list(kept_keys(a))}
-        if a.pack:
+        says = a.page or {}
+        guards = str(says.get("guards") or "")
+        if a.pack and not guards:
+            # A pack that does not say it in its own words: what its hooks' events hold.
             evs = (a.pack.get("hooks") or {}).get("events") or {}
             lacks = [w for k, w in (("recall", "the house rules' recall after a summary"), ("asking", "the asking mark")) if k not in evs]
-            row.update(models=list(a.pack.get("models") or []), efforts=[],
-                       guards="the same guards through its own hooks, from its pack's adapter" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else ""))
-        else:
-            says = a.page or {}
-            row.update(models=list(a.models), efforts=list(a.efforts), guards=str(says.get("guards") or ""),
-                       plugins=bool(says.get("plugins")), extras=str(says.get("extras") or ""))
+            guards = "the same guards through its own hooks, from its pack's adapter" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else "")
+        row.update(models=list(a.models), efforts=list(a.efforts), guards=guards,
+                   plugins=bool(says.get("plugins")), extras=str(says.get("extras") or ""))
         out.append(row)
     return out
 
@@ -590,6 +614,27 @@ EFFORTS = {a.id: a.efforts for a in TABLE if a.efforts and a.model_from == "list
 # the space's (model_from space), kept under the bare keys.
 SPACE_MODELS = next((a.models for a in TABLE if a.model_from == "space"), ())
 SPACE_EFFORTS = next((a.efforts for a in TABLE if a.model_from == "space"), ())
+
+
+def retable(newer=None):
+    """The table read again with the catalog's newer adapters in their
+    rows' places (`newer`: {id: adapter with its rev}, as catalogagents
+    keeps them; nothing puts the release's own rows back). Everything this
+    module derives from the table follows: a module that reads agents.TABLE
+    or asks get() sees the new rows at its next read."""
+    global _newer, TABLE, IDS, SPACE_MODELS, SPACE_EFFORTS
+    _newer = dict(newer or {})
+    TABLE = _table()
+    _BY_ID.clear()
+    _BY_ID.update({a.id: a for a in TABLE})
+    IDS = tuple(_BY_ID)
+    for kept, key in ((MODELS, "models"), (EFFORTS, "efforts")):
+        kept.clear()
+        kept.update({a.id: getattr(a, key) for a in TABLE if getattr(a, key) and a.model_from == "list"})
+    SPACE_MODELS = next((a.models for a in TABLE if a.model_from == "space"), ())
+    SPACE_EFFORTS = next((a.efforts for a in TABLE if a.model_from == "space"), ())
+    # The packs' rows are made beside the table's: made again.
+    _packs.update(key=None, rows=())
 def page_table():
     """What the page is sent of the agents, with the page and with each
     status read: the rows (page_rows) and the word a record stores for a

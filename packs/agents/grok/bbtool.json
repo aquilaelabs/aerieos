@@ -9,6 +9,24 @@
   "briefing": "system-prompt-file",
   "command": "grok",
   "guards": "hooks",
+  "hooks": {
+   "events": {
+    "pre": "PreToolUse",
+    "prompt": "UserPromptSubmit",
+    "recall": "PostCompact",
+    "stop": "Stop"
+   },
+   "file": "hooks/builderbot.json",
+   "home": ".grok",
+   "home_env": "GROK_HOME",
+   "log": {
+    "file": "{session}/updates.jsonl",
+    "from": "search",
+    "under": "sessions"
+   },
+   "payload": "camel",
+   "shape": "grouped"
+  },
   "install": {
    "also": [
     ".grok/downloads/grok"
@@ -65,11 +83,53 @@
    ]
   },
   "latest_url": "https://x.ai/cli/stable",
+  "launch": {
+   "briefing": {
+    "flag": "--rules",
+    "how": "flag-text"
+   },
+   "env": {
+    "GROK_CLAUDE_HOOKS_ENABLED": "0",
+    "GROK_DISABLE_AUTOUPDATER": "1"
+   },
+   "first_prompt": {
+    "how": "after-dashdash"
+   },
+   "more_dirs": [
+    "--add-dir",
+    "{dir}"
+   ],
+   "respawn": [
+    "-c"
+   ],
+   "resume": {
+    "args": [
+     "--resume",
+     "{id}"
+    ],
+    "store": {
+     "find": "sessions",
+     "only_here": true,
+     "path": "*/{id}/updates.jsonl"
+    }
+   },
+   "signed_in": {
+    "env": [
+     "XAI_API_KEY"
+    ],
+    "file": "auth.json"
+   }
+  },
+  "log": "acp",
   "login_job": "grok-login",
   "logout_job": "grok-logout",
+  "page": {
+   "guards": "the same guards through Grok's own hooks (before a tool, a prompt, the stop and after a summary), but for the asking mark, which it has no permission-prompt hook for, and a house rule's words on a prompt, which it does not pass on to the model"
+  },
   "product": "Grok Build",
   "provider": "xAI",
   "reported": "grok",
+  "rev": 1,
   "signin": {
    "env": {
     "GROK_DISABLE_AUTOUPDATER": "1"
@@ -103,8 +163,8 @@
   "transcripts": ".grok/sessions",
   "update_job": "grok-update"
  },
- "format": 5,
- "framework": "5.2",
+ "format": 6,
+ "framework": "6.2",
  "label": "Grok",
  "maker": "xAI",
  "name": "grok",

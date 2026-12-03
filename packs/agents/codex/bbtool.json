@@ -8,7 +8,32 @@
   },
   "briefing": "instructions-file",
   "command": "codex",
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
   "guards": "hooks",
+  "hooks": {
+   "events": {
+    "asking": "PermissionRequest",
+    "pre": "PreToolUse",
+    "prompt": "UserPromptSubmit",
+    "recall": "PostCompact",
+    "stop": "Stop"
+   },
+   "file": "hooks.json",
+   "home": ".codex",
+   "home_env": "CODEX_HOME",
+   "keep": "others",
+   "log": {
+    "from": "payload"
+   },
+   "payload": "snake",
+   "shape": "grouped"
+  },
   "install": {
    "also": [],
    "bin": ".local/bin/codex",
@@ -46,11 +71,94 @@
    ]
   },
   "latest_url": "https://registry.npmjs.org/@openai/codex/latest",
+  "launch": {
+   "base": [
+    "--no-alt-screen"
+   ],
+   "briefing": {
+    "args": [
+     "-c",
+     "developer_instructions={json}"
+    ],
+    "how": "arg-json"
+   },
+   "effort_args": [
+    "-c",
+    "model_reasoning_effort=\"{effort}\""
+   ],
+   "first_prompt": {
+    "how": "after-dashdash"
+   },
+   "hook_trust": {
+    "arg": "-c",
+    "bypass": "--dangerously-bypass-hook-trust",
+    "home": ".codex",
+    "home_env": "CODEX_HOME",
+    "script": "bb-codex-trust"
+   },
+   "model_args": [
+    "-m",
+    "{model}"
+   ],
+   "more_dirs": [
+    "--add-dir",
+    "{dir}"
+   ],
+   "own_server": "--no-daemon",
+   "respawn": [
+    "resume",
+    "--last"
+   ],
+   "resume": {
+    "args": [
+     "resume",
+     "{id}"
+    ],
+    "store": {
+     "find": "sessions",
+     "name": "rollout-*-{id}.jsonl",
+     "put": "sessions/{date}/rollout-{stamp}-{id}.jsonl"
+    }
+   },
+   "signed_in": {
+    "out_starts": "not logged in",
+    "status": [
+     "codex",
+     "login",
+     "status"
+    ]
+   },
+   "trust": {
+    "file": "config.toml",
+    "how": "toml-table",
+    "line": "trust_level = \"trusted\"",
+    "table": "projects"
+   }
+  },
+  "log": "rollout",
   "login_job": "codex-login",
   "logout_job": "codex-logout",
+  "mcp": {
+   "file": ".codex/config.toml",
+   "table": "mcp_servers"
+  },
+  "models": [
+   "gpt-6.1-sol",
+   "gpt-6-sol",
+   "gpt-6-astra",
+   "gpt-6-luna",
+   "gpt-5.6-sol",
+   "gpt-5.6-terra",
+   "gpt-5.6-luna",
+   "gpt-5.5"
+  ],
+  "page": {
+   "guards": "the same guards through Codex's own hooks (before a tool, a prompt, the stop, its permission prompt and after a summary), but for the code map's hint before a search, which it has no tool for"
+  },
   "product": "Codex CLI",
   "provider": "OpenAI",
   "reported": "codex",
+  "rev": 1,
   "signin": {
    "flow": {
     "code_after": "Enter this one-time code",
@@ -90,8 +198,8 @@
   "transcripts": ".codex/sessions",
   "update_job": "codex-update"
  },
- "format": 5,
- "framework": "5.5",
+ "format": 6,
+ "framework": "6.5",
  "label": "ChatGPT",
  "maker": "OpenAI",
  "name": "codex",

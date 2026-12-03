@@ -21,22 +21,80 @@ import json
 import os
 
 
+# What of a shipped agent's row the vetted catalog's copy of its adapter
+# takes the place of, when the catalog's rev is past the row's: how its
+# guards reach it, how it is launched, what Start offers, how it signs in
+# and how it is told a command needs no asking. Who it is (its id, its
+# program, its jobs) is the release's alone.
+ADAPTER = ("models", "efforts", "model_from", "state_from", "log", "page", "mcp", "plugins", "hooks", "launch", "allow", "signin")
+# The bundle's file of the catalog's newer rows, beside its catalog of
+# toolchains: its `agents` are these adapters, by id.
+NEWER = os.path.join("config", "toolchains.catalog.json")
+
+
+def _rev(row):
+    v = row.get("rev", 1) if isinstance(row, dict) else 1
+    return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 9999 else 1
+
+
+def merged(rows, newer):
+    """The table's rows with the catalog's newer adapter in each one's
+    place: `newer` is {id: adapter with its rev}, taken for a row only
+    where its rev is past the row's own. The adapter's keys take the row's
+    whole (one it does not say is one the agent no longer has), the rest
+    of the row stays the release's, and the row says where it came from."""
+    if not isinstance(newer, dict) or not newer:
+        return rows
+    out = []
+    for r in rows:
+        c = newer.get(r.get("id")) if isinstance(r, dict) else None
+        if not (isinstance(c, dict) and _rev(c) > _rev(r)):
+            out.append(r)
+            continue
+        row = {k: v for k, v in r.items() if k not in ADAPTER}
+        row.update({k: c[k] for k in ADAPTER if c.get(k) is not None}, rev=_rev(c), adapter_from="catalog")
+        out.append(row)
+    return out
+
+
+def _newer(here):
+    """The catalog's newer adapters this bundle carries, {} where it
+    carries none."""
+    try:
+        with open(os.path.join(here, "..", "..", NEWER), encoding="utf-8") as f:
+            got = json.load(f).get("agents")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
 def _table():
     """The agents' table as its file has it (scripts/dashboard/
     agent-table.json, which a bundle carries beside this folder), by this
-    file's own path with its links followed; {} where it does not read."""
+    file's own path with its links followed, with the catalog's newer
+    adapters the bundle carries in their rows' places; {} where it does
+    not read."""
     here = os.path.dirname(os.path.realpath(__file__))
     try:
         with open(os.path.join(here, "..", "dashboard", "agent-table.json"), encoding="utf-8") as f:
             got = json.load(f)
     except (OSError, ValueError):
         return {}
-    return got if isinstance(got, dict) else {}
+    if not isinstance(got, dict):
+        return {}
+    if isinstance(got.get("agents"), list):
+        got["agents"] = merged(got["agents"], _newer(here))
+    return got
 
 
-def _rows():
-    rows = _table().get("agents")
-    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]] if isinstance(rows, list) else []
+def rows():
+    """The shipped agents' rows, each as this bundle would run it: the
+    table's, with the catalog's newer adapter where the bundle carries one."""
+    got = _table().get("agents")
+    return [r for r in got if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]] if isinstance(got, list) else []
+
+
+_rows = rows
 
 
 def row(agent):

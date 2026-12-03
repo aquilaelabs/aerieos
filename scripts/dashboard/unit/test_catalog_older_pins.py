@@ -31,6 +31,20 @@ import packformat  # noqa: E402
 import toolpacks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
+
+# This file is written as a build that reads up to pack format 5 meeting
+# entries of 6 and later: the number is held there for it, whatever this
+# build has grown to read since.
+_reads_5 = mock.patch.object(packformat, "FORMAT", 5)
+
+
+def setUpModule():
+    _reads_5.start()
+
+
+def tearDownModule():
+    _reads_5.stop()
+
 URL = "https://example.com/hexkit"
 NEW, OLD, OLDEST = "6" * 40, "5" * 40, "4" * 40
 

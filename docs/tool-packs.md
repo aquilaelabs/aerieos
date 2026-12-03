@@ -605,11 +605,12 @@ ships). A pack you add by its address, paste or upload that says
 An agent whose manifest cannot name how it takes the guards is
 not a pack and is not listed. The files are written from the tables by
 `tools/packs-export.py --write` and `aerie lint` fails when they drift, so
-the format is one; the installer and the agents' adapters still read
-their own tables, with one exception: how a shipped coding agent is
-installed is its pack's `agent.install`, and the catalog's copy is the one
-used when it is newer than the release's
-([agents.md](agents.md#where-an-agent-s-install-recipe-comes-from)). The same folders live in the catalog repository
+the format is one. A shipped coding agent's pack carries all of it: how it
+is installed (`agent.install`) and its whole adapter in the words
+[a pack's own agent says](#everything-a-shipped-agent-says), and the
+catalog's copy of either is the one used when it is newer than the
+release's
+([agents.md](agents.md#where-an-agent-s-adapter-comes-from)). The same folders live in the catalog repository
 (`packs/official/NAME`, `packs/agents/NAME`, written there by
 `tools/packs-export.py --catalog DIR`), and its index pins every one of
 them at tier official to the catalog's own commit (`--catalog DIR
@@ -673,6 +674,80 @@ With that off, as it starts, an agent is offered only from a pack the
 vetted catalog pinned (or an official one): a pack added by its address
 installs its program but never offers its agent, since the adapter decides
 what runs in every session of it.
+
+### Everything a shipped agent says
+
+The block above is enough for an agent that takes a flag for its model and
+resumes with one word. From pack format 6 an agent's manifest can say
+everything one of AerieOS's own agents says, in the same words: the
+agents AerieOS ships are rows of the same data
+(`scripts/dashboard/agent-table.json`), one writer turns either into a
+session's launcher, and nothing in AerieOS's code names an agent. A manifest
+says `launch`, or the older words it replaces (`env`, `briefing`,
+`model_flag`, `respawn`, `first_prompt`), never both; the older words keep
+meaning what they meant.
+
+```json
+"agent": {
+  "name": "Dunlin", "product": "Dunlin CLI", "provider": "Dunlin Works", "command": "dunlin",
+  "models": ["dunlin-2", "dunlin-2-mini"], "efforts": ["low", "high"],
+  "hooks": {"file": "hooks/aerieos.json", "shape": "grouped", "payload": "snake",
+            "home_env": "DUNLIN_HOME", "home": ".dunlin", "keep": "others",
+            "events": {"pre": "PreToolUse", "prompt": "UserPromptSubmit", "stop": "Stop"},
+            "log": {"from": "payload", "else": "sessions/{session}/log.jsonl"}},
+  "launch": {
+    "base": ["--no-update-check"],
+    "model_args": ["--model", "{model}"],
+    "effort_args": ["--set", "effort=\"{effort}\""],
+    "env": {"DUNLIN_TELEMETRY": "off"},
+    "briefing": {"how": "arg-json", "args": ["--set", "instructions={json}"]},
+    "respawn": {"newest": "dunlin", "flag": "--resume", "else": ["--continue"]},
+    "first_prompt": {"how": "flag", "flag": "-i"},
+    "signed_in": {"env": ["DUNLIN_API_KEY"], "file": "auth.json", "field": ["account", "email"]},
+    "resume": {"args": ["--resume", "{id}"],
+               "store": {"find": "sessions", "path": "*/{id}/log.jsonl", "put": "sessions/{date}/{id}/log.jsonl"}},
+    "trust": {"how": "toml-table", "file": "config.toml", "table": "folders", "line": "trusted = true"},
+    "more_dirs": ["--add-dir", "{dir}"]
+  }
+}
+```
+
+| Key of `launch` | What it says |
+|---|---|
+| `base` | The words after its program on every start. `{project}` is the space's name. |
+| `model_args`, `effort_args` | The words a picked model and effort are handed over with, `{model}` and `{effort}` where the pick goes. A pick is always one of the agent's own `models` or `efforts`. |
+| `env` | Up to eight fixed words its sessions start with, as `env` above. |
+| `env_from` | Variables of its own filled from this start: `{dir}` (the session's own cache folder), `{tdir}` (where its conversations are kept for the tree), `{id}` (its id), and `{router_key}` for an agent whose models are the space's router's. |
+| `own_server` | An option that keeps it from a background server shared between sessions, added where its `--help` lists it. |
+| `briefing` | How it takes the briefing: `flag-file`, `flag-text`, `env-file` and `hook` as above; `arg-json` (the text as a JSON string inside one of `args`, at `{json}`); `dir-env` (a folder of its own named in `env`, the briefing a file there called `file`); or `none`. |
+| `respawn` | How a session that comes back goes on: words (`["--continue"]`), or the newest conversation kept for the tree by its id after `flag` (`newest` is the folder under the tree's they are kept in, `else` the words when there is none). |
+| `first_prompt` | As above. |
+| `signed_in` | How it is known an account is signed in, refused positively only: `status` (its own command's status verb, with `out_squeezed` or `out_starts` for how its answer reads signed out), or `env` (variables any of which signs it in) and `file` under its home (with `field`, the keys down to what says who). |
+| `resume` | How a conversation picked by its id is resumed: `args` with `{id}`, and `store`, how its log is put back where its program looks when this machine has not got it: `at` (a path under its home), `find` (a folder searched for `name` or `path`, the log `put` there when missing, or `only_here` for one that resumes only where it ran), or `has` and `bring` (its own program asked, then told to import `{file}`). Without `resume` a session goes on with its newest only. |
+| `trust` | How its trust-this-folder question is answered for a session's tree: `toml-table` (a table of `table` in `file`, holding `line`) or `json-list` (the list `key` in `file`). Added, never replacing what is there. |
+| `more_dirs` | The option another folder to work in goes after, for a space of several repositories. |
+
+Beside `launch`: `efforts` (what Start's effort step offers), `model_from`
+(`list`, its own `models`, or `router`, the space's model router's),
+`state_from` (`hooks`, or `title` for a program that says working and
+waiting in its pane's title), `log` (the shape of the conversation log its
+program writes, which is how its conversations are read back: `messages`,
+`rollout`, `events`, `acp` or `export`), `page` (`guards` and `extras`, a
+sentence each for its page on Installed) and `mcp` (where it keeps an
+account's MCP servers, read by name only). In `hooks`: `home_env` and
+`home` (its own home, which `file`, `signed_in.file`, `resume.store` and
+`trust.file` are then under: the folder the variable names when it is set,
+else `home` under the account's), `keep` (`others` for a file a person's
+own hooks stay in beside AerieOS's) and `log` (where a conversation's log
+is: named by its hook's payload, `else` at a path under its home, or
+searched for `under` a folder).
+
+Every word is held to plain characters when the manifest is read and quoted
+again where it is written: nothing a manifest says is ever a line of shell.
+A key AerieOS does not know is refused by name, since half an adapter read
+would start an agent wrong. What names a part of AerieOS itself is its own
+entries' alone (its script that answers a hooks' trust, the space's own
+model setting, hooks carried in settings or a plugin).
 
 ### A protocol of its own
 

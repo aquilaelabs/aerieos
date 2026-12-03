@@ -7,7 +7,39 @@
   },
   "briefing": "instructions-file",
   "command": "copilot",
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
   "guards": "hooks",
+  "hooks": {
+   "events": {
+    "asking": "permissionRequest",
+    "pre": "preToolUse",
+    "prompt": "userPromptSubmitted",
+    "stop": "agentStop"
+   },
+   "file": "hooks/builderbot.json",
+   "home": ".copilot",
+   "home_env": "COPILOT_HOME",
+   "log": {
+    "else": "session-state/{session}/events.jsonl",
+    "from": "payload"
+   },
+   "payload": {
+    "cwd": "cwd",
+    "input": "toolArgs",
+    "prompt": "prompt",
+    "session": "sessionId",
+    "stop_active": "stopHookActive",
+    "tool": "toolName",
+    "transcript": "transcriptPath"
+   },
+   "shape": "flat"
+  },
   "install": {
    "also": [],
    "bin": ".local/bin/copilot",
@@ -68,11 +100,94 @@
    ]
   },
   "latest_url": "https://registry.npmjs.org/@github/copilot/latest",
+  "launch": {
+   "base": [
+    "--no-auto-update"
+   ],
+   "briefing": {
+    "env": "COPILOT_CUSTOM_INSTRUCTIONS_DIRS",
+    "file": "AGENTS.md",
+    "how": "dir-env"
+   },
+   "effort_args": [
+    "--reasoning-effort",
+    "{effort}"
+   ],
+   "first_prompt": {
+    "flag": "-i",
+    "how": "flag"
+   },
+   "model_args": [
+    "--model",
+    "{model}"
+   ],
+   "more_dirs": [
+    "--add-dir",
+    "{dir}"
+   ],
+   "respawn": {
+    "else": [
+     "--continue"
+    ],
+    "flag": "--resume",
+    "newest": "copilot"
+   },
+   "resume": {
+    "args": [
+     "--resume",
+     "{id}"
+    ],
+    "store": {
+     "at": "session-state/{id}/events.jsonl"
+    }
+   },
+   "signed_in": {
+    "comments": true,
+    "env": [
+     "COPILOT_GITHUB_TOKEN",
+     "GH_TOKEN",
+     "GITHUB_TOKEN"
+    ],
+    "field": [
+     "lastLoggedInUser",
+     "login"
+    ],
+    "file": "config.json"
+   },
+   "trust": {
+    "comments": true,
+    "file": "config.json",
+    "how": "json-list",
+    "key": "trustedFolders"
+   }
+  },
+  "log": "events",
   "login_job": "copilot-login",
   "logout_job": "copilot-logout",
+  "mcp": {
+   "file": ".copilot/mcp-config.json",
+   "key": "mcpServers"
+  },
+  "models": [
+   "auto",
+   "claude-sonnet-5.5",
+   "claude-opus-5.5",
+   "claude-haiku-5.5",
+   "gpt-6.1-sol",
+   "gpt-6-sol",
+   "gpt-5.6-sol",
+   "gpt-5-mini",
+   "gemini-4-argon",
+   "gemini-3.8-flash",
+   "grok-4.7"
+  ],
+  "page": {
+   "guards": "the same guards through Copilot's own hooks (before a tool, a prompt, the stop and its permission prompt), but for the house rules' recall after a summary, which it has no hook for, and the code map's hint"
+  },
   "product": "Copilot CLI",
   "provider": "GitHub",
   "reported": "copilot",
+  "rev": 1,
   "signin": {
    "env": {
     "COPILOT_AUTO_UPDATE": "false"
@@ -113,8 +228,8 @@
   "transcripts": ".copilot/session-state",
   "update_job": "copilot-update"
  },
- "format": 5,
- "framework": "5.5",
+ "format": 6,
+ "framework": "6.5",
  "label": "Copilot",
  "maker": "GitHub",
  "name": "copilot",

@@ -79,6 +79,25 @@ def toolchain_packs():
     return out
 
 
+def adapter_of(a):
+    """What a row says of its agent's adapter, as its pack repeats it: the
+    keys toolpacks.adapter_checked reads, each as the table has it."""
+    if not (a.hooks and a.launch):
+        return {}
+    out = {"rev": a.rev, "hooks": a.hooks, "launch": a.launch}
+    for k in ("models", "efforts"):
+        if getattr(a, k):
+            out[k] = list(getattr(a, k))
+    for k, default in (("model_from", "list"), ("state_from", "hooks")):
+        if getattr(a, k) != default:
+            out[k] = getattr(a, k)
+    out["log"] = a.log
+    for k in ("page", "mcp", "plugins"):
+        if getattr(a, k):
+            out[k] = getattr(a, k)
+    return out
+
+
 def agent_packs():
     """[(path, manifest)] for every coding agent the table lists."""
     out = []
@@ -100,11 +119,19 @@ def agent_packs():
                       | ({"install": a.install} if a.install else {})
                       # ...and how it signs in, in the words a
                       # pack's agent says its own: the one driver runs both.
-                      | ({"signin": a.signin} if a.signin else {})}
+                      | ({"signin": a.signin} if a.signin else {})
+                      # ...and the rest of its adapter, in the words its row
+                      # says them: how its guards reach it and how it is
+                      # launched, which the catalog's copy corrects with no
+                      # release when its rev is higher.
+                      | adapter_of(a)}
         # A recipe that holds what it fetches (its downloads declared, its
         # steps run from them) is pack format 5's, and the manifest says so.
         if (a.install or {}).get("steps"):
             m["format"] = packformat.HELD_FORMAT
+        # ...and an adapter that says its launch is pack format 6's.
+        if a.launch:
+            m["format"] = toolpacks.LAUNCH_FORMAT
         # The framework version it needs: the least that holds what it uses.
         m["framework"] = packformat.least(m, toolpacks._agent_uses({"signin": a.signin or {}})) or m["framework"]
         out.append((os.path.join(PACKS, "agents", a.id, "bbtool.json"), m))

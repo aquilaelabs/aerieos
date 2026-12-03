@@ -56,7 +56,7 @@ this beside toolpacks.py from a checkout of any release.
 import re
 
 # The number this build reads, and every one before it.
-FORMAT = 5
+FORMAT = 6
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
 MINOR = 5
@@ -101,6 +101,11 @@ FORMATS = {
        "steps in the place of script): its downloads declared, and its steps run from them, never a line a shell reads; "
        "and a container image held the same way: every image a Docker app's compose names carrying the digest of what is "
        "pulled (name:tag@sha256:...), and the images one of AerieOS's own services runs named so in its entry (images)",
+    6: "a coding agent that says how it is launched in the words AerieOS's own agents are said in (agent.launch: the words after "
+       "its program, how a model and an effort are picked, what its environment carries, how it takes the briefing, how a "
+       "conversation goes on or is resumed by its id, how it is known an account is signed in, how its trust-this-folder "
+       "question is answered), with what stands beside that (efforts, model_from, state_from, log, page, mcp, plugins) and "
+       "where its hooks file lives (hooks.home_env, home, keep, log)",
 }
 
 
@@ -1261,7 +1266,7 @@ def too_new(fmt, since=""):
 # who it is by, what it is about, whether it is withdrawn) is said once.
 # One function answers the entry as a build takes it (pin_for), and every
 # reader of an index goes through it (taken).
-ENTRY_PIN = ("format", "framework", "commit", "sha256", "platforms", "label", "works_with", "held", "online", "install_rev", "shipped_rev")
+ENTRY_PIN = ("format", "framework", "commit", "sha256", "platforms", "label", "works_with", "held", "online", "install_rev", "adapter_rev", "shipped_rev")
 ENTRY_OWN = ("name", "url", "path", "kind", "tier", "maker", "about", "topics", "added", "withdrawn", "agent", "older")
 OLDER_MOST = 8
 ENTRY_COMMIT = re.compile(r"^[0-9a-f]{40}$")

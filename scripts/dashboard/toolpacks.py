@@ -41,6 +41,7 @@ import time
 from pathlib import Path
 
 import agents
+import agentwords
 import packformat
 import seams
 import services
@@ -197,7 +198,51 @@ def _agent(a, errors):
         got = signin_checked(si, out["command"], errors)
         if got:
             out["signin"] = got
+    # Its adapter, in the words a pack's agent says its own (pack format 6):
+    # how its guards reach it and how it is launched, each held by the one
+    # reading of them, so the catalog's copy of a shipped agent can correct
+    # what the release's table says (catalogagents.py).
+    if any(a.get(k) is not None for k in ADAPTER_KEYS):
+        got = adapter_checked(a, out["command"], errors)
+        if got:
+            out.update(got)
     return out
+
+
+# What of a shipped agent's adapter its official pack carries beside the
+# older words above: the keys the catalog's copy may correct.
+ADAPTER_KEYS = ("rev", "models", "efforts", "model_from", "state_from", "log", "page", "mcp", "plugins", "hooks", "launch")
+
+
+def adapter_checked(a, command, errors):
+    """One of AerieOS's own agents' adapter checked, as a row of its table
+    says it and as its official pack repeats it: {rev, models, hooks,
+    launch and what stands beside them}, or None with why in `errors`."""
+    bad = len(errors)
+    out: dict = {}
+    rev = a.get("rev", 1)
+    if not (isinstance(rev, int) and not isinstance(rev, bool) and 1 <= rev <= 9999):
+        errors.append("agent.rev is its adapter's revision, a whole number from 1: the catalog's copy takes the table's place when it is higher")
+    out["rev"] = rev
+    models = a.get("models") if a.get("models") is not None else []
+    if not (isinstance(models, list) and len(models) <= 24 and all(isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,60}", x) for x in models)):
+        errors.append("agent.models lists up to 24 model names Start offers")
+        models = []
+    if models:
+        out["models"] = list(models)
+    more = agentwords.beside_checked(a, errors, official=True)
+    if more:
+        out.update(more)
+    if a.get("hooks") is None or a.get("launch") is None:
+        errors.append("an agent's adapter says its hooks and its launch together")
+        return None
+    hooks, _answers = hooks_checked(a["hooks"], errors, official=True)
+    place = agentwords.hooks_place_checked(a["hooks"] if isinstance(a["hooks"], dict) else {}, errors, official=True)
+    out["hooks"] = {**{k: v for k, v in hooks.items() if v not in ("", {}, None)}, **(place or {})}
+    launch = agentwords.launch_checked(a["launch"], command, errors, official=True, model_from=out.get("model_from") or "list")
+    if launch is not None:
+        out["launch"] = launch
+    return out if len(errors) == bad else None
 
 
 def signin_checked(si, command, errors):
@@ -378,6 +423,9 @@ def _hooks_data(h, errors):
 
 
 PACK_AGENT_FIRST = ("after-dashdash", "flag", "none")
+# The pack format that lets an adapter say its launch, and the rest a
+# shipped agent's row says (agentwords.py).
+LAUNCH_FORMAT = 6
 SHIPPED_AGENTS = tuple(a.id for a in agents.TABLE)
 FLAG = re.compile(r"^-{1,2}[A-Za-z0-9][A-Za-z0-9-]{0,40}$")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,40}$")
@@ -386,48 +434,22 @@ EVENT_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9._]{0,40}$")
 TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,60}$")
 
 
-def _pack_agent(name, a, errors, newer=False):
-    """The adapter of a coding agent a vetted pack brings, checked and cut
-    down to what bb-tty and bb-agent-hook read, or None."""
-    if not isinstance(a, dict):
-        errors.append("agent is an object: name, product, command, briefing, hooks, signin, transcripts")
-        return None
-    bad = len(errors)
-    if not PACK_AGENT.fullmatch(name):
-        errors.append("a pack that brings a coding agent is named 2 to 16 of a-z and 0-9, starting with a letter: its sessions are named after it")
-    elif name in SHIPPED_AGENTS:
-        errors.append(f"{name} is a coding agent AerieOS ships; a pack's agent takes a name of its own")
-    out = {}
-    for k, cap in (("name", 30), ("product", 60), ("provider", 60)):
-        v = a.get(k, "")
-        if not isinstance(v, str) or len(v) > cap or (k != "provider" and not v.strip()):
-            errors.append(f"agent.{k} is a short string" + ("" if k == "provider" else ", required"))
-        out[k] = str(v or "").strip()[:cap]
-    cmd = a.get("command")
-    if not (isinstance(cmd, str) and re.fullmatch(r"[a-z][a-z0-9._-]{0,39}", cmd)):
-        errors.append("agent.command is the program's name, which the pack's layout.bin puts on PATH")
-    out["command"] = str(cmd or "")
-    b = a.get("briefing") if isinstance(a.get("briefing"), dict) else {"how": a.get("briefing") or "none"}
-    how = b.get("how")
-    if how not in PACK_AGENT_BRIEFING:
-        errors.append(f"agent.briefing.how is one of {', '.join(PACK_AGENT_BRIEFING)}")
-    out["briefing"] = {"how": how}
-    if how in ("flag-text", "flag-file"):
-        if not (isinstance(b.get("flag"), str) and FLAG.fullmatch(b["flag"])):
-            errors.append(f"agent.briefing.flag is the option {how} hands the briefing with, e.g. --rules")
-        out["briefing"]["flag"] = str(b.get("flag") or "")
-    elif how == "env-file":
-        if not (isinstance(b.get("env"), str) and packformat.env_name_ok(b["env"])):
-            errors.append("agent.briefing.env is the variable that names the briefing's file")
-        out["briefing"]["env"] = str(b.get("env") or "")
-    h = a.get("hooks")
+def hooks_checked(h, errors, official=False):
+    """An adapter's `hooks` held to its shape: (what bb-agent-hook reads of
+    it, its answers or None). One reading for a pack's agent and for one of
+    AerieOS's own, whose hooks may also ride its settings or a plugin of
+    AerieOS's (`official`: the caller's word, never the manifest's). Where
+    its file lives is agentwords.hooks_place_checked's, added by the
+    caller."""
     if not isinstance(h, dict):
         errors.append("agent.hooks is an object: file, shape, payload and events (pre, prompt and stop at least): an agent that cannot take AerieOS's guards is not listed")
         h = {}
-    if not (isinstance(h.get("file"), str) and REL.fullmatch(h["file"])):
+    shapes = PACK_AGENT_SHAPES + (("settings", "plugin") if official else ())
+    # Hooks carried in its settings have no file of their own.
+    if not (official and h.get("shape") == "settings") and not (isinstance(h.get("file"), str) and REL.fullmatch(h["file"])):
         errors.append("agent.hooks.file is its hooks file's path under the account's home, e.g. .foo/hooks/builderbot.json")
     document, paths, answers = _hooks_data(h, errors)
-    if h.get("document") is None and h.get("shape") not in PACK_AGENT_SHAPES:
+    if h.get("document") is None and h.get("shape") not in shapes:
         errors.append(f"agent.hooks.shape is one of {', '.join(PACK_AGENT_SHAPES)}, or agent.hooks.document lays the file out")
     elif h.get("document") is not None and h.get("shape") not in (None, ""):
         errors.append("agent.hooks names a shape or lays its file out as document, not both")
@@ -451,18 +473,72 @@ def _pack_agent(name, a, errors, newer=False):
         errors.append(f"agent.hooks.prompt_fires is one of {', '.join(PACK_AGENT_PROMPT_FIRES)}")
     elif fires == "each-call" and not answers:
         errors.append("agent.hooks.prompt_fires each-call is for an agent answered from hooks.answers")
+    out = {"file": str(h.get("file") or ""), "shape": h.get("shape") or "", "payload": paths or h.get("payload"),
+           "events": {k: v for k, v in evs.items() if k in PACK_AGENT_EVENTS},
+           "tools": {k: list(v) for k, v in tools.items() if k in ("shell", "edit", "grep") and isinstance(v, list)}}
+    if document:
+        out["document"] = document
+    if answers:
+        out["answers"] = answers
+    if fires == "each-call":
+        out["prompt_fires"] = fires
+    return out, answers
+
+
+def _pack_agent(name, a, errors, newer=False):
+    """The adapter of a coding agent a vetted pack brings, checked and cut
+    down to what bb-tty and bb-agent-hook read, or None."""
+    if not isinstance(a, dict):
+        errors.append("agent is an object: name, product, command, briefing, hooks, signin, transcripts")
+        return None
+    bad = len(errors)
+    if not PACK_AGENT.fullmatch(name):
+        errors.append("a pack that brings a coding agent is named 2 to 16 of a-z and 0-9, starting with a letter: its sessions are named after it")
+    elif name in SHIPPED_AGENTS:
+        errors.append(f"{name} is a coding agent AerieOS ships; a pack's agent takes a name of its own")
+    out = {}
+    for k, cap in (("name", 30), ("product", 60), ("provider", 60)):
+        v = a.get(k, "")
+        if not isinstance(v, str) or len(v) > cap or (k != "provider" and not v.strip()):
+            errors.append(f"agent.{k} is a short string" + ("" if k == "provider" else ", required"))
+        out[k] = str(v or "").strip()[:cap]
+    cmd = a.get("command")
+    if not (isinstance(cmd, str) and re.fullmatch(r"[a-z][a-z0-9._-]{0,39}", cmd)):
+        errors.append("agent.command is the program's name, which the pack's layout.bin puts on PATH")
+    out["command"] = str(cmd or "")
+    # How it is launched, in the words a shipped agent's row says its own
+    # (agent.launch, pack format 6: agentwords.py): a manifest says that,
+    # or the older words beside it (env, briefing, model_flag, respawn,
+    # first_prompt), which are read as the launch words they are.
+    launch = a.get("launch")
+    if launch is not None:
+        older = [k for k in ("env", "briefing", "respawn", "first_prompt", "model_flag") if a.get(k) is not None]
+        if older:
+            errors.append(f"agent.launch says how it is launched, and {', '.join(older)} beside it {'is' if len(older) == 1 else 'are'} "
+                          "the older way of saying the same: a manifest says one")
+        lb = launch.get("briefing") if isinstance(launch, dict) and isinstance(launch.get("briefing"), dict) else {}
+        b = {"how": lb.get("how") if lb.get("how") in agentwords.BRIEFING else "none"}
+    else:
+        b = a.get("briefing") if isinstance(a.get("briefing"), dict) else {"how": a.get("briefing") or "none"}
+    how = b.get("how")
+    if launch is None and how not in PACK_AGENT_BRIEFING:
+        errors.append(f"agent.briefing.how is one of {', '.join(PACK_AGENT_BRIEFING)}")
+    out["briefing"] = {"how": how}
+    if launch is not None:
+        pass
+    elif how in ("flag-text", "flag-file"):
+        if not (isinstance(b.get("flag"), str) and FLAG.fullmatch(b["flag"])):
+            errors.append(f"agent.briefing.flag is the option {how} hands the briefing with, e.g. --rules")
+        out["briefing"]["flag"] = str(b.get("flag") or "")
+    elif how == "env-file":
+        if not (isinstance(b.get("env"), str) and packformat.env_name_ok(b["env"])):
+            errors.append("agent.briefing.env is the variable that names the briefing's file")
+        out["briefing"]["env"] = str(b.get("env") or "")
+    h = a.get("hooks") if isinstance(a.get("hooks"), dict) else {}
+    out["hooks"], answers = hooks_checked(a.get("hooks"), errors)
     # What only an answer can do is asked of an adapter that says the answer.
     if how == "hook" and not any((answers or {}).get(ev, {}).get("say") for ev in ("start", "prompt")):
         errors.append("agent.briefing.how hook needs hooks.answers to say how words reach the model at a start or on a prompt (a say)")
-    out["hooks"] = {"file": str(h.get("file") or ""), "shape": h.get("shape") or "", "payload": paths or h.get("payload"),
-                    "events": {k: v for k, v in evs.items() if k in PACK_AGENT_EVENTS},
-                    "tools": {k: list(v) for k, v in tools.items() if k in ("shell", "edit", "grep") and isinstance(v, list)}}
-    if document:
-        out["hooks"]["document"] = document
-    if answers:
-        out["hooks"]["answers"] = answers
-    if fires == "each-call":
-        out["hooks"]["prompt_fires"] = fires
     env = a.get("env") if a.get("env") is not None else {}
     if not (isinstance(env, dict) and len(env) <= 8 and all(isinstance(k, str) and ENV_NAME.fullmatch(k) and isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9._:,-]{0,80}", v)
                                                           for k, v in env.items())):
@@ -528,9 +604,23 @@ def _pack_agent(name, a, errors, newer=False):
         errors.append("agent.models lists up to 24 model names Start offers")
         models = []
     out["models"] = list(models)
-    if models and not (isinstance(a.get("model_flag"), str) and FLAG.fullmatch(a["model_flag"])):
+    if models and launch is None and not (isinstance(a.get("model_flag"), str) and FLAG.fullmatch(a["model_flag"])):
         errors.append("agent.model_flag is the option a model is picked with, e.g. --model")
-    out["model_flag"] = str(a.get("model_flag") or "") if models else ""
+    out["model_flag"] = str(a.get("model_flag") or "") if models and launch is None else ""
+    # What pack format 6 lets an adapter say, each held by agentwords.py:
+    # its launch, what stands beside it, and where its hooks file lives.
+    more = agentwords.beside_checked(a, errors)
+    if more:
+        out.update(more)
+    place = agentwords.hooks_place_checked(h, errors)
+    if place:
+        out["hooks"].update(place)
+    if launch is not None:
+        got = agentwords.launch_checked(launch, out["command"], errors, model_from=out.get("model_from") or "list")
+        if got is not None:
+            out["launch"] = got
+            if models and out.get("model_from", "list") == "list" and not got.get("model_args"):
+                errors.append('agent.launch.model_args is the words a model is picked with, {model} where it goes: ["--model", "{model}"]')
     return out if len(errors) == bad else None
 
 
@@ -689,12 +779,15 @@ def _agent_uses(a):
 
 
 def _agent_format(a):
-    """The pack format a cleaned adapter needs: 2 when it describes its own
+    """The pack format a cleaned adapter needs: 6 when it says its launch
+    in the words a shipped agent's row does, 2 when it describes its own
     protocol or uses what came with that, else 1."""
     h = a.get("hooks") or {}
     two = h.get("document") or isinstance(h.get("payload"), dict) or h.get("answers") or h.get("prompt_fires") \
         or "start" in (h.get("events") or {}) or (a.get("briefing") or {}).get("how") == "hook" or (a.get("allow") or {}).get("how") == "hook"
-    return 2 if two else 1
+    # ...and 6 when it says how it is launched, or anything else that
+    # number brought (agentwords.says_more).
+    return LAUNCH_FORMAT if agentwords.says_more(a) else 2 if two else 1
 
 
 def _config(c, errors, depth=0):
@@ -818,7 +911,8 @@ def validate(m, shipped=(), official=False):
                 # one then knows the entry is past it without fetching it.
                 needs = _agent_format(a)
                 if needs > fmt:
-                    errors.append(f"what its agent says of its own hooks is pack format {needs}'s: the manifest says \"format\": {needs}")
+                    errors.append(f"what its agent says of {'how it is launched' if needs == LAUNCH_FORMAT else 'its own hooks'} is pack format {needs}'s: "
+                                  f"the manifest says \"format\": {needs}")
         else:
             a = _agent(m["agent"], errors)
             if a:
@@ -829,6 +923,8 @@ def validate(m, shipped=(), official=False):
                 if (a.get("install") or {}).get("steps") and fmt < packformat.HELD_FORMAT:
                     errors.append(f"agent.install's fetch and steps are pack format {packformat.HELD_FORMAT}'s: "
                                   f'the manifest says "format": {packformat.HELD_FORMAT}')
+                if a.get("launch") and fmt < LAUNCH_FORMAT:
+                    errors.append(f'agent.launch and the rest of its adapter are pack format {LAUNCH_FORMAT}\'s: the manifest says "format": {LAUNCH_FORMAT}')
     # A deployed thing: the model router, deployed and configured
     # from its card; an official pack's alone, like an agent's adapter.
     if m.get("service") is not None:

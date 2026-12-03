@@ -101,16 +101,13 @@ _SHIPPED_ROWS = None
 
 def shipped_adapter(agent):
     """A shipped agent's row, from the table's file beside this one
-    (agent-table.json, which a bundle carries): its hooks are said there in
-    the words a pack's agent says its own, so no agent is a branch here."""
+    (agent-table.json, which a bundle carries), with the vetted catalog's
+    newer adapter in its place where the bundle carries one
+    (agentids.rows): its hooks are said there in the words a pack's agent
+    says its own, so no agent is a branch here."""
     global _SHIPPED_ROWS
     if _SHIPPED_ROWS is None:
-        try:
-            with open(os.path.join(BUNDLED, "agent-table.json"), encoding="utf-8") as f:
-                rows = json.load(f).get("agents") or []
-        except (OSError, ValueError, AttributeError):
-            rows = []
-        _SHIPPED_ROWS = {r["id"]: r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)}
+        _SHIPPED_ROWS = {r["id"]: r for r in agentids.rows()}
     return _SHIPPED_ROWS.get(str(agent or ""))
 
 
@@ -852,6 +849,7 @@ def agent_facts(agent):
 
 
 _BARE = re.compile(r"[A-Za-z0-9=._/:-]+")
+_OPTION = re.compile(r"-{1,2}[A-Za-z0-9][A-Za-z0-9-]{0,40}")
 
 
 def _arg_words(template, var):
@@ -862,7 +860,10 @@ def _arg_words(template, var):
     for w in template or []:
         w = str(w)
         if re.search(r"\{(?:model|effort)\}", w):
-            out.append('"' + re.sub(r"\{(?:model|effort)\}", "$" + var, w.replace("\\", "\\\\").replace('"', '\\"')) + '"')
+            # In double quotes, with the launcher's variable where the pick
+            # goes: whatever a shell acts on there is taken literally.
+            lit = w.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+            out.append('"' + re.sub(r"\{(?:model|effort)\}", "$" + var, lit) + '"')
         else:
             out.append(w if _BARE.fullmatch(w) else shlex.quote(w))
     return " ".join(out)
@@ -931,7 +932,12 @@ def launch_lines(agent, cache, tdir):
     if named:
         seg["from"].append("export " + " ".join(f"{k}={q(fill(v))}" for k, v in named))
     cmd = str(row.get("command") or agent)
-    trust = L.get("hook_trust") if isinstance(L.get("hook_trust"), dict) else None
+    # Written into a line a shell reads, so held to an option's shape here
+    # as well as where the adapter was checked; AerieOS's own script that
+    # answers a hooks' trust is a shipped agent's alone.
+    trust = L.get("hook_trust") if _shipped and isinstance(L.get("hook_trust"), dict) else None
+    if not _OPTION.fullmatch(str(L.get("own_server") or "")):
+        L = {**L, "own_server": ""}
     if L.get("own_server") or trust:
         seg["steps"].append(f'ch="$({cmd} --help 2>/dev/null)"')
     if L.get("own_server"):
@@ -953,7 +959,9 @@ def launch_lines(agent, cache, tdir):
         # Read from its file at exec, so a respawn hands over what it says then.
         seg["briefing"].append(f"bf={q(bf)}")
         if b.get("how") == "arg-json":
-            args = " ".join('"' + str(w).replace("{json}", '$(jq -Rs . < "$bf")') + '"' if "{json}" in str(w) else str(w) for w in b.get("args") or [])
+            lit = lambda w: str(w).replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")  # noqa: E731
+            args = " ".join('"' + lit(w).replace("{json}", '$(jq -Rs . < "$bf")') + '"' if "{json}" in str(w)
+                            else str(w) if _BARE.fullmatch(str(w)) else shlex.quote(str(w)) for w in b.get("args") or [])
             seg["briefing"].append(f'if [ -s "$bf" ]; then extra+=({args}); fi')
         elif b.get("how") == "flag-text" and b.get("flag"):
             seg["briefing"].append(f'if [ -s "$bf" ]; then extra+=({q(str(b["flag"]))} "$(cat "$bf")"); fi')
@@ -983,7 +991,7 @@ def launch_respawn(agent, tdir):
     r = got[1].get("respawn")
     if isinstance(r, list) and r:
         return f'if [ "${{1:-}}" = --respawn ]; then extra+=({" ".join(shlex.quote(str(w)) for w in r)}); fi\n'
-    if isinstance(r, dict) and r.get("flag"):
+    if isinstance(r, dict) and _OPTION.fullmatch(str(r.get("flag") or "")) and re.fullmatch(r"[a-z0-9-]{0,16}", str(r.get("newest") or "")):
         where = shlex.quote(tdir) + (f"/{r['newest']}" if r.get("newest") else "")
         other = f'; else extra+=({" ".join(shlex.quote(str(w)) for w in r["else"])})' if r.get("else") else ""
         return ('if [ "${1:-}" = --respawn ]; then\n'
