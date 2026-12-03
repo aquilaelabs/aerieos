@@ -883,6 +883,71 @@ sleep 60
         rmSync(join(HOMEDIR, '.gemini'), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         try { git(['worktree', 'remove', '--force', join(DIR, 'ws', '.worktrees', proj, `${ownerUid}-gemini`)]); } catch { /* not made */ }
       }
+      // A pack's agent that says how it is launched in the words the
+      // shipped agents are said in (pack format 6, the manifest kept in the
+      // unit tier's corpus): started by the one writer every agent's
+      // launcher comes from, signed in by its own words, its hooks file and
+      // its trust answer under its own home, and resumed by a conversation's id.
+      {
+        const here = dirname(BBTTY);
+        const adapter = execFileSync('python3', ['-c', 'import json, sys, toolpacks; m = json.load(open(sys.argv[1])); got, errors = toolpacks.validate(m); '
+          + 'assert not errors, errors; print(json.dumps(got["pack_agent"]))', join(here, 'unit', 'packformat', '6', 'dunlin.json')], { cwd: here, encoding: 'utf8' });
+        const packs = join(DIR, 'dunlin-packs.json');
+        writeFileSync(packs, JSON.stringify({ toolchains: [{ name: 'dunlin', label: 'Dunlin', agent: JSON.parse(adapter) }] }));
+        const dnArgv = join(bin, 'dunlin-argv');
+        writeFileSync(join(bin, 'dunlin'), `#!/usr/bin/env bash
+if [ "\${1:-}" = --help ]; then echo "  --no-daemon   keep to this process"; exit 0; fi
+printf '%s\\0' "$@" > "${dnArgv}"
+printf '%s|%s' "\${DUNLIN_TELEMETRY:-}" "\${DUNLIN_STATE_DIR:-}" > "${dnArgv}.env"
+sleep 60
+`, { mode: 0o755 });
+        const env = { BB_TOOLPACKS_JSON: packs };
+        const dnHome = join(HOMEDIR, '.dunlin');
+        rmSync(dnHome, { recursive: true, force: true });
+        tmuxKill(`dunlin-${proj}`);
+        const out = shell(`u:${ownerUid}:dunlin:${proj}:b:${boot}`, env);
+        ok(/not signed in to Dunlin/.test(out) && !alive(`dunlin-${proj}`),
+           `a pack's agent that says how it is known an account is signed in is refused until one is (${out.trim().split('\n')[0].slice(0, 90)})`);
+        mkdirSync(dnHome, { recursive: true });
+        writeFileSync(join(dnHome, 'auth.json'), JSON.stringify({ account: { email: 'pat@example.com' } }));
+        const said = shell(`u:${ownerUid}:dunlin:${proj}:m:dunlin-2:e:high:b:${boot}`, env);
+        await until(() => wrote(dnArgv, runOf('dunlin')));
+        const argv = existsSync(dnArgv) ? readFileSync(dnArgv, 'utf8').split('\0').filter(Boolean) : [];
+        const at = w => argv.indexOf(w);
+        const brief = argv.find(a => a.startsWith('instructions=')) || '';
+        ok(alive(`dunlin-${proj}`) && argv[0] === '--no-update-check' && argv[at('--model') + 1] === 'dunlin-2' && argv.includes('effort="high"')
+           && argv.includes('--no-daemon') && /^instructions="/.test(brief) && /THE HOUSE RULES/.test(brief),
+           `...and signed in it starts on its own words: its base, the model and effort after its options, its own server kept off, the briefing as a JSON string (${
+             argv.length ? argv.map(a => a.slice(0, 24)).join(' ') : (said.trim().split('\n').pop() || 'no session').slice(0, 90)})`);
+        const dnEnv = existsSync(`${dnArgv}.env`) ? readFileSync(`${dnArgv}.env`, 'utf8') : '';
+        const hooksFile = join(dnHome, 'hooks', 'aerieos.json');
+        const hooks = existsSync(hooksFile) ? JSON.parse(readFileSync(hooksFile, 'utf8')) : {};
+        const trust = existsSync(join(dnHome, 'config.toml')) ? readFileSync(join(dnHome, 'config.toml'), 'utf8') : '';
+        ok(/^off\|.*\/dunlin$/.test(dnEnv) && /bb-agent-hook dunlin pre$/.test(hooks.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
+           && /\[folders\."[^"]*"\]\ntrusted = true/.test(trust),
+           `...with its environment's words, its hooks file under its own home and its trust-this-folder question answered for the session's tree (${
+             dnEnv}; ${Object.keys(hooks.hooks || {}).join(', ')}; ${trust.trim().split('\n')[0] || 'no trust written'})`);
+        const again = await respawn('dunlin');
+        ok(again.includes('--continue') || again.includes('--resume'), `...a respawn goes on with its conversation (${again.filter(Boolean).slice(-2).join(' ')})`);
+        // One picked by its id: its kept copy put back where its program looks, and resumed by its own words.
+        tmuxKill(`dunlin-${proj}`);
+        const sid = '0199dddd-1111-2222-3333-444444444444';
+        const tree = join(DIR, 'ws', '.worktrees', proj, `${ownerUid}-dunlin`);
+        const kd = join(HOMEDIR, '.claude', 'projects', tree.replace(/[^A-Za-z0-9]/g, '-'), 'dunlin');
+        mkdirSync(kd, { recursive: true });
+        writeFileSync(join(kd, `${sid}.jsonl`), '{"role":"user","content":"hello"}\n');
+        rmSync(dnArgv, { force: true });
+        const resumed = shell(`u:${ownerUid}:dunlin:${proj}:r:${sid}:b:${boot}`, env);
+        await until(() => existsSync(dnArgv));
+        const rargv = existsSync(dnArgv) ? readFileSync(dnArgv, 'utf8').split('\0').filter(Boolean) : [];
+        const put = execFileSync('find', [join(dnHome, 'sessions'), '-name', 'log.jsonl'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+        ok(rargv[rargv.indexOf('--resume') + 1] === sid && put.length === 1 && put[0].includes(`/${sid}/`),
+           `...and a conversation picked by its id is resumed by its own words, its log put back where its program looks (${
+             rargv.length ? rargv.slice(-3).join(' ') : (resumed.trim().split('\n').pop() || 'no session').slice(0, 90)}; ${put.length} log)`);
+        tmuxKill(`dunlin-${proj}`);
+        rmSync(dnHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        try { git(['worktree', 'remove', '--force', tree]); } catch { /* not made */ }
+      }
       tmuxKill(`codex-${proj}`); tmuxKill(`copilot-${proj}`); tmuxKill(`grok-${proj}`);
       // Their trees go, so what follows counts the two people's alone.
       for (const ag of ['codex', 'copilot', 'grok']){
