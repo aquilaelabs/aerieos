@@ -18,7 +18,7 @@
 const claudeOn = nid => state?.claude_auth?.nodes?.[nid] || null;
 // ...and to any coding agent: Claude's from the record above,
 // another agent's from the same record kept per agent.
-const agentOn = (id, nid) => id === "claude" ? claudeOn(nid) : state?.agent_auth?.[id]?.nodes?.[nid] || null;
+const agentOn = (id, nid) => state?.agent_auth?.[id]?.nodes?.[nid] || (id === agentFirst()?.id ? claudeOn(nid) : null);
 
 // What the sign-in has to say that the node list does not carry, as one
 // string: the Nodes tab repaints when this moves as well as on its own
@@ -42,16 +42,17 @@ let signinSaid = {};
 
 // Why a sign-in cannot be made on this node now, or "": the server's own
 // test (signin.cannot), said before the press.
-function signinCannot(n, id = "claude"){
+function signinCannot(n, id = ""){
   if (n.state !== "online") return `${n.name} is ${n.state || "not online"} and takes no new work: sign in or out there when it is back online`;
   if (n.live === false) return `${n.name} is not answering: sign in or out there when it is back`;
-  if (!n.reported?.session?.up) return `${n.name} runs no sessions, so there is nowhere for a ${agentById(id)?.name || "Claude"} login to live`;
+  if (!n.reported?.session?.up) return `${n.name} runs no sessions, so there is nowhere for a ${agentOr(id)?.name || "coding agent's"} login to live`;
   return "";
 }
 
 // This account's Claude sessions open on a node, as project names: signing
 // out there pulls the ground from under them.
-function signinBusy(n, id = "claude"){
+function signinBusy(n, id = ""){
+  id = agentOr(id)?.id || id;
   const open = new Set((state?.sessions || []).filter(s => s.node_id === n.id).map(s => s.name));
   return (state?.projects || []).filter(p => open.has(myAgentSession(id, p.name))).map(p => p.name);
 }
@@ -59,17 +60,18 @@ function signinBusy(n, id = "claude"){
 // The sign-in's part of a node's Claude Code section. Every state is one
 // action bar: what is so on its `.state` line, the press after it, and the
 // reason a press is dead on a line of its own under it.
-function signinBlock(n, id = "claude"){
+function signinBlock(n, id = ""){
+  const a = agentOr(id);
+  id = a.id;
   const me = agentOn(id, n.id), lg = state?.signin || {};
-  const a = agentById(id) || AGENTS[0];
-  const mine = lg.node === n.id && (lg.agent || "claude") === id;
+  const mine = lg.node === n.id && agentOr(lg.agent).id === id;
   const cannot = signinCannot(n, id);
-  const key = id === "claude" ? n.id : `${n.id}:${id}`;
+  const key = `${n.id}:${id}`;
   const said = signinSaid[key] ? `<div class="sub bad">${esc(signinSaid[key])}</div>` : "";
   // Which kind of flow it is, by what the flow says of itself (signin.py
   // pastes): one that wants a code pasted back draws the field for it, one
   // that shows a code draws the code to type on the provider's page.
-  const paste = lg.paste ?? id === "claude";
+  const paste = !!lg.paste;
   let inner;
   if (mine && lg.running && !me && !paste){
     // A device flow (Codex, Copilot): its link and its one-time code, which
@@ -86,7 +88,7 @@ function signinBlock(n, id = "claude"){
   } else if (mine && lg.running && !me){
     inner = `
       <div class="sub">${lg.url
-        ? `<a href="${esc(lg.url)}" target="_blank" rel="noopener">Open the sign-in page ↗</a>, ${id === "claude" ? "approve" : `sign in to ${esc(a.provider || a.name)}`}, and paste the code it gives you.`
+        ? `<a href="${esc(lg.url)}" target="_blank" rel="noopener">Open the sign-in page ↗</a>, sign in to ${esc(a.provider || a.name)}, and paste the code it gives you.`
         : `Starting the sign-in on ${esc(n.name)}<span class="dots"></span>`}</div>
       <div class="setrow col ctlrow">${lbl("authCode", "Code", "the code the sign-in page shows once you approve")}
         <input id="authCode" autocomplete="off" spellcheck="false" autocapitalize="none"
@@ -122,7 +124,7 @@ function signinBlock(n, id = "claude"){
 
 function wireSignin(root){
   root.querySelectorAll("[data-signin]").forEach(box => {
-    const id = box.dataset.signin, ag = box.dataset.siagent || "claude";
+    const id = box.dataset.signin, ag = agentOr(box.dataset.siagent).id;
     const f = box.querySelector("#authCode");
     if (f){
       f.value = signinCode;
@@ -146,7 +148,8 @@ function wireSignin(root){
 // Open the Installed page on one node with the agent's row open on its
 // sign-in and in view: where a Claude button sends its press when
 // that node has no sign-in of this account's yet.
-function openNodeClaude(nodeId, agent = "claude"){
+function openNodeClaude(nodeId, agent = ""){
+  agent = agentOr(agent).id;
   openInstalledOn(nodeId, agent);
   const show = (tries) => {
     const s = document.querySelector(`.installedtab [data-instnode="${CSS.escape(nodeId)}"] .irow.open [data-signin][data-siagent="${CSS.escape(agent)}"]`)?.closest(".irow");
@@ -161,14 +164,15 @@ function openNodeClaude(nodeId, agent = "claude"){
 // and its row does the rest, so this is one request from here. The answer
 // is read: a refusal is said on the row, since a press that changes nothing
 // repaints nothing.
-async function signIn(nodeId, btn, id = "claude"){
+async function signIn(nodeId, btn, id = ""){
+  id = agentOr(id).id;
   busy(btn, "Starting");
   signinCode = "";
   let j = {};
   try{
     j = await postJSON("/api/signin", {node: nodeId, agent: id});
   }catch(e){ j = {error: "could not reach the server: " + e}; }
-  signinSaid[id === "claude" ? nodeId : `${nodeId}:${id}`] = j.error || "";
+  signinSaid[`${nodeId}:${id}`] = j.error || "";
   if (j.error) notify(j.error, true);
   await refresh();
   readMoved("nodes"); drawPanes();
@@ -210,16 +214,17 @@ async function sendCode(){
 
 // Sign this account out on one node. The login is that machine's, so the
 // machine is asked to let go of it; another node's is untouched.
-async function signOut(nodeId, btn, id = "claude", name = ""){
+async function signOut(nodeId, btn, id = "", name = ""){
   const n = (nodesList || []).find(x => x.id === nodeId);
-  const a = agentById(id) || AGENTS[0];
+  const a = agentOr(id);
+  id = a.id;
   if (!await askYes(`Sign out of ${a.name} on ${n?.name || name || "this node"}?\n\nYour ${a.name} sessions stop working there until you sign in again. Your sign-in on any other node stays.`)) return;
   busy(btn, "Signing out");
   let j = {};
   try{
     j = await postJSON("/api/signout", {node: nodeId, agent: id});
   }catch(e){ j = {error: "could not reach the server: " + e}; }
-  signinSaid[id === "claude" ? nodeId : `${nodeId}:${id}`] = j.error || "";
+  signinSaid[`${nodeId}:${id}`] = j.error || "";
   if (j.error) notify(j.error, true);
   else notify(`signed out on ${j.on || "the node"}`);
   await refresh();

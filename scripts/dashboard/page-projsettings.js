@@ -137,7 +137,7 @@ function rnPrefsOf(p){
                reads: (p?.prefs?.reads || []).join(","),
                tc_off: (p?.prefs?.tc_off || []).join(","), packs_on: (p?.prefs?.packs_on || []).join(","),
                agents_off: (p?.prefs?.agents_off || []).join(","),
-               agent_default: p?.prefs?.agent_default || "claude",
+               agent_default: p?.prefs?.agent_default || agentFirst()?.id || "",
                sees: (p?.prefs?.sees || []).join(", "),
                reaches: JSON.stringify(p?.prefs?.reaches || []),
                gate: Object.keys(GATE_IDS).map(k => rnDialVal(p, "gate." + k, "auto")).join(","),
@@ -550,25 +550,25 @@ function rnRowsList(saved, inputs, says){
   return [...was.filter(n => !drawn.has(n) || now.includes(n)), ...now.filter(n => !was.includes(n))].join(",");
 }
 
-// The coding agents beside Claude a session here may run, each a
-// row to tick, from the agent table; ticked is allowed.
+// The coding agents a session here may run beside the table's first, which
+// every space has: each a row to tick, from the agent table; ticked is allowed.
 function rnFillAgents(off = rnPrefWas.agents_off, dflt = rnPrefWas.agent_default){
   const box = $("rnAgents");
   if (!box) return;
   const was = new Set(String(off || "").split(",").filter(Boolean));
-  drawHTML(box, agentsLive().filter(a => a.id !== "claude")
+  drawHTML(box, agentsLive().filter(a => a !== agentFirst())
     .map(a => lrow(a.id, a.name, a.product, !was.has(a.id))).join(""));
   // Which guards hold for which agent, said rather than implied.
   const g = $("rnAgentGuards");
   if (g) drawHTML(g, agentsLive().map(a => `<div><b>${esc(a.name)}</b>: ${esc(AGENT_GUARDS[a.id] || "")}</div>`).join(""));
-  // The one Start opens: an agent left ticked, Claude first.
+  // The one Start opens: an agent left ticked, the table's first first.
   const sel = $("rnAgentDefault");
   const offer = () => {
     const off2 = new Set([...box.querySelectorAll("input:not(:checked)")].map(i => i.value));
-    const cur = sel.value || dflt || "claude";
+    const cur = sel.value || dflt || agentFirst()?.id;
     drawHTML(sel, agentsLive().filter(a => !off2.has(a.id))
       .map(a => `<option value="${esc(a.id)}"${a.id === cur ? " selected" : ""}>${esc(a.name)}</option>`).join(""));
-    if (!sel.value) sel.value = "claude";
+    if (!sel.value) sel.value = agentFirst()?.id || "";
   };
   if (sel){ sel.value = ""; offer(); box.querySelectorAll("input").forEach(i => i.addEventListener("change", offer)); }
   // Drawn again on a revert, after rnLockSettings ran: held the same way.
@@ -1204,7 +1204,7 @@ const RN_LIST = {
 function rnSplit(box, name){
   // Agents may is the Permissions view's, and not
   // listed here; the dialog still carries it under its jump bar.
-  splitSects(box, "rn:" + name, {says: RN_LIST, sel: ':scope > details.rngroup:not([data-sect="rn:claude"])', back: "Settings",
+  splitSects(box, "rn:" + name, {says: RN_LIST, sel: ':scope > details.rngroup:not([data-sect="rn:agents"])', back: "Settings",
     marks: k => RN_SECTS.includes(k) && rnSectChanges(k).said.length > 0});
 }
 // A project's settings: its notebook's Settings view, at one of its sections
@@ -1230,12 +1230,12 @@ function openSpaceSettings(name, sect = ""){
 // The Agents may section, lent to a notebook's Permissions view
 // (nb-permissions.js), goes back to its place in the form, marked by this
 // comment, before the form is used anywhere else.
-const RN_DIALS_MARK = "rn:claude lent to Permissions";
+const RN_DIALS_MARK = "rn:agents lent to Permissions";
 function rnDialsHome(){
   const box = $("rnmodal").querySelector(":scope > .box") || rnHost?.querySelector(":scope > .box");
   const at = box && [...box.childNodes].find(n => n.nodeType === Node.COMMENT_NODE && n.data === RN_DIALS_MARK);
   if (!at) return;
-  const sect = [...document.querySelectorAll('details[data-sect="rn:claude"]')].find(d => !d.closest(".fghost"));
+  const sect = [...document.querySelectorAll('details[data-sect="rn:agents"]')].find(d => !d.closest(".fghost"));
   if (sect) at.parentNode.insertBefore(sect, at);
   at.remove();
 }
@@ -2184,7 +2184,7 @@ function closeRename(){
 // and moved on had saved nothing (Reads on AerieOS). Where the
 // section holds something a running session takes only when it starts, its
 // bar offers both answers at once: Save, keep it running and Save and end it.
-const RN_SECTS = ["project", "people", "repo", "runs", "files", "sees", "tools", "build", "releases", "claude", "yours"];
+const RN_SECTS = ["project", "people", "repo", "runs", "files", "sees", "tools", "build", "releases", "agents", "yours"];
 // The settings' fields, a row each: `k` its name in rnPrefWas and in what
 // /api/prefs takes, `sect` the section whose Save writes it, `label` what a
 // change to it is called, `atStart` on one a running session takes only when
@@ -2240,25 +2240,25 @@ const RN_FIELDS = [
   // Stored as a yes or no, picked as "on" or "off".
   {k: "files_table", id: "rnRelTable", sect: "releases", label: "What each file is for",
    of: p => p?.prefs?.files_table === false ? "off" : "on", read: el => el.value || "on", out: v => v !== "off"},
-  {k: "gate", sect: "claude", label: "Agents may"},
-  {k: "test_change", sect: "claude", label: "During a test run, a change asked for", atStart: true},
-  {k: "agents_off", sect: "claude", label: "Coding agents"},
-  {k: "agent_default", sect: "claude", label: "Start opens"},
-  {k: "agent_slots", id: "rnAgentSlots", sect: "claude", label: "Sessions of one agent",
+  {k: "gate", sect: "agents", label: "Agents may"},
+  {k: "test_change", sect: "agents", label: "During a test run, a change asked for", atStart: true},
+  {k: "agents_off", sect: "agents", label: "Coding agents"},
+  {k: "agent_default", sect: "agents", label: "Start opens"},
+  {k: "agent_slots", id: "rnAgentSlots", sect: "agents", label: "Sessions of one agent",
    of: p => String(p?.prefs?.agent_slots ?? 3), read: el => el?.value || "3"},
-  {k: "devbuild", id: "rnGateDocker", sect: "claude", label: "Agents may", dial: "deny"},
-  {k: "makevms", id: "rnGateVms", sect: "claude", label: "Agents may", dial: "deny"},
-  {k: "kube", id: "rnGateKube", sect: "claude", label: "Agents may", dial: "deny"},
-  {k: "discord", id: "rnGateDiscord", sect: "claude", label: "Agents may", dial: "deny"},
-  {k: "schedules", id: "rnGateSched", sect: "claude", label: "Agents may", dial: "ask"},
-  {k: "vm_caps", sect: "claude", label: "Its VMs may hold"},
-  {k: "installpacks", id: "rnGatePacks", sect: "claude", label: "Agents may", dial: "ask"},
-  {k: "report", id: "rnGateReport", sect: "claude", label: "Agents may", dial: "auto"},
-  {k: "sign", id: "rnGateSign", sect: "claude", label: "Agents may", dial: "ask"},
-  {k: "keys", id: "rnGateKeys", sect: "claude", label: "Agents may", dial: "ask"},
-  {k: "release", id: "rnGateRelease", sect: "claude", label: "Agents may", dial: "ask"},
-  {k: "pc", id: "rnGatePc", sect: "claude", label: "Agents may", dial: "deny"},
-  {k: "version", sect: "claude", label: "Move the version"},
+  {k: "devbuild", id: "rnGateDocker", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "makevms", id: "rnGateVms", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "kube", id: "rnGateKube", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "discord", id: "rnGateDiscord", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "schedules", id: "rnGateSched", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "vm_caps", sect: "agents", label: "Its VMs may hold"},
+  {k: "installpacks", id: "rnGatePacks", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "report", id: "rnGateReport", sect: "agents", label: "Agents may", dial: "auto"},
+  {k: "sign", id: "rnGateSign", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "keys", id: "rnGateKeys", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "release", id: "rnGateRelease", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "pc", id: "rnGatePc", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "version", sect: "agents", label: "Move the version"},
   {k: "reply", id: "rnReply", sect: "yours", label: "Replies", atStart: true, of: p => p?.yours?.reply || ""},
   {k: "asks", id: "rnAsks", sect: "yours", label: "Questions", atStart: true, of: p => p?.yours?.asks || ""},
   {k: "git_name", id: "rnGitName", sect: "yours", label: "Commit name and email", atStart: true,
@@ -2304,7 +2304,7 @@ function rnEnc(){
           packs_on: rnToolsList === null ? rnPrefWas.packs_on
             : rnRowsList(rnPrefWas.packs_on, $("rnTools").querySelectorAll("input[data-pack]"), i => i.checked),
           agents_off: [...$("rnAgents").querySelectorAll("input:not(:checked)")].map(i => i.value).join(","),
-          agent_default: $("rnAgentDefault")?.value || "claude",
+          agent_default: $("rnAgentDefault")?.value || agentFirst()?.id || "",
           sees: $("rnSees").value.split(",").map(x => x.trim()).filter(Boolean).join(", "),
           reaches: JSON.stringify(rnReachNow()),
           gate: gateKey(rnGateNow()),
@@ -2434,7 +2434,7 @@ function rnRevertSect(sect){
     rnReachDraft = JSON.parse(w.reaches || "[]");
     rnReachEdit = null;
     rnDrawReach();
-  } else if (sect === "claude"){
+  } else if (sect === "agents"){
     const g = String(w.gate).split(",");
     Object.values(GATE_IDS).forEach((id, i) => { $(id).value = g[i] || "auto"; });
     $("rnTestChange").value = w.test_change; rnVmCapsSet(w.vm_caps);
@@ -2565,7 +2565,7 @@ async function rnSubmit(sect, end = false){
     }
     // Move the version is version.py's policy: written where the Artifacts
     // tab writes it, so the two never disagree.
-    if (sect === "claude" && enc.version !== rnPrefWas.version){
+    if (sect === "agents" && enc.version !== rnPrefWas.version){
       const j = await postJSON("/api/version", {project: name, action: "policy", policy: enc.version});
       if (j.error) return stop(j.error);
     }

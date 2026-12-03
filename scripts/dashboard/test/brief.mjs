@@ -6,7 +6,7 @@
 // as it starts, which is when it leaves the tree; Start without it puts it
 // away unsent. The notebook's Briefing view keeps it either way.
 //
-// Through startClaude, the entry the Claude button reaches once a node is
+// Through startAgent, the entry the Start agent button reaches once a node is
 // settled: a project made here has no node, and pressing Claude on one of
 // those says so before anything else, which is cards.mjs's to hold.
 import { launch, newPage, ok, done, ready, URL, DIR, refreshUntil, REPO, aerie } from './lib.mjs';
@@ -33,7 +33,7 @@ await refreshUntil(page, () => state?.projects?.find(p => p.name === 'briefless'
 const tabsFor = name => page.evaluate(n => tabs.filter(t => t.kind === 'term' && t.arg.startsWith('claude:' + n)).length, name);
 
 // ---- the first press opens the brief, not a session --------------------------
-await page.evaluate(() => startClaude('briefly', null, ''));
+await page.evaluate(() => startAgent('', 'briefly', null, ''));
 await page.waitForSelector('#briefModal:not([hidden])', { timeout: 10000 });
 await page.waitForFunction(() => document.getElementById('briefText').value.length > 0, null, { timeout: 10000 });
 const shown = await page.evaluate(() => ({
@@ -51,7 +51,7 @@ ok(await tabsFor('briefly') === 0 && (await api('/api/brief?project=briefly')).p
    '...and Escape puts it away with nothing started and the brief still waiting');
 
 // ---- Build it -----------------------------------------------------------------
-await page.evaluate(() => startClaude('briefly', null, ''));
+await page.evaluate(() => startAgent('', 'briefly', null, ''));
 await page.waitForSelector('#briefModal:not([hidden])', { timeout: 10000 });
 await page.waitForFunction(() => !document.getElementById('briefGo').disabled, null, { timeout: 10000 });
 await page.fill('#briefText', '');
@@ -96,12 +96,12 @@ ok(/was started from this brief, sent to the first session/.test(said) && said.i
    `aerie brief prints the brief the space was started from (${said.split('\n')[0].slice(0, 80)})`);
 await refreshUntil(page, () => state?.projects?.find(p => p.name === 'briefly')?.brief === false, { timeout: 20000 });
 await page.evaluate(() => { tabs.filter(t => t.arg?.startsWith('claude:briefly')).forEach(t => dropTab(t.id)); });
-await page.evaluate(() => startClaude('briefly', null, ''));
+await page.evaluate(() => startAgent('', 'briefly', null, ''));
 await page.waitForFunction(() => tabs.some(t => t.kind === 'term' && t.arg.startsWith('claude:briefly')), null, { timeout: 10000 });
 ok(await page.$eval('#briefModal', e => e.hidden), 'once the brief has left, Claude starts a session with no dialog');
 
 // ---- Start without it -------------------------------------------------------------
-await page.evaluate(() => startClaude('briefless', null, ''));
+await page.evaluate(() => startAgent('', 'briefless', null, ''));
 await page.waitForSelector('#briefModal:not([hidden])', { timeout: 10000 });
 await page.waitForFunction(() => !document.getElementById('briefSkip').disabled, null, { timeout: 10000 });
 await page.click('#briefSkip');

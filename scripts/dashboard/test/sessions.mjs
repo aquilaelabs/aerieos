@@ -300,7 +300,7 @@ ok(await page.$eval('.pgrid .pcard[data-row="ep.silon"] [data-c]', b => b.textCo
    'dotted space: the agent button knows the session is running (Manage agent, green)');
 await section("and one with no session of yours says Start agent, not green", async () => {
   const idle = await page.evaluate(() => [...document.querySelectorAll('.pgrid .pcard [data-c]')]
-    .filter(b => !liveSessions().has(myClaude(b.dataset.c))).map(b => [b.textContent.trim(), b.classList.contains('primary')]));
+    .filter(b => !liveSessions().has(myAgentSession('', b.dataset.c))).map(b => [b.textContent.trim(), b.classList.contains('primary')]));
   ok(idle.length > 0 && idle.every(([t, green]) => t === 'Start agent' && !green),
      `...and one with no session of yours says Start agent, not green (${JSON.stringify(idle.slice(0, 3))})`);
 });
@@ -542,11 +542,11 @@ ok(lastCodex === '01a168f4-0000-7000-8000-00000000c0de',
 const chooserReady = () => phone.evaluate(() => {
   const p = (state?.projects || []).find(x => x.name === 'alpha');
   return { last_claude: !!p?.last_claude, why: p?.session_why || '',
-           mine: myClaude('alpha'), live: [...liveSessions()] };
+           mine: myAgentSession('', 'alpha'), live: [...liveSessions()] };
 });
 await phone.waitForFunction(() => {
   const p = (state?.projects || []).find(x => x.name === 'alpha');
-  return !!p?.last_claude && !liveSessions().has(myClaude('alpha'));
+  return !!p?.last_claude && !liveSessions().has(myAgentSession('', 'alpha'));
 }, null, { timeout: 20000 }).catch(async () => {
   console.log('[diag] chooser precondition never held:', JSON.stringify(await chooserReady()));
 });
@@ -630,7 +630,7 @@ const rest = await (await phone.waitForFunction(() => { const el = document.quer
 ok(rest.in && rest.dialog, `...a dialog over the page, wholly on the screen however the page under it is scrolled (${JSON.stringify(rest)})`);
 await phone.setViewportSize({ width: 400, height: 800 });
 // New opens it at once, on the model and effort under Start.
-await phone.click('.resumemenu [data-n]');
+await phone.click('.resumemenu [data-anew]');
 await phone.waitForFunction(() => tabs.some(t => t.arg === 'claude:alpha') && tabOf(panes[1])?.arg === 'claude:alpha' && dockUp);
 ok(true, 'phone: New conversation opens the Claude tab in the dock, pulled up');
 // ...and alpha goes back to having no node, which is how every other file

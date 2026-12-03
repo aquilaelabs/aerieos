@@ -13,14 +13,14 @@
 
 function nbPermsView({$, nb, project, root}){
   const view = () => root.querySelector('.nbview[data-view="permissions"]');
-  // The project settings' own section (rn:claude), lent to this view while it
+  // The project settings' own section (rn:agents), lent to this view while it
   // is on screen and handed back to its place in the form on the way out
   // (rnDialsHome), so there is one set of fields, one set of handlers and its
   // own Save and Revert, as the Settings view lends the whole form.
   function lendDials(){
     const host = view()?.querySelector(".permdials > .box");
     // Not a fading view's still copy of it (ghostOf), which holds one too.
-    const sect = [...document.querySelectorAll('details[data-sect="rn:claude"]')].find(d => !d.closest(".fghost"));
+    const sect = [...document.querySelectorAll('details[data-sect="rn:agents"]')].find(d => !d.closest(".fghost"));
     if (!host || !sect) return;
     if (sect.parentElement === host && rnFor === project) return;
     rnDialsHome();
@@ -181,7 +181,7 @@ function nbPermsView({$, nb, project, root}){
     if (!hint) return;
     const n = {auto: 0, ask: 0, deny: 0};
     // A dial on "as the project" counts as what it inherits.
-    v.querySelectorAll('details[data-sect="rn:claude"] select').forEach(s => {
+    v.querySelectorAll('details[data-sect="rn:agents"] select').forEach(s => {
       const w = s.value === "inherit" ? (s.dataset.inherit || "").replace(/ me$/, "") : s.value;
       if (w in n) n[w]++;
     });

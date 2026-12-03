@@ -2913,7 +2913,7 @@ await section("a fold lasts for the page, and a reload starts it from the defaul
   ok(stood.open === true && stood.kept === undefined,
      `[${kind}] a page's own section does not fold on a desktop, and a press on its head is not kept as a choice (${JSON.stringify(stood)})`);
   // Read with $eval, which the harness's own fold-opening leaves be.
-  const rn = 'details.rngroup[data-sect="rn:claude"]';
+  const rn = 'details.rngroup[data-sect="rn:agents"]';
   const gear = async () => {
     await page.evaluate(() => renameProject('alpha'));
     await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
@@ -2924,12 +2924,12 @@ await section("a fold lasts for the page, and a reload starts it from the defaul
     await page.waitForFunction(() => document.getElementById('rnmodal').hidden, null, { timeout: 5000 });
   };
   await gear();
-  ok(await page.$eval(rn, d => d.open), "[projsettings] a dialog's section opens by default (rn:claude)");
+  ok(await page.$eval(rn, d => d.open), "[projsettings] a dialog's section opens by default (rn:agents)");
   await page.$eval(rn + ' > summary', s => s.click());
   await page.waitForFunction(s => !document.querySelector(s).open, rn, { timeout: 5000 }).catch(() => {});
   await shutGear();
   await gear();
-  ok(!await page.$eval(rn, d => d.open), '[projsettings] a fold closed by hand stays closed for the page (rn:claude)');
+  ok(!await page.$eval(rn, d => d.open), '[projsettings] a fold closed by hand stays closed for the page (rn:agents)');
   await shutGear();
   await page.reload(); await ready(page);
   await gear();

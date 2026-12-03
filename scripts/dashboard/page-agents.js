@@ -26,7 +26,14 @@ function agentsAdopt(table){
   for (const a of AGENTS) if (!want.some(r => r.id === a.id)){ delete AGENT_MODELS[a.id]; delete AGENT_GUARDS[a.id]; }
   // `signin`: its row or its pack says how it signs in, so the page signs it in.
   AGENTS.splice(0, AGENTS.length, ...want.map(r => ({id: r.id, name: r.name, product: r.product, command: r.command,
-    provider: r.provider || "", live: r.live !== false, pack: !!r.pack, signin: !!r.signin})));
+    provider: r.provider || "", live: r.live !== false, pack: !!r.pack, signin: !!r.signin, reported: r.reported || r.id,
+    // Whether it has plugins of its own an account adds, and how what an
+    // account added to it is changed, in its row's words.
+    plugins: !!r.plugins, extras: r.extras || "",
+    // Where Start's models are read (its own list, the space's router, or the
+    // space's own dialog, whose pick the launcher reads and no argument
+    // carries), and the keys this account's kept model and effort are under.
+    model_from: r.model_from || "list", kept: Array.isArray(r.kept) ? r.kept : [`${r.id}_model`, `${r.id}_effort`]})));
   for (const r of want){
     // A row that lists no model has none of its own to offer: they are read elsewhere.
     if ((r.models || []).length || (r.efforts || []).length || r.pack)
@@ -39,6 +46,15 @@ function agentsAdopt(table){
 try { agentsAdopt(JSON.parse(document.getElementById("agentsTable")?.textContent || "{}")); } catch (e) { /* the status read brings it */ }
 
 // ---- reading names ----
+// The agent a record, an argument or a press that names none means: the
+// table's first.
+const agentFirst = () => AGENTS[0] || null;
+const agentOr = id => agentById(id) || AGENTS[0] || null;
+// The keys this account's kept model and effort for a space are under.
+const agentKept = id => agentById(id)?.kept || [`${id}_model`, `${id}_effort`];
+// Whether an agent's model and effort ride the terminal's argument: all but
+// the one whose pick is the space's own, which its launcher reads.
+const agentModelRides = a => a?.model_from !== "space";
 // The agents a session may run today, Claude first.
 function agentsLive(){ return AGENTS.filter(a => a.live); }
 function agentById(id){ return AGENTS.find(a => a.id === id) || null; }

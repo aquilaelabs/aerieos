@@ -1233,11 +1233,10 @@ await section("step 3: the policy, and Send to Claude", async () => {
       // Without a Claude session on beta: one an earlier check started may
       // still be up, and sendAgent takes Claude's first.
       state.sessions = [...(was || []).filter(s => s.name !== myAgentSession('claude', 'beta')), { name: myAgentSession('codex', 'beta') }];
-      const opened = [], realL = window.launchAgent, realS = window.startClaude;
-      window.launchAgent = (id, p) => opened.push(`agent:${id}:${p}`);
-      window.startClaude = p => opened.push(`claude:${p}`);
+      const opened = [], realS = window.startAgent;
+      window.startAgent = (id, p) => opened.push(`agent:${id}:${p}`);
       try { openSentTo('beta'); openSentTo('beta', 'u_00000000~codex-beta'); return { name: sendAgent('beta').name, opened }; }
-      finally { state.sessions = was; window.launchAgent = realL; window.startClaude = realS; }
+      finally { state.sessions = was; window.startAgent = realS; }
     });
     ok(r.name === 'ChatGPT' && r.opened.join() === 'agent:codex:beta,agent:codex:beta',
        `with a ChatGPT session running, a send is named for ChatGPT and opens its tab, not Claude's (${JSON.stringify(r)})`);
@@ -1248,22 +1247,22 @@ await section("step 3: the policy, and Send to Claude", async () => {
   await page.evaluate(() => openNotebook('beta', 'permissions'));
   await page.waitForSelector('.nb .nbview[data-view="permissions"] [data-gitpol="push"]', { state: 'visible', timeout: 10000 });
   const perm = await page.$eval('.nb .nbview[data-view="permissions"]', el => ({
-    dials: !!el.querySelector('details[data-sect="rn:claude"] #rnGateRoadmap'), pol: el.querySelectorAll('[data-gitpol]').length,
+    dials: !!el.querySelector('details[data-sect="rn:agents"] #rnGateRoadmap'), pol: el.querySelectorAll('[data-gitpol]').length,
     apply: el.querySelector('.permGitApply')?.disabled }));
   ok(perm.dials && perm.pol === 3 && perm.apply === true,
      `Permissions holds Agents may and the push policy, its Apply asleep (${JSON.stringify(perm)})`);
   // Agents may, lent here from the settings form: a dial changed lights its
   // own Save, and put back puts it out (neither reached the form's
   // listeners, so Save stayed dead).
-  const DIAL = '.nb .nbview[data-view="permissions"] details[data-sect="rn:claude"] select';
+  const DIAL = '.nb .nbview[data-view="permissions"] details[data-sect="rn:agents"] select';
   await page.waitForSelector(DIAL, { state: 'visible', timeout: 10000 });
   const dial = await page.$eval(DIAL, s => ({ was: s.value, other: [...s.options].map(o => o.value).find(v => v !== s.value) }));
-  const saveLit = () => page.$eval('.nb .nbview[data-view="permissions"] details[data-sect="rn:claude"] [data-rnsave]', b => !b.disabled);
+  const saveLit = () => page.$eval('.nb .nbview[data-view="permissions"] details[data-sect="rn:agents"] [data-rnsave]', b => !b.disabled);
   await page.selectOption(DIAL, dial.other);
-  await page.waitForFunction(() => !document.querySelector('.nb .nbview[data-view="permissions"] details[data-sect="rn:claude"] [data-rnsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => !document.querySelector('.nb .nbview[data-view="permissions"] details[data-sect="rn:agents"] [data-rnsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
   const lit = await saveLit();
   await page.selectOption(DIAL, dial.was);
-  await page.waitForFunction(() => document.querySelector('.nb .nbview[data-view="permissions"] details[data-sect="rn:claude"] [data-rnsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelector('.nb .nbview[data-view="permissions"] details[data-sect="rn:agents"] [data-rnsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
   ok(lit && !(await saveLit()), `Agents may on Permissions: a dial changed lights its Save, and put back puts it out (${JSON.stringify(dial)})`);
   await page.selectOption('.nb .nbview[data-view="permissions"] [data-gitpol="push"]', 'deny');
   ok(await page.$eval('.nb .nbview[data-view="permissions"] .permGitApply', b => !b.disabled),
@@ -1331,9 +1330,9 @@ await section("step 3: the policy, and Send to Claude", async () => {
   await page.evaluate(() => openNotebook('beta', 'settings'));
   await page.waitForSelector('.nb .nbview[data-view="settings"] .nbsettings > .box', { timeout: 10000 });
   const home = await page.$eval('.nb .nbview[data-view="settings"]', el => ({
-    inForm: !!el.querySelector('.nbsettings > .box > details[data-sect="rn:claude"]'),
+    inForm: !!el.querySelector('.nbsettings > .box > details[data-sect="rn:agents"]'),
     listed: [...el.querySelectorAll('.snav [data-spick]')].map(b => b.dataset.spick).includes('claude'),
-    left: !!document.querySelector('.nb .nbview[data-view="permissions"]:not(.fghost) details[data-sect="rn:claude"]') }));
+    left: !!document.querySelector('.nb .nbview[data-view="permissions"]:not(.fghost) details[data-sect="rn:agents"]') }));
   ok(home.inForm && !home.listed && !home.left,
      `leaving Permissions hands Agents may back to the form, which Settings does not list (${JSON.stringify(home)})`);
   await page.evaluate(() => openNotebook('beta', 'git'));

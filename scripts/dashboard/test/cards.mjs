@@ -1954,15 +1954,15 @@ await section("Sections, every one open by default at every width, with a jump b
   const jumps = await page.$$eval('#rnmodal .sectjump a', as => as.map(a => a.textContent));
   ok(jumps.includes('General') && jumps.includes('Agents may'),
      `...with a jump bar naming them (${jumps.join(', ')})`);
-  await page.$eval('details[data-sect="rn:claude"] > summary', s => s.click());
-  await page.waitForFunction(() => !document.querySelector('details[data-sect="rn:claude"]').open, null, { timeout: 5000 }).catch(() => {});
+  await page.$eval('details[data-sect="rn:agents"] > summary', s => s.click());
+  await page.waitForFunction(() => !document.querySelector('details[data-sect="rn:agents"]').open, null, { timeout: 5000 }).catch(() => {});
   await quiet(300);   // alone: time for another section to have shut with it
-  ok(shut(await folds()) === 'rn:claude', `...a heading pressed shuts its own section alone (${shut(await folds())})`);
+  ok(shut(await folds()) === 'rn:agents', `...a heading pressed shuts its own section alone (${shut(await folds())})`);
   await page.evaluate(() => { closeRename(); renameProject('alpha'); });
-  ok(shut(await folds()) === 'rn:claude', `...and the gear opens again with the one this person shut, shut (${shut(await folds())})`);
+  ok(shut(await folds()) === 'rn:agents', `...and the gear opens again with the one this person shut, shut (${shut(await folds())})`);
   await page.$eval('#rnmodal .sectjump a:last-child', a => a.click()).catch(() => {});
   await page.$$eval('#rnmodal .sectjump a', as => as.find(a => a.textContent === 'Agents may')?.click());
-  await page.waitForFunction(() => document.querySelector('details[data-sect="rn:claude"]').open, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelector('details[data-sect="rn:agents"]').open, null, { timeout: 5000 }).catch(() => {});
   ok(!shut(await folds()), '...and its name in the jump bar opens it again');
   // A phone: every section open there too.
   const phone = await newPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -1977,8 +1977,8 @@ await section("Sections, every one open by default at every width, with a jump b
   const openNow = async () => (await folds(phone)).filter(f => f.shown && f.open).map(f => f.k).join();
   await phone.$$eval('#rnmodal .sectjump a', as => as.find(a => a.textContent === 'Agents may')?.click());
   await phone.waitForFunction(() => [...document.querySelectorAll('#rnmodal details.rngroup')]
-    .filter(d => getComputedStyle(d).display !== 'none' && d.open).map(d => d.dataset.sect).join() === 'rn:claude', null, { timeout: 5000 }).catch(() => {});
-  ok(await openNow() === 'rn:claude', `...and a chip on its bar opens that one alone (${await openNow()})`);
+    .filter(d => getComputedStyle(d).display !== 'none' && d.open).map(d => d.dataset.sect).join() === 'rn:agents', null, { timeout: 5000 }).catch(() => {});
+  ok(await openNow() === 'rn:agents', `...and a chip on its bar opens that one alone (${await openNow()})`);
   // A space's own settings have no General: its name is the card's back's,
   // and its id is a line under the title, the space's and not its first
   // repository's folder's.
@@ -2642,7 +2642,7 @@ await page.click('#rnCancel');
 // because there was nothing stored to read.
 await section("Saving and interrupting are two decisions, and only one of them is asked", async () => {
   tmuxNew('claude-alpha', `${DIR}/ws/alpha`);
-  await refreshUntil(page, () => liveSessions().has(myClaude('alpha')),
+  await refreshUntil(page, () => liveSessions().has(myAgentSession('', 'alpha')),
                      { timeout: 20000 });
   await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
   await page.waitForSelector('#rnmodal:not([hidden])');
@@ -2665,7 +2665,7 @@ await section("Saving and interrupting are two decisions, and only one of them i
   await refreshUntil(page, () => (state?.projects || [])
     .find(p => p.name === 'alpha')?.yours?.asks === 'fewer', { timeout: 20000 });
   ok(true, '...and keeping it running still saves the setting');
-  ok(await page.evaluate(() => liveSessions().has(myClaude('alpha'))),
+  ok(await page.evaluate(() => liveSessions().has(myAgentSession('', 'alpha'))),
      '...while the session it declined to restart is still running');
   ok(await page.$eval('.rnbar[data-rnbar="yours"]', b => !b.querySelector('[data-rnsave]').hidden && b.querySelector('[data-rnsave]').disabled
        && !document.getElementById('rnmodal').hidden),
@@ -2678,11 +2678,11 @@ await section("Saving and interrupting are two decisions, and only one of them i
   ok(true, '...and names only what changed this time');
   ok(!(await sectSave(page, 'yours', { end: true })), 'Save and end it saves');
   await page.click('#rnCancel');
-  await refreshUntil(page, () => !liveSessions().has(myClaude('alpha')), { timeout: 20000 });
+  await refreshUntil(page, () => !liveSessions().has(myAgentSession('', 'alpha')), { timeout: 20000 });
   ok(await page.evaluate(() => ((state?.projects || []).find(p => p.name === 'alpha')?.yours?.asks || '') === ''),
      'Save and end it saves the setting and ends the session');
   tmuxNew('claude-alpha', `${DIR}/ws/alpha`);
-  await refreshUntil(page, () => liveSessions().has(myClaude('alpha')), { timeout: 20000 });
+  await refreshUntil(page, () => liveSessions().has(myAgentSession('', 'alpha')), { timeout: 20000 });
   // A change a running session reads when it is used (the build command)
   // asks nothing.
   await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
@@ -2691,7 +2691,7 @@ await section("Saving and interrupting are two decisions, and only one of them i
   await page.fill('#rnBuildCmd', wasBuild + ' && make all');
   const plain = await page.$eval('.rnbar[data-rnbar="build"]', b => !b.querySelector('[data-rnsave]').hidden && b.querySelector('[data-rnend]').hidden);
   await saveDialog(page);
-  ok(plain && await page.evaluate(() => liveSessions().has(myClaude('alpha'))) && page.dialogs.length === before,
+  ok(plain && await page.evaluate(() => liveSessions().has(myAgentSession('', 'alpha'))) && page.dialogs.length === before,
      'a change the session reads when it is used (the build command) asks nothing and ends nothing');
   await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
   await page.waitForSelector('#rnmodal:not([hidden])');
@@ -2702,7 +2702,7 @@ await section("Saving and interrupting are two decisions, and only one of them i
   // running there is nothing to interrupt, so this save asks nothing and the
   // standing accept-everything dialog handler is not put in the way of it.
   tmuxKill('claude-alpha');
-  await refreshUntil(page, () => !liveSessions().has(myClaude('alpha')),
+  await refreshUntil(page, () => !liveSessions().has(myAgentSession('', 'alpha')),
                      { timeout: 20000 });
   await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
   await page.waitForSelector('#rnmodal:not([hidden])');
@@ -3107,8 +3107,8 @@ await section("a project on several nodes", async () => {
       lines: [...m.querySelectorAll('.rmline:not(.rmconv)')].map(l => `${[...l.querySelector('.rmwho').children].map(e => e.textContent.trim()).join(' ')}: ${
         [...l.querySelectorAll('button')].map(b => b.textContent.trim()).join('/')}`),
       titles: [...m.querySelectorAll('.rmtitle')].map(t => t.textContent.trim()),
-      buttons: [...m.querySelectorAll('.rmline:not(.rmconv) button')].map(b => ({ text: b.textContent.trim(), node: b.dataset.node || b.dataset.signinNode,
-        kind: b.dataset.r ? 'resume' : b.dataset.n ? 'new' : b.dataset.signinNode ? 'signin' : '?', dead: b.disabled })) });
+      buttons: [...m.querySelectorAll('.rmline:not(.rmconv) button')].map(b => ({ text: b.textContent.trim(), node: b.dataset.node || b.dataset.nid,
+        kind: b.dataset.r ? 'resume' : b.dataset.anew ? 'new' : b.dataset.asignin ? 'signin' : '?', dead: b.disabled })) });
   }, null, { timeout: 10000 }).then(h => h.jsonValue()).then(JSON.parse);
   const menu = await readMenu();
   ok(menu.nodes.join() === '*ubu,fresh,rh' && /^cpu 7%/.test(menu.facts) && /RTX A2000/.test(menu.facts),
@@ -3188,7 +3188,7 @@ await section("a project on several nodes", async () => {
   await page.waitForFunction(() => !refreshBusy && !!document.querySelector('#rmStartModel'), null, { timeout: 10000 }).catch(() => {});
   ok(await page.$eval('#rmStartModel', e => e.value) === 'sonnet' && await page.$eval('#rmStartEffort', e => e.value) === 'high',
      '...a pick is kept as this account\'s for the space as it is made, and a poll redrawing the card keeps it');
-  await page.click('#resumemenu [data-n][data-node="n_ubu"]');
+  await page.click('#resumemenu [data-anew][data-node="n_ubu"]');
   await page.waitForFunction(() => tabs.some(t => t.kind === 'term' && String(t.arg) === 'claude:alpha:n:n_ubu'), null, { timeout: 10000 });
   ok(true, '...and New opens the session at once, on them');
   await (await fetch(URL.replace(/\/$/, '') + '/api/prefs', { method: 'POST',
@@ -3211,16 +3211,16 @@ await section("a project on several nodes", async () => {
     state.projects.find(x => x.name === 'alpha').session_nodes = [
       { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu' },
       { id: 'n_new', name: 'fresh', where: 'node', why: '', boot: 'b-new' }];
-    state.sessions = [...(state.sessions || []).filter(s => s.name !== myClaude('alpha')),
-                      { name: myClaude('alpha'), node_id: 'n_ubu', attached: false }];
+    state.sessions = [...(state.sessions || []).filter(s => s.name !== myAgentSession('', 'alpha')),
+                      { name: myAgentSession('', 'alpha'), node_id: 'n_ubu', attached: false }];
     resumeFor = null; openClaude('alpha');
     const m = document.getElementById('resumemenu');
-    if (!m || !m.querySelector('[data-end]')) return null;
+    if (!m || !m.querySelector('[data-aend]')) return null;
     return JSON.stringify({ nodes: [...m.querySelectorAll('#rmNodeSel option')].map(o => `${o.selected ? '*' : ''}${o.textContent.trim()}`),
       line: [...(m.querySelector('.rmline.live .rmwho')?.children || [])].map(e => e.textContent.trim()).join(' '),
       fresh: [...m.querySelectorAll('.rmline:not(.live):not(.rmconv)')].map(l => `${l.querySelector('.rmwho b')?.textContent.trim()} ${l.querySelector('.rmsays')?.textContent.trim() || ''}:${
         [...l.querySelectorAll('button')].map(b => `${b.textContent.trim()}${b.dataset.slot ? '@' + b.dataset.slot : ''}`).join('/')}`),
-      buttons: [...m.querySelectorAll('.rmline.live button')].map(b => `${b.textContent.trim()}:${b.dataset.node || b.dataset.restart || b.dataset.end || b.dataset.signinNode || ''}`) });
+      buttons: [...m.querySelectorAll('.rmline.live button')].map(b => `${b.textContent.trim()}:${b.dataset.node || b.dataset.nid || ''}`) });
   }, null, { timeout: 10000 })).jsonValue());
   ok(live.nodes.join() === '*ubu · yours running,fresh' && live.line === 'Claude running · on ubu' && live.buttons.join() === 'Open:n_ubu,Restart:n_ubu,End:n_ubu',
      `with a session running on one node the press opens the chooser on that node, marked in the picker: yours on top with Open, Restart and End, the other node still in it (${live.nodes.join()}; ${live.line}; ${live.buttons.join(' | ')})`);
@@ -3247,14 +3247,14 @@ await section("a project on several nodes", async () => {
     const real = endSession; let asked = null;
     window.endSession = async (name, node) => { asked = { name, node }; return { ok: true }; };
     const before = tabs.length;
-    document.querySelector('#resumemenu [data-end]').click();
+    document.querySelector('#resumemenu [data-aend]').click();
     await new Promise(r => setTimeout(r, 300));
     window.endSession = real;
     return { asked, dropped: before - tabs.length, open: !!document.getElementById('resumemenu'),
              tab: tabs.some(t => String(t.arg) === 'claude:alpha:n:n_ubu') };
   });
   ok(/End your Claude session on alpha on ubu\?/.test(page.dialogs.at(-1) || '') && ended.asked?.node === 'n_ubu'
-     && ended.asked?.name === await page.evaluate(() => myClaude('alpha')) && ended.dropped === 1 && !ended.tab && !ended.open,
+     && ended.asked?.name === await page.evaluate(() => myAgentSession('', 'alpha')) && ended.dropped === 1 && !ended.tab && !ended.open,
      `End session asks first, ends that node's session and drops its tab (${JSON.stringify(ended)})`);
   // Restart: the model and effort first, then the
   // question, and only then the session ended and started again. Asked
@@ -3264,22 +3264,22 @@ await section("a project on several nodes", async () => {
     await page.waitForFunction(() => {
       state.projects.find(x => x.name === 'alpha').session_nodes = [
         { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu' }];
-      state.sessions = [...(state.sessions || []).filter(s => s.name !== myClaude('alpha')),
-                        { name: myClaude('alpha'), node_id: 'n_ubu', attached: false }];
+      state.sessions = [...(state.sessions || []).filter(s => s.name !== myAgentSession('', 'alpha')),
+                        { name: myAgentSession('', 'alpha'), node_id: 'n_ubu', attached: false }];
       resumeFor = null; resumePick = null; openClaude('alpha');
-      return !!document.querySelector('#resumemenu [data-restart]');
+      return !!document.querySelector('#resumemenu [data-arestart]');
     }, null, { timeout: 10000 });
     const d0 = page.dialogs.length;
     const first = await page.evaluate(async () => {
       window.bbRestartLog = [];
-      window.realEnd = endSession; window.realStart = startClaude;
+      window.realEnd = endSession; window.realStart = startAgent;
       window.endSession = async (name, node) => {
         bbRestartLog.push(['end', node]);
         state.sessions = (state.sessions || []).filter(s => s.name !== name);
         return { ok: true };
       };
-      window.startClaude = (name, sid, node) => { bbRestartLog.push(['start', node]); resumePick = null; resumeFor = null; };
-      document.querySelector('#resumemenu [data-restart]').click();
+      window.startAgent = (id, name, sid, node) => { bbRestartLog.push(['start', node]); resumePick = null; resumeFor = null; };
+      document.querySelector('#resumemenu [data-arestart]').click();
       await new Promise(r => setTimeout(r, 300));
       const go = document.querySelector('#resumemenu [data-start]');
       return { label: go?.textContent.trim(), amber: !!go?.classList.contains('caution') && !go.classList.contains('danger'),
@@ -3290,7 +3290,7 @@ await section("a project on several nodes", async () => {
     const done = await page.evaluate(async () => {
       document.querySelector('#resumemenu [data-start]').click();
       for (let i = 0; i < 50 && !bbRestartLog.some(x => x[0] === 'start'); i++) await new Promise(r => setTimeout(r, 100));
-      window.endSession = realEnd; window.startClaude = realStart;
+      window.endSession = realEnd; window.startAgent = realStart;
       return bbRestartLog;
     });
     ok(page.dialogs.length === d0 && JSON.stringify(done) === JSON.stringify([['end', 'n_ubu'], ['start', '']]),
@@ -3300,16 +3300,16 @@ await section("a project on several nodes", async () => {
     // by itself: its agent takes the end at its next poll, a minute away
     // after its own update, and the page said to press Restart again.
     const waited = await page.evaluate(async () => {
-      const realEnd = endSession, realStart = startClaude, realPost = postJSON;
+      const realEnd = endSession, realStart = startAgent, realPost = postJSON;
       const log = [], said = [];
       let asks = 0;
       window.endSession = async () => ({ ok: true, gone: false, node: 'n_ubu', name: 'u_x~claude-alpha' });
       window.postJSON = async (path, body) => path === '/api/session' && body.action === 'gone'
         ? (log.push(['gone?', body.node, body.name]), { gone: ++asks >= 2 }) : realPost(path, body);
-      window.startClaude = () => log.push(['start']);
+      window.startAgent = () => log.push(['start']);
       const why = await restartNow('alpha', { restart: { id: 'n_ubu', name: 'ubu', several: false } }, t => said.push(t));
-      if (!why) startClaude();
-      window.endSession = realEnd; window.startClaude = realStart; window.postJSON = realPost;
+      if (!why) startAgent();
+      window.endSession = realEnd; window.startAgent = realStart; window.postJSON = realPost;
       return { why, log, said: said.filter(Boolean) };
     });
     ok(waited.why === '' && JSON.stringify(waited.log) === JSON.stringify([['gone?', 'n_ubu', 'u_x~claude-alpha'], ['gone?', 'n_ubu', 'u_x~claude-alpha'], ['start']])
@@ -3448,7 +3448,7 @@ await section("a project on several nodes", async () => {
      `...and every facts line says the branch and the id the same way (${JSON.stringify(once)})`);
   await page.evaluate(() => { tabs = tabs.filter(t => !(t.kind === 'term' && String(t.arg).includes(':n:')));
     state.claude_where = {};
-    state.sessions = (state.sessions || []).filter(s => s.name !== myClaude('alpha')); drawPanes(); });
+    state.sessions = (state.sessions || []).filter(s => s.name !== myAgentSession('', 'alpha')); drawPanes(); });
   await freePoll(page);
   page.errors = [];
 });

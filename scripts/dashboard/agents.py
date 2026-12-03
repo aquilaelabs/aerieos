@@ -59,7 +59,8 @@ class Agent:
     notes: dict = field(default=None, compare=False, hash=False)  # where its maker's notes for a version are (packformat.notes_refused), None for none
     models: tuple = ()      # the models Start offers for it, () where they are read elsewhere (the space's router, the space's own dialog)
     efforts: tuple = ()     # ...and the reasoning efforts
-    page: dict = field(default=None, compare=False, hash=False)  # what the page says of it in its own words: `guards`, which of AerieOS's guards hold for it and through what
+    model_from: str = "list"  # where Start's models are read (MODEL_FROM below)
+    page: dict = field(default=None, compare=False, hash=False)  # what the page says of it in its own words: `guards`, which of AerieOS's guards hold for it and through what; `plugins`, that it has plugins of its own an account adds, listed with its MCP servers; `extras`, how those are changed
 
     @property
     def arg(self):
@@ -540,14 +541,20 @@ def page_rows():
     for a in live():
         row = {"id": a.id, "name": a.name, "product": a.product, "command": a.command, "provider": a.provider, "live": True, "pack": bool(a.pack),
                # Signed in from the page where its row or its pack says how; else in its session's terminal.
-               "signin": bool(a.login_job)}
+               "signin": bool(a.login_job),
+               # The census key a node reports its version under.
+               "reported": a.reported,
+               # Where Start's models are read, and the keys this account's kept pick is under.
+               "model_from": a.model_from if a.model_from in MODEL_FROM else "list", "kept": list(kept_keys(a))}
         if a.pack:
             evs = (a.pack.get("hooks") or {}).get("events") or {}
             lacks = [w for k, w in (("recall", "the house rules' recall after a summary"), ("asking", "the asking mark")) if k not in evs]
             row.update(models=list(a.pack.get("models") or []), efforts=[],
                        guards="the same guards through its own hooks, from its pack's adapter" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else ""))
         else:
-            row.update(models=list(a.models), efforts=list(a.efforts), guards=str((a.page or {}).get("guards") or ""))
+            says = a.page or {}
+            row.update(models=list(a.models), efforts=list(a.efforts), guards=str(says.get("guards") or ""),
+                       plugins=bool(says.get("plugins")), extras=str(says.get("extras") or ""))
         out.append(row)
     return out
 
@@ -557,6 +564,20 @@ def page_rows():
 # lookup, never a word from the URL): its row's `models` and `efforts`, by
 # its id, for the rows that list any. bb-tty carries the same lists, held
 # to these by unit/test_agents.py.
+# Where the models Start offers for an agent are read: its own `models`
+# (list); the space's model router (router); or the space's own dialog
+# (space), whose pick is each account's kept one for the space under the
+# bare keys and is read by the launcher, so it never rides an argument.
+MODEL_FROM = {"list", "router", "space"}
+
+
+def kept_keys(agent):
+    """The two keys an account's kept model and effort for a space are
+    stored under for this agent: the bare ones for the one whose pick is the
+    space's own dialog's, its id before them for every other. Stored names."""
+    return ("model", "effort") if agent.model_from == "space" else (f"{agent.id}_model", f"{agent.id}_effort")
+
+
 MODELS = {a.id: a.models for a in TABLE if a.models}
 EFFORTS = {a.id: a.efforts for a in TABLE if a.efforts}
 def page_table():

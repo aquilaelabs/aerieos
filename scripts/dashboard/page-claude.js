@@ -140,12 +140,15 @@ function claudeNodes(p){
     || {id: p.session_node, name: p.session_at, where: "node", why: ""}];
   return p && !p.session_why ? [{id: "", name: "", where: "node", why: ""}] : [];
 }
-// Whether this account can start one there without signing in first.
-const claudeSigned = n => !n.id || !!claudeOn(n.id);
-// Whether this account has a Claude session of this project running on one
-// of the places claudeNodes lists: by node, since a project on several may
-// have one on each; the place with no node is this account's one session.
-const claudeLiveOn = (name, n, slot = 1) => (state?.sessions || []).some(s => s.name === myClaude(name, slot)
+// Whether this account can start an agent's session there without signing
+// in first: this machine has no sign-in of a node's to ask about, and an
+// agent the page does not sign in (its keys are another's, or it signs in
+// in its own terminal) has none to wait for.
+const agentSigned = (a, n) => !n.id || !a?.signin || !!agentOn(a.id, n.id);
+// Whether this account has a session of an agent on this project running on
+// one of the places claudeNodes lists: by node, since a project on several
+// may have one on each; the place with no node is this account's one session.
+const agentLiveOn = (id, name, n, slot = 1) => (state?.sessions || []).some(s => s.name === myAgentSession(id, name, slot)
   && (!n.id || s.node_id === n.id));
 
 // An agent's session tab on a project, dropped as its session ends: matched
@@ -160,24 +163,6 @@ function agentTab(id, name, node, slot = 1){
   return tabs.find(x => x.kind === "term" && String(x.arg).replace(/:[rme]:[^:]*/g, "") === arg) || null;
 }
 
-// End this account's session of a project on one node, asked first, and
-// drop its tab: the chooser's End session.
-async function claudeEnd(name, n, several, slot = 1){
-  const where = n.name ? ` on ${n.name}` : "", said = agentSlotName(agentById("claude"), slot);
-  if (!await askYes(`End your ${said} session on ${projLabel(name)}${where}?\n\nThe transcript is kept and can be resumed later, but the conversation stops now.`)) return;
-  resumeFor = null;
-  if (state) drawProjects(state.projects);
-  // Its tab and its row go on the press, and come back saying why on a
-  // refusal (sessEndNow).
-  const s = myClaude(name, slot);
-  const j = await drawNow(() => sessEndNow(s, agentTab("claude", name, several && n.id ? n.id : "", slot)),
-                          () => endSession(s, n.id));
-  if (j.error) return;
-  notify(`ended your ${said} session on ${projLabel(name)}${where}`);
-  await refresh();
-  sessEndRead(s);
-}
-
 // Restart: end the session and pick its conversation
 // up again, which is how a session sees what changed since it started (a
 // toolchain on its node's PATH, AerieOS's briefing; the project row says
@@ -186,17 +171,16 @@ async function claudeEnd(name, n, several, slot = 1){
 // session ended and started again (restartNow). Ended at once, it left a
 // person picking a model with no session running; asked again after that
 // step, it was a third screen for one decision.
-function claudeRestart(name, n, several, agent = "claude", slot = 1){
+function agentRestart(name, n, several, agent, slot = 1){
   const p = (state?.projects || []).find(x => x.name === name);
-  const claude = agent === "claude", last = claude ? p?.last_claude : p?.last_agents?.[agent];
+  agent = agentOr(agent).id;
+  const last = p?.last_agents?.[agent], [mk, ek] = agentKept(agent);
   // The conversation that slot is in, where its hooks have said;
   // else the project's last, as before slots.
   const conv = mySlots(name).find(x => x.agent.id === agent && x.slot === slot)?.row?.claude?.conv;
   resumeFor = name;
   resumePick = {project: name, sessionId: conv || last?.id || null, node: several ? n.id : "", slot,
-                model: p?.yours?.[claude ? "model" : `${agent}_model`] || "",
-                effort: p?.yours?.[claude ? "effort" : `${agent}_effort`] || "",
-                ...(claude ? {} : {agent}),
+                model: p?.yours?.[mk] || "", effort: p?.yours?.[ek] || "", agent,
                 restart: {id: n.id || "", name: n.name || "", several: !!several}};
   if (state) drawProjects(state.projects);
 }
@@ -213,7 +197,7 @@ function claudeRestart(name, n, several, agent = "claude", slot = 1){
 // restart that was about to happen by itself.
 async function restartNow(name, r, say = () => {}){
   const RESTART_WAIT_S = 240;
-  const n = r.restart, id = r.agent || "claude", slot = r.slot || 1;
+  const n = r.restart, id = agentOr(r.agent).id, slot = r.slot || 1;
   const node = n.name || "the node";
   const j = await endSession(myAgentSession(id, name, slot), n.id, true).catch(e => ({error: failWords(e)}));
   if (j.error) return j.error;
@@ -240,17 +224,18 @@ async function restartNow(name, r, say = () => {}){
 // Something started a session on a node this account has not signed in on
 // (a step sent from the notebook, a brief): it goes to that node's sign-in
 // instead of to a session that would start and say so. True when it did.
-// The Claude button itself offers the sign-in in its chooser; this is the
-// same answer for every other way in. A session of theirs already running
-// is left alone, since the record is a report and the session is the fact.
-function claudeSigninFirst(name, nodeId){
-  if (!nodeId || claudeOn(nodeId) || claudeLiveOn(name, {id: nodeId})) return false;
+// The chooser itself offers the sign-in; this is the same answer for every
+// other way in, whichever agent. A session of theirs already running is left
+// alone, since the record is a report and the session is the fact.
+function agentSigninFirst(id, name, nodeId){
+  const a = agentOr(id);
+  if (agentSigned(a, {id: nodeId}) || agentLiveOn(a.id, name, {id: nodeId})) return false;
   resumeFor = null;
   if (state) drawProjects(state.projects);
   const at = (nodesList || []).find(n => n.id === nodeId)?.name
     || claudeNodes((state?.projects || []).find(x => x.name === name)).find(n => n.id === nodeId)?.name || "its node";
-  notify(`sign in to Claude on ${at} first: a sign-in is each node's own`);
-  openNodeClaude(nodeId);
+  notify(`sign in to ${a.name} on ${at} first: a sign-in is each node's own`);
+  openNodeClaude(nodeId, a.id);
   return true;
 }
 
@@ -284,17 +269,17 @@ function openClaude(name, ev){
 // agent free. One running in a session of yours already is
 // opened there rather than started twice, which would write over it; with
 // every slot taken it is said, and nothing starts.
-function resumeConversation(name, id, when, ev, agent = "claude"){
+function resumeConversation(name, id, when, ev, agent = ""){
   const p = (state?.projects || []).find(x => x.name === name);
   if (!p) return;
   ev?.stopPropagation();
-  agent = agent || "claude";
-  const claude = agent === "claude";
+  const a = agentOr(agent);
+  agent = a.id;
   const live = mySlots(name).find(x => x.row.claude?.conv === id);
   if (live){
     notify(`that conversation is running in your ${agentSlotName(live.agent, live.slot)} session: its tab is open`);
     const nid = (claudeNodes(p).length > 1 && live.row.node_id) || "";
-    return claude ? launchClaude(name, null, nid, live.slot) : launchAgent(agent, name, nid, "", "", "", live.slot);
+    return launchAgent(agent, name, nid, "", "", "", live.slot);
   }
   const slot = freeSlot(name, agent);
   if (!slot)
@@ -312,7 +297,7 @@ function resumeConversation(name, id, when, ev, agent = "claude"){
   // Nowhere to start it (placeResumeMenu found no Start agent on show):
   // said, rather than a press that does nothing.
   if (resumeFor !== name)
-    notify(claude && claudeInstall(p) ? `Claude Code is not installed on ${p.node_name || "this space's node"}: install it from the Library, then resume`
+    notify(agentInstall(p, a) ? `${a.product} is not installed on ${p.node_name || "this space's node"}: install it from the Library, then resume`
       : "a session cannot start on this space now: its Start agent says why", true);
 }
 
@@ -331,8 +316,7 @@ function sendAgent(project){
 // beside it.
 function openSentTo(project, session = ""){
   const ag = (session && agentOfSession(tmuxBase(session))?.agent) || sendAgent(project);
-  if (ag.id !== "claude") return launchAgent(ag.id, project);
-  startClaude(project, null);
+  startAgent(ag.id, project, null);
 }
 
 // Which of your sessions on a project a send goes to, where several run:
@@ -356,21 +340,24 @@ async function sendSure(project, what){
                  + `It arrives as a prompt, and ${a} starts on it at once.`);
 }
 
-// A new project's first session goes through its brief's dialog: a new
-// conversation (no transcript picked), nothing running, and a brief still
-// waiting in the tree (brief.py). Everything else starts at once.
-function startClaude(name, sessionId, node, slot = 1){
-  const p = (state?.projects || []).find(x => x.name === name);
-  if (claudeSigninFirst(name, node || p?.session_node || "")) return;
-  if (!sessionId && p?.brief && slot === 1 && !claudeLiveOn(name, {id: node || ""}))
-    return openBrief(name, node || "");
-  launchClaude(name, sessionId, node, slot);
+// A session of an agent on a space, started: to the node's sign-in first
+// where this account has none there, and a new project's first session
+// through its brief's dialog (a new conversation, nothing running, a brief
+// still waiting in the tree: brief.py). Everything else starts at once. The
+// model and effort ride the argument for an agent whose launcher takes them
+// there (agentModelRides).
+function startAgent(id, name, sessionId, node, slot = 1, model = "", effort = ""){
+  const a = agentOr(id), p = (state?.projects || []).find(x => x.name === name);
+  if (agentSigninFirst(a.id, name, node || p?.session_node || "")) return;
+  if (!sessionId && p?.brief && slot === 1 && !agentLiveOn(a.id, name, {id: node || ""}))
+    return openBrief(name, node || "", a.id);
+  launchAgent(a.id, name, node, ...(agentModelRides(a) ? [model, effort] : ["", ""]), sessionId || "", slot);
 }
 
-// Another coding agent's session: Codex CLI or Copilot CLI on
-// one of the project's nodes, a new conversation in a tab of its own, named
-// for the agent. Its session is its own beside a Claude one, in a tree of
-// its own (session_dir), so one person may run both on a project at once.
+// An agent's session in a tab of its own, named for the agent: on one of
+// the project's nodes, a new conversation or one resumed. Each agent's
+// session is its own beside another's, in a tree of its own (session_dir),
+// so one person may run several on a project at once.
 function launchAgent(id, name, node, model = "", effort = "", sessionId = "", slot = 1){
   const a = agentById(id);
   if (!a) return;
@@ -391,7 +378,8 @@ async function agentEnd(id, name, n, several, slot = 1){
   if (!await askYes(`End your ${said} session on ${projLabel(name)}${where}?\n\nThe transcript is kept and can be resumed later, but the conversation stops now.`)) return;
   resumeFor = null;
   if (state) drawProjects(state.projects);
-  // As claudeEnd: gone on the press, back on a refusal.
+  // Its tab and its row go on the press, and come back saying why on a
+  // refusal (sessEndNow).
   const s = myAgentSession(id, name, slot);
   const j = await drawNow(() => sessEndNow(s, agentTab(id, name, several && n.id ? n.id : "", slot)),
                           () => endSession(s, n.id));
@@ -399,19 +387,6 @@ async function agentEnd(id, name, n, several, slot = 1){
   notify(`ended your ${said} session on ${projLabel(name)}${where}`);
   await refresh();
   sessEndRead(s);
-}
-
-function launchClaude(name, sessionId, node, slot = 1){
-  resumeFor = null;
-  resumePick = null;
-  // The chooser put away now, not at the next poll, over a choice already
-  // made.
-  if (state) drawProjects(state.projects);
-  const p = (state?.projects || []).find(x => x.name === name);
-  const nn = node ? (p?.session_nodes || []).find(x => x.id === node)?.name || node : "";
-  openTab({kind:"term",
-           arg: agentArg("claude", name) + (sessionId ? `:r:${sessionId}` : "") + slotArg(slot) + (node ? `:n:${node}` : ""),
-           label: `${agentSlotName(agentById("claude"), slot)}: ${projLabel(name)}` + (nn ? ` (${nn})` : "")});
 }
 
 // ---- a new project's first session ------------------------------------------
@@ -436,28 +411,22 @@ function briefDrawForm(){
       formField("briefEffort", "Effort", `<select id="briefEffort"></select>`)]}]});
 }
 
-async function openBrief(name, node, agent = "claude"){
+async function openBrief(name, node, agent = ""){
   resumeFor = null;
   resumePick = null;
   if (state) drawProjects(state.projects);
-  briefFor = {name, node, agent};
   const p = (state?.projects || []).find(x => x.name === name);
-  const a = agentById(agent);
-  $("briefTitle").textContent = agent === "claude" ? `First session on ${projLabel(name)}`
-    : `First ${a.name} session on ${projLabel(name)}`;
+  const a = agentOr(agent);
+  briefFor = {name, node, agent: a.id};
+  $("briefTitle").textContent = `First ${a.name} session on ${projLabel(name)}`;
   $("briefErrWrap").hidden = true;
   $("briefText").value = "";
-  if (agent === "claude"){
-    for (const [id, table, cur] of [["briefModel", MODELS, p?.yours?.model || ""],
-                                    ["briefEffort", EFFORTS, p?.yours?.effort || ""]]){
-      drawHTML($(id), optionList(table, cur));
-    }
-  } else {
-    const t = agent === "open" ? routerModels(p) : (AGENT_MODELS[agent] || {models: [], efforts: []});
-    for (const [id, xs, cur] of [["briefModel", t.models, p?.yours?.[`${agent}_model`] || ""],
-                                 ["briefEffort", t.efforts, p?.yours?.[`${agent}_effort`] || ""]]){
-      drawHTML($(id), optionList([["", `${a.name}'s default`], ...xs.map(v => Array.isArray(v) ? v : [v, v])], cur));
-    }
+  // Its own models and efforts, its default first, opening on the ones this
+  // account keeps for the space.
+  const t = agentOffers(a, p), [mk, ek] = agentKept(a.id);
+  for (const [id, xs, cur] of [["briefModel", t.models, p?.yours?.[mk] || ""],
+                               ["briefEffort", t.efforts, p?.yours?.[ek] || ""]]){
+    drawHTML($(id), optionList([["", `${a.name}'s default`], ...xs.map(v => Array.isArray(v) ? v : [v, v])], cur));
   }
   for (const b of ["briefGo", "briefSkip"]) $(b).disabled = true;
   $("briefModal").hidden = false;
@@ -490,7 +459,7 @@ async function briefGo(skip){
   const was = b.textContent;
   busy(b, "Starting");
   try{
-    const mk = f.agent === "claude" ? "model" : `${f.agent}_model`, ek = f.agent === "claude" ? "effort" : `${f.agent}_effort`;
+    const [mk, ek] = agentKept(f.agent);
     if (model !== (p?.yours?.[mk] || "") || effort !== (p?.yours?.[ek] || "")){
       const j = await postJSON("/api/prefs", {project: f.name, [mk]: model, [ek]: effort});
       if (j.error) throw new Error(j.error);
@@ -504,8 +473,7 @@ async function briefGo(skip){
   }
   unbusy(b, was);
   closeBrief();
-  if (f.agent === "claude") launchClaude(f.name, null, f.node);
-  else launchAgent(f.agent, f.name, f.node, model, effort);
+  launchAgent(f.agent, f.name, f.node, ...(agentModelRides(agentById(f.agent)) ? [model, effort] : []));
   refreshSoon();
 }
 
@@ -529,58 +497,13 @@ let resumeModelNow = {project: "", model: ""};
 function resumePicker(p, m, dlg, ns, several){
   const r = resumePick;
   const n = ns.find(x => x.id === r.node) || ns[0] || {};
-  if (r.agent && r.agent !== "claude") return agentPicker(p, m, dlg, n, several);
-  const opts = (table, cur) => table.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${
-    esc(v === "" && table === MODELS && resumeModelNow.project === p.name && resumeModelNow.model
-      ? `Claude's default (last session: ${(MODELS.find(([x]) => x === resumeModelNow.model) || [])[1] || resumeModelNow.model})` : l)}</option>`).join("");
-  // What it will do as its head, the two picks labeled above their fields
-  // side by side, and Back and the press at its foot (the Perch pass).
-  // The head names the agent and its product, as the other agents' does.
-  // Which of your Claude sessions it is, past the first.
-  const as = (r.slot || 1) > 1 ? ` as ${agentSlotName(agentById("claude"), r.slot)}` : "";
-  drawHTML(m, `${rmTitle(p)}<div class="field rmhead"><b>${r.restart ? `Restart your ${esc(agentSlotName(agentById("claude"), r.slot || 1))} session`
-      : r.sessionId ? "Resume the Claude conversation" : "A new Claude conversation"}</b><span class="rmfacts">${
-      r.restart ? (r.when ? `ending the one running, resuming the one from ${esc(ago(r.when))} · ` : "ending the one running, resuming its conversation · ")
-        : r.sessionId ? `from ${esc(ago(r.when ?? p.last_claude?.when))} · ` : ""}Claude Code${
-      several || n.name ? ` on ${esc(n.name || "")}` : ""}${r.restart ? "" : esc(as)}</span></div>
-    <div class="field">${formBox({cls: "rmfields", fields: [
-      formField("rmModel", "Model", `<select id="rmModel">${opts(MODELS, r.model)}</select>`),
-      formField("rmEffort", "Effort", `<select id="rmEffort">${opts(EFFORTS, r.effort)}</select>`)]})}</div>
-    ${dlgFoot(`<button type="button" data-back>Back</button>`,
-      `<button type="button" class="${r.restart ? "caution" : "primary"}" data-start>${r.restart ? "Restart" : "Start"}</button>`, `<span class="state" id="rmSay"></span>`)}`);
-  m.dataset.pick = p.name;
-  rmPut(dlg, m, dlg.querySelector(":scope > .resumemenu"));
-  const say = () => { if (r.agent === "open"){ const w = routerSays(p, r.model); const el = m.querySelector("#rmSay"); el.textContent = w; el.classList.toggle("warn", !!w); } };
-  m.querySelector("#rmModel").onchange = e => { r.model = e.target.value; say(); };
-  m.querySelector("#rmEffort").onchange = e => { r.effort = e.target.value; };
-  say();
-  m.querySelector("[data-back]").onclick = () => { resumePick = null; drawProjects(state.projects); };
-  m.querySelector("[data-start]").onclick = async e => {
-    const label = r.restart ? "Restart" : "Start";
-    // No question here: this step is the question (what ends, what resumes,
-    // Back beside Restart), and a second one after two screens was one too
-    // many.
-    busy(e.target, r.restart ? "Restarting" : "Starting");
-    if (r.model !== (p.yours?.model || "") || r.effort !== (p.yours?.effort || "")){
-      const j = await postJSON("/api/prefs", {project: p.name, model: r.model, effort: r.effort});
-      if (j.error){ unbusy(e.target, label); m.querySelector("#rmSay").textContent = j.error; return; }
-      if (p.yours) Object.assign(p.yours, {model: r.model, effort: r.effort});
-    }
-    if (r.restart){
-      const why = await restartNow(p.name, r, t => { const el = document.querySelector("#rmSay"); if (el) el.textContent = t; });
-      if (why){ unbusy(e.target, label); m.querySelector("#rmSay").textContent = why; return; }
-    }
-    resumePick = null;
-    startClaude(p.name, r.sessionId, r.node, r.slot || 1);
-  };
-  rmLastModel(p);
-  rmHold(m, p.name);
+  return agentPicker(p, m, dlg, n, several);
 }
 
 // What the last session here answered on, for Claude's default to name,
 // read once per space the chooser opens on, in whichever Model it shows.
-function rmLastSaid(model){
-  return `Claude's default (last session: ${(MODELS.find(([x]) => x === model) || [])[1] || model})`;
+function rmLastSaid(a, model){
+  return `${a.name}'s default (last session: ${(MODELS.find(([x]) => x === model) || [])[1] || model})`;
 }
 function rmLastModel(p){
   if (resumeModelNow.project === p.name) return;
@@ -589,8 +512,10 @@ function rmLastModel(p){
     .then(j => {
       if (!j.model || resumeModelNow.project !== p.name) return;
       resumeModelNow.model = j.model;
-      document.querySelectorAll('#rmModel option[value=""], #rmStartModel[data-agent="claude"] option[value=""]')
-        .forEach(o => { o.textContent = rmLastSaid(j.model); });
+      // ...in the Model of the agent whose pick is the space's own.
+      const a = AGENTS.find(x => x.model_from === "space");
+      if (a) document.querySelectorAll(`#rmModel[data-agent="${CSS.escape(a.id)}"] option[value=""], #rmStartModel[data-agent="${CSS.escape(a.id)}"] option[value=""]`)
+        .forEach(o => { o.textContent = rmLastSaid(a, j.model); });
     })
     .catch(() => {});
 }
@@ -599,18 +524,21 @@ function rmLastModel(p){
 // agent picked's model and effort under it, this person's kept ones for
 // the space, saved as they change, so New and Resume start at once where
 // they turned the chooser to a step of its own. Restart keeps its step.
-function rmStartKeys(id){
-  return id === "claude" ? ["model", "effort"] : [`${id}_model`, `${id}_effort`];
+// The models and efforts Start offers for an agent on a space, each a
+// value or a [value, label] pair: its own list, the ones the space's router
+// offers, or the space's own dialog's.
+function agentOffers(a, p){
+  if (a.model_from === "space") return {models: MODELS.slice(1), efforts: EFFORTS.slice(1)};
+  if (a.model_from === "router") return routerModels(p);
+  return AGENT_MODELS[a.id] || {models: [], efforts: []};
 }
 function rmStartOn(p, a){
-  const claude = a.id === "claude";
-  const t = claude ? {models: MODELS.slice(1), efforts: EFFORTS.slice(1)}
-    : a.id === "open" ? routerModels(p) : (AGENT_MODELS[a.id] || {models: [], efforts: []});
+  const t = agentOffers(a, p);
   if (!t.models.length && !t.efforts.length) return "";
-  const [mk, ek] = rmStartKeys(a.id), cur = p.yours || {};
-  const first = claude && resumeModelNow.project === p.name && resumeModelNow.model ? rmLastSaid(resumeModelNow.model) : `${a.name}'s default`;
+  const [mk, ek] = agentKept(a.id), cur = p.yours || {};
+  const first = a.model_from === "space" && resumeModelNow.project === p.name && resumeModelNow.model ? rmLastSaid(a, resumeModelNow.model) : `${a.name}'s default`;
   const sel = (id, label, rows, v, def) => formField(id, label, `<select id="${id}" data-agent="${esc(a.id)}">${optionList([["", def], ...rows], v)}</select>`);
-  const warn = a.id === "open" ? routerSays(p, cur[mk] || "") : "";
+  const warn = a.model_from === "router" ? routerSays(p, cur[mk] || "") : "";
   // Picked, kept at once (no foot): a form's fields all the same.
   return `${formBox({cls: "rmfields rmstarton", fields: [t.models.length ? sel("rmStartModel", "Model", t.models, cur[mk] || "", first) : "",
     t.efforts.length ? sel("rmStartEffort", "Effort", t.efforts, cur[ek] || "", `${a.name}'s default`) : ""]})}${
@@ -649,32 +577,37 @@ function routerSays(p, id){
 }
 
 function agentPicker(p, m, dlg, n, several){
-  const r = resumePick, a = agentById(r.agent), t = r.agent === "open" ? routerModels(p) : (AGENT_MODELS[r.agent] || {models: [], efforts: []});
+  const r = resumePick, a = agentOr(r.agent), t = agentOffers(a, p);
   const said = agentSlotName(a, r.slot || 1), as = (r.slot || 1) > 1 ? ` as ${said}` : "";
-  const opts = (xs, cur) => [`<option value="">${esc(a.name)}'s default</option>`]
+  // The default first, saying what the last session here answered on where
+  // the agent's pick is the space's own and that is known.
+  const first = a.model_from === "space" && resumeModelNow.project === p.name && resumeModelNow.model ? rmLastSaid(a, resumeModelNow.model) : `${a.name}'s default`;
+  const opts = (xs, cur, def = `${a.name}'s default`) => [`<option value="">${esc(def)}</option>`]
     .concat(xs.map(v => { const [val, label] = Array.isArray(v) ? v : [v, v]; return `<option value="${esc(val)}"${val === cur ? " selected" : ""}>${esc(label)}</option>`; })).join("");
   drawHTML(m, `${rmTitle(p)}<div class="field rmhead"><b>${r.restart ? `Restart your ${esc(said)} session`
       : r.sessionId ? `Resume the ${esc(a.name)} conversation` : `A new ${esc(a.name)} conversation`}</b><span class="rmfacts">${
-      r.restart ? (r.sessionId ? "ending the one running, resuming its conversation · " : "ending the one running · ")
-        : r.sessionId && r.when ? `from ${esc(ago(r.when))} · ` : ""}${esc(a.product)}${
+      r.restart ? (r.sessionId ? (r.when ? `ending the one running, resuming the one from ${esc(ago(r.when))} · ` : "ending the one running, resuming its conversation · ") : "ending the one running · ")
+        : r.sessionId && (r.when ?? p.last_agents?.[a.id]?.when) ? `from ${esc(ago(r.when ?? p.last_agents[a.id].when))} · ` : ""}${esc(a.product)}${
       several || n.name ? ` on ${esc(n.name || "")}` : ""}${r.restart ? "" : esc(as)}</span></div>
     <div class="field">${formBox({cls: "rmfields", fields: [
-      formField("rmModel", "Model", `<select id="rmModel">${opts(t.models, r.model)}</select>`),
+      formField("rmModel", "Model", `<select id="rmModel" data-agent="${esc(a.id)}">${opts(t.models, r.model, first)}</select>`),
       formField("rmEffort", "Effort", `<select id="rmEffort">${opts(t.efforts, r.effort)}</select>`)]})}</div>
     ${dlgFoot(`<button type="button" data-back>Back</button>`,
       `<button type="button" class="${r.restart ? "caution" : "primary"}" data-start>${r.restart ? "Restart" : "Start"}</button>`, `<span class="state" id="rmSay"></span>`)}`);
   m.dataset.pick = p.name;
   rmPut(dlg, m, dlg.querySelector(":scope > .resumemenu"));
-  const say = () => { if (r.agent === "open"){ const w = routerSays(p, r.model); const el = m.querySelector("#rmSay"); el.textContent = w; el.classList.toggle("warn", !!w); } };
+  const say = () => { if (a.model_from === "router"){ const w = routerSays(p, r.model); const el = m.querySelector("#rmSay"); el.textContent = w; el.classList.toggle("warn", !!w); } };
   m.querySelector("#rmModel").onchange = e => { r.model = e.target.value; say(); };
   m.querySelector("#rmEffort").onchange = e => { r.effort = e.target.value; };
   say();
   m.querySelector("[data-back]").onclick = () => { resumePick = null; drawProjects(state.projects); };
   m.querySelector("[data-start]").onclick = async e => {
     const label = r.restart ? "Restart" : "Start";
-    // Kept as this person's for the project, per agent, so the
-    // step opens on it next time; the session starts on it either way.
-    const mk = `${r.agent}_model`, ek = `${r.agent}_effort`;
+    // No question here: this step is the question (what ends, what resumes,
+    // Back beside Restart). The picks are kept as this person's for the
+    // space, per agent, so the step opens on them next time; the session
+    // starts on them either way.
+    const [mk, ek] = agentKept(a.id);
     busy(e.target, r.restart ? "Restarting" : "Starting");
     if (r.model !== (p.yours?.[mk] || "") || r.effort !== (p.yours?.[ek] || "")){
       const j = await postJSON("/api/prefs", {project: p.name, [mk]: r.model, [ek]: r.effort});
@@ -685,8 +618,10 @@ function agentPicker(p, m, dlg, n, several){
       const why = await restartNow(p.name, r, t => { const el = document.querySelector("#rmSay"); if (el) el.textContent = t; });
       if (why){ unbusy(e.target, label); m.querySelector("#rmSay").textContent = why; return; }
     }
-    launchAgent(r.agent, p.name, r.node, r.model, r.effort, r.sessionId || "", r.slot || 1);
+    resumePick = null;
+    startAgent(a.id, p.name, r.sessionId, r.node, r.slot || 1, r.model, r.effort);
   };
+  rmLastModel(p);
   rmHold(m, p.name);
 }
 
@@ -723,40 +658,38 @@ function placeResumeMenu(){
   const line = (who, state, presses, cls = "", whoHtml = "") => `<div class="rmline${cls}"><span class="rmwho">${whoHtml || `<b>${esc(who)}</b>`}${
       state ? `<span class="rmsays">${esc(state)}</span>` : ""}</span><div class="actbar rmacts">${presses}</div></div>`;
   const STATE_WORDS = {working: "working", waiting: "waiting for you", asking: "asking you"};
-  // Yours running: Claude's presses as they always were, another agent's
-  // its own, each naming its slot (data-slot) and its node.
+  // Yours running: each agent's presses the same, naming its agent, its
+  // slot (data-slot) and its node.
   const runningLine = x => {
-    const nd = nodeOf(x), id = x.agent.id, claude = id === "claude";
+    const nd = nodeOf(x), id = x.agent.id;
     const words = [STATE_WORDS[x.row.claude?.state] || "running", several && nd.name ? `on ${nd.name}` : ""].filter(Boolean).join(" · ");
     const sl = ` data-slot="${x.slot}"`;
-    return line(agentSlotName(x.agent, x.slot), words, claude
-      ? `<button data-open="1" data-node="${esc(at(nd))}"${sl} class="primary" title="open your session's tab">Open</button>`
-        + `<button data-restart="${esc(nd.id)}"${sl} title="end it and resume the same conversation">Restart</button>`
-        + `<button data-end="${esc(nd.id)}"${sl} class="caution" title="end your session here">End</button>`
-      : `<button data-aopen="${esc(id)}" data-node="${esc(at(nd))}"${sl} class="primary" title="open your session's tab">Open</button>`
+    return line(agentSlotName(x.agent, x.slot), words,
+      `<button data-aopen="${esc(id)}" data-node="${esc(at(nd))}"${sl} class="primary" title="open your session's tab">Open</button>`
         + `<button data-arestart="${esc(id)}" data-nid="${esc(nd.id)}"${sl} title="end it and resume the same conversation">Restart</button>`
         + `<button data-aend="${esc(id)}" data-nid="${esc(nd.id)}"${sl} class="caution" title="end your session here">End</button>`, " live");
   };
   // Start: a new conversation of each agent on the node picked, in the
   // lowest slot free, or why there is none.
   const startLine = (a, pick = "") => {
-    const node = at(n), claude = a.id === "claude";
+    const node = at(n);
     const line_ = (who, state, presses) => line(who, state, presses, "", pick);
-    if (claude ? !claudeSigned(n) : n.id && !agentOn(a.id, n.id))
-      return line_(a.name, "not signed in here", claude
-        ? `<button data-signin-node="${esc(n.id)}" title="opens ${esc(n.name)} on the Installed page, at its Claude sign-in">Sign in</button>`
-        : `<button data-asignin="${esc(a.id)}" data-nid="${esc(n.id)}" title="opens ${esc(n.name)} on the Installed page, at its ${esc(a.name)} sign-in">Sign in</button>`);
+    if (!agentSigned(a, n))
+      return line_(a.name, "not signed in here",
+        `<button data-asignin="${esc(a.id)}" data-nid="${esc(n.id)}" title="opens ${esc(n.name)} on the Installed page, at its ${esc(a.name)} sign-in">Sign in</button>`);
     const slot = freeSlot(p.name, a.id);
     const cap = Math.min(AGENT_MAX_SLOTS, p.prefs?.agent_slots || 3);
     if (!slot) return line_(a.name, `${cap} running, the most here: end one to start another`, "");
     const as = slot > 1 ? `, as ${agentSlotName(a, slot)}` : "";
-    return line_(a.name, slot > 1 ? `as ${agentSlotName(a, slot)}` : "", claude
-      ? `<button data-n="1" data-node="${esc(node)}" data-slot="${slot}" title="a new conversation${esc(as)}">New</button>`
-      : `<button data-anew="${esc(a.id)}" data-node="${esc(node)}" data-slot="${slot}" title="a new conversation${esc(as)}">New</button>`);
+    return line_(a.name, slot > 1 ? `as ${agentSlotName(a, slot)}` : "",
+      `<button data-anew="${esc(a.id)}" data-node="${esc(node)}" data-slot="${slot}" title="a new conversation${esc(as)}">New</button>`);
   };
+  // The agents Start offers on the node picked: the ones installed there,
+  // and the table's first whether it is or not, whose line then says what
+  // is missing; the space's default first.
   const here = () => {
-    const first = p.prefs?.agent_default || "claude";
-    return agentsLive().filter(a => (a.id === "claude" || (n.agents || []).includes(a.id))
+    const first = p.prefs?.agent_default || agentFirst()?.id;
+    return agentsLive().filter(a => (a === agentFirst() || (n.agents || []).includes(a.id))
         && !(p.prefs?.agents_off || []).includes(a.id))
       .sort((x, y) => (y.id === first) - (x.id === first));
   };
@@ -768,7 +701,7 @@ function placeResumeMenu(){
     if (!list.length) return `<div class="rmstate">No coding agent this space uses is installed on ${esc(n.name || "its node")}.</div>`;
     if (rmAgent.project !== p.name || !list.some(a => a.id === rmAgent.agent)) rmAgent = {project: p.name, agent: list[0].id};
     const a = list.find(x => x.id === rmAgent.agent);
-    const can = (a.id === "claude" ? claudeSigned(n) : !(n.id && !agentOn(a.id, n.id))) && freeSlot(p.name, a.id);
+    const can = agentSigned(a, n) && freeSlot(p.name, a.id);
     return startLine(a, list.length > 1 ? `<select id="rmAgentSel" aria-label="the coding agent to start">${optionList(list.map(x => [x.id, x.name]), a.id)}</select>` : "")
       + (can ? rmStartOn(p, a) : "");
   };
@@ -784,11 +717,11 @@ function placeResumeMenu(){
     const ok = new Set(here().map(a => a.id));
     // One with nothing said in it and no label is not one to go on with (an
     // agent started and ended before a word): the Sessions view lists it.
-    const rows = rmConvs.rows.filter(r => ok.has(r.agent || "claude") && (r.first || r.label));
+    const rows = rmConvs.rows.filter(r => ok.has(agentOr(r.agent).id) && (r.first || r.label));
     if (!rows.length) return `<div class="rmstate">None yet: a conversation started here is kept to go on with.</div>`;
     if (rmConv.project !== p.name || !rows.some(r => r.id === rmConv.id)) rmConv = {project: p.name, id: rows[0].id};
     const r = rows.find(x => x.id === rmConv.id);
-    const a = agentById(r.agent || "claude"), live = mine.find(x => x.row.claude?.conv === r.id);
+    const a = agentOr(r.agent), live = mine.find(x => x.row.claude?.conv === r.id);
     // Every slot of its agent taken: said in the press's place, not offered
     // and then refused on the press.
     const full = !live && !freeSlot(p.name, a.id);
@@ -797,7 +730,7 @@ function placeResumeMenu(){
     const CUT = 26;
     const says = x => x.label || x.first;
     const opt = x => { const w = says(x); return `<option value="${esc(x.id)}"${x.id === r.id ? " selected" : ""}>${
-      esc(w.length > CUT ? w.slice(0, CUT - 1).trimEnd() + "…" : w)} · ${esc(agentById(x.agent || "claude").name)} · ${esc(ago(x.at))}${x.kept ? " · kept" : ""}</option>`; };
+      esc(w.length > CUT ? w.slice(0, CUT - 1).trimEnd() + "…" : w)} · ${esc(agentOr(x.agent).name)} · ${esc(ago(x.at))}${x.kept ? " · kept" : ""}</option>`; };
     const under = r.note || (r.first && (r.label || r.first.length > CUT) ? r.first : "");
     return `<div class="rmline rmconv"><span class="rmwho rmpick"><select id="rmConvSel" aria-label="the conversation to go on with">${rows.map(opt).join("")}</select></span>${
         live ? `<span class="rmsays rmin">running in ${esc(agentSlotName(live.agent, live.slot))}</span>`
@@ -859,17 +792,12 @@ function placeResumeMenu(){
     drawProjects(state.projects);
     openNotebook(p.name, "sessions");
   });
-  m.querySelectorAll("[data-signin-node]").forEach(b => b.onclick = () => {
-    resumeFor = null;
-    drawProjects(state.projects);
-    openNodeClaude(b.dataset.signinNode);
-  });
   const slotOf = b => +(b.dataset.slot || 1);
   const nodeBy = id => ns.find(x => x.id === id) || {id: "", name: ""};
   // Model and Effort kept as they change: the page has the pick at once,
   // the server follows, and a refusal puts the old one back and says why.
   m.querySelectorAll("#rmStartModel, #rmStartEffort").forEach(sel => sel.onchange = async () => {
-    const key = rmStartKeys(sel.dataset.agent)[sel.id === "rmStartModel" ? 0 : 1];
+    const key = agentKept(sel.dataset.agent)[sel.id === "rmStartModel" ? 0 : 1];
     const was = p.yours?.[key] || "", v = sel.value;
     p.yours = {...(p.yours || {}), [key]: v};
     placeResumeMenu();
@@ -879,30 +807,21 @@ function placeResumeMenu(){
   // A new conversation starts at once on the picks above. A new project's
   // first session goes to its brief instead, which asks the same two beside
   // the brief.
-  const kept = ag => { const [mk, ek] = rmStartKeys(ag); return [p.yours?.[mk] || "", p.yours?.[ek] || ""]; };
-  m.querySelectorAll("[data-n]").forEach(b => b.onclick = () => startClaude(p.name, null, b.dataset.node, slotOf(b)));
-  m.querySelectorAll("[data-anew]").forEach(b => b.onclick = () => {
-    const ag = b.dataset.anew, slot = slotOf(b);
-    // A brief still waiting is the first prompt whichever agent starts.
-    if (p.brief && slot === 1) return openBrief(p.name, b.dataset.node, ag);
-    launchAgent(ag, p.name, b.dataset.node, ...kept(ag), "", slot);
-  });
+  // (A brief still waiting is the first prompt whichever agent starts.)
+  const kept = ag => { const [mk, ek] = agentKept(ag); return [p.yours?.[mk] || "", p.yours?.[ek] || ""]; };
+  m.querySelectorAll("[data-anew]").forEach(b => b.onclick = () =>
+    startAgent(b.dataset.anew, p.name, null, b.dataset.node, slotOf(b), ...kept(b.dataset.anew)));
   // A conversation picked to go on with, at once, in the lowest slot of its
   // agent free, on that agent's kept model and effort.
   m.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => {
-    const ag = b.dataset.cvagent || "claude", slot = freeSlot(p.name, ag);
+    const ag = agentOr(b.dataset.cvagent).id, slot = freeSlot(p.name, ag);
     if (!slot) return notify(`every ${agentById(ag).name} session you may run here is running: end one to resume this`, true);
-    if (ag === "claude") return startClaude(p.name, b.dataset.cv, b.dataset.node, slot);
-    launchAgent(ag, p.name, b.dataset.node, ...kept(ag), b.dataset.cv, slot);
+    startAgent(ag, p.name, b.dataset.cv, b.dataset.node, slot, ...kept(ag));
   });
-  m.querySelectorAll("[data-open]").forEach(b => b.onclick = () => launchClaude(p.name, null, b.dataset.node, slotOf(b)));
-  m.querySelectorAll("[data-end]").forEach(b => b.onclick = () => claudeEnd(p.name, nodeBy(b.dataset.end), several, slotOf(b)));
-  m.querySelectorAll("[data-restart]").forEach(b => b.onclick = () =>
-    claudeRestart(p.name, nodeBy(b.dataset.restart), several, "claude", slotOf(b)));
   m.querySelectorAll("[data-aopen]").forEach(b => b.onclick = () =>
     launchAgent(b.dataset.aopen, p.name, b.dataset.node, "", "", "", slotOf(b)));
   m.querySelectorAll("[data-arestart]").forEach(b => b.onclick = () =>
-    claudeRestart(p.name, nodeBy(b.dataset.nid), several, b.dataset.arestart, slotOf(b)));
+    agentRestart(p.name, nodeBy(b.dataset.nid), several, b.dataset.arestart, slotOf(b)));
   m.querySelectorAll("[data-aend]").forEach(b => b.onclick = () =>
     agentEnd(b.dataset.aend, p.name, nodeBy(b.dataset.nid), several, slotOf(b)));
   m.querySelectorAll("[data-asignin]").forEach(b => b.onclick = () => {

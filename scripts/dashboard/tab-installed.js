@@ -73,7 +73,8 @@ function instHere(r){
   // the Scanners) is here once the Library put it on the node.
   if (r.kind === "service") return r.installed || r.running || !!(r.config || []).length;
   if (r.machine) return true;
-  if (r.kind === "agent" && !r.pack) return r.installed || r.agent === "claude";
+  // (The table's first agent is listed whether it is installed or not.)
+  if (r.kind === "agent" && !r.pack) return r.installed || r.agent === agentFirst()?.id;
   return r.installed || r.unknown || r.running;
 }
 
@@ -121,22 +122,20 @@ function instActs(r, may){
 // The open row: what the node knows of it, and what a person sets here.
 let agYours = {plugins: [], mcp: {}};   // this account's plugins and MCP servers on the node, as the read last said
 
-// What this account added to an agent on the node:
-// Claude Code's plugins, and
-// each agent's MCP servers, by name, as the node last said. Read here;
-// changed in a session.
+// What this account added to an agent on the node: its plugins, where its
+// row says it has its own, and each agent's MCP servers, by name, as the
+// node last said. Read here; changed in a session.
 function agExtras(a){
-  const pl = a.id === "claude" ? (agYours.plugins || []) : [];
+  const pl = a.plugins ? (agYours.plugins || []) : [];
   const mcp = (agYours.mcp || {})[a.id] || [];
   const one = p => `<code>${esc(p.id.replace(/@claude-plugins-official$/, ""))}</code>${p.version ? ` ${esc(p.version)}` : ""}${
     p.scope === "project" ? ` (${esc(p.project ? projLabel(p.project) : "a space")})` : ""}${p.enabled === false ? ` <span class="dim">off</span>` : ""}`;
   const rows = [
-    a.id === "claude" ? ["your plugins", pl.length ? pl.map(one).join(", ") : "none", {html: true}] : null,
+    a.plugins ? ["your plugins", pl.length ? pl.map(one).join(", ") : "none", {html: true}] : null,
     ["your MCP servers", mcp.length ? mcp.map(x => `<code>${esc(x)}</code>`).join(", ") : "none", {html: true}],
   ].filter(Boolean);
   return `<div class="field agpart"><div class="fsub">Yours</div>${factGrid(rows, "agextras")}<div class="hint">${
-    a.id === "claude" ? "Changed with <code>/plugin</code> and <code>/mcp</code> in a Claude session, for you alone."
-      : `Set up in ${esc(a.product)}'s own configuration, for you alone.`}</div></div>`;
+    a.extras ? esc(a.extras).replace(/(^|\s)(\/[a-z]+)\b/g, "$1<code>$2</code>") : `Set up in ${esc(a.product)}'s own configuration, for you alone.`}</div></div>`;
 }
 
 // What an installed thing is on this node, for its page's first section:

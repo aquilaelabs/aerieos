@@ -10,7 +10,8 @@
       "//": {
         "says": "Its own wording of two sentences every agent's row says (agentcode.SAYS).",
         "signin": "Its sign-in as a pack's agent says its own: a link at one of three hosts, a code pasted back, the program ending itself once signed in; who is signed in is the address its own record names, while the credential beside it is there.",
-        "install": "Its vendor's installer, held to its sha256 and run from the file: it has no version in its address, so the day its vendor edits it an install is refused until the pin moves. It is handed no version: the one asked for is read from the versions folder it leaves (fresh)."
+        "install": "Its vendor's installer, held to its sha256 and run from the file: it has no version in its address, so the day its vendor edits it an install is refused until the pin moves. It is handed no version: the one asked for is read from the versions folder it leaves (fresh).",
+        "model_from": "Its models and efforts are the space's own dialog's, kept as each account's for the space and read by the launcher when a session starts, so none rides the terminal's argument."
       },
       "id": "claude",
       "name": "Claude",
@@ -68,8 +69,11 @@
         }
       },
       "page": {
-        "guards": "every guard, through Claude Code's own hooks: the hold while AerieOS updates, the node's turn limit, the house rules' command guard and their recall after a summary, the work note, the prompt relay, the stop check and the asking mark"
-      }
+        "guards": "every guard, through Claude Code's own hooks: the hold while AerieOS updates, the node's turn limit, the house rules' command guard and their recall after a summary, the work note, the prompt relay, the stop check and the asking mark",
+        "plugins": true,
+        "extras": "Changed with /plugin and /mcp in a Claude session, for you alone."
+      },
+      "model_from": "space"
     },
     {
       "//": {
@@ -301,7 +305,8 @@
     {
       "//": {
         "row": "Any model: OpenCode, the open agent, pointed at a node's model router (router.py) rather than signed in to anybody: its keys are the router's, handed to a session at its start with the models the router offers; its briefing an instructions file in its config, its guards and its state a plugin of AerieOS's (bb-tty writes it) calling bb-agent-hook as the others' hooks do, its conversations exported by that plugin at each turn's end. Checked against OpenCode 1.x's docs on 28 Oct.",
-        "install": "Its vendor's installer as its repository has it at each release's tag, held to its sha256. It picks the build for the machine (one for a processor without AVX2, which a platform's name cannot say), puts the program in ~/.opencode/bin whatever it is told (read off the script on 11 Nov), and is asked not to write the account's shell files; the old place goes with a removal."
+        "install": "Its vendor's installer as its repository has it at each release's tag, held to its sha256. It picks the build for the machine (one for a processor without AVX2, which a platform's name cannot say), puts the program in ~/.opencode/bin whatever it is told (read off the script on 11 Nov), and is asked not to write the account's shell files; the old place goes with a removal.",
+        "model_from": "Its models are the ones the space's model router offers, read per space."
       },
       "id": "open",
       "name": "Any model",
@@ -321,7 +326,8 @@
       "latest_url": "https://registry.npmjs.org/opencode-ai/latest",
       "page": {
         "guards": "the same guards through a plugin of AerieOS's in OpenCode (before a tool, a prompt, the stop, its permission ask and after a summary); its keys are the router's, never a sign-in of its own"
-      }
+      },
+      "model_from": "router"
     }
   ]
 }

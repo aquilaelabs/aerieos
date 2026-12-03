@@ -65,7 +65,7 @@ const terms = () => page.evaluate(() => tabs.filter(t => t.kind === 'term').leng
 const before = await terms();
 await page.evaluate(() => openProjectsTab());
 await page.click(PC);
-await page.waitForSelector('#resumemenu [data-signin-node]', { timeout: 20000 });
+await page.waitForSelector('#resumemenu [data-asignin]', { timeout: 20000 });
 const menu = await page.$eval('#resumemenu', m => ({ head: m.querySelector('.rmhead b')?.textContent.trim() || '',
   lines: [...m.querySelectorAll('.rmline')].map(l => `${[...l.querySelector('.rmwho').children].map(e => e.textContent.trim()).join(' ')}: ${
     [...l.querySelectorAll('button')].map(b => b.textContent.trim()).join('/')}`) }));
@@ -75,7 +75,7 @@ const menu = await page.$eval('#resumemenu', m => ({ head: m.querySelector('.rmh
 const startOf = () => page.$eval('#resumemenu', m => { const l = m.querySelector('.rmline:has(#rmAgentSel)');
   return { agents: [...(m.querySelector('#rmAgentSel')?.options || [])].map(o => o.textContent.trim()),
            said: l?.querySelector('.rmsays')?.textContent.trim() || '', press: [...(l?.querySelectorAll('button') || [])].map(b => b.textContent.trim()).join('/'),
-           sign: l?.querySelector('[data-signin-node], [data-asignin]')?.dataset.asignin || (l?.querySelector('[data-signin-node]') ? 'claude' : '') }; });
+           sign: l?.querySelector('[data-asignin]')?.dataset.asignin || '' }; });
 const start = await startOf();
 ok(menu.head === 'signbox' && start.agents[0] === 'Claude' && start.said === 'not signed in here' && start.press === 'Sign in' && start.sign === 'claude',
    `pressing it opens the chooser with that node's sign-in as Claude's one press, in place of New (${menu.head}; ${JSON.stringify(start)})`);
@@ -85,7 +85,7 @@ const gpt = await startOf();
 ok(start.agents.includes('ChatGPT') && gpt.said === 'not signed in here' && gpt.press === 'Sign in' && gpt.sign === 'codex',
    `...and ChatGPT among the agents, Codex CLI being installed there, offering its own sign-in once picked (${JSON.stringify(gpt)})`);
 await page.selectOption('#resumemenu #rmAgentSel', { label: 'Claude' });
-await page.click('#resumemenu [data-signin-node]');
+await page.click('#resumemenu [data-asignin]');
 await page.waitForFunction(id => !!document.querySelector(`.thingtab [data-instnode="${id}"][data-thing="agent:claude-code"] [data-signin][data-siagent="claude"]`),
   box.id, { timeout: 20000 });
 ok(await terms() === before && await page.$('#resumemenu') === null
@@ -107,7 +107,7 @@ ok(secs.map(s => s[0]).join() === 'claude,codex'
    && /\b1\.0\.0\b/.test(secs[0][1]) && /not signed in/.test(await block()) && /\b0\.163\.0\b/.test(secs[1][1])
    && /installed|update available/.test(secs[0][2]) && /installed/.test(secs[1][2]),
    `the Installed page has a row per coding agent installed, Claude first, each with where it stands here (${JSON.stringify(secs)})`);
-await page.evaluate(() => startClaude('beta', null, ''));
+await page.evaluate(() => startAgent('', 'beta', null, ''));
 ok(/sign in to Claude on signbox first/.test(await page.$eval('#toast', e => e.textContent)) && await terms() === before,
    'anything else that would start a session there is sent to the same sign-in, with a line saying why');
 ok(/You are not signed in to Claude on signbox: your Claude sessions will not start here/.test(await block())
@@ -160,7 +160,7 @@ ok(await page.evaluate(([a, b]) => claudeOn(a)?.email === 'tester@example.com' &
 await page.evaluate(() => openProjectsTab());
 await page.waitForFunction(sel => !/not signed in/.test(saidOf(document.querySelector(sel))), PC, { timeout: 15000 }).catch(() => {});
 const tip = await page.$eval(PC, b => saidOf(b));
-ok(!/not signed in/.test(tip) && await page.evaluate(id => claudeSigninFirst('beta', id), box.id) === false,
+ok(!/not signed in/.test(tip) && await page.evaluate(id => agentSigninFirst('', 'beta', id), box.id) === false,
    `the space's Claude button goes to a session again (${tip.slice(0, 50)})`);
 await page.evaluate(id => openInstalledOn(id, 'claude'), box.id);   // back to Claude Code's page on the node
 
@@ -304,7 +304,7 @@ await section("the Claude Code versions it is sent are those nodes", async () =>
   await refreshUntil(up, () => (state?.projects || []).some(p => p.name === 'beta' && p.session_node)
                                && document.querySelector('.pgrid .pcard[data-row="beta"] [data-c]')?.disabled === false);
   await up.click('.pgrid .pcard[data-row="beta"] [data-c]');
-  await up.click('#resumemenu [data-signin-node]');
+  await up.click('#resumemenu [data-asignin]');
   // ...which lands on Claude Code's own page on that node.
   const PG = `.thingtab [data-instnode="${box.id}"][data-thing="agent:claude-code"]`;
   await up.waitForSelector(`${PG} [data-signin="${box.id}"][data-siagent="claude"]`, { timeout: 20000 });

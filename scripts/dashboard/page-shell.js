@@ -1248,7 +1248,8 @@ const claudeInstall = p => !p.locked_me && !myLiveSession(p.name) && p.claude_mi
 // the project's node does not list it among the agents installed there, the
 // list Start's chooser offers from.
 function agentInstall(p, ag){
-  if (ag.id === "claude") return claudeInstall(p);
+  // The table's first by the server's own read of the space's node.
+  if (ag === agentFirst()) return claudeInstall(p);
   const n = (p.session_nodes || []).find(x => x.id === p.session_node);
   return !p.locked_me && !myLiveSession(p.name) && n && n.where === "node"
     && !(n.agents || []).includes(ag.id) && mayToolchains(n.id) ? n.id : "";
@@ -1300,11 +1301,11 @@ function agentButton(p){
   const said = dead ? dead
     : p.session_why ? p.session_why
     : othersOn(name).length ? `${othersOn(name).join(", ")} also working here, in a checkout of their own: start yours`
-    : p.session_node && !agentOn(ag.id, p.session_node) && !live.has(myAgentSession(ag.id, name))
+    : !agentSigned(ag, {id: p.session_node || ""}) && !live.has(myAgentSession(ag.id, name))
       ? `${ag.name}: you are not signed in on ${p.session_at}, this space's node. Press for its sign-in`
     : p.session_at ? `${ag.name}: a session on ${p.session_at}, this space's node`
     : mine ? `${agentOfSession(tmuxBase(sess))?.agent.name || ag.name}: your session is running; open its tab, restart or end it`
-    : p.last_claude ? `${ag.name}: no session running; resume or start one`
+    : p.last_agents?.[ag.id] ? `${ag.name}: no session running; resume or start one`
     : `${ag.name}: start a session here`;
   const say = said.startsWith(`${ag.name}:`) ? said : `${ag.name}: ${said}`;
   // Green only while your session runs, and then Manage agent, since the

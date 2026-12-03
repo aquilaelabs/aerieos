@@ -1544,7 +1544,7 @@ def _project_columns(who, facts):
                     # ...and each other coding agent's newest, for its own
                     # Resume in the chooser (a ChatGPT
                     # conversation was there and nothing offered it back).
-                    "last_agents": _tpart("projects:last_agents", last_agents, d, users.uid_of(who)),
+                    "last_agents": _tpart("projects:last_agents", last_every, d, users.uid_of(who)),
                     # Where this project's sessions run (roadmap #24): the
                     # node's name, or "" for here, and why the button is
                     # dead when its node cannot take one. The proxy decides
@@ -3395,6 +3395,17 @@ def last_agents(project_dir, uid=""):
     return {k: dict(v) for k, v in _last_cached("agents", project_dir, uid, folders, read).items()}
 
 
+def last_every(project_dir, uid=""):
+    """{agent id: {id, when}} for every coding agent: each one's newest
+    conversation on this project (last_agents), and the first agent's from
+    its own folder beside them, so the page reads one map for all."""
+    out = last_agents(project_dir, uid)
+    first = last_claude(project_dir, uid)
+    if first:
+        out[agents.default().id] = first
+    return out
+
+
 MODEL_FAMILY = re.compile(r'"model"\s*:\s*"claude-(opus|sonnet|haiku|fable)')
 
 
@@ -4241,11 +4252,12 @@ def claude_auth(home=""):
 
 def agent_auth(home=""):
     """{agent id: {"nodes": {node id: {email, plan}}}} for every coding agent
-    with a sign-in of its own but Claude's: what each node
-    reported this account is signed in to it as, from the same record."""
+    with a sign-in of its own: what each node reported this account is
+    signed in to it as, from the record kept per agent. The page reads
+    every agent's here, the first's among them."""
     return {a.id: {"nodes": {nid: {"email": v["email"], "plan": v["plan"]}
                              for nid, v in claudegrant.nodes_of(home, a.id).items()}}
-            for a in agents.rows() if a.id != "claude" and a.login_job}
+            for a in agents.rows() if a.login_job}
 
 
 # ---- toolchains ------------------------------------------------------------

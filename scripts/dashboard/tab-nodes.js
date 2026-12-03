@@ -1068,7 +1068,7 @@ function nodeSessionsSection(n){
   // which of them this account is signed in to here, each installed and
   // updated from the Library and signed in to on the Installed page.
   const agents = ready ? nodeAgentsHere(n) : [];
-  const signed = agents.filter(a => a.id === "claude" ? claudeOn(n.id) : agentOn(a.id, n.id));
+  const signed = agents.filter(a => agentOn(a.id, n.id));
   // The sessions open, counted by the space each is on rather than listed
   // by their tmux names; one this page cannot place is counted elsewhere.
   const bySpace = {};
@@ -1180,12 +1180,12 @@ function nodeHostUpdates(n){
 // The coding agents installed on this node, each with its version as the
 // census says it, in the table's order.
 function nodeAgentsHere(n){
-  const me = (state?.claude_code || {}).nodes?.[n.id] || {};
+  // Each under the key its row says the census reports it by.
   const se = n.reported?.session || {};
-  return AGENTS.filter(a => a.id === "claude" ? !!me.installed : !!se?.[a.id])
+  return AGENTS.filter(a => !!se?.[a.reported])
     .map(a => {
       // The number alone: what a CLI's --version prints may repeat its name.
-      const raw = String((a.id === "claude" ? se.claude : se[a.id]) || "").replace(/ \(.*$/, "");
+      const raw = String(se[a.reported] || "").replace(/ \(.*$/, "");
       return {...a, version: raw.match(/\d+(?:\.\d+)+/)?.[0] || raw};
     });
 }
