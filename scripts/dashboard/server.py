@@ -3379,7 +3379,7 @@ def last_agents(project_dir, uid=""):
     def read():
         out = {}
         for d in roots:
-            for a in transcripts.OTHER_AGENTS:
+            for a in transcripts.others():
                 try:
                     files = [f for f in (d / a).glob("*.jsonl") if f.is_file()]
                 except OSError:
@@ -3392,7 +3392,7 @@ def last_agents(project_dir, uid=""):
                     if when > (out.get(a) or {}).get("when", 0):
                         out[a] = {"id": f.stem, "when": when}
         return out
-    folders = [d / a for d in roots for a in transcripts.OTHER_AGENTS]
+    folders = [d / a for d in roots for a in transcripts.others()]
     return {k: dict(v) for k, v in _last_cached("agents", project_dir, uid, folders, read).items()}
 
 

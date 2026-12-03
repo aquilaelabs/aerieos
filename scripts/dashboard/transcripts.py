@@ -140,7 +140,7 @@ def _kept_dir(uid, project):
 
 
 def _kept_find(uid, project, sid):
-    for agent in (OWN_AGENT, *OTHER_AGENTS):
+    for agent in (OWN_AGENT, *others()):
         f = _kept_dir(uid, project) / agent / f"{sid}.jsonl"
         if f.is_file():
             return f
@@ -293,7 +293,13 @@ def _slug(path):
 # folder is: its conversations lie in it, every other agent's in a folder
 # under it by the agent's id.
 OWN_AGENT = agents.default().id
-OTHER_AGENTS = tuple(a.id for a in agents.TABLE if a.id != OWN_AGENT and a.live)
+
+
+def others():
+    """Every other agent a session may run, a pack's agent as a shipped
+    one: read at each use, since a pack is added and removed while this
+    runs."""
+    return tuple(a.id for a in agents.live() if a.id != OWN_AGENT)
 # Who a turn is by, in turns()'s shape, when it is the agent's, whichever
 # agent: the word a record stores for a session (agents.SESSION_WORD).
 AGENT = agents.SESSION_WORD
@@ -303,6 +309,14 @@ def _name(agent):
     """The agent as a person reads it, by its row; its id where it has none."""
     a = agents.get(agent)
     return a.name if a else str(agent or "")
+
+
+def _own_shape(path):
+    """Whether a conversation's log is in the shape the first agent's
+    program writes (a line a message, its content in blocks), whichever
+    agent wrote it: read by the reader below, every other shape by
+    _agent_turns."""
+    return _log(agent_of(path)) == _log(OWN_AGENT)
 
 
 def _log(agent):
@@ -322,13 +336,14 @@ def _dirs(uid, project):
     # Worked out once an account, space and root: a status
     # read asked it a dozen times, and the list's own membership test
     # compared every path with every other, some five thousand a call.
-    key = (str(base), str(WORKSPACE), uid, project)
+    mine = others()
+    key = (str(base), str(WORKSPACE), uid, project, mine)
     got = _dirs_kept.get(key)
     if got is not None:
         return list(got)
     out, seen = [], set()
     # ...and each slot's past the first: u_x-2, u_x-codex-2.
-    trees = [f"{uid}-{a}" for a in OTHER_AGENTS]
+    trees = [f"{uid}-{a}" for a in mine]
     trees += [f"{t}-{n}" for t in [uid, *trees] for n in range(2, agents.MAX_SLOTS + 1)]
     for p in (WORKSPACE / project, WORKTREES / project / uid,
               *(WORKTREES / project / t for t in trees)):
@@ -348,7 +363,7 @@ _dirs_kept = {}
 def _files(uid, project):
     """Every conversation of this account's on the project: (file, agent)."""
     for d in _dirs(uid, project):
-        for sub, agent in ((d, OWN_AGENT), *((d / a, a) for a in OTHER_AGENTS)):
+        for sub, agent in ((d, OWN_AGENT), *((d / a, a) for a in others())):
             try:
                 found = [f for f in sub.glob("*.jsonl") if f.is_file()]
             except OSError:
@@ -359,7 +374,7 @@ def _files(uid, project):
 
 def agent_of(f):
     """The coding agent a conversation's file is with: its folder says."""
-    return f.parent.name if f.parent.name in OTHER_AGENTS else OWN_AGENT
+    return f.parent.name if f.parent.name in others() else OWN_AGENT
 
 
 def dirs(uid, project):
@@ -370,7 +385,7 @@ def dirs(uid, project):
 
 def _first_prompt(path):
     """The first thing the person typed, for the row: a line, cut short."""
-    if agent_of(path) != OWN_AGENT:
+    if not _own_shape(path):
         t = next((t for t in _agent_turns(path, agent_of(path), None, 0, first=True)[0] if t["who"] == "you"), None)
         return " ".join(t["text"].split())[:120] if t else ""
     try:
@@ -470,7 +485,7 @@ def _find(uid, project, sid):
     if not sid or "/" in sid or sid.startswith(".") or not all(c.isalnum() or c == "-" for c in sid):
         return None
     for d in _dirs(uid, project):
-        for sub in (d, *(d / a for a in OTHER_AGENTS)):
+        for sub in (d, *(d / a for a in others())):
             f = sub / f"{sid}.jsonl"
             if f.is_file():
                 return f
@@ -544,7 +559,7 @@ def render(uid, project, sid, tz=None, tail=0):
     f = _find(uid, project, sid)
     if f is None:
         return None, "no such conversation of yours on this space"
-    if agent_of(f) != OWN_AGENT:
+    if not _own_shape(f):
         return _agent_render(f, agent_of(f), project, sid, tz, tail)
     try:
         mtime = f.stat().st_mtime
@@ -623,7 +638,7 @@ def turns(uid, project, sid, tz=None, tail=0):
     f = _find(uid, project, sid)
     if f is None:
         return {"error": "no such conversation of yours on this space"}, 404
-    if agent_of(f) != OWN_AGENT:
+    if not _own_shape(f):
         got, partial = _agent_turns(f, agent_of(f), tz, tail)
         a = agent_of(f)
         return {"project": project, "id": sid, "partial": partial, "turns": got, "agent": a,
@@ -676,7 +691,11 @@ def turns(uid, project, sid, tz=None, tail=0):
                             calls[str(b.get("id") or "")] = call
     except OSError as e:
         return {"error": f"could not read it: {e}"}, 500
-    return {"project": project, "id": sid, "partial": partial, "turns": out}, 200
+    # Whose it is where it is not the first agent's own: a pack's agent
+    # whose program writes the same shape of log.
+    a = agent_of(f)
+    return {"project": project, "id": sid, "partial": partial, "turns": out,
+            **({"agent": a, "agent_name": _name(a)} if a != OWN_AGENT else {})}, 200
 
 
 # ---- another agent's conversation -------------------------------
