@@ -100,7 +100,7 @@ class Tracker:
     def by_whom(self):
         """{"who": name} for the account behind this change, or {}.
 
-        "you" and "claude" say a person or a session and stop there; with two
+        "you" and the session's word say a person or a session and stop there; with two
         people on a project that answers nothing about which of them it was.
         The name is asked at the moment an event is logged, and behind a
         session it is the person the session was minted for.
@@ -136,13 +136,13 @@ class Tracker:
             # not, and a history's length stops moving at its cap.
             d.setdefault("revn", {})[project] = int(d.get("revn", {}).get(project) or 0) + 1
         ev = {"at": int(time.time()),
-              "by": "claude" if by == "claude" else "you", **agents.asker(by),
+              "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
               **self.by_whom(),
               # A replay of something the operator approved: said on the event,
-              # so the log reads "claude, approved" rather than "claude".
+              # so the log reads "claude, approved" rather than the session's word.
               **({"approved": True} if pending.replaying() else {}), **ev}
         b = d.get("batch", {}).get(project)
-        if b is not None and ev["by"] == b.get("by", "claude"):
+        if b is not None and ev["by"] == b.get("by", agents.SESSION_WORD):
             b.setdefault("events", []).append(ev)
             return
         # Anyone else's change goes straight to the history, which is also what
@@ -194,7 +194,7 @@ class Tracker:
     # it, and `commit` writes what changed rather than every step of getting
     # there. `revert` puts the copy back.
 
-    def begin(self, project, by="claude"):
+    def begin(self, project, by=agents.SESSION_WORD):
         with self.lock:
             d = self.load()
             if d.get("batch", {}).get(project):

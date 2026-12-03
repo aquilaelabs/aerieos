@@ -60,6 +60,8 @@ class Agent:
     models: tuple = ()      # the models Start offers for it, () where they are read elsewhere (the space's router, the space's own dialog)
     efforts: tuple = ()     # ...and the reasoning efforts
     model_from: str = "list"  # where Start's models are read (MODEL_FROM below)
+    log: str = "events"     # the shape of the conversation log its program writes (transcripts.py reads by it): messages, rollout, events, acp, export
+    state_from: str = "hooks"  # where working and waiting are read: what its hooks last said (hooks), or the title its program sets on its pane (title)
     page: dict = field(default=None, compare=False, hash=False)  # what the page says of it in its own words: `guards`, which of AerieOS's guards hold for it and through what; `plugins`, that it has plugins of its own an account adds, listed with its MCP servers; `extras`, how those are changed
 
     @property

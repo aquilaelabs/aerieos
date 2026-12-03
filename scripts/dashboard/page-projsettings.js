@@ -818,7 +818,7 @@ function rnDrawForms(){
     // tick, note and reword (roadmap #27). A code-less door has no notebook,
     // no shipping and no test runs (data-rncode). Lent to the Permissions view
     // (nb-permissions.js lendDials).
-    claude: `<div class="field"><div class="hint" id="rnGateMayLabel">Auto lands it, Ask holds it for your approval, Deny refuses it.</div></div>${
+    agents: `<div class="field"><div class="hint" id="rnGateMayLabel">Auto lands it, Ask holds it for your approval, Deny refuses it.</div></div>${
       formBox({state: RN_STATE, attrs: `id="rnGateField"`, groups: [
       {head: "The notebook", attrs: "data-rncode", fields: [
         rnGate("rnGateRoadmap", "Add to roadmap", "new roadmap items from a session"),
@@ -1190,7 +1190,7 @@ function settingsInto(name, host){
 // The dialog (the Git view's remote door) keeps them open under a jump bar.
 const RN_LIST = {
   project: "the name it is shown under", people: "owner, who is on it, invitations",
-  claude: "what its sessions do on their own, ask about, or may not",
+  agents: "what its sessions do on their own, ask about, or may not",
   yours: "your replies, questions and commit name here",
   repo: "how it pushes and pulls", runs: "the space's nodes, and where its containers go",
   build: "commands, outputs, and what is kept", releases: "what a release waits for, and its files described",

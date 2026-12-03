@@ -101,7 +101,7 @@ def configure(*, write_json, state, actor=None):
 def _by_whom():
     """{"who": name} for the account behind this change, or {}.
 
-    "you" and "claude" say a person or a session and stop there; with two
+    "you" and the session's word say a person or a session and stop there; with two
     people on a project that answers nothing about which of them it was.
     The Nodes page's audit has recorded the account since accounts existed
     (server._principal), and this is the same thing for the notebook.
@@ -115,13 +115,13 @@ def replay(project, verb, args):
     """A held rule, replayed on approval, or an edit that rode behind one."""
     if verb == "add":
         return add(project, args.get("name", ""), args.get("text", ""),
-                   paths=args.get("paths", ""), words=args.get("words", ""), by="claude",
+                   paths=args.get("paths", ""), words=args.get("words", ""), by=agents.SESSION_WORD,
                    doc=args.get("doc", ""), check=args.get("check", ""),
                    refuse=args.get("refuse", ""), replaces=args.get("replaces", ""),
                    why=args.get("why", ""))
     if verb == "edit":
         return edit(project, args.get("name", ""), text=args.get("text"),
-                    paths=args.get("paths"), words=args.get("words"), by="claude",
+                    paths=args.get("paths"), words=args.get("words"), by=agents.SESSION_WORD,
                     doc=args.get("doc"), check=args.get("check"),
                     refuse=args.get("refuse"), replaces=args.get("replaces"), why=args.get("why"))
     return {"error": f"not a rules change that can be replayed: {verb}"}
@@ -459,7 +459,7 @@ def _clean(r, i):
             # to the operator is deliberate: this field arrived after rules
             # did, and a rule written before it existed was written on the
             # tab, which is theirs.
-            "by": "claude" if r.get("by") == "claude" else "you",
+            "by": agents.SESSION_WORD if r.get("by") == agents.SESSION_WORD else "you",
             "at": int(r.get("at") or time.time())}
 
 
@@ -591,7 +591,7 @@ def _log(d, project, by, ev):
     roadmap.py's, since one merged history is what `aerie history` reads."""
     h = d.setdefault("history", {}).setdefault(project, [])
     h.append({"at": int(time.time()),
-              "by": "claude" if by == "claude" else "you", **agents.asker(by),
+              "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
               **_by_whom(),
               **({"approved": True} if pending.replaying() else {}), **ev})
     del h[:-MAX_HISTORY]
@@ -612,7 +612,7 @@ def history(project, limit=None, since=None, find=None):
     return rows[:limit] if limit else rows
 
 
-def add(project, name, text, paths="", words="", by="claude", doc="", check="", refuse="", replaces="", why=""):
+def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="", check="", refuse="", replaces="", why=""):
     """One rule, appended. The session's verb; the tab replaces the list.
 
     A session's rule is marked as its own, which is what lets it change one
@@ -621,14 +621,14 @@ def add(project, name, text, paths="", words="", by="claude", doc="", check="", 
     """
     if not str(text or "").strip():
         return {"error": "a rule needs something to say"}
-    if project == GLOBAL and by == "claude":
+    if project == GLOBAL and by == agents.SESSION_WORD:
         return {"error": _NOT_YOURS}
     bad = _replaces_bad(project, replaces)
     if bad:
         return {"error": bad}
     # The gate (roadmap #27): a session's rule may be held or refused per
     # project. Keyed by the name it would get, which the replay re-derives.
-    if by == "claude" and not pending.replaying():
+    if by == agents.SESSION_WORD and not pending.replaying():
         g = pending.mode(project, "rules")
         if g == "deny":
             return {"error": pending.refusal("rules")}
@@ -732,7 +732,7 @@ def _mine(rs, name, by):
     """
     for i, r in enumerate(rs):
         if r.get("name") == name:
-            if by == "claude" and r.get("by") != "claude":
+            if by == agents.SESSION_WORD and r.get("by") != agents.SESSION_WORD:
                 return None, ("that rule is the operator's: you can read it and "
                               "cannot change it. Say what you think is wrong with "
                               "it in your reply; they edit it on the space's Overview")
@@ -740,9 +740,9 @@ def _mine(rs, name, by):
     return None, f"no rule called {name} here"
 
 
-def edit(project, name, *, text=None, paths=None, words=None, by="claude",
+def edit(project, name, *, text=None, paths=None, words=None, by=agents.SESSION_WORD,
          doc=None, check=None, refuse=None, replaces=None, why=None):
-    if project == GLOBAL and by == "claude":
+    if project == GLOBAL and by == agents.SESSION_WORD:
         return {"error": _NOT_YOURS}
     if project == GLOBAL and str(name or "").strip().lower() in _builtin_names():
         return {"error": "that rule ships with AerieOS and is read-only: turn "
@@ -773,8 +773,8 @@ def edit(project, name, *, text=None, paths=None, words=None, by="claude",
     return {"ok": True, "rule": rs[i]}
 
 
-def remove(project, name, why="", by="claude"):
-    if project == GLOBAL and by == "claude":
+def remove(project, name, why="", by=agents.SESSION_WORD):
+    if project == GLOBAL and by == agents.SESSION_WORD:
         return {"error": _NOT_YOURS}
     if project == GLOBAL and str(name or "").strip().lower() in _builtin_names():
         return {"error": "that rule ships with AerieOS and is read-only: turn "
@@ -881,7 +881,7 @@ def _block(rs, triggers):
         return (" (" + "; ".join(bits) + ")") if bits else ""
     for r in rs:
         if not conditional(r):
-            out.append((("* " if r.get("by") == "claude" else "")
+            out.append((("* " if r.get("by") == agents.SESSION_WORD else "")
                         + r["text"] + frame(r)) + "\n")
     named = [r for r in rs if conditional(r)]
     if named:
@@ -900,7 +900,7 @@ def _block(rs, triggers):
             for r in named:
                 on = "; ".join(x for x in [", ".join(r.get("paths") or []),
                                            ", ".join(r.get("words") or [])] if x)
-                mine = "*" if r.get("by") == "claude" else ""
+                mine = "*" if r.get("by") == agents.SESSION_WORD else ""
                 out.append(f"  {mine}{r['name']}: {on}{frame(r, short=True)}")
         else:
             # The names alone, and the two things about one that a session
@@ -908,7 +908,7 @@ def _block(rs, triggers):
             # hands back, and which have a document to read first.
             out.append("The rules are longer than their share of your prompt, so this leaves out "
                        "what calls for each: `aerie rules` lists them with it.")
-            out.append("  " + ", ".join(("*" if r.get("by") == "claude" else "") + r["name"] for r in named))
+            out.append("  " + ", ".join(("*" if r.get("by") == agents.SESSION_WORD else "") + r["name"] for r in named))
             checked = [r["name"] for r in named if r.get("check")]
             if checked:
                 out.append("Checked before handing back, each with `aerie rules check NAME`: "
@@ -1023,7 +1023,7 @@ def said(hit, *, path="", again=False):
         lead = "House rules for this space cover what you are about to do:"
     out = [lead]
     for r in hit:
-        who = ("* a note a session left, yours to change" if r.get("by") == "claude"
+        who = ("* a note a session left, yours to change" if r.get("by") == agents.SESSION_WORD
                else "the operator's, not yours to change")
         doc = f"\nDefined in full in {r['doc']}; read it first." if r.get("doc") else ""
         chk = f"\nRun `aerie rules check {r['name']}` before calling the work done." if r.get("check") else ""

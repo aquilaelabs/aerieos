@@ -17,6 +17,8 @@ import dash
 
 _here = dash.beside(sys.argv[1])
 version = dash.load("version", _here)
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = version.agents.SESSION_WORD
 write_json = dash.statefile(_here).write_json
 
 # The changelog rides with the version: a bump dates its Unreleased section
@@ -104,7 +106,7 @@ if argv and argv[0] == "bump":
     # `by` is not a flag: this runs AS the session, so the only honest value
     # is the one the policy is about. The operator's bumps come from the
     # dashboard, which calls bump() directly.
-    r = version.bump(proj, argv[1], by="claude", comp=comp)
+    r = version.bump(proj, argv[1], by=SESSION, comp=comp)
     if r.get("error"):
         fail(r["error"])
     print(f"{proj}{'/' + comp if comp else ''} {r['was']} -> {r['target']}  "
@@ -117,7 +119,7 @@ if argv and argv[0] == "bump":
 if argv and argv[0] == "set":
     if len(argv) < 2:
         fail("aerie version set X.Y.Z: a later version, moved to in one commit")
-    r = version.jump(proj, argv[1], by="claude", comp=comp)
+    r = version.jump(proj, argv[1], by=SESSION, comp=comp)
     if r.get("error"):
         fail(r["error"])
     print(f"{proj}{'/' + comp if comp else ''} {r['was']} -> {r['target']}  "
@@ -128,7 +130,7 @@ if argv and argv[0] == "set":
     raise SystemExit(0)
 
 if argv and argv[0] == "unbump":
-    r = version.unbump(proj, by="claude", comp=comp)
+    r = version.unbump(proj, by=SESSION, comp=comp)
     if r.get("error"):
         fail(r["error"])
     print(f"{proj}{'/' + comp if comp else ''} {r['was']} -> {r['target']}  "
@@ -140,7 +142,7 @@ if argv and argv[0] == "unbump":
 if argv and argv[0] == "init":
     if len(argv) < 2:
         fail("aerie version init X.Y.Z [--for DIR]")
-    r = version.init(proj, argv[1], by="claude", comp=comp)
+    r = version.init(proj, argv[1], by=SESSION, comp=comp)
     if r.get("error"):
         fail(r["error"])
     print(f"{proj}{'/' + comp if comp else ''} is now {r['target']}  "

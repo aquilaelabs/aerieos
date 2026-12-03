@@ -20,6 +20,8 @@ _state = os.environ.get("DASHBOARD_STATE", "/config")
 # The tracker, for what a release owes the changelog: which bugs fixed
 # since the last release it carried, and the answer a bug's notes keep.
 bugs = dash.load("bugs", _here)
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = bugs.agents.SESSION_WORD
 bugs.configure(write_json=statefile.write_json, state=_state)
 version.configure(workspace=os.environ.get("BB_WORKSPACE", "/workspace"),
                   state=_state, write_json=lambda *a: None, bugs_mod=bugs, changelog_mod=changelog)
@@ -105,7 +107,7 @@ def _bug_of(word):
 def _tie(b, words, kind):  # noqa: ARG001  (kind: the line's category, said by the caller)
     """The bug tied to the changelog line `words` in the notebook: listed on
     its row, and the release check's answer while the tie stands."""
-    r = bugs.link_changelog(proj, b["id"], words, by="claude")
+    r = bugs.link_changelog(proj, b["id"], words, by=SESSION)
     if r.get("error"):
         print(r["error"], file=sys.stderr)
         raise SystemExit(1)
@@ -115,7 +117,7 @@ def _answer(b, words):
     """The bug's notes gain the changelog's answer, stamped as aerie bug note stamps."""
     import time
     body = (b.get("notes", "") + f"\n\n[{time.strftime('%d %b', time.localtime())}] Changelog: {words}").strip()
-    r = bugs.edit(proj, b["id"], by="claude", act="noted", notes=body)
+    r = bugs.edit(proj, b["id"], by=SESSION, act="noted", notes=body)
     if r.get("error"):
         print(r["error"], file=sys.stderr)
         raise SystemExit(1)
@@ -228,7 +230,7 @@ if argv and argv[0] == "unlink":
         print(f"no unreleased line {argv[1]}: aerie changelog unreleased numbers them", file=sys.stderr)
         raise SystemExit(1)
     for b in [_bug_of(w) for a in argv[2:] for w in a.split(",") if w.strip()]:
-        r = bugs.unlink_changelog(proj, b["id"], row[1], by="claude")
+        r = bugs.unlink_changelog(proj, b["id"], row[1], by=SESSION)
         if r.get("error"):
             print(f"B{b['id']}: {r['error']}", file=sys.stderr)
             raise SystemExit(1)

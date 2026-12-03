@@ -18,6 +18,8 @@ import dash
 from say import need
 
 reg = dash.load("rules", dash.beside(sys.argv[1]))
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = reg.agents.SESSION_WORD
 statefile = dash.statefile(dash.beside(sys.argv[1]))
 
 _rules_state = os.environ.get("DASHBOARD_STATE", "/config")
@@ -106,7 +108,7 @@ elif op == "add":
             why_ = rest[i + 1]; i += 2
         else:
             said.append(rest[i]); i += 1
-    r = reg.add(proj, name, " ".join(said), paths=paths_, words=wds_, by="claude",
+    r = reg.add(proj, name, " ".join(said), paths=paths_, words=wds_, by=SESSION,
                 doc=doc_, check=chk_, refuse=ref_, replaces=repl_, why=why_)
     need(r)
     if r.get("held"):
@@ -144,7 +146,7 @@ elif op == "edit":
     if not said and not flags:
         sys.exit('usage: aerie rules edit <name> "what it should say now" [--doc PATH] [--check CMD] '
                  '[--refuse "CMD, CMD"] [--replaces GLOBAL-RULE] [--why "..."]')
-    r = reg.edit(proj, rest[0], text=" ".join(said) if said else None, by="claude", **flags)
+    r = reg.edit(proj, rest[0], text=" ".join(said) if said else None, by=SESSION, **flags)
     need(r)
     print(f"reworded {rest[0]}" if said else f"updated {rest[0]}: {', '.join(flags)}")
 elif op == "rm":
@@ -153,7 +155,7 @@ elif op == "rm":
     if pending.held(proj, "rules", rest[0].strip().lower()) is not None:
         sys.exit(f"[builderbot] ERROR: the rule {rest[0]} is still waiting for the "
                  "operator's approval; there is nothing to drop yet. `aerie rules pending`")
-    r = reg.remove(proj, rest[0], why=" ".join(rest[1:]), by="claude")
+    r = reg.remove(proj, rest[0], why=" ".join(rest[1:]), by=SESSION)
     need(r)
     print(f"dropped {r['removed']}")
 elif op == "pending":
@@ -201,7 +203,7 @@ elif op == "list":
             bits = list(r.get("paths") or []) + list(r.get("words") or [])
             when = "  [" + ", ".join(bits[:4]) + ("…" if len(bits) > 4 else "") + "]"
         first = (r["text"].strip().splitlines() or [""])[0]
-        mine = "*" if r.get("by") == "claude" else " "
+        mine = "*" if r.get("by") == SESSION else " "
         frame = ((" [global]" if r.get("scope") == "global" else "")
                  + (" [doc]" if r.get("doc") else "") + (" [check]" if r.get("check") else "")
                  + (" [refuses]" if r.get("refuse") else "")

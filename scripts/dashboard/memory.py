@@ -69,7 +69,7 @@ def configure_log(*, write_json, state, actor=None):
 def _by_whom():
     """{"who": name} for the account behind this change, or {}.
 
-    "you" and "claude" say a person or a session and stop there; with two
+    "you" and the session's word say a person or a session and stop there; with two
     people on a project that answers nothing about which of them it was.
     The Nodes page's audit has recorded the account since accounts existed
     (server._principal), and this is the same thing for the notebook.
@@ -101,7 +101,7 @@ def _log(project, by, ev):
             d = {"projects": {}}
         h = d["projects"].setdefault(project, [])
         h.append({"at": int(time.time()),
-                  "by": "claude" if by == "claude" else "you", **agents.asker(by),
+                  "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
                   **_by_whom(), **ev})
         del h[:-MAX_HISTORY]
         try:

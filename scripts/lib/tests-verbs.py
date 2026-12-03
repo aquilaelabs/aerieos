@@ -13,6 +13,8 @@ import dash
 from say import need
 
 reg = dash.load("testreg", dash.beside(sys.argv[1]))
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = reg.agents.SESSION_WORD
 statefile = dash.statefile(dash.beside(sys.argv[1]))
 reg.configure(write_json=statefile.write_json,
               state=os.environ.get("DASHBOARD_STATE", "/config"))
@@ -143,7 +145,7 @@ elif op in ("note", "describe"):
 elif op == "ingest":
     src = os.environ.get("BB_TESTS_FILE", "")
     with open(src, encoding="utf-8", errors="replace") as fh:
-        r = reg.ingest(proj, fh.read(), by="claude")
+        r = reg.ingest(proj, fh.read(), by=SESSION)
     need(r)
     print(f"ingested {r['n']} results from {len(r['suites'])} suite"
           f"{'' if len(r['suites']) == 1 else 's'}")

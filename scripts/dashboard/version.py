@@ -99,6 +99,7 @@ import threading
 _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.insert(0, _here)
+import agents  # noqa: E402
 import statefile  # noqa: E402
 import time
 from vers import vkey  # noqa: E402
@@ -863,7 +864,7 @@ def allows(pol):
     return _ALLOWS.get(pol, ())
 
 
-def may(project, part, by="claude"):
+def may(project, part, by=agents.SESSION_WORD):
     """Whether `by` may move `part` here: the reason, or None if allowed."""
     if part not in PARTS:
         return f"part must be one of {', '.join(PARTS)}"
@@ -1963,7 +1964,7 @@ def _seal(project, where, ver_rel, value, msg, env=None, extra=(), comp=""):
             **({"note": note} if note else {})}
 
 
-def init(project, value, by="claude", comp="", env=None):
+def init(project, value, by=agents.SESSION_WORD, comp="", env=None):
     """Give a project, or a component, its first VERSION, and commit it.
 
     This exists because the guardrail would otherwise be a dead end: the file
@@ -2044,7 +2045,7 @@ def candidates(project):
     return out
 
 
-def jump(project, value, by="claude", comp="", env=None):
+def jump(project, value, by=agents.SESSION_WORD, comp="", env=None):
     """Move the target straight to `value`, forward only, and commit it the
     way a bump is. The part it moves is the largest that changes (0.1.0 to
     0.5.0 is a minor), and the policy is asked about that part, so a session
@@ -2067,7 +2068,7 @@ def jump(project, value, by="claude", comp="", env=None):
     return bump(project, part, by=by, comp=comp, env=env, to=value, fold=True)
 
 
-def bump(project, part, by="claude", comp="", env=None, to=None, fold=False):
+def bump(project, part, by=agents.SESSION_WORD, comp="", env=None, to=None, fold=False):
     """Move the target and commit that one file.
 
     Committing rather than leaving the tree dirty is the whole reason this is
@@ -2319,7 +2320,7 @@ def _release_tag_exists(project, tgt, comp=""):
     return bool(not comp and (_git(project, "tag", "-l", tgt) or "").strip())
 
 
-def unbump(project, by="claude", comp="", env=None):
+def unbump(project, by=agents.SESSION_WORD, comp="", env=None):
     """Take the target back to its previous value; the code stays.
 
     For a bump somebody thought better of: nothing about the tree reverts,

@@ -991,10 +991,10 @@ def _session_nodes(name):
                     "where": t["where"], "why": t.get("why") or "", "boot": t.get("boot") or "",
                     "sample": rep.get("sample") or {}, "gpu": rep.get("gpu") or "",
                     "tools": sorted((rep.get("toolchains") or {}).keys())[:6],
-                    # The coding agents beside Claude installed there, which
-                    # the chooser offers a session of.
-                    "agents": [a.id for a in agents.live() if a.id != "claude"
-                               and ((rep.get("session") or {}).get(a.reported) or "")]})
+                    # The coding agents installed there, which the chooser
+                    # offers a session of (the table's first it offers
+                    # whether it is or not, and says what is missing).
+                    "agents": [a.id for a in agents.live() if (rep.get("session") or {}).get(a.reported) or ""]})
     return out
 
 
@@ -2296,11 +2296,11 @@ ASKING = {}
 ASKING_SETTLE = 4
 
 
-def asking_set(project, uid, text="", agent="claude", slot=1):
+def asking_set(project, uid, text="", agent="", slot=1):
     ASKING[(uid, tmux_name(agents.session_name(agent, project, slot)))] = {"at": time.time(), "text": str(text or "")[:300]}
 
 
-def asking_clear(project, uid, agent="claude", slot=1):
+def asking_clear(project, uid, agent="", slot=1):
     ASKING.pop((uid, tmux_name(agents.session_name(agent, project, slot))), None)
 
 
@@ -2327,13 +2327,14 @@ def agent_conv_set(project, uid, agent, slot, conv):
 
 
 def session_state(uid, name, title):
-    """(state, task) for a Claude session: claude_state's, or "asking" while
-    it waits on its permission prompt, the prompt's words as the task.
-    Another agent's session says nothing yet:
-    Claude Code's pane title is no other agent's, and a session
-    read as waiting when it was working would call a person for nothing."""
+    """(state, task) for an agent's session, or "asking" while it waits on
+    its permission prompt, the prompt's words as the task. Working and
+    waiting are what its hooks last said, or, for an agent whose row says so
+    (state_from title), what the title its program sets on its pane says
+    (claude_state): one program's title is no other's, and a session read
+    as waiting when it was working would call a person for nothing."""
     agent, _stem = agents.of_session(tmux_base(name))
-    if agent and agent.id != "claude":
+    if agent and agent.state_from != "title":
         k = (uid, tmux_base(name))
         a = ASKING.get(k)
         if a:
@@ -2924,7 +2925,7 @@ def slot_held(project, uid, arg):
     return ""
 
 
-def claude_working(project, uid, agent="claude", slot=1):
+def claude_working(project, uid, agent="", slot=1):
     """Whether that account's session of one agent on this project is
     mid-prompt, here or on a node (session_state: Claude's pane title,
     another agent's hooks), in its slot. The owner's is the bare
@@ -3185,9 +3186,9 @@ def node_heart(n):
             ag, _stem = agents.of_session(tmux_base(name))
             if not ag:
                 continue
-            # Claude's by its pane title; another agent's by what its hooks
-            # said: every agent's working session counts.
-            if ag.id == "claude":
+            # By its pane title where its row says so; else by what its
+            # hooks said: every agent's working session counts.
+            if ag.state_from == "title":
                 busy = claude_state(str((r or {}).get("title") or ""))[0] == "working"
             else:
                 busy = (AGENT_STATE.get((tmux_owner(name), tmux_base(name))) or {}).get("state") == "working"
@@ -3206,7 +3207,7 @@ def _claude_working(rows):
     for r in rows or []:
         name = str((r or {}).get("name") or "")
         ag, _stem = agents.of_session(tmux_base(name))
-        if not ag or ag.id != "claude":
+        if not ag or ag.state_from != "title":
             continue
         present.add(name)
         if claude_state(str((r or {}).get("title") or ""))[0] == "working":
@@ -3256,7 +3257,7 @@ def _unguarded_rows(who):
 import services                                                  # noqa: E402
 
 
-def turn_scope(project, uid, agent="claude", slot=1):
+def turn_scope(project, uid, agent="", slot=1):
     """(node id, key, limit, heart, at) for a turn of `uid`'s session on
     `project` (turns.py), or None when there is no node to count on: the
     project runs on no agent node, so nothing here is the machine a session
@@ -3363,7 +3364,7 @@ def last_claude(project_dir, uid=""):
             return {"id": newest.stem, "when": int(newest.stat().st_mtime)}
         except OSError:
             return None
-    got = _last_cached("claude", project_dir, uid, folders, read)
+    got = _last_cached("first", project_dir, uid, folders, read)
     return dict(got) if got else None
 
 
@@ -4980,7 +4981,7 @@ def _releaser(project, comp, asker_name, principal, dev=False, pre=""):
     # The asker's commit identity, else the project's owner's: a relayed bb
     # carries a token minted for the project and no account.
     who = (users.get(asker_name) if asker_name else None) or users.get(membership.owner_name(project) or "") \
-        or {"name": asker_name or "claude"}
+        or {"name": asker_name or agents.SESSION_WORD}
     return version.verb(project, "release", {"component": comp, "dev": bool(dev), "pre": pre or ""}, who, principal)
 
 
@@ -10556,8 +10557,8 @@ class Handler(BaseHTTPRequestHandler):
                                         "node it happened on"}, 400)
         # ...and the other coding agents' beside Claude's: the
         # same report, said from the same check, kept in their own record.
-        agent = str(req.get("agent") or "claude")
-        if agent != "claude" and not any(a.id == agent and a.login_job for a in agents.rows()):
+        agent = str(req.get("agent") or agents.default().id)
+        if not any(a.id == agent and a.login_job for a in agents.rows()):
             return self._json({"error": f"no coding agent called '{agent[:20]}' signs in"}, 400)
         signed_in = bool(req.get("signed_in", True))
         if not signed_in and claudegrant.sealed_on(((nodes.node(nid) or {}).get("reported") or {}).get("tokseal"), uid, agent):
@@ -10908,7 +10909,7 @@ class Handler(BaseHTTPRequestHandler):
     def _signin_agent(self, req):
         """The coding agent a sign-in or a sign-out is for:
         Claude when none is named, and only one with a sign-in of its own."""
-        a = agents.get(field(req, "agent") or "claude")
+        a = agents.get(field(req, "agent")) if field(req, "agent") else agents.default()
         return a if a and a.login_job else None
 
     def _signin_node(self, req):

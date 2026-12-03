@@ -32,6 +32,7 @@ import time
 from pathlib import Path
 
 import pending
+import agents
 import statefile
 # A rule's and a page's names, which a node's aerie design edit reads too
 # (a node's bundle carries records.py, not this).
@@ -347,7 +348,7 @@ def replay(project, verb, args):
     """A held save, approved: the same save, as the session's."""
     if verb != "save":
         return {"error": f"nothing to replay for design {verb}"}
-    r, st = save(project, args if isinstance(args, dict) else {}, "claude")
+    r, st = save(project, args if isinstance(args, dict) else {}, agents.SESSION_WORD)
     return r if st == 200 else {"error": r.get("error") or "the save failed"}
 
 

@@ -17,6 +17,8 @@ from say import need
 
 _here = dash.beside(sys.argv[1])
 bugs = dash.load("bugs", _here)
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = bugs.agents.SESSION_WORD
 write_json = dash.statefile(_here).write_json
 _state = os.environ.get("DASHBOARD_STATE", "/config")
 bugs.configure(write_json=write_json, state=_state)
@@ -242,7 +244,7 @@ elif op == "add" and "--from" in rest:
         print(f"[builderbot] ERROR: {src} holds {doc['kind']} records, not bug reports", file=sys.stderr); sys.exit(1)
     for rec in doc.get("records") or []:
         fields = {k: str(rec[k]) for k in ("area", "repro", "expected", "actual", "reproduces") if rec.get(k)}
-        r = bugs.add(proj, str(rec.get("title") or ""), by="claude",
+        r = bugs.add(proj, str(rec.get("title") or ""), by=SESSION,
                      severity=str(rec.get("severity") or "medium"), **fields); need(r)
         if r.get("held"):
             print(f"held for approval as {B(r['held'].get('number'))}: it lands when the operator approves it on the notebook"); continue
@@ -307,7 +309,7 @@ elif op == "add":
               "AerieOS bugs is on (off makes aerie bug add file here)",
               file=sys.stderr)
         sys.exit(1)
-    r = bugs.add(proj, title, by="claude",
+    r = bugs.add(proj, title, by=SESSION,
                  severity=flags.pop("severity", "medium"), **flags)
     need(r)
     if r.get("held"):
@@ -338,7 +340,7 @@ elif op == "note":
         print(f"[builderbot] ERROR: no bug {B(n)} here", file=sys.stderr)
         sys.exit(1)
     body = (b.get("notes", "") + f"\n\n[{stamp}] " + " ".join(rest[1:])).strip()
-    r = bugs.edit(proj, n, by="claude", act="noted", notes=body); need(r)
+    r = bugs.edit(proj, n, by=SESSION, act="noted", notes=body); need(r)
     print(f"noted on {B(n)}")
 elif op == "edit":
     if len(rest) < 3 or rest[1] not in ("title", "sev", "severity", "area",
@@ -351,7 +353,7 @@ elif op == "edit":
     if behind(n, "edit", {"bug_id": n, k: " ".join(rest[2:])},
               f"{k} on {B(n)}: {' '.join(rest[2:])}"):
         sys.exit(0)
-    r = bugs.edit(proj, n, by="claude", **{k: " ".join(rest[2:])})
+    r = bugs.edit(proj, n, by=SESSION, **{k: " ".join(rest[2:])})
     need(r)
     print(f"updated {k} on {B(n)}")
 elif op in ("rm", "remove"):
@@ -363,7 +365,7 @@ elif op in ("rm", "remove"):
               file=sys.stderr)
         sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None)
-    r = bugs.remove(proj, n, why=" ".join(rest[1:]), by="claude"); need(r)
+    r = bugs.remove(proj, n, why=" ".join(rest[1:]), by=SESSION); need(r)
     print(f"removed {B(n)}; closing keeps a bug, this does not")
 elif op in ("fix", "wontfix", "na", "reopen"):
     if not rest:
@@ -391,7 +393,7 @@ elif op in ("fix", "wontfix", "na", "reopen"):
         ns = [ident(words.pop(0))]
     for n in ns:
         behind(n, None, None, None)
-        r = bugs.set_status(proj, n, status, note=" ".join(words), by="claude", commits=commits or None)
+        r = bugs.set_status(proj, n, status, note=" ".join(words), by=SESSION, commits=commits or None)
         need(r)
         # A sentence, not "B7 na": what the bug is now, in words.
         said = {"fixed": "marked fixed", "wontfix": "closed as won't fix",
@@ -413,7 +415,7 @@ elif op == "fixed-in":
         (into if into is not None else add).extend(c for c in w.split(",") if c.strip())
     if add or drop:
         behind(n, None, None, None)
-        r = bugs.fixed_by(proj, n, add=add, drop=drop, by="claude")
+        r = bugs.fixed_by(proj, n, add=add, drop=drop, by=SESSION)
         need(r)
         b = r.get("bug") or {}
     else:

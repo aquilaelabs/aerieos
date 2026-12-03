@@ -321,7 +321,7 @@ def ingest(project, text, by="you"):
         # taken from it stops moving and an open tab stops noticing runs.
         p["rev"] = int(p.get("rev") or 0) + 1
         p.setdefault("runs", []).append({
-            "at": now, "by": "claude" if by == "claude" else "you", **agents.asker(by),
+            "at": now, "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
             "n": len(roster), "suites": len(by_suite),
             "wall": round(sum(s["wall"] or 0 for s in suites.values()), 1),
             "ms": sum(r["ms"] or 0 for r in roster),

@@ -17,6 +17,8 @@ from say import need
 
 _here = dash.beside(sys.argv[1])
 roadmap = dash.load("roadmap", _here)
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = roadmap.agents.SESSION_WORD
 write_json = dash.statefile(_here).write_json
 _state = os.environ.get("DASHBOARD_STATE", "/config")
 roadmap.configure(write_json=write_json, state=_state, actor=lambda: dash.account_name(_state))
@@ -135,7 +137,7 @@ def show(target=None, full=False):
         # a box that is never ticked is a column of nothing. Shelved is worth
         # a column, because it is the one state that changes whether a line is
         # asking for anything.
-        who = " (claude)" if r.get("by") == "claude" else ""
+        who = " (claude)" if r.get("by") == SESSION else ""
         mark = "~" if r.get("shelved") else " "
         steps = r.get("steps") or []
         left = sum(1 for st in steps if not st.get("done"))
@@ -246,7 +248,7 @@ elif op == "show":
         dump_records([r], as_of_now())
         roadmap.mark_seen(proj, _who, "roadmap")
         sys.exit(0)
-    who = " (claude)" if r.get("by") == "claude" else ""
+    who = " (claude)" if r.get("by") == SESSION else ""
     when = time.strftime("%d %b", time.localtime(r["done_at"])) if r.get("done_at") else ""
     print(f"  {R(r['id'])}  {r['text']}{who}"
           + (f"  [for {r['target']}]" if r.get("target") else "")
@@ -290,18 +292,18 @@ elif op == "add" and "--from" in rest:
         print(f"[builderbot] ERROR: {src} holds {doc['kind']} records, not roadmap items", file=sys.stderr); sys.exit(1)
     for rec in doc.get("records") or []:
         steps = [str(st.get("text") or "") for st in (rec.get("steps") or []) if isinstance(st, dict)]
-        r = roadmap.add(proj, str(rec.get("text") or ""), by="claude", steps=steps, who=_who,
+        r = roadmap.add(proj, str(rec.get("text") or ""), by=SESSION, steps=steps, who=_who,
                         target=str(rec.get("target") or "")); need(r)
         if r.get("held"):
             print(held_line(r)); continue
         nid = r["item"]["id"]
         if rec.get("info"):
-            need(roadmap.set_info(proj, nid, str(rec["info"]), by="claude", who=_who))
+            need(roadmap.set_info(proj, nid, str(rec["info"]), by=SESSION, who=_who))
         for i, st in enumerate(rec.get("steps") or []):
             if isinstance(st, dict) and st.get("info"):
-                need(roadmap.set_info(proj, nid, str(st["info"]), step=i, by="claude", who=_who))
+                need(roadmap.set_info(proj, nid, str(st["info"]), step=i, by=SESSION, who=_who))
             if isinstance(st, dict) and st.get("target"):
-                need(roadmap.set_step_target(proj, nid, i, str(st["target"]), by="claude", who=_who))
+                need(roadmap.set_step_target(proj, nid, i, str(st["target"]), by=SESSION, who=_who))
         print(f"added {R(nid)}: {r['item']['text']}" + (f" ({len(steps)} steps)" if steps else ""))
 elif op == "apply":
     # An edited show back: `aerie roadmap show N --format yaml > f`,
@@ -334,15 +336,15 @@ elif op == "apply":
         print(f"[builderbot] ERROR: {e}", file=sys.stderr); sys.exit(1)
     for rid, k, i, v in changes:
         if k == "text":
-            r = roadmap.edit(proj, rid, v, step=i, by="claude", who=_who)
+            r = roadmap.edit(proj, rid, v, step=i, by=SESSION, who=_who)
         elif k == "info":
-            r = roadmap.set_info(proj, rid, v, step=i, by="claude", who=_who)
+            r = roadmap.set_info(proj, rid, v, step=i, by=SESSION, who=_who)
         else:
-            r = (roadmap.set_step_target(proj, rid, i, v, by="claude", who=_who) if i is not None
-                 else roadmap.set_target(proj, rid, v, by="claude", who=_who))
+            r = (roadmap.set_step_target(proj, rid, i, v, by=SESSION, who=_who) if i is not None
+                 else roadmap.set_target(proj, rid, v, by=SESSION, who=_who))
         need(r)
     for rid, text in adds:
-        need(roadmap.add_step(proj, rid, text, by="claude", who=_who))
+        need(roadmap.add_step(proj, rid, text, by=SESSION, who=_who))
     print(f"applied: {len(changes)} field{'' if len(changes) == 1 else 's'} changed, {len(adds)} step{'' if len(adds) == 1 else 's'} added")
 elif op == "add":
     # `aerie roadmap add "title" --step "..." --step "..."`: a change that needs
@@ -367,7 +369,7 @@ elif op == "add":
             steps.append(rest[i + 1]); i += 2
         else:
             words.append(rest[i]); i += 1
-    r = roadmap.add(proj, " ".join(words).strip(), by="claude", steps=steps,
+    r = roadmap.add(proj, " ".join(words).strip(), by=SESSION, steps=steps,
                  who=_who, target=target); need(r)
     if r.get("held"):
         print(held_line(r)); sys.exit(0)
@@ -382,7 +384,7 @@ elif op == "done":
     if not rest:
         print("usage: aerie roadmap done <n>", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None); fresh()
-    r = roadmap.tick(proj, n, by="claude", who=_who)
+    r = roadmap.tick(proj, n, by=SESSION, who=_who)
     # Its last step done finished it already: that is the end asked for, not
     # a failure, and it says so (eleven runs exited 1 here).
     if r.get("error") and "is done already" in r["error"]:
@@ -398,7 +400,7 @@ elif op in ("rm", "remove"):
     if not rest:
         print("usage: aerie roadmap rm <n> [\"why it is going\"]", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None); fresh()
-    r = roadmap.remove(proj, n, by="claude", why=" ".join(rest[1:]),
+    r = roadmap.remove(proj, n, by=SESSION, why=" ".join(rest[1:]),
                     who=_who); need(r)
     print(f"removed {R(n)}; aerie roadmap restore {R(n)} puts it back")
 elif op == "restore":
@@ -407,7 +409,7 @@ elif op == "restore":
     if not rest:
         print("usage: aerie roadmap restore <n>", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); fresh()
-    r = roadmap.restore(proj, n, by="claude", who=_who); need(r)
+    r = roadmap.restore(proj, n, by=SESSION, who=_who); need(r)
     print(f"put back {R(n)}: {r['item']['text']}")
 elif op == "reopen":
     # A finished item back on the list, steps and details and all: more work
@@ -415,7 +417,7 @@ elif op == "reopen":
     if not rest:
         print("usage: aerie roadmap reopen <n>", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); fresh()
-    r = roadmap.reopen(proj, n, by="claude", who=_who); need(r)
+    r = roadmap.reopen(proj, n, by=SESSION, who=_who); need(r)
     print(f"reopened {R(n)}: {r['item']['text']}")
 elif op in ("begin", "commit", "revert"):
     # Working something out is not a series of decisions the operator has to
@@ -447,7 +449,7 @@ elif op in ("mv", "move"):
     if len(rest) < 2 or rest[1] not in ("up", "down"):
         print("usage: aerie roadmap mv <n> up|down", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None)
-    r = roadmap.move(proj, n, dir=-1 if rest[1] == "up" else 1, by="claude",
+    r = roadmap.move(proj, n, dir=-1 if rest[1] == "up" else 1, by=SESSION,
                   who=_who)
     need(r)
     print(f"moved {R(n)} {rest[1]}")
@@ -468,7 +470,7 @@ elif op == "target":
         v = "" if rest[-1].lower() == "none" else rest[-1]
         if behind(n, None, None, None):
             sys.exit(0)
-        r = roadmap.set_step_target(proj, n, int(step) - 1, v, by="claude", who=_who); need(r)
+        r = roadmap.set_step_target(proj, n, int(step) - 1, v, by=SESSION, who=_who); need(r)
         st = r["item"]["steps"][int(step) - 1]
         print(f"step {step} of {R(n)} is for {st['target']}" if st.get("target")
               else f"step {step} of {R(n)} goes with its item" + (f" ({r['item']['target']})" if r["item"].get("target") else ""))
@@ -478,7 +480,7 @@ elif op == "target":
     if behind(n, "target", {"item_id": n, "version": v, "who": _who},
               f"{R(n)} for {v}" if v else f"{R(n)} with no target"):
         sys.exit(0)
-    r = roadmap.set_target(proj, n, v, by="claude", who=_who); need(r)
+    r = roadmap.set_target(proj, n, v, by=SESSION, who=_who); need(r)
     print(f"{R(n)} is for {r['item']['target']}" if r["item"].get("target") else f"{R(n)} has no target")
 elif op == "shelve":
     # Parked, not dropped: a reason to keep it, no intention of doing it now.
@@ -490,7 +492,7 @@ elif op == "shelve":
     if not rest:
         print("usage: aerie roadmap shelve <n>", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None)
-    r = roadmap.shelve(proj, n, True, by="claude", who=_who); need(r)
+    r = roadmap.shelve(proj, n, True, by=SESSION, who=_who); need(r)
     print(f"shelved {R(n)}; say in your reply why. `aerie roadmap unshelve {R(n)} WHY` asks for it back")
 elif op == "unshelve":
     # The other direction is a request, not a change: taking one off
@@ -500,7 +502,7 @@ elif op == "unshelve":
     if not rest:
         print("usage: aerie roadmap unshelve <n> [WHY]", file=sys.stderr); sys.exit(1)
     n = ident(rest[0])
-    r = roadmap.shelve(proj, n, False, by="claude", who=_who,
+    r = roadmap.shelve(proj, n, False, by=SESSION, who=_who,
                        why=" ".join(rest[1:]).strip()); need(r)
     if r.get("held"):
         print(f"asked to take {R(n)} off the shelf: held for approval on the notebook, "
@@ -519,7 +521,7 @@ elif op == "edit":
               f"reword {R(n)}: {' '.join(rest[1:])}"):
         sys.exit(0)
     fresh()
-    r = roadmap.edit(proj, n, " ".join(rest[1:]), by="claude", who=_who); need(r)
+    r = roadmap.edit(proj, n, " ".join(rest[1:]), by=SESSION, who=_who); need(r)
     print(f"reworded {R(n)}")
 elif op == "info":
     # The technical half, attached where the work is: which files, which
@@ -558,14 +560,14 @@ elif op == "info":
             sys.exit(0)
         fresh()
         r = roadmap.set_info(proj, item, " ".join(rest[2:]),
-                          step=n - 1, by="claude", who=_who); need(r)
+                          step=n - 1, by=SESSION, who=_who); need(r)
         print(f"details on step {rest[1]} of {R(item)}")
     else:
         if behind(item, "info", {"item_id": item, "text": " ".join(rest[1:]), "who": _who},
                   f"details on {R(item)}: {' '.join(rest[1:])}"):
             sys.exit(0)
         fresh()
-        r = roadmap.set_info(proj, item, " ".join(rest[1:]), by="claude",
+        r = roadmap.set_info(proj, item, " ".join(rest[1:]), by=SESSION,
                           who=_who); need(r)
         print(f"details on {R(item)}")
 elif op == "step":
@@ -593,7 +595,7 @@ elif op == "step":
         if behind(item, "step-add", {"item_id": item, "text": " ".join(srest[1:]), "who": _who},
                   f"a step on {R(item)}: {' '.join(srest[1:])}"):
             sys.exit(0)
-        r = roadmap.add_step(proj, item, " ".join(srest[1:]), by="claude",
+        r = roadmap.add_step(proj, item, " ".join(srest[1:]), by=SESSION,
                           who=_who); need(r)
         print(f"added a step to {R(item)}")
     elif sub == "edit" and len(srest) >= 3:
@@ -602,13 +604,13 @@ elif op == "step":
         behind(item, None, None, None); fresh()
         r = roadmap.edit(proj, item, " ".join(srest[2:]),
                       step=step_index(srest[1]),
-                      by="claude", who=_who); need(r)
+                      by=SESSION, who=_who); need(r)
         print(f"reworded step {srest[1]} of {R(item)}")
     elif sub in ("rm", "remove") and len(srest) >= 2:
         behind(item, None, None, None); fresh()
         r = roadmap.remove(proj, item,
                         step=step_index(srest[1]),
-                        by="claude", why=" ".join(srest[2:]), who=_who); need(r)
+                        by=SESSION, why=" ".join(srest[2:]), who=_who); need(r)
         # The steps after it move up a number, said so: a fold that
         # removed one then named the old numbers in nine reasons.
         left = len(next((x.get("steps") or [] for x in roadmap.items(proj) if x.get("id") == item), []))
@@ -620,14 +622,14 @@ elif op == "step":
         behind(item, None, None, None); fresh()
         r = roadmap.set_info(proj, item, " ".join(srest[2:]),
                           step=step_index(srest[1]),
-                          by="claude", who=_who); need(r)
+                          by=SESSION, who=_who); need(r)
         print(f"details on step {srest[1]} of {R(item)}")
     elif sub == "done" and len(srest) >= 2:
         # A session's own mark, distinct from the dashboard's "sent": this
         # step is finished, whether or not anybody sent it. See roadmap.step_done.
         behind(item, None, None, None)
         r = roadmap.step_done(proj, item, step_index(srest[1]),
-                           by="claude", note=" ".join(srest[2:]), who=_who); need(r)
+                           by=SESSION, note=" ".join(srest[2:]), who=_who); need(r)
         print(f"step {srest[1]} of {R(item)} done"
               + (f", the last one, so {R(item)} is done and off the list"
                  if r.get("finished") else ""))
@@ -636,7 +638,7 @@ elif op == "step":
         # ticked, or one found not finished. See roadmap.step_undone.
         behind(item, None, None, None)
         r = roadmap.step_undone(proj, item, step_index(srest[1]),
-                                by="claude", note=" ".join(srest[2:]), who=_who); need(r)
+                                by=SESSION, note=" ".join(srest[2:]), who=_who); need(r)
         print(f"step {srest[1]} of {R(item)} is to do again")
     elif sub in ("mv", "move") and len(srest) >= 3 and srest[2] not in ("up", "down"):
         # To another item: `step mv N M TO [POSITION]`, or `step mv
@@ -648,10 +650,10 @@ elif op == "step":
             # Within its own item, to the place named.
             if pos is None:
                 sys.exit("[builderbot] ERROR: within its own item a step goes to a place: step mv N M N PLACE, or up|down")
-            r = roadmap.step_to(proj, item, step_index(srest[1]), pos, by="claude", who=_who); need(r)
+            r = roadmap.step_to(proj, item, step_index(srest[1]), pos, by=SESSION, who=_who); need(r)
             print(f"moved step {srest[1]} of {R(item)} to its place {r['step'] + 1}")
         else:
-            r = roadmap.step_mv(proj, item, step_index(srest[1]), to, position=pos, by="claude", who=_who); need(r)
+            r = roadmap.step_mv(proj, item, step_index(srest[1]), to, position=pos, by=SESSION, who=_who); need(r)
             print(f"moved step {srest[1]} of {R(item)} to {R(to)}, its step {r['step'] + 1}; "
                   f"aerie roadmap show {R(item)}.{srest[1]} still finds it")
     elif sub in ("mv", "move") and len(srest) >= 2 and "." in srest[0]:
@@ -659,7 +661,7 @@ elif op == "step":
         item, to = ident(head), ident(srest[1])
         pos = srest[2] if len(srest) > 2 and srest[2].isdigit() else None
         behind(item, None, None, None); behind(to, None, None, None); fresh()
-        r = roadmap.step_mv(proj, item, step_index(dot), to, position=pos, by="claude", who=_who); need(r)
+        r = roadmap.step_mv(proj, item, step_index(dot), to, position=pos, by=SESSION, who=_who); need(r)
         print(f"moved step {dot} of {R(item)} to {R(to)}, its step {r['step'] + 1}; "
               f"aerie roadmap show {R(item)}.{dot} still finds it")
     elif sub in ("mv", "move") and len(srest) >= 3 and srest[2] in ("up", "down"):
@@ -669,7 +671,7 @@ elif op == "step":
         behind(item, None, None, None)
         r = roadmap.move(proj, item,
                       step=step_index(srest[1]),
-                      dir=-1 if srest[2] == "up" else 1, by="claude",
+                      dir=-1 if srest[2] == "up" else 1, by=SESSION,
                       who=_who); need(r)
         print(f"moved step {srest[1]} of {R(item)} {srest[2]}")
     else:
@@ -702,7 +704,7 @@ elif op == "split":
         else:
             print(f"[builderbot] ERROR: not a step number or --into: {rest[i]!r}", file=sys.stderr); sys.exit(1)
     behind(n, None, None, None); fresh()
-    r = roadmap.split(proj, n, groups, by="claude", who=_who); need(r)
+    r = roadmap.split(proj, n, groups, by=SESSION, who=_who); need(r)
     if r.get("held"):
         print(held_line(r, "the split")); sys.exit(0)
     for made in r["made"]:
@@ -720,7 +722,7 @@ elif op == "fold":
     n = ident(rest[0]); head, _, dot = rest[2].partition("."); m = ident(head)
     behind(n, None, None, None); behind(m, None, None, None); fresh()
     r = roadmap.fold(proj, n, m, into_step=(int(dot) - 1 if dot.isdigit() and int(dot) >= 1 else None),
-                     by="claude", who=_who, why=" ".join(rest[3:])); need(r)
+                     by=SESSION, who=_who, why=" ".join(rest[3:])); need(r)
     print(f"folded {R(n)} into {R(m)} step {r['folded'][1]}; aerie roadmap restore {R(n)} undoes it")
 elif op == "refs":
     # The list's own words checked: every R number and step they

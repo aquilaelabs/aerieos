@@ -2,7 +2,8 @@
   "//": [
     "The coding agents AerieOS ships, one row each, in the words a pack's manifest says its own agent (docs/tool-packs.md): agents.py reads them into its table, and a row's install recipe and its maker's notes are agent-recipes.json's, by the same id.",
     "The first row is the one a record that names no agent is read as. A key that starts with // is a note for whoever reads this file, and nothing reads it.",
-    "session_word is what a record stores for a change a session made, whichever agent ran it: it is on disk in every notebook, so it never changes, and the agent that made a record is named beside it (agent)."
+    "session_word is what a record stores for a change a session made, whichever agent ran it: it is on disk in every notebook, so it never changes, and the agent that made a record is named beside it (agent).",
+    "log is the shape of the conversation log an agent's program writes, which is how its conversations are read back: messages (a line a message, its content in blocks), rollout (response items), events (typed events with their data), acp (session updates, a message streamed in chunks), export (a line holding the whole conversation's messages and parts)."
   ],
   "session_word": "claude",
   "agents": [
@@ -11,7 +12,8 @@
         "says": "Its own wording of two sentences every agent's row says (agentcode.SAYS).",
         "signin": "Its sign-in as a pack's agent says its own: a link at one of three hosts, a code pasted back, the program ending itself once signed in; who is signed in is the address its own record names, while the credential beside it is there.",
         "install": "Its vendor's installer, held to its sha256 and run from the file: it has no version in its address, so the day its vendor edits it an install is refused until the pin moves. It is handed no version: the one asked for is read from the versions folder it leaves (fresh).",
-        "model_from": "Its models and efforts are the space's own dialog's, kept as each account's for the space and read by the launcher when a session starts, so none rides the terminal's argument."
+        "model_from": "Its models and efforts are the space's own dialog's, kept as each account's for the space and read by the launcher when a session starts, so none rides the terminal's argument.",
+        "state_from": "Working and waiting are read from the title its program sets on its pane (a spinner before the task), and asking from its permission hook; every other agent's are what its hooks last said."
       },
       "id": "claude",
       "name": "Claude",
@@ -73,7 +75,9 @@
         "plugins": true,
         "extras": "Changed with /plugin and /mcp in a Claude session, for you alone."
       },
-      "model_from": "space"
+      "model_from": "space",
+      "state_from": "title",
+      "log": "messages"
     },
     {
       "//": {
@@ -155,7 +159,8 @@
       ],
       "page": {
         "guards": "the same guards through Codex's own hooks (before a tool, a prompt, the stop, its permission prompt and after a summary), but for the code map's hint before a search, which it has no tool for"
-      }
+      },
+      "log": "rollout"
     },
     {
       "//": {
@@ -241,7 +246,8 @@
       ],
       "page": {
         "guards": "the same guards through Copilot's own hooks (before a tool, a prompt, the stop and its permission prompt), but for the house rules' recall after a summary, which it has no hook for, and the code map's hint"
-      }
+      },
+      "log": "events"
     },
     {
       "//": {
@@ -300,7 +306,8 @@
       },
       "page": {
         "guards": "the same guards through Grok's own hooks (before a tool, a prompt, the stop and after a summary), but for the asking mark, which it has no permission-prompt hook for, and a house rule's words on a prompt, which it does not pass on to the model"
-      }
+      },
+      "log": "acp"
     },
     {
       "//": {
@@ -327,7 +334,8 @@
       "page": {
         "guards": "the same guards through a plugin of AerieOS's in OpenCode (before a tool, a prompt, the stop, its permission ask and after a summary); its keys are the router's, never a sign-in of its own"
       },
-      "model_from": "router"
+      "model_from": "router",
+      "log": "export"
     }
   ]
 }

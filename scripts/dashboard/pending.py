@@ -31,7 +31,7 @@ denied add leaves a gap in the numbering, which the roadmap already documents
 as normal. Rules are keyed by name and reserve nothing.
 
 WHERE THE GATE SITS: in roadmap.add, bugs.add and rules.add, keyed on
-by == "claude", not in bb and not in the server. bb imports those modules
+by == the session's word, not in bb and not in the server. bb imports those modules
 directly on the controller, and a node's verbs relay through the server into
 the same bb, so the module is the one chokepoint that covers both. The
 dashboard's own writes (by="you") never come here. The dependents are the
@@ -157,7 +157,7 @@ def _log(d, project, ev):
     del h[:-MAX_HISTORY]
 
 
-def hold(project, kind, verb, args, summary, number=None, after=None, by="claude"):
+def hold(project, kind, verb, args, summary, number=None, after=None, by=agents.SESSION_WORD):
     """Keep one call for the operator. Returns {"held": record}."""
     if kind not in KINDS:
         return {"error": f"not a tab: {kind}"}
@@ -171,7 +171,7 @@ def hold(project, kind, verb, args, summary, number=None, after=None, by="claude
                "args": args if isinstance(args, dict) else {},
                "summary": " ".join(str(summary or "").split())[:MAX_SUMMARY],
                "number": number, "after": after,
-               "by": "claude" if by == "claude" else "you", **agents.asker(by),
+               "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
                "at": int(time.time())}
         d["next"] += 1
         rs.append(rec)

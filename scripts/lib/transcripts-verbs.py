@@ -46,12 +46,12 @@ if verb == "list":
     if not rows and not seen:
         print(f"no conversations of yours on {proj} yet")
         raise SystemExit(0)
-    # Each row marked with its agent, in both lists.
-    names = {"claude": "Claude", "codex": "ChatGPT", "copilot": "Copilot", "grok": "Grok", "open": "Any model"}
+    # Each row marked with its agent, in both lists, by the name the
+    # controller says it goes by.
 
     def line(row, who=""):
         when = time.strftime("%d %b %H:%M", time.localtime(int(row.get("at") or 0)))
-        agent = names.get(row.get("agent") or "claude", row.get("agent") or "")
+        agent = row.get("agent_name") or row.get("agent") or ""
         # Under its label where its person gave it one, its first words
         # otherwise; a kept one says so.
         says = row.get("label") or row.get("first") or ""

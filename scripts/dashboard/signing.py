@@ -43,6 +43,7 @@ import time
 import zipfile
 from pathlib import Path
 from fields import field
+import agents
 import refusals
 
 ROUTES = ("play", "sideload")
@@ -1216,7 +1217,7 @@ def asked_keys(project, act, req, mode, asker):
             else {"from": field(req, "from"), "to": field(req, "to")} if act == "rotate"
             else {"package": field(req, "package"), "key": field(req, "key")})
     if mode == "auto":
-        return change(act, project, args, by="claude")
+        return change(act, project, args, by=agents.SESSION_WORD)
     r = ask_keys(field(req, "why"), project, act, args, owner_of(project), owner_name(project) or "the space's owner", asker_name=asker)
     return r, 400 if r.get("error") else 200
 

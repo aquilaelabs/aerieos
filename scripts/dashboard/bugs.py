@@ -92,7 +92,7 @@ def configure(*, write_json, state, tell=None, tmux_name=None, workspace=None,
 def _by_whom():
     """{"who": name} for the account behind this change, or {}.
 
-    "you" and "claude" say a person or a session and stop there; with two
+    "you" and the session's word say a person or a session and stop there; with two
     people on a project that answers nothing about which of them it was.
     The Nodes page's audit has recorded the account since accounts existed
     (server._principal), and this is the same thing for the notebook.
@@ -105,9 +105,9 @@ def replay(project, verb, args):
     """A held tracker call, replayed on approval: a report, or a note or
     field edit that rode behind a held report."""
     if verb == "add":
-        return add(project, args.pop("title", ""), by="claude", **args)
+        return add(project, args.pop("title", ""), by=agents.SESSION_WORD, **args)
     if verb == "edit":
-        return edit(project, args.pop("bug_id", None), by="claude", **args)
+        return edit(project, args.pop("bug_id", None), by=agents.SESSION_WORD, **args)
     return {"error": f"not a tracker change that can be replayed: {verb}"}
 
 
@@ -279,7 +279,7 @@ def _coalesce(events):
     return out
 
 
-def begin(project, by="claude"):
+def begin(project, by=agents.SESSION_WORD):
     return _tracker.begin(project, by)
 
 
@@ -398,7 +398,7 @@ def add(project, title, by="you", severity="medium", **fields):
     # A session that says how to reproduce it says how often that worked:
     # the steps alone read as a sure thing whether or not they are.
     # A report held before the field is replayed as it was asked.
-    if by == "claude" and not reproduces and not pending.replaying() and _clean(fields.get("repro"), MAX_LONG):
+    if by == agents.SESSION_WORD and not reproduces and not pending.replaying() and _clean(fields.get("repro"), MAX_LONG):
         return {"error": "say whether those steps reproduce it: --reproduces always, sometimes, once "
                          "(seen the one time) or untried"}
     reproduces = reproduces or "untried"
@@ -410,7 +410,7 @@ def add(project, title, by="you", severity="medium", **fields):
     seen_on = fields.pop("seen_on", None) or _image()
     # The gate (roadmap #27), the same shape as roadmap.add's: a session's report
     # may be held or refused per project, and a held one keeps its number.
-    if by == "claude" and not pending.replaying():
+    if by == agents.SESSION_WORD and not pending.replaying():
         g = pending.mode(project, "bugs")
         if g == "deny":
             return {"error": pending.refusal("bugs")}
@@ -437,7 +437,7 @@ def add(project, title, by="you", severity="medium", **fields):
                              "this stops being a tracker and starts being a log"}
         bug = {"id": number or _next_id(d, project),
                "title": title, "severity": severity, "reproduces": reproduces, "status": "open", "rev": 1,
-               "by": "claude" if by == "claude" else "you", **agents.asker(by),
+               "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
           **_by_whom(),
                "at": int(time.time()),
                # Never backfilled onto older reports: a made-up "first seen
@@ -836,7 +836,7 @@ def set_status(project, bug_id, status, note="", by="you", commits=None):
             bug.pop("commits", None)
         else:
             bug["status_note"] = note_
-            bug["status_by"] = "claude" if by == "claude" else "you"
+            bug["status_by"] = agents.SESSION_WORD if by == agents.SESSION_WORD else "you"
             # When, for the row's facts and what release shipped it.
             bug["closed_at"] = int(time.time())
             if closed_in:

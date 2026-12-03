@@ -102,7 +102,7 @@ def replay(project, verb, args):
     fn = globals().get(_REPLAY.get(verb, ""))
     if fn is None:
         return {"error": f"not a roadmap change that can be replayed: {verb}"}
-    return fn(project, by="claude", **args)
+    return fn(project, by=agents.SESSION_WORD, **args)
 
 
 # Every read-modify-write below is already wrapped in `with _lock:`. What it
@@ -315,7 +315,7 @@ def _log(d, project, by, ev):
 # pressed. Here the list is the only way anyone can see what a session is
 # doing, and hiding the work until commit would be worse than a noisy log.
 
-def begin(project, by="claude"):
+def begin(project, by=agents.SESSION_WORD):
     return _tracker.begin(project, by)
 
 
@@ -646,7 +646,7 @@ def add(project, text, by="you", steps=(), who="", number=None, target=""):
     # or refused, per project. After the checks above, so a held record is
     # one that would have landed, and the number it is told is reserved
     # here, where the next id is minted, so nothing else takes it meanwhile.
-    if by == "claude" and not pending.replaying():
+    if by == agents.SESSION_WORD and not pending.replaying():
         g = pending.mode(project, "roadmap")
         if g == "deny":
             return {"error": pending.refusal("roadmap")}
@@ -669,7 +669,7 @@ def add(project, text, by="you", steps=(), who="", number=None, target=""):
         nid = _int(number) or _next_id(rows, d, project)
         _took(d, project, nid)
         row = {"id": nid, "text": text,
-               "added": int(time.time()), "by": "claude" if by == "claude" else "you", **agents.asker(by),
+               "added": int(time.time()), "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
                "sent": 0,
                "steps": [{"text": x, "sent": 0} for x in steps],
                **({"target": target} if target else {})}
@@ -850,7 +850,7 @@ def shelve(project, item_id, on=True, by="you", who="", why=""):
     is why it is held here and not in the add path.
     """
     why = _clean(why or "")
-    if by == "claude" and not on and not pending.replaying():
+    if by == agents.SESSION_WORD and not on and not pending.replaying():
         item = _find(items(project), _int(item_id))
         if item is None:
             return {"error": "no such item"}
@@ -1422,7 +1422,7 @@ def _new_row(d, project, rows, text, by, who, target="", info=""):
     nid = _next_id(rows, d, project)
     _took(d, project, nid)
     row = {"id": nid, "text": text, "added": int(time.time()),
-           "by": "claude" if by == "claude" else "you", **agents.asker(by), "sent": 0, "steps": [],
+           "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by), "sent": 0, "steps": [],
            **({"target": target} if target else {}), **({"info": info} if info else {})}
     rows.insert(sum(1 for r in rows if not r.get("shelved")), row)
     _log(d, project, by, {"act": "add", "id": nid, "text": text, **({"target": target} if target else {})})
@@ -1455,7 +1455,7 @@ def split(project, item_id, groups, by="you", who=""):
     taken = [n for g in want for n in g["steps"]]
     if len(set(taken)) != len(taken):
         return {"error": "a step can go into one new item only"}
-    if by == "claude" and not pending.replaying():
+    if by == agents.SESSION_WORD and not pending.replaying():
         g = pending.mode(project, "roadmap")
         if g == "deny":
             return {"error": pending.refusal("roadmap")}
@@ -1690,7 +1690,7 @@ def next_step(row):
     return None
 
 
-def step_done(project, item_id, step, by="claude", note="", who=""):
+def step_done(project, item_id, step, by=agents.SESSION_WORD, note="", who=""):
     """A session finished one step of a plan, and says so.
 
     The step used to have one mark, sent, and sent is the dashboard's: it
@@ -1733,7 +1733,7 @@ def step_done(project, item_id, step, by="claude", note="", who=""):
     return _edit(project, item_id, change, by, who=who)
 
 
-def step_undone(project, item_id, step, by="claude", note="", who=""):
+def step_undone(project, item_id, step, by=agents.SESSION_WORD, note="", who=""):
     """Take back a step's done mark (a session that
     ticked the wrong step had no way back but a person's Send). The step is
     left to do again, and the log says so, with why where one is given."""
@@ -2132,7 +2132,7 @@ def brief(project):
         return ""
     live = [r for r in rows if not r.get("shelved")]
     parked = len(rows) - len(live)
-    mine = sum(1 for r in live if r.get("by") == "claude")
+    mine = sum(1 for r in live if r.get("by") == agents.SESSION_WORD)
     n = len(live)
     return (f"The operator keeps a shared to-do list for this space: {n} open item{'s' if n != 1 else ''}"
             + (f", {mine} of them a session added" if mine else "")
@@ -2282,15 +2282,15 @@ def verb(name, act, req, me, *, live, prefix):
     elif act == "step-mv":
         # A step to another item: dragged there, or Move to on its row.
         r = step_mv(name, req.get("id"), req.get("step"), req.get("to"), position=req.get("position"),
-                    by="claude" if me.get("session") else "you", who=who)
+                    by=agents.SESSION_WORD if me.get("session") else "you", who=who)
     elif act == "split":
         r = split(name, req.get("id"), req.get("groups") or [],
-                  by="claude" if me.get("session") else "you", who=who)
+                  by=agents.SESSION_WORD if me.get("session") else "you", who=who)
         if r.get("held"):
             return r | panel(name, live, prefix), 200
     elif act == "fold":
         r = fold(name, req.get("id"), req.get("into"), into_step=req.get("into_step"),
-                 by="claude" if me.get("session") else "you", who=who, why=field(req, "why"))
+                 by=agents.SESSION_WORD if me.get("session") else "you", who=who, why=field(req, "why"))
     elif act == "refs":
         return {"refs": refs(name)}, 200
     elif act == "cross":
@@ -2307,7 +2307,7 @@ def verb(name, act, req, me, *, live, prefix):
         # the roadmap is theirs, and work finishes outside a
         # session or stops mattering. Logged as theirs; Reopen undoes it
         # until a release ships it. A session ticks off through bb as before.
-        r = tick(name, req.get("id"), by="claude" if me.get("session") else "you", who=who)
+        r = tick(name, req.get("id"), by=agents.SESSION_WORD if me.get("session") else "you", who=who)
     elif act == "shelve":
         # One direction for a session, the way `aerie roadmap shelve` is on
         # the command line: parking something is a thing a session knows
@@ -2321,7 +2321,7 @@ def verb(name, act, req, me, *, live, prefix):
         # project: roadmap.shelve holds it with its reason.
         on = bool(req.get("on", True))
         r = shelve(name, req.get("id"), on,
-                   by="claude" if me.get("session") else "you", who=who,
+                   by=agents.SESSION_WORD if me.get("session") else "you", who=who,
                    why=field(req, "why"))
         if r.get("held"):
             return r | panel(name, live, prefix), 200
