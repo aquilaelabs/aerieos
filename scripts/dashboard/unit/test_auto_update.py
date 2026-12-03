@@ -218,6 +218,18 @@ class Newer(World):
         self.runs("harness")
         self.assertEqual(nodes.agent_newer(nodes.node(self.nid)), "", "a version with no window is neither")
 
+    def test_from_1_0_the_window_is_the_major_so_no_minor_ends_a_nodes_sessions(self):
+        self.assertEqual([nodes.agent_window(v) for v in ("0.9.570", "0.10.600", "1.0.700", "1.3.812", "2.0.900", "harness", "")],
+                         ["0.9", "0.10", "1", "1", "2", "", ""])
+        self.assertEqual((nodes.window_moves("0.9.570"), nodes.window_moves("1.0.700"), nodes.window_moves("harness")),
+                         (("minor", "major"), ("major",), ("minor", "major")))
+        with mock.patch.object(nodes, "agent_file", lambda: {**self.ours, "version": "1.2.900"}):
+            for v, gap, newer in (("1.0.850", False, ""), ("1.2.899", False, ""), ("1.4.950", False, "build"),
+                                  ("0.9.570", True, ""), ("2.0.1000", True, "window")):
+                self.runs(v)
+                n = nodes.node(self.nid)
+                self.assertEqual((nodes.agent_gap(n), nodes.agent_newer(n)), (gap, newer), v)
+
     def test_a_refusal_for_its_age_says_so_on_the_bell(self):
         self.runs(self.ours["version"])
         self.pins()

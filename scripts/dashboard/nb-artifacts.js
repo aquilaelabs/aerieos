@@ -11,10 +11,11 @@ const artTitle = k => ART_TITLES[k] || k;
 // Each drawn form's own ids (a version box per component), unique while it is out.
 let nbArtFormSeq = 0;
 
-// A staged bump that moves the compatibility window: minor and major do,
-// patch does not, and only where this project owns the window at all.
+// A staged bump that moves the compatibility window: the parts the server
+// says do (the minor and the major before 1.0, the major alone from it),
+// never a patch, and only where this project owns the window at all.
 const windowMove = (part, cost) =>
-  (part === "minor" || part === "major") && (cost?.projects || []).length > 0;
+  (cost?.parts || ["minor", "major"]).includes(part) && (cost?.projects || []).length > 0;
 
 // The changelog's released text with each roadmap item and bug it names a
 // link to that row: escaped first, then R12 and B34 wrapped.

@@ -123,8 +123,9 @@ pass before anything is published; `aerie ci-log` reads a run's output.
   (`nodes.agent_stale`): inside a window its sessions run on and the
   controller sends that update by itself once the node is idle; across one
   the controller ends the sessions on a project whose node's agent is from
-  the old window until a person updates it (`server.compat_holds`). BUILD never resets; the minor moves only for a
-  break, in the same change as the removal of what it supersedes.
+  the old window until a person updates it (`server.compat_holds`). BUILD never resets; the window (the minor before 1.0, the major from it:
+  `nodes.agent_window`) moves only for a break, in the same change as the
+  removal of what it supersedes.
   `test/version.mjs` holds both WINDOWs to the VERSION file.
 - **Three numbers.** `aerie version` moves per commit; a file two builds may
   read carries a format it checks (`.bb-map/map5.json`,

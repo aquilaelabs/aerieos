@@ -1498,14 +1498,27 @@ def enroll(auth, census, addr, version="", digest="", user=""):
 
 
 def agent_window(version):
-    """The compatibility window a version string promises: "0.4" of "0.4.27".
+    """The compatibility window a version string promises: "0.4" of
+    "0.4.27", and "1" of "1.3.812". Before 1.0 the window is the minor;
+    from 1.0 it is the major, so no 1.x release ends a node's sessions:
+    within a major a node's agent updates itself while it is idle, and only
+    the next major may break the protocol.
 
     Empty for anything that is not WINDOW.BUILD (a node that has not said
     hello yet, or the suite's stub, which says "harness"). Empty means
     "cannot say", and every caller reads it that way rather than guessing.
     """
-    m = re.match(r"^(\d+\.\d+)\.", str(version or ""))
-    return m.group(1) if m else ""
+    m = re.match(r"^(\d+)\.(\d+)\.", str(version or ""))
+    if not m:
+        return ""
+    return m.group(1) if int(m.group(1)) >= 1 else f"{m.group(1)}.{m.group(2)}"
+
+
+def window_moves(version):
+    """The parts of a version whose bump moves the window from `version`
+    on: the minor and the major before 1.0, the major alone from it."""
+    m = re.match(r"^(\d+)\.", str(version or ""))
+    return ("major",) if m and int(m.group(1)) >= 1 else ("minor", "major")
 
 
 def agent_order(version):
@@ -1527,7 +1540,7 @@ def agent_newer(n):
     ours = agent_order(agent_file()["version"])
     if not mine or not ours or mine <= ours:
         return ""
-    return "build" if mine[:2] == ours[:2] else "window"
+    return "build" if agent_window((n.get("agent") or {}).get("version")) == agent_window(agent_file()["version"]) else "window"
 # Held below the 30s most proxies allow. Settable only so the suite can stop
 # waiting on it: an agent does its housekeeping (reporting a session that
 # appeared) once per turn of this loop, so a test

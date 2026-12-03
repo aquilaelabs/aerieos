@@ -559,10 +559,12 @@ first update onto a build with these guards is made by an agent without
 them.
 
 **That version is `WINDOW.BUILD`, and only the first half is a promise.** The
-window is AerieOS's own semver minor: while the space is `0.5.x`, any
-`0.5` agent works with any `0.5` controller, in both directions. The next
-minor is where that ends, and it is therefore where a breaking change to this protocol
-and the removal of the compatibility paths carrying old ones belong. Inside a
+window is AerieOS's own semver minor before 1.0: while the space is
+`0.5.x`, any `0.5` agent works with any `0.5` controller, in both
+directions. The next minor is where that ends, and it is therefore where a
+breaking change to this protocol and the removal of the compatibility
+paths carrying old ones belong. From 1.0 the window is the major: any 1.x
+agent works with any 1.x controller, and 2.0 is where a break belongs. Inside a
 window: add, do not change, so a field gains a default rather than a new
 meaning, a verb gains a sibling rather than a signature.
 
