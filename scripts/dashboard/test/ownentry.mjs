@@ -47,6 +47,13 @@ const ZAG = { name: 'zagc', label: 'Zag', about: 'A compiler of somebody\'s own.
 await section('a toolchain of your own is a toolchain', async () => {
   const bad = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify({ ...ZAG, kind: 'agent' }) });
   ok(/kind agent is said by what a manifest carries/.test(bad.error || ''), `a kind that is not what the manifest carries is refused in a sentence (${(bad.error || '').slice(0, 110)})`);
+  // A compiler need add no command under aerie tool: one that says kind
+  // toolchain may name no verb, from the pack format that brought that.
+  const { verbs: _none, ...bare } = ZAG;
+  const six = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify({ ...bare, format: 6, framework: '6.5' }) });
+  const five = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify(bare) });
+  ok(!six.error && six.manifest?.kind === 'toolchain' && /names no verb is pack format 6/.test(five.error || ''),
+     `...and one with no verb of its own is taken at pack format 6, and told that number at 5 (${six.error || six.manifest?.kind}; ${(five.error || '').slice(0, 90)})`);
   const { seen, kept } = await paste(ZAG);
   ok(seen.manifest?.kind === 'toolchain' && kept.pack?.name === 'zagc', `a pasted manifest that says kind toolchain is looked at and kept (${kept.error || kept.pack?.name})`);
   const r = await row('toolchain:zagc');
