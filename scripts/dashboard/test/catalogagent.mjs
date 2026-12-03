@@ -116,7 +116,7 @@ await section('one that would hold the agent to less is refused', async () => {
   ok(!!two && (await row('codex')).rev === revOf('codex') + 1, 'and one whose launch says a word this build does not read is refused whole, the row unchanged');
 });
 
-await api('/api/settings', { set: { catalog_url: 'https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/' } });
+await api('/api/settings', { set: { catalog_url: 'https://aerieos.org/cgi-bin/at/catalog/' } });
 const errs = page.errors;
 ok(errs.length === 0, `zero console errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
 

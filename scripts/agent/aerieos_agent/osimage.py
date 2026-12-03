@@ -40,7 +40,16 @@ ESP = "/boot/efi"
 SLOT_DEV = {"a": "/dev/disk/by-partuuid/6a5c2f3e-0b7d-4b2a-9c1e-b0b1de5b0e0a",
             "b": "/dev/disk/by-partuuid/6a5c2f3e-0b7d-4b2a-9c1e-b0b1de5b0e0b"}
 SLOT_MIB = 4096
+# Where a release's files and what attests to one are asked: the project's
+# own site first, which sends the ask on to where they are kept, and that
+# place by its own name behind it, so neither moving them nor the site being
+# down cuts a machine off from its update. Nothing is trusted for where it
+# came from: the list is held to its signature and the image to the list
+# and its attestation, whichever answered. scripts/lib/addresses.py is the
+# one list of these, and unit/test_addresses.py holds these words to it.
+RELEASE_SITE = "https://aerieos.org/cgi-bin/at/release"
 RELEASE_URL = "https://github.com/aquilaelabs/aerieos/releases/download"
+ATTEST_SITE = "https://aerieos.org/cgi-bin/at/attestation/sha256:{digest}"
 REPO = "aquilaelabs/aerieos"
 # A build's attestation, read from GitHub's public API with no token, and
 # verified by gh with --bundle, which asks for no sign-in: a machine has
@@ -651,6 +660,36 @@ def _room(where, size):
     return ""
 
 
+def release_bases():
+    """The addresses a release's files are under, in the order asked: a
+    stand-in named in the environment alone, else the site and then where
+    the releases are kept."""
+    named = env_or("BB_OS_RELEASE_URL", "")
+    return (named,) if named else (RELEASE_SITE, RELEASE_URL)
+
+
+def attest_urls(repo, digest):
+    """The addresses of what attests to the file with this sha256, in the
+    order asked."""
+    named = env_or("BB_OS_ATTEST_URL", "")
+    if named:
+        return (named.format(repo=repo, digest=digest),)
+    far = ATTEST_URL.format(repo=repo, digest=digest)
+    return (ATTEST_SITE.format(digest=digest), far) if repo == REPO else (far,)
+
+
+def _fetch_first(bases, rel, dest, say):
+    """One file of a release from the first of its addresses that gives it
+    whole: the next is asked when one does not answer or stops short, and
+    the last one's reason is the one said."""
+    for n, base in enumerate(bases):
+        try:
+            return _fetch(f"{base}/{rel}", dest, say)
+        except (OSError, ValueError):
+            if n == len(bases) - 1:
+                raise
+
+
 def _fetch(url, dest, say):
     """One file by URL (https, or file:// for the tests) into dest, by
     chunks, saying each tenth of a large one; refused before a byte is
@@ -859,14 +898,18 @@ class OsImageMixin:
             shutil.copyfile(have, bundle)
             extra = ["--custom-trusted-root", root]
         else:
-            url = env_or("BB_OS_ATTEST_URL", ATTEST_URL).format(repo=repo, digest=digest)
-            try:
-                req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-                                                           "User-Agent": "AerieOS"})
-                with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 (GitHub's API, or a test's file://)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-                    got = json.loads(r.read(4 << 20) or b"{}")
-            except (OSError, ValueError) as e:
-                say(f"the image's build attestation could not be fetched from GitHub ({e}): nothing written\n")
+            got, why = None, None
+            for url in attest_urls(repo, digest):
+                try:
+                    req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
+                                                               "User-Agent": "AerieOS"})
+                    with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 (the project's site, GitHub's API, or a test's file://)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+                        got = json.loads(r.read(4 << 20) or b"{}")
+                    break
+                except (OSError, ValueError) as e:
+                    why = e
+            if got is None:
+                say(f"the image's build attestation could not be fetched from GitHub ({why}): nothing written\n")
                 return False
             lines = [json.dumps(a["bundle"]) for a in got.get("attestations") or []
                      if isinstance(a, dict) and isinstance(a.get("bundle"), dict)]
@@ -1085,7 +1128,7 @@ class OsImageMixin:
         # release on an install that names no signer at all: every build
         # ships the file that names them, so one without it has lost it.
         rtag = (tag if tag.startswith("v") else "v" + tag) if tag else "v" + ver
-        at = f"{env_or('BB_OS_RELEASE_URL', RELEASE_URL)}/{rtag}"
+        at = release_bases()
         keys, listed, who = signers(), None, ""
         if not keys:
             say("refused: this install names no release signer: nothing written\n")
@@ -1100,8 +1143,8 @@ class OsImageMixin:
                     shutil.copyfile(os.path.join(src, "SHA256SUMS"), sums)
                     shutil.copyfile(os.path.join(src, "SHA256SUMS.sig"), sig)
                 else:
-                    _fetch(f"{at}/SHA256SUMS", sums, say)
-                    _fetch(f"{at}/SHA256SUMS.sig", sig, say)
+                    _fetch_first(at, f"{rtag}/SHA256SUMS", sums, say)
+                    _fetch_first(at, f"{rtag}/SHA256SUMS.sig", sig, say)
             except OSError as e:
                 say(f"refused: {rtag} carries no signed list of its files (SHA256SUMS and SHA256SUMS.sig: {e}): it was made "
                     "before releases were signed, or its key's holder has not signed it yet; nothing written\n")
@@ -1121,8 +1164,8 @@ class OsImageMixin:
                 shutil.copyfile(os.path.join(src, fn + ".sha256"), iso + ".sha256")
             else:
                 job.step(f"fetching {fn}")
-                _fetch(f"{at}/{fn}", iso, say)
-                _fetch(f"{at}/{fn}.sha256", iso + ".sha256", say)
+                _fetch_first(at, f"{rtag}/{fn}", iso, say)
+                _fetch_first(at, f"{rtag}/{fn}.sha256", iso + ".sha256", say)
         except OSError as e:
             say(f"{fn}: not got: {e}\n")
             return "failed", 66

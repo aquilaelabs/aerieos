@@ -22,14 +22,22 @@ import json
 import os
 import re
 import shutil
+import sys
 import threading
 import time
 import urllib.request
 
-import seams
+# After this folder's own modules, never before them: the two folders share a
+# name (diag.py), and the one beside this file is the dashboard's.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import addresses  # noqa: E402
+import seams  # noqa: E402
 
-RELEASES_URL = (seams.get("BB_APPS_RELEASES_URL")
-                or "https://api.github.com/repos/aquilaelabs/aerieos/releases")
+# The releases by the name of where they are kept: what a test stands in
+# for (seams.py), and what is asked directly with a token. An install asks
+# the project's own site first, which sends the ask on there (asked).
+RELEASES_FAR = addresses.RELEASES[1].partition("?")[0]
+RELEASES_URL = seams.get("BB_APPS_RELEASES_URL") or RELEASES_FAR
 BOOT_DELAY = float(os.environ.get("BB_RELEASE_BOOT_DELAY") or 120)
 EVERY = 24 * 3600
 TIMEOUT = 30
@@ -85,6 +93,18 @@ def configure(*, version, bare_metal, window=None, apply=None, channel=None, deb
     globals().update(_version=version, _bare=bare_metal, _window=window or _window, _apply=apply or _apply,
                      _channel=channel or (lambda: "normal"), _debug=debug or (lambda: False),
                      _draft_token=draft_token or (lambda: ""))
+
+
+def asked(url=None, direct=False):
+    """The addresses the releases list is asked at, in turn: the project's
+    site and then where the releases are kept, for an install on the
+    default; one address alone for a stand-in, and for an ask that carries
+    a token (`direct`), which goes to the far end by its own name and
+    nowhere else."""
+    url = RELEASES_URL if url is None else url
+    if url == RELEASES_FAR and not direct:
+        return addresses.RELEASES
+    return (url + ("?per_page=100" if url.startswith("https://") else ""),)
 
 
 def _token():
@@ -185,12 +205,13 @@ def _read():
     follow = line()
     try:
         # A page long enough that dev builds never push the newest release off it.
-        url_ = RELEASES_URL + ("?per_page=100" if RELEASES_URL.startswith("https://") else "")
-        req = urllib.request.Request(url_, headers={"Accept": "application/json", "User-Agent": "aerieos-release"})
-        if token:
-            req.add_unredirected_header("Authorization", f"Bearer {token}")
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:   # noqa: S310 (our releases, or a test's file://)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-            rows = json.loads(r.read(8 << 20) or b"[]")
+        def get(url_, wait):
+            req = urllib.request.Request(url_, headers={"Accept": "application/json", "User-Agent": "aerieos-release"})
+            if token:
+                req.add_unredirected_header("Authorization", f"Bearer {token}")
+            with urllib.request.urlopen(req, timeout=min(TIMEOUT, wait) if wait else TIMEOUT) as r:   # noqa: S310 (our releases, or a test's file://)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+                return json.loads(r.read(8 << 20) or b"[]")
+        rows = addresses.first(asked(direct=bool(token)), get)
         # The stable channel's: a release whose tag is a stable release's
         # (tag_kind), whatever the pre-release flag beside it says. The flag
         # is the git host's, flipped by whoever can edit a release; the tag
@@ -335,7 +356,7 @@ def signed_image(follow):
     import apps
     kinds = ("stable",) if follow == "latest" else ("stable", "pre")
     try:
-        rows = json.loads(apps._get(RELEASES_URL + ("?per_page=100" if RELEASES_URL.startswith("https://") else ""), 8 << 20))
+        rows = json.loads(addresses.first(asked(), lambda u, wait: apps._get(u, 8 << 20, wait=wait)))
     except (OSError, ValueError) as e:
         return {"why": f"the releases did not answer: {e}"[:200]}
     live = [r for r in rows if isinstance(r, dict) and not r.get("draft") and tag_kind(r.get("tag_name")) in kinds]

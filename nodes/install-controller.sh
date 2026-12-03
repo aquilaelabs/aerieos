@@ -59,6 +59,38 @@ SUDOERS="$P/etc/sudoers.d/aerieos-controller"
 BB_BIN="$P/usr/local/bin/aerie"
 SERVICE=aerieos-controller
 REPO=aquilaelabs/aerieos
+# The project's own site, asked first for the releases, a release's files
+# and what attests to one, and sending each ask on to where it is kept;
+# GitHub is asked by its own name when the site does not answer. Nothing is
+# trusted for where it came from: the bundle is held to its sha256, its
+# attestation and the release's signed list either way. The one list of
+# these addresses is scripts/lib/addresses.py, and
+# scripts/dashboard/unit/test_addresses.py holds these words to it.
+SITE=https://aerieos.org/cgi-bin/at
+
+# release_file TAG/FILE OUT: one file of a release into OUT, from the site's
+# address for it and then from where the releases are kept. The http code of
+# the last address asked is left in RELEASE_FILE_HTTP for who says why not.
+release_file() {
+    local rel="$1" out="$2"
+    RELEASE_FILE_HTTP="$(curl -sSL --connect-timeout 10 -o "$out" -w '%{http_code}' "${SITE}/release/${rel}" 2>/dev/null || true)"
+    [ "$RELEASE_FILE_HTTP" = 200 ] && return 0
+    RELEASE_FILE_HTTP="$(curl -sSL -o "$out" -w '%{http_code}' "https://github.com/${REPO}/releases/download/${rel}" 2>/dev/null || true)"
+    [ "$RELEASE_FILE_HTTP" = 200 ]
+}
+
+# newest_release: the newest stable release's tag, or with none yet the
+# newest published one's, as the site's list of releases says; nothing when
+# the site does not answer, and GitHub is then asked its own way.
+newest_release() {
+    curl -fsSL --connect-timeout 10 -H 'Accept: application/json' "${SITE}/releases" 2>/dev/null | python3 -c '
+import json, re, sys
+rows = [r for r in (json.load(sys.stdin) or []) if isinstance(r, dict) and not r.get("draft")]
+tags = [str(r.get("tag_name") or "") for r in rows]
+stable = [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+stable.sort(key=lambda t: tuple(int(n) for n in t[1:].split(".")), reverse=True)
+print((stable or [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+-[a-z][a-z0-9]*\.\d+", t)] or [""])[0])' 2>/dev/null || true
+}
 # Who may sign a release: the copy in the tree this script is in,
 # the release that runs here, so a key is trusted because this install
 # already held it and never because a download names it. Another file only
@@ -863,8 +895,7 @@ release_signed() {
         die "${tag} is a stable release and no stable signer is named yet: this install names only the key dev builds are signed with, and a stable release is signed by its own key's holder; not taken"
     fi
     command -v ssh-keygen >/dev/null 2>&1 || die "ssh-keygen is not here to check the release's signature: not taken"
-    rel="https://github.com/${REPO}/releases/download/${tag}"
-    if ! curl -fsSL -o "$d/SHA256SUMS" "$rel/SHA256SUMS" 2>/dev/null || ! curl -fsSL -o "$d/SHA256SUMS.sig" "$rel/SHA256SUMS.sig" 2>/dev/null; then
+    if ! release_file "${tag}/SHA256SUMS" "$d/SHA256SUMS" || ! release_file "${tag}/SHA256SUMS.sig" "$d/SHA256SUMS.sig"; then
         die "${tag} carries no signed list of its files (SHA256SUMS and SHA256SUMS.sig): it was made before releases were signed, or its key's holder has not signed it yet; not taken"
     fi
     # Each signer is asked for in the one namespace it is named for.
@@ -902,6 +933,9 @@ release_signed() {
 fetch_tree() {
     local tag="${1:-}" d base ver sum
     if [ -z "$tag" ]; then
+        tag="$(newest_release)"
+    fi
+    if [ -z "$tag" ]; then
         tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" 2>/dev/null || true)"
         tag="${tag##*/}"
         # No stable release yet: the newest published release, a dev build.
@@ -916,9 +950,10 @@ fetch_tree() {
     ver="${tag#v}"
     base="https://github.com/${REPO}/releases/download/${tag}/aerieos-controller-${ver}.tar.gz"
     local http
-    http="$(curl -sSL -o "$d/release.tar.gz" -w '%{http_code}' "$base" 2>/dev/null || true)"
+    release_file "${tag}/aerieos-controller-${ver}.tar.gz" "$d/release.tar.gz" || true
+    http="$RELEASE_FILE_HTTP"
     if [ "$http" = 200 ]; then
-        curl -fsSL -o "$d/release.tar.gz.sha256" "${base}.sha256" || die "the bundle has no sha256 beside it at ${base}.sha256, so it is not taken"
+        release_file "${tag}/aerieos-controller-${ver}.tar.gz.sha256" "$d/release.tar.gz.sha256" || die "the bundle has no sha256 beside it at ${base}.sha256, so it is not taken"
         sum="$(awk '{print $1}' "$d/release.tar.gz.sha256")"
         echo "${sum}  $d/release.tar.gz" | sha256sum -c - >/dev/null 2>&1 \
             || die "the bundle does not match its sha256 (${base}): not taken"
@@ -930,8 +965,10 @@ fetch_tree() {
             # asks GitHub itself, as before.
             local att=()
             if gh attestation verify --help 2>&1 | grep -q -- '--bundle' \
-                    && curl -fsSL -H 'Accept: application/vnd.github+json' -o "$d/att.json" \
-                        "https://api.github.com/repos/${REPO}/attestations/sha256:${sum}" 2>/dev/null \
+                    && { curl -fsSL --connect-timeout 10 -H 'Accept: application/vnd.github+json' -o "$d/att.json" \
+                            "${SITE}/attestation/sha256:${sum}" 2>/dev/null \
+                         || curl -fsSL -H 'Accept: application/vnd.github+json' -o "$d/att.json" \
+                            "https://api.github.com/repos/${REPO}/attestations/sha256:${sum}" 2>/dev/null; } \
                     && python3 -c 'import json, sys; a = json.load(open(sys.argv[1])).get("attestations") or []; open(sys.argv[2], "w").write("".join(json.dumps(x["bundle"]) + "\n" for x in a if isinstance(x.get("bundle"), dict))); sys.exit(0 if a else 1)' \
                         "$d/att.json" "$d/att.jsonl" 2>/dev/null; then
                 att=(--bundle "$d/att.jsonl")

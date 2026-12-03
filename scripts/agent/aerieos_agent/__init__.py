@@ -72,10 +72,13 @@ Runs anywhere Python 3.8+ is, with nothing installed:
 
 # WINDOW.BUILD, and the two halves answer different questions.
 #
-# The WINDOW is the project's semver minor, and it is the compatibility
-# promise: while AerieOS is 0.4.x, any 0.4 agent works with any 0.4
-# controller and the other way round. 0.5.0 is where that promise ends and
-# where breaking changes and the removal of stale compatibility paths belong.
+# The WINDOW is the compatibility promise. Before 1.0 it is the project's
+# semver minor: while AerieOS is 0.4.x, any 0.4 agent works with any 0.4
+# controller and the other way round, and 0.5.0 is where that promise ends
+# and where breaking changes and the removal of stale compatibility paths
+# belong. From 1.0 it is the major: any 1.x agent works with any 1.x
+# controller, and only 2.0 may break the protocol (nodes.agent_window reads
+# it so; the first two numbers here still follow AerieOS's version).
 # A test holds this half to the VERSION file, so the two cannot drift apart
 # quietly; see test/agent.mjs.
 #
@@ -85,4 +88,4 @@ Runs anywhere Python 3.8+ is, with nothing installed:
 # that "which of these two is newer" always has an answer. A reset would put
 # the same number on two different agents, and a number that cannot say which
 # is newer is the reason the flat protocol number this replaced was useless.
-AGENT_VERSION = "0.9.569"
+AGENT_VERSION = "0.9.570"

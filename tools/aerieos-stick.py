@@ -47,6 +47,14 @@ import urllib.request
 
 RELEASES = "https://github.com/aquilaelabs/aerieos/releases"
 API = "https://api.github.com/repos/aquilaelabs/aerieos/releases"
+# The project's own site, asked first for each of these and sending the ask
+# on to where the thing is kept; the addresses above are asked by their own
+# names when it does not answer. A copy of this tool saved years ago still
+# finds the releases wherever they have moved to, as long as the site says
+# where. scripts/lib/addresses.py is the one list of these addresses, and
+# scripts/dashboard/unit/test_addresses.py holds these words to it.
+SITE = "https://aerieos.org/cgi-bin/at"
+ATTESTATIONS = "https://api.github.com/repos/aquilaelabs/aerieos/attestations"
 CHUNK = 4 << 20
 GB = 1e9
 # The stick's aerieos.env (image/lay-disk): 4 KiB behind this line.
@@ -166,7 +174,51 @@ def cmd_list(_):
 
 
 # ---- the image ----------------------------------------------------------------
+def near(url):
+    """The same thing asked of the project's own site, or "" for an address
+    the site does not answer for."""
+    if url.partition("?")[0] == API:
+        return f"{SITE}/releases"
+    for far, at in ((RELEASES + "/download/", "release"), (ATTESTATIONS + "/", "attestation")):
+        if url.startswith(far):
+            return f"{SITE}/{at}/{url[len(far):]}"
+    return ""
+
+
+def asked(url):
+    """The addresses to ask for `url`, in turn: the site's, then its own."""
+    return [u for u in (near(url), url) if u]
+
+
+def read_json(url, accept, timeout=60, most=8 << 20):
+    """The JSON at the first of `url`'s addresses that answers; the last
+    one's error where none does."""
+    urls = asked(url)
+    for n, u in enumerate(urls):
+        try:
+            req = urllib.request.Request(u, headers={"Accept": accept, "User-Agent": "aerieos-stick"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (the project's site, or the release's own address)
+                return json.loads(r.read(most) or b"null")
+        except (OSError, ValueError):
+            if n == len(urls) - 1:
+                raise
+    return None
+
+
 def fetch(url, dest, say_progress=True):
+    """One file into `dest`, from the first of its addresses that gives it
+    whole; the last one's error where none does."""
+    urls = asked(url)
+    for n, u in enumerate(urls):
+        try:
+            return fetch_from(u, dest, say_progress)
+        except (OSError, ValueError):
+            if n == len(urls) - 1:
+                raise
+    return None
+
+
+def fetch_from(url, dest, say_progress=True):
     req = urllib.request.Request(url, headers={"User-Agent": "aerieos-stick"})
     with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:  # noqa: S310 (the release's address)
         total = int(r.headers.get("Content-Length") or 0)
@@ -190,9 +242,8 @@ def release_image(tag, channel="normal"):
     checked; the newest release when tag is 'latest', or on the dev channel
     the newest pre-release a dev build's tag made."""
     if tag == "latest":
-        req = urllib.request.Request(API, headers={"Accept": "application/json", "User-Agent": "aerieos-stick"})
-        with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
-            rows = json.loads(r.read())
+        # A page of a hundred: dev builds never push the newest release off it.
+        rows = read_json(API + "?per_page=100", "application/json", timeout=30) or []
         dev = channel == "dev"
         live = [x for x in rows if not x.get("draft") and bool(x.get("prerelease")) == dev
                 and re.fullmatch(TAG if dev else r"v\d+\.\d+\.\d+", str(x.get("tag_name") or ""))]
@@ -234,7 +285,7 @@ def release_image(tag, channel="normal"):
     return name
 
 
-ATTEST = "https://api.github.com/repos/aquilaelabs/aerieos/attestations/sha256:{digest}"
+ATTEST = ATTESTATIONS + "/sha256:{digest}"
 # Who may have built an image this tool writes: the release workflow,
 # build-image.yml, run on a version's tag, as the OS updater pins it
 # (osimage.signer_identity; test_release_signing.py holds the two and the
@@ -258,11 +309,8 @@ def attested(path):
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(CHUNK), b""):
             h.update(chunk)
-    req = urllib.request.Request(ATTEST.format(digest=h.hexdigest()), headers={"Accept": "application/vnd.github+json",
-                                                                              "User-Agent": "aerieos-stick"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 (GitHub's API)
-            got = json.loads(r.read(4 << 20) or b"{}")
+        got = read_json(ATTEST.format(digest=h.hexdigest()), "application/vnd.github+json", most=4 << 20) or {}
     except (OSError, ValueError) as e:
         die(f"the image's build attestation could not be read from GitHub ({e}): not written")
     lines = [json.dumps(a["bundle"]) for a in got.get("attestations") or [] if isinstance(a, dict) and isinstance(a.get("bundle"), dict)]

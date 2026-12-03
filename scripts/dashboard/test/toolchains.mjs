@@ -899,7 +899,7 @@ await section("tool packs (R77)", async () => {
     const past = await api('/api/toolpacks', { action: 'add', url: `file://${repo}`, commit: iconAt, sha256: sha(iconAt) });
     ok(/later needs AerieOS 9\.9\.0 or newer \(it is written in pack format 99, and this AerieOS reads up to \d+\)/.test(past.error || ''),
        `...and adding it is refused in the same words, nothing fetched (${past.error || 'it was added'})`);
-    await api('/api/settings', { set: { catalog_url: 'https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/' } });
+    await api('/api/settings', { set: { catalog_url: 'https://aerieos.org/cgi-bin/at/catalog/' } });
     rmSync(`${DIR}/state/catalog-index.json`, { force: true });
   }
   const bad = await api('/api/toolpacks', { action: 'preview', url: `file://${DIR}/nowhere` });

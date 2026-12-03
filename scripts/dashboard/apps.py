@@ -53,8 +53,7 @@ import seams
 
 # The releases are AerieOS's own on GitHub; a test in the source tree
 # points this at a file (seams.py).
-RELEASES_URL = (seams.get("BB_APPS_RELEASES_URL")
-                or "https://api.github.com/repos/aquilaelabs/aerieos/releases")
+RELEASES_URL = seams.get("BB_APPS_RELEASES_URL") or releasecheck.RELEASES_FAR
 BOOT_DELAY = float(os.environ.get("BB_APPS_BOOT_DELAY") or 30)
 EVERY = 24 * 3600
 TIMEOUT = 60
@@ -234,11 +233,12 @@ def path(name, file):
     return None
 
 
-def _get(url, limit=MAX_BYTES, accept="application/octet-stream, application/json"):
+def _get(url, limit=MAX_BYTES, accept="application/octet-stream, application/json", wait=None):
     # No credential: the apps come from AerieOS's public releases alone,
-    # so a controller holds no GitHub token for them.
+    # so a controller holds no GitHub token for them. `wait` is how long an
+    # address that only sends the ask on is given (addresses.first).
     req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "builderbot-apps"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:                   # noqa: S310 (our releases, or a test's file)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+    with urllib.request.urlopen(req, timeout=min(TIMEOUT, wait) if wait else TIMEOUT) as r:                   # noqa: S310 (our releases, or a test's file)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         body = r.read(limit + 1)
     if len(body) > limit:
         raise ValueError(f"more than {limit >> 20} MB")
@@ -351,7 +351,7 @@ def check():
     err, rel, matched = "", None, False
     image = idx.get("image") or {}
     try:
-        releases = json.loads(_get(RELEASES_URL, 8 << 20))
+        releases = json.loads(releasecheck.addresses.first(releasecheck.asked(RELEASES_URL), lambda u, wait: _get(u, 8 << 20, wait=wait)))
         rel, matched = _pick(releases if isinstance(releases, list) else [], base_version(_version()))
         image = own_image(releases if isinstance(releases, list) else [])
         if not rel:

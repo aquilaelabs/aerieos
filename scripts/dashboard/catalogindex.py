@@ -16,25 +16,35 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.parse
 import urllib.request
 
-import packformat
-import seams
+# After this folder's own modules, never before them: the two folders share a
+# name (diag.py), and the one beside this file is the dashboard's.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import addresses  # noqa: E402
+import packformat  # noqa: E402
+import seams  # noqa: E402
 
 STATE = None
 mirror_index = None      # catalogmirror.index: the imported mirror's index, for when the catalog does not answer
 write_json = None
 PUB_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "config", "catalog.pub")
-DEFAULT_URL = "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/"
+# The catalog's address where an install names none: the project's own
+# site, which sends the ask on to where the catalog is kept, and that place
+# by its own name behind it (addresses.py). An install that names the far
+# address itself, as every install did before the site answered for it, is
+# on the default: its kept index stays its own and both are asked.
+DEFAULT_URL, FAR_URL = addresses.CATALOG
 # Which signed index is current: the catalog's fresh workflow
 # says it weekly in fresh.json, signed by a key that can say nothing else,
 # on its branch `fresh`; a mirror at another address keeps the pair beside
 # its index. Held only by an install that ships that key's public half.
 FRESH_PUB_FILE = os.path.join(os.path.dirname(PUB_FILE), "catalog-fresh.pub")
-FRESH_URL = "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/fresh/"
+FRESH_URL, FRESH_FAR_URL = addresses.CATALOG_FRESH
 FRESH_GRACE_S = 14 * 86400
 FRESH_MOST_S = 60 * 86400
 KEEP_S = 3600
@@ -177,7 +187,7 @@ def doctor_lines(url=None, now=None):
     # the install, since the Library shows what was kept, or nothing, with no
     # place of its own for why.
     out = []
-    base = (url or DEFAULT_URL).rstrip("/") + "/"
+    base = _base(url)
     with _lock:
         miss = dict(_cache.get("missed") or {})
     if miss.get("base") == base and miss.get("error"):
@@ -481,7 +491,7 @@ def _kept(base=None):
     try:
         with open(_path(), encoding="utf-8") as f:
             d = json.load(f)
-        if base and isinstance(d, dict) and d.get("url", base) != base:
+        if base and isinstance(d, dict) and _base(d.get("url", base)) != base:
             return None
         # One taken under a test key is kept only while that key is still
         # this build's to hold: a release's build never reads one.
@@ -493,6 +503,27 @@ def _kept(base=None):
 
 
 OFFLINE = "a test world asks no catalog over the network"
+
+
+def _base(url=None):
+    """The address a catalog is known by here: the one named, with its
+    slash, and the default's for none and for the far address the default
+    sends on to."""
+    base = (url or DEFAULT_URL).rstrip("/") + "/"
+    return DEFAULT_URL if base == FAR_URL else base
+
+
+def _asker():
+    """`get(address)` for a catalog's files: the bytes there, and for the
+    default's the site first with the far address behind it."""
+    pairs = {DEFAULT_URL: FAR_URL, FRESH_URL: FRESH_FAR_URL}
+
+    def ask(u):
+        for near, far in pairs.items():
+            if u.startswith(near):
+                return addresses.read((u, far + u[len(near):]), timeout=20, most=MAX_BYTES)
+        return urllib.request.urlopen(u, timeout=20).read(MAX_BYTES + 1)   # noqa: S310 (a catalog's address: https, or this machine's)
+    return ask
 
 
 def _here(base):
@@ -508,14 +539,14 @@ def fetch(url=None, opener=None):
     or {error, index: the one kept before, if any}. One made before the
     one kept is refused as a wrong signature is (older). `opener(url)`
     returns bytes, for a test to stand in for the network."""
-    base = (url or DEFAULT_URL).rstrip("/") + "/"
+    base = _base(url)
     # A test world's result must not move with what the catalog holds that
     # day: there (the seam BB_CATALOG_OFFLINE, read in the source tree
     # alone) only a catalog on this machine is asked, and any other address
     # answers as one that is down, with what is kept.
     if not opener and seams.get("BB_CATALOG_OFFLINE") == "1" and not _here(base):
         return {"error": f"the catalog did not answer: {OFFLINE}", "index": _fallback(base)}
-    get = opener or (lambda u: urllib.request.urlopen(u, timeout=20).read(MAX_BYTES + 1))
+    get = opener or _asker()
     try:
         data = get(base + "index.json")
         sig = get(base + "index.sig").decode("utf-8", "replace")
@@ -550,7 +581,7 @@ def fetch(url=None, opener=None):
         # Signed, and still not taken when it was made before the one kept
         # from this address (older): the kept one stands and the reason is
         # said, as for a signature that does not match.
-        held = (_kept(base) if STATE else None) or (_cache["index"] if (_cache["index"] or {}).get("url", base) == base else None)
+        held = (_kept(base) if STATE else None) or (_cache["index"] if _base((_cache["index"] or {}).get("url", base)) == base else None)
         why = older(idx, held)
         if why:
             return {"error": f"the index the catalog answered is refused: {why}; the one kept stays in use", "index": _fallback(base)}
@@ -573,10 +604,10 @@ def index(url=None, fresh=False, opener=None):
     fresh: {index, error}."""
     # Each answer is the address asked's: a catalog moved under Controller
     # settings is read at once, not after the old one's hour.
-    base = (url or DEFAULT_URL).rstrip("/") + "/"
+    base = _base(url)
     with _lock:
         _drop_test()
-        if not fresh and _cache["index"] and _cache["index"].get("url", base) == base and time.time() - _cache["at"] < KEEP_S:
+        if not fresh and _cache["index"] and _base(_cache["index"].get("url", base)) == base and time.time() - _cache["at"] < KEEP_S:
             return {"index": _newest(_cache["index"]), "error": ""}
         kept = _kept(base)
         if not fresh and kept and time.time() - int(kept.get("fetched_at") or 0) < KEEP_S:
@@ -650,10 +681,10 @@ def known(url=None):
     """The index as last read from this address (or the imported mirror's),
     never asked for now: what a press reads, which must not wait for the
     network. None when there is none yet."""
-    base = (url or DEFAULT_URL).rstrip("/") + "/"
+    base = _base(url)
     with _lock:
         _drop_test()
-        if _cache["index"] and _cache["index"].get("url", base) == base:
+        if _cache["index"] and _base(_cache["index"].get("url", base)) == base:
             return _newest(_cache["index"])
     return _fallback(base)
 

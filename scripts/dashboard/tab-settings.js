@@ -884,10 +884,10 @@ const SETTING_GROUPS = [
   // of it imported for a controller that cannot reach it (step 6).
   {key: "catalog", title: "Vetted catalog", intro: catalogIntro, status: catalogStatus,
    heading: s => `${state?.catalog_index?.test ? "a test catalog, under this install's test key"
-     : /aquilaelabs\/(aerieos|builderbot)-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
+     : /aerieos\.org\/cgi-bin\/at\/catalog\/|aquilaelabs\/(aerieos|builderbot)-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
    // An address is as long as an address is: the whole row, so it reads
    // whole and the form's buttons end where its one field does.
-   fields: [{key: "catalog_url", label: "Address", type: "text", wide: true, placeholder: "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/",
+   fields: [{key: "catalog_url", label: "Address", type: "text", wide: true, placeholder: "https://aerieos.org/cgi-bin/at/catalog/",
      hint: "where the Library reads the catalog's index.json and index.sig, checked against the maintainers' key this install ships"},
     {key: "sideload_agents", label: "Offer coding agents from packs added here", type: "bool",
      hint: "A pack you added yourself may bring a coding agent. Off, its program installs and its agent is not offered: an agent's adapter decides what runs in every session of it, and nobody vetted this one. On, for trying an agent of your own before you submit it to the catalog."},

@@ -53,7 +53,13 @@ Only when something is used, and only from your own machines:
   apps, and **the git hosts** you add spaces from.
 - **Each toolchain's vendor**, when one is installed or checked for updates.
 - **Cloudflare's API**, only if you turn on the controller's outside tunnel.
-- **AerieOS's own site**, for the count below, unless it is switched off.
+- **AerieOS's own site**, in two ways. It is asked first where the
+  releases, a release's files and the vetted catalog are, and answers each
+  ask with the address on GitHub where that is kept, so that those can move
+  without cutting an install off; it is sent nothing but the name of what
+  is asked for (a release's tag and a file's name), keeps no line of these
+  asks, and GitHub is asked by its own name when the site does not answer.
+  And it is asked for the count below, unless that is switched off.
 
 ## The count
 
