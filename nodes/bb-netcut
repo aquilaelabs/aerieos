@@ -188,11 +188,13 @@ def wall(libc, who, own, hide):
     empty one, fresh scratch folders, and `own` alone writable, bound from
     the descriptor it was checked through. Raises OSError, or ValueError
     with a sentence, where it cannot be made."""
+    # The namespace first: a folder held from the one before it is not
+    # this one's to bind.
+    own_mounts(libc)
     flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(own, flags)
     store = os.path.dirname(own)
     sfd = os.open(store, flags)
-    own_mounts(libc)
     # Read-only, every mount there is: a remount of each as it stands. One
     # that is gone by the time it is reached (a mount under one just
     # covered) is passed over; one that refuses stops everything.
