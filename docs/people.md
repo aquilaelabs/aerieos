@@ -276,7 +276,13 @@ you, what a node or a space needs, a red CI run, an invitation, a file
 changed in two places) and a quiet window during which nothing is sent; a
 row is sent once and not again while it is unchanged, Test sends a line
 to check the way, and a token or address typed is sealed under the install
-key; and **Signed in as you**, last, is
+key. A webhook is sent one JSON object, for a receiver you write yourself:
+`format` (1), `title`, `text`, `lines` and `url`, and `rows`, one for each
+thing the message is about, with its `kind` (`asks`, `needs`, `ci` and the
+other kinds you ticked; `test` for Test), a `key` that stays the same while
+that row stands, and its own `title`, `text` and `url`; a key is only ever
+added to the object, so route by `kind` and tell rows apart by `key`
+rather than by reading the sentences. And **Signed in as you**, last, is
 the browsers signed in as this account (a line a browser, named with its
 system and the address it came from, this one first, each with **Sign out**,
 which ends that one's sign-in) and the devices (a line a device, with when it

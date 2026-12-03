@@ -89,6 +89,18 @@ class Refusals(unittest.TestCase):
         self.assertTrue(any("two themes" in f for f in found), found)
         self.assertTrue(any("two pages carry the key" in f for f in found), found)
 
+    def test_a_record_says_its_format_and_a_later_one_is_refused_whole(self):
+        self.assertEqual(design.RECORD_FORMAT, 1)
+        self.assertEqual(design.format_refused({"language": {}, "pages": []}), "", "one from before it said any is read as the first")
+        self.assertEqual(design.format_refused({"format": 1}), "")
+        self.assertIn("written by a later AerieOS", design.format_refused({"format": design.RECORD_FORMAT + 1}))
+        for bad in (0, -1, "1", True, 1.5):
+            self.assertIn("whole number", design.format_refused({"format": bad}), repr(bad))
+        got, status = design.save("alpha", {"format": design.RECORD_FORMAT + 1, "language": {}, "pages": []})
+        self.assertEqual(status, 400, "refused before anything is read or written")
+        self.assertIn("reads up to 1", got["error"])
+        self.assertIn(f'"format": {design.RECORD_FORMAT},', design.schema_text())
+
     def test_too_many_themes(self):
         many = [{"name": f"T{i}", "mode": "dark", "colors": []} for i in range(design.THEMES_MAX + 1)]
         self.assertTrue(design.problems({"themes": many}, []))

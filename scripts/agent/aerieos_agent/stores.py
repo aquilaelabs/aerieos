@@ -5,8 +5,10 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
+import time
 from . import names
 from . import release
 from .base import NODE_JSON, STORE_DENY_EXACT, STORE_DENY_UNDER, StatTimeout, _run, log, statvfs_within
@@ -500,6 +502,20 @@ class State(dict):
             return dict(self)
 
 
+# node.json's format, written into the file as `format`: what an agent of
+# another build reads to know what it holds. Keys are added and none
+# changes its meaning, so every agent starts on the file whichever agent
+# wrote it: an update that does not come up goes back to the agent before
+# it, which reads what the newer one left. The number is for a later agent
+# that has to tell an older file from its own, and nothing refuses one.
+NODE_FORMAT = 1
+# The copy of the last file written, beside it: what answers when node.json
+# itself is no longer JSON (a hand edit, a damaged disk). Written right
+# after the file, from the same text, so it never holds a token older than
+# the file's: a retired token read back would look like a stolen copy.
+KEPT = ".kept"
+
+
 def load_state():
     try:
         with open(NODE_JSON) as f:
@@ -509,7 +525,37 @@ def load_state():
         raise SystemExit(f"{NODE_JSON} is missing; enroll this node first: "
                          f"{names.command()} enroll --controller URL --token …") from e
     except ValueError as e:
+        got = _kept_back(e)
+        if got is not None:
+            return got
         raise SystemExit(f"{NODE_JSON} is not JSON ({e}); enroll again") from e
+
+
+def _kept_back(why):
+    """The copy kept beside node.json put in its place where the file is no
+    longer JSON, the bad file set aside by its time: the state it holds, or
+    None where there is no copy to read."""
+    try:
+        with open(NODE_JSON + KEPT) as f:
+            text = f.read()
+        got = json.loads(text)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(got, dict):
+        return None
+    aside = f"{NODE_JSON}.unreadable-{time.strftime('%Y%m%d-%H%M%S')}"
+    try:
+        os.replace(NODE_JSON, aside)
+        fd, tmp = tempfile.mkstemp(prefix=".node.json.", dir=os.path.dirname(NODE_JSON) or ".")
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(text)
+        os.replace(tmp, NODE_JSON)
+    except OSError:
+        pass
+    sys.stderr.write(f"aerieos-agent: {NODE_JSON} was not JSON ({why}); the copy kept beside it is in its place, "
+                     f"and the file as it was is {os.path.basename(aside)}\n")
+    return State(got)
 
 
 # What this machine's console alone decides: the release key pinned here,
@@ -679,7 +725,7 @@ def _save(state, console, d):
                     state[k] = cur[k]
                 else:
                     state.pop(k, None)
-    text = json.dumps(state, indent=2)
+    text = json.dumps({**state, "format": NODE_FORMAT}, indent=2)
     fd, tmp = tempfile.mkstemp(prefix=".node.json.", dir=d)
     try:
         with os.fdopen(fd, "w") as f:
@@ -698,6 +744,17 @@ def _save(state, console, d):
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+    # ...and the copy beside it, from the same text (KEPT): never worth a
+    # failed save, since the file itself is written.
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".node.json.", dir=d)
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(text)
+        os.replace(tmp, NODE_JSON + KEPT)
+    except OSError:
+        with contextlib.suppress(OSError, NameError):
+            os.unlink(tmp)
     try:
         fd = os.open(d, os.O_RDONLY)
         try:

@@ -80,8 +80,12 @@ class Case(unittest.TestCase):
             json.dump(state, f)
 
     def read(self):
+        """The record without the format the agent writes into the file,
+        which is the file's own and never the record's."""
         with open(self.nj) as f:
-            return json.load(f)
+            got = json.load(f)
+        self.assertIn(got.pop("format", 1), (1,))
+        return got
 
 
 class Decided(Case):
@@ -173,7 +177,7 @@ class Written(Case):
         self.assertTrue(self.stores.pin_spare(self.pub, self.spare))
         self.assertEqual(self.read(), dict(RECORD, release_key=self.pub, release_spare=self.spare))
         self.assertEqual(os.stat(self.nj).st_mode & 0o777, 0o600)
-        self.assertEqual([n for n in os.listdir(self.d) if n not in ("node.json", ".node.json.lock")], [], "no half-written file is left")
+        self.assertEqual([n for n in os.listdir(self.d) if n not in ("node.json", "node.json.kept", ".node.json.lock")], [], "no half-written file is left")
         # The agent's own save, from a copy made before, keeps it; and it is in what the node reports.
         self.stores.save_state(dict(RECORD, token="bbn_2"))
         self.assertEqual(self.read(), dict(RECORD, token="bbn_2", release_key=self.pub, release_spare=self.spare))

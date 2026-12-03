@@ -3058,8 +3058,8 @@ import base64, io, json, sys, zipfile
 z = zipfile.ZipFile(io.BytesIO(base64.b64decode(sys.stdin.read())))
 print(json.dumps({"names": z.namelist(), "diag": json.loads(z.read("diagnostics.json"))}))`], { input: dg.zip, encoding: 'utf8' }));
   ok(dg.status === 200 && dg.ct === 'application/zip' && /builderbot-diagnostics-\d{8}-\d{4}\.zip/.test(dg.cd || '')
-     && 'controller' in inZip.diag && Array.isArray(inZip.diag.reports) && dg.link,
-     `the diagnostics download beside them as a zip, diagnostics.json with the reports in it (${dg.cd}; ${inZip.names.join(', ')})`);
+     && 'controller' in inZip.diag && Array.isArray(inZip.diag.reports) && dg.link && inZip.diag.format === 1 && Object.keys(inZip.diag)[0] === 'format',
+     `the diagnostics download beside them as a zip, diagnostics.json with its format first and the reports in it (${dg.cd}; ${inZip.names.join(', ')})`);
 });
 
 // The command pin and the project pin are different features that spent an

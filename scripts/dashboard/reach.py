@@ -231,8 +231,28 @@ def _post_json(url, body, headers=None):
     return _post(url, json.dumps(body).encode(), {"Content-Type": "application/json", **(headers or {})})
 
 
-def _send(dest, title, lines, url=""):
-    """One message to one destination; raises on failure with its reason."""
+# The generic webhook's body, by its format number: what a receiver somebody
+# wrote reads. Format 1 is title, text, lines and url as they always were,
+# and with them `format` and `rows`: each thing the message is about with
+# its kind (the bell's own word for the row), a key that stays the same
+# while the row stands, its title, its text and its address. So a receiver
+# routes by kind and tells one row from the next by its key, never by
+# reading the sentences. A key is only ever added; one that changed meaning
+# would be a new number.
+WEBHOOK_FORMAT = 1
+
+
+def webhook_body(title, lines, url="", rows=None):
+    """What a generic webhook is sent (WEBHOOK_FORMAT)."""
+    return {"format": WEBHOOK_FORMAT, "title": title, "text": "\n".join(lines), "lines": list(lines), "url": url,
+            "rows": [{"kind": str(r.get("kind") or ""), "key": str(r.get("key") or ""), "title": str(r.get("title") or ""),
+                      "text": str(r.get("text") or ""), "url": str(r.get("url") or "")} for r in rows or []]}
+
+
+def _send(dest, title, lines, url="", rows=None):
+    """One message to one destination; raises on failure with its reason.
+    `rows` is what it is about, for a destination that takes more than
+    words (the generic webhook)."""
     kind = dest.get("kind")
     f = {k: _open(v) for k, v in (dest.get("fields") or {}).items()}
     text = "\n".join(lines)
@@ -262,7 +282,7 @@ def _send(dest, title, lines, url=""):
         if f.get("header") and ":" in f["header"]:
             k, v = f["header"].split(":", 1)
             headers[k.strip()] = v.strip()
-        _post_json(f["url"], {"title": title, "text": text, "lines": lines, "url": url}, headers)
+        _post_json(f["url"], webhook_body(title, lines, url, rows), headers)
     elif kind == "ntfy":
         headers = {"Title": title, "Content-Type": "text/plain; charset=utf-8"}
         if f.get("token"):
@@ -303,7 +323,8 @@ def test(uid, did, who=""):
     if not dest:
         return {"error": "no such destination"}
     try:
-        _send(dest, "AerieOS can reach you here", [f"A test from AerieOS{(' for ' + who) if who else ''}: the bell's rows you picked arrive this way."])
+        said = f"A test from AerieOS{(' for ' + who) if who else ''}: the bell's rows you picked arrive this way."
+        _send(dest, "AerieOS can reach you here", [said], rows=[{"kind": "test", "key": "test", "title": "AerieOS can reach you here", "text": said}])
     except Exception as e:                                  # noqa: BLE001 (said to the person, not raised)
         why = _why(e)
         _said(uid, did, False, why)
@@ -384,7 +405,7 @@ def tick(rows_for, people, base_url="", now=None, zone_of=None):
             lines = [f"{r['title']}: {r['text']}" if r.get("text") else r["title"] for r in due]
             url = (due[0].get("url") or base_url) if len(due) == 1 else base_url
             try:
-                _send(dest, title, lines, url)
+                _send(dest, title, lines, url, due)
             except Exception as e:                          # noqa: BLE001 (said on the destination's row; tried again next tick)
                 _said(uid, dest["id"], False, _why(e))
                 continue

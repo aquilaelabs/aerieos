@@ -150,10 +150,23 @@ Three rules follow from that and are held on their own:
 
 - **Who depends on it**: every signed-in browser, device, node and session.
 - **Versioned by**: the cookie's name and the prefix each kind of token
-  starts with.
+  starts with. A session's token says its space first, which the command
+  on a node reads; a token laid out another way takes another prefix.
 - **Held by**: `scripts/dashboard/test/auth.mjs`,
   `scripts/dashboard/unit/test_cookie_secret.py`,
-  `scripts/dashboard/unit/test_enroll_agent_checked.py`.
+  `scripts/dashboard/unit/test_enroll_agent_checked.py`,
+  `scripts/dashboard/unit/test_session_token_ends.py`.
+
+### What a node keeps
+
+- **Who depends on it**: the agent on every node, which may be put back to
+  the build before it when an update does not come up.
+- **Versioned by**: `NODE_FORMAT` in
+  `scripts/agent/aerieos_agent/stores.py`, written into `node.json`. Keys
+  are added and none changes its meaning, so every agent starts on the file
+  whichever agent wrote it; the notes an update leaves say theirs too.
+- **Held by**: `scripts/dashboard/unit/test_agent_state_save.py`,
+  `scripts/dashboard/unit/test_agent_way_back.py`.
 
 ## What people type and scripts read
 
@@ -173,6 +186,23 @@ Three rules follow from that and are held on their own:
 - **Versioned by**: `FORMAT` in `scripts/dashboard/records.py`, the
   `format` of the document. A reader refuses a format newer than its own.
 - **Held by**: `scripts/dashboard/unit/test_records.py`.
+
+### A space's design as a record
+
+- **Who depends on it**: a record somebody kept from `aerie design json`,
+  saved back later or on another install.
+- **Versioned by**: `RECORD_FORMAT` in `scripts/dashboard/design.py`, the
+  record's `format`. One that says none is read as the first; a later one
+  than a build reads is refused whole.
+- **Held by**: `scripts/dashboard/unit/test_design.py`.
+
+### A change held for a person
+
+- **Who depends on it**: a session's change that waits for its person's
+  answer, sometimes across an update.
+- **Versioned by**: `RECORD_V` in `scripts/dashboard/pending.py`. Its
+  stored arguments are handed to the function as it is now, by name.
+- **Held by**: `scripts/dashboard/unit/test_pending_fit.py`.
 
 ### Settings in the environment
 
@@ -241,7 +271,9 @@ Three rules follow from that and are held on their own:
 ### A webhook's body
 
 - **Who depends on it**: whatever a person pointed a notification at.
-- **Versioned by**: the keys of the body.
+- **Versioned by**: the body's `format` (`WEBHOOK_FORMAT` in
+  `scripts/dashboard/reach.py`). A key is only ever added; each row carries
+  its kind and a key that stays the same while the row stands.
 - **Held by**: `scripts/dashboard/unit/test_reach.py`.
 
 ## Releases

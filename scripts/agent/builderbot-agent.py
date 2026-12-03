@@ -58,7 +58,7 @@ def _back(me, why):
         return
     trial = _read(me + ".trial") or {}
     try:
-        _write(me + ".back", {"digest": str(trial.get("digest") or ""), "at": int(time.time()),
+        _write(me + ".back", {"format": 1, "digest": str(trial.get("digest") or ""), "at": int(time.time()),
                               "why": str(why)[:300]})
         os.replace(prev, me)
     except OSError as e:

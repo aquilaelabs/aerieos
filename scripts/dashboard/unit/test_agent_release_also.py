@@ -50,8 +50,12 @@ class Case(unittest.TestCase):
             json.dump(state, f)
 
     def read(self):
+        """The record without the format the agent writes into the file,
+        which is the file's own and never the record's."""
         with open(self.nj) as f:
-            return json.load(f)
+            got = json.load(f)
+        self.assertIn(got.pop("format", 1), (1,))
+        return got
 
     def console(self, *args, at_console=True):
         """A console verb as a person at the machine runs it; what it printed."""

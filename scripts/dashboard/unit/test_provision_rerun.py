@@ -58,8 +58,12 @@ class Bash(unittest.TestCase):
         os.chmod(self.record, 0o600)
 
     def read(self):
+        """The record without the format the agent writes into the file,
+        which is the file's own and never the record's."""
         with open(self.record) as f:
-            return json.load(f)
+            got = json.load(f)
+        self.assertIn(got.pop("format", 1), (1,))
+        return got
 
     def bash(self, script, **env):
         r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + script], capture_output=True, text=True, timeout=120, check=False,

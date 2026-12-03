@@ -37,6 +37,29 @@ class Ends(unittest.TestCase):
             self.assertEqual((me["session"], me["seat"]), ("alpha", self.uid), "the same account, not nobody")
             self.assertEqual(users.account_of(me)["name"], "ann")
 
+    def test_the_prefix_is_the_tokens_version_and_the_space_comes_first(self):
+        # What the command on a node reads of a token, which may be an older
+        # build's: the prefix, then base64 of fields joined by |, the space
+        # first. Fields are added after those, before the signature.
+        tok = users.mint_session("alpha", uid=self.uid)
+        self.assertEqual(users.SESSION_PREFIX, "bbs_")
+        self.assertTrue(tok.startswith("bbs_"))
+        raw = tok[len("bbs_"):]
+        parts = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode().split("|")
+        self.assertEqual((parts[0], parts[2], len(parts)), ("alpha", self.uid, 5))
+        self.assertTrue(parts[1].isdigit(), "when it ends, second")
+        # The command's own reader takes the space from it the same way.
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "lib"))
+        import bbapi
+        import scopedir
+        d = tempfile.mkdtemp()
+        with mock.patch.object(scopedir, "scope_dir", lambda project: os.path.join(d, project)):
+            self.assertEqual(bbapi.keep_token(tok), "")
+        self.assertEqual(os.listdir(d), ["alpha"])
+        # A token of another version is no token of this one's: refused, never half read.
+        self.assertIsNone(users.session_principal("bbs2_" + raw))
+        self.assertIsNone(users.session_principal(raw))
+
     def test_a_short_token_renews_for_its_own_lifetime(self):
         tok = users.mint_session("node:n_1", ttl=1800, uid=self.uid)
         self.assertEqual(users.renewal(tok), "", "a new half-hour token is not yet past its half")

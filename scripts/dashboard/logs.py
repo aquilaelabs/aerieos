@@ -348,6 +348,12 @@ def _ci_entries():
 
 # ---- the Controller settings' log controls, one call each from the dashboard ----
 
+# The format of diagnostics.json in the download: what whoever is handed
+# the file, or a tool that reads one, checks first. A key added keeps the
+# number; a key that changed its meaning would be the next.
+DIAG_FORMAT = 1
+
+
 def download(what, principal):
     """A download for an administrator: the diagnostics whole (`diag`), the
     whole log archive (`archive`), or the container's own session log.
@@ -366,7 +372,7 @@ def download(what, principal):
         rep = diag_report()
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("diagnostics.json", json.dumps(rep, indent=2) + "\n")
+            z.writestr("diagnostics.json", json.dumps({"format": DIAG_FORMAT, **rep}, indent=2) + "\n")
             for r in rep.get("reports") or [] if isinstance(rep.get("reports"), list) else []:
                 f = (r.get("conversation") or {}).get("file") if isinstance(r, dict) else None
                 if f and conversation_text:

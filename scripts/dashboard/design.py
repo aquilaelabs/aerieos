@@ -1195,6 +1195,7 @@ def schema_text():
         "The record aerie design save takes (and aerie design json prints), as JSON:",
         "",
         "{",
+        f'  "format": {RECORD_FORMAT},   the record\'s format; one that says none is read as 1, and a later one than this AerieOS reads is refused whole',
         '  "language": {',
         f'    "themes": [ {{   at most {THEMES_MAX}; the first is the default, whose choices and rules are the design\'s',
         '      "name": "Night", "mode": "dark" | "light",',
@@ -1234,10 +1235,35 @@ def schema_text():
     ])
 
 
+# The record aerie design json prints and aerie design save takes back, by
+# its format number: a record goes from one install to another and from one
+# release to a later one, as a file somebody kept. A record that says no
+# format is one from before it said any, and is read as the first; one that
+# says a later format than this build reads is refused whole, since a save
+# of what this build understood of it would drop the rest.
+RECORD_FORMAT = 1
+
+
+def format_refused(rec):
+    """Why a record's format is one this build does not take, or ""."""
+    f = rec.get("format") if isinstance(rec, dict) else None
+    if f is None:
+        return ""
+    if not isinstance(f, int) or isinstance(f, bool) or f < 1:
+        return "the record's format is a whole number from 1"
+    if f > RECORD_FORMAT:
+        return (f"the record is format {f}, written by a later AerieOS, and this one reads up to {RECORD_FORMAT}: "
+                "save it there, or update this AerieOS first")
+    return ""
+
+
 def save(project, req, who=""):
     """The notebook's Save, and a session's aerie design save: the whole record
     replaced by what was staged, each page keeping its id (a new one gets
     the next), with who saved it and when. (payload, status)."""
+    why = format_refused(req)
+    if why:
+        return {"error": why, "problems": [why]}, 400
     raw = req.get("pages") if isinstance(req.get("pages"), list) else []
     bad = problems(req.get("language") or {}, raw)
     if bad:
@@ -1350,7 +1376,7 @@ def text_for(project, which=""):
     if which == "list":
         return listing(project), ""
     if which == "json":
-        return json.dumps({"language": rec["language"], "pages": rec["pages"],
+        return json.dumps({"format": RECORD_FORMAT, "language": rec["language"], "pages": rec["pages"],
                            "presets": presets()}, indent=1), ""
     if which == "file":
         return file_text(rec), ""

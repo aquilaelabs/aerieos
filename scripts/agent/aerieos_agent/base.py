@@ -1488,7 +1488,9 @@ def trial_note():
 
 def trial_begin(digest, was):
     """The file about to replace this one is on trial from its first start."""
-    write_json(own_path() + ".trial", {"digest": digest, "from": was, "starts": 0, "at": int(time.time())},
+    # `format` is the note's: read by the entry of whichever agent starts
+    # next, the one on trial or the one put back, so keys are only added.
+    write_json(own_path() + ".trial", {"format": 1, "digest": digest, "from": was, "starts": 0, "at": int(time.time())},
                tmp_suffix=".w")
 
 

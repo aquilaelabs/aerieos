@@ -98,10 +98,20 @@ _REPLAY = {"add": "add", "info": "set_info", "step-add": "add_step", "edit": "ed
            "unshelve": "shelve"}
 
 
+# A stored argument's name where it has moved since a record was held:
+# {verb: {the name it was held under: the name it has now}}. None has.
+_RENAMED = {}
+
+
 def replay(project, verb, args):
     fn = globals().get(_REPLAY.get(verb, ""))
     if fn is None:
         return {"error": f"not a roadmap change that can be replayed: {verb}"}
+    # The stored arguments as today's function takes them (pending.fit): a
+    # record held before an update still lands, or says why it cannot.
+    args, why = pending.fit(fn, {k: v for k, v in (args or {}).items() if k != "by"}, _RENAMED.get(verb))
+    if why:
+        return {"error": why}
     return fn(project, by=agents.SESSION_WORD, **args)
 
 

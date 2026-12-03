@@ -87,6 +87,13 @@ class Reach(unittest.TestCase):
         self.assertEqual(len(body["lines"]), 2, "the CI row is not a kind this destination takes")
         self.assertEqual(Hook.got[0]["headers"].get("X-Key"), "abc")
         self.assertEqual(body["url"], "https://bb.example/")
+        # What a receiver somebody wrote reads: the body's format, the words
+        # as they always were, and each row by its kind and its key.
+        self.assertEqual(sorted(body), ["format", "lines", "rows", "text", "title", "url"])
+        self.assertEqual((body["format"], body["text"]), (reach.WEBHOOK_FORMAT, "\n".join(body["lines"])))
+        self.assertEqual(body["rows"], [{"kind": "asks", "key": "ask:1", "title": "root on box: needs your answer", "text": "apt install x", "url": ""},
+                                        {"kind": "needs", "key": "need:agent:n1@2", "title": "Agent update on box", "text": "runs 1 and 2 is out", "url": ""}])
+        self.assertEqual(reach.WEBHOOK_FORMAT, 1, "a key added keeps the number; a key that changed meaning would be the next")
         # The same rows again: nothing new, nothing sent.
         self.assertEqual(reach.tick(lambda uid: rows, {UID}), 0)
         # A row left and came back: sent again; a new row alone goes with its own title and link.

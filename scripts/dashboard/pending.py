@@ -102,6 +102,36 @@ def applier(kind, fn):
     _apply[kind] = fn
 
 
+# A held record's version: the shape its arguments were written in. A
+# record waits for a person, sometimes across an update, and what it holds
+# is the arguments of a call. So that a later build still lands one, a
+# view's replay hands them to today's function through fit(): a name that
+# has moved since is looked up under the one it has now, and one the
+# function no longer takes is said in a sentence, never a TypeError.
+RECORD_V = 1
+
+
+def fit(fn, args, renames=None):
+    """(arguments, why): a held call's stored arguments as today's `fn`
+    takes them. `renames` is {the name it was held under: the name it has
+    now}. `why` says which stored names the function no longer takes, and
+    then nothing is called."""
+    import inspect
+    params = inspect.signature(fn).parameters
+    any_name = any(p.kind == p.VAR_KEYWORD for p in params.values())
+    out, gone = {}, []
+    for k, v in (args or {}).items():
+        k = (renames or {}).get(k, k)
+        if any_name or k in params:
+            out[k] = v
+        else:
+            gone.append(str(k))
+    if gone:
+        return {}, (f"this change was held by an earlier AerieOS in a shape this one no longer takes ({', '.join(sorted(gone))}): "
+                    "it is not applied, so ask for it again")
+    return out, ""
+
+
 _tl = threading.local()
 
 
@@ -167,7 +197,7 @@ def hold(project, kind, verb, args, summary, number=None, after=None, by=agents.
         if len(rs) >= MAX_PENDING:
             return {"error": f"{MAX_PENDING} changes are already waiting for the "
                              "operator here; say the rest in your reply"}
-        rec = {"id": d["next"], "kind": kind, "verb": verb,
+        rec = {"id": d["next"], "v": RECORD_V, "kind": kind, "verb": verb,
                "args": args if isinstance(args, dict) else {},
                "summary": " ".join(str(summary or "").split())[:MAX_SUMMARY],
                "number": number, "after": after,

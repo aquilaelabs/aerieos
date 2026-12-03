@@ -929,6 +929,14 @@ def _session_account_why(u, action, project):
 # a table to keep: rotating the key invalidates every session token at once,
 # which is the granularity that matters here: they are minted fresh on every
 # connection, so there is nothing long-lived to revoke individually.
+# The prefix is the token's version. What follows it is base64 of fields
+# joined by `|`, the space first, and that much is read outside this file:
+# the command a session runs on a node takes the space from its token to
+# know where to keep a renewed one (lib/bbapi.py keep_token), and that
+# command is the bundle the node holds, which may be an older build's. So
+# under this prefix fields are only ever added after the ones there are,
+# before the signature, and a token laid out any other way takes a prefix
+# of its own, which every reader of this one refuses as no token of theirs.
 SESSION_PREFIX = "bbs_"
 SESSION_TTL = 12 * 3600
 
