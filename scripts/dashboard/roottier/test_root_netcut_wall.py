@@ -36,11 +36,22 @@ class Walled(unittest.TestCase):
                 f.write("as it was\n")
             os.chown(path, *WHO)
 
-    def run_step(self, script, *options, own=None):
+    def run_step(self, script, *options, own=None, cwd=None):
         r = subprocess.run([sys.executable, "-I", TOOL, "--own", os.path.realpath(own or self.mine), "--hide", os.path.realpath(self.home), *options,
-                            "--", "sh", "-c", script], capture_output=True, text=True, timeout=120, check=False,
+                            "--", "sh", "-c", script], capture_output=True, text=True, timeout=120, check=False, cwd=cwd,
                            env={"PATH": os.environ["PATH"], "SUDO_UID": str(UID)})
         return r
+
+    def test_it_starts_in_its_own_folder_whatever_folder_it_was_started_from(self):
+        # Started from inside the hidden folder: the folder a process stands
+        # in is held as it was before the view, so "." would still be it.
+        mine = os.path.realpath(self.mine)
+        for cwd in (self.home, self.other, "/"):
+            r = self.run_step('pwd; cat ./secret 2>/dev/null && echo SEEN; ls -A . | wc -l; echo x > ./here && echo wrote', cwd=cwd)
+            self.assertEqual((r.returncode, r.stdout.split()[0], r.stdout.split()[-1]), (0, mine, "wrote"), (cwd, r.stdout, r.stderr))
+            self.assertNotIn("SEEN", r.stdout, cwd)
+            os.unlink(os.path.join(self.mine, "here"))
+        self.assertEqual(os.listdir(self.home), ["secret"])
 
     def test_its_own_folder_is_the_one_place_it_writes(self):
         other, home = os.path.realpath(self.other), os.path.realpath(self.home)

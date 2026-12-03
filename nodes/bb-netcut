@@ -41,7 +41,8 @@ may write, named by its real path and held by descriptor) writable, each --hide 
 (the account's home, AerieOS's state, the workspace: the caller says
 which) covered by an empty folder, /tmp, /var/tmp and /dev/shm fresh and
 its own, and a process space of its own in which it sees and can signal
-nothing but what it started. The step is told BB_NETCUT_WALL=walled. Where
+nothing but what it started. It starts in DIR, never in the folder the
+caller stood in. The step is told BB_NETCUT_WALL=walled. Where
 any of it is refused, nothing is run: a wall that was asked for is never
 left out in silence. --keep-net is for a step whose entry keeps the
 network (an installer that downloads by itself): the wall, the dropped
@@ -264,6 +265,10 @@ def wall(libc, who, own, hide):
     # on a share that gives every file one owner.
     if not writes(who, own):
         raise ValueError(f"{own} is not a folder the caller may write")
+    # ...and where the step starts: the folder it was started from is one
+    # this process still holds as it was before the view, a hidden one
+    # included, so it is let go for the pack's own.
+    os.chdir(own)
     os.close(fd)
     os.close(sfd)
 
