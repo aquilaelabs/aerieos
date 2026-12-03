@@ -65,6 +65,8 @@ class Agent:
     log: str = "events"     # the shape of the conversation log its program writes (transcripts.py reads by it): messages, rollout, events, acp, export
     state_from: str = "hooks"  # where working and waiting are read: what its hooks last said (hooks), or the title its program sets on its pane (title)
     page: dict = field(default=None, compare=False, hash=False)  # what the page says of it in its own words: `guards`, which of AerieOS's guards hold for it and through what; `plugins`, that it has plugins of its own an account adds, listed with its MCP servers; `extras`, how those are changed
+    mcp: dict = field(default=None, compare=False, hash=False)  # where it keeps the MCP servers an account set it up with (scripts/lib/login-list.py reads their names): a JSON file and key, or a TOML file and table
+    plugins: dict = field(default=None, compare=False, hash=False)  # where it keeps the plugins an account installed, and the setting that says which are on (login-list.py)
 
     @property
     def arg(self):

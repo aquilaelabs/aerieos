@@ -1,5 +1,5 @@
 {
- "nodes/bb-session": 6,
+ "nodes/bb-session": 1,
  "scripts/aerie": 2,
  "scripts/agent/aerieos_agent/base.py": 28,
  "scripts/agent/aerieos_agent/census.py": 3,
@@ -30,7 +30,5 @@
  "scripts/dashboard/tab-nodes.js": 1,
  "scripts/dashboard/toolchains.py": 9,
  "scripts/lib/capture.py": 1,
- "scripts/lib/login-check.py": 7,
- "scripts/lib/login-list.py": 4,
  "scripts/lib/sound.py": 3
 }

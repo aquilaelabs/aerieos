@@ -33,9 +33,12 @@ A program that stays up is ended once its sign-in is kept: what it asks
 after that (a color scheme, terms, a folder's trust) is the person's own to
 answer, in their first session.
 
-    login-flow.py has AGENT    exit 0 when AGENT describes a sign-in here
-    login-flow.py in AGENT     run the flow in HOME
-    login-flow.py out AGENT    sign out in HOME
+    login-flow.py has AGENT       exit 0 when AGENT describes a sign-in here
+    login-flow.py in AGENT        run the flow in HOME
+    login-flow.py out AGENT       sign out in HOME
+    login-flow.py product AGENT   what a person reads its program as
+    login-flow.py here AGENT      exit 0 when its program is on the PATH
+    login-flow.py terminal AGENT  its own sign-in command, in this terminal
 """
 import contextlib
 import fcntl
@@ -343,14 +346,30 @@ def sign_out(agent, a):
 
 
 def main(argv):
-    if len(argv) != 2 or argv[0] not in ("has", "in", "out"):
-        sys.stderr.write("usage: login-flow.py has|in|out AGENT\n")
+    if len(argv) != 2 or argv[0] not in ("has", "in", "out", "product", "here", "terminal"):
+        sys.stderr.write("usage: login-flow.py has|in|out|product|here|terminal AGENT\n")
         return 2
     a = flows().get(argv[1])
     if not a:
         return 1
     if argv[0] == "has":
         return 0
+    if argv[0] == "product":
+        print(a.get("product") or a.get("name") or argv[1])
+        return 0
+    words = [str(w) for w in a.get("login") or []]
+    if argv[0] == "here":
+        return 0 if words and shutil.which(words[0]) else 1
+    if argv[0] == "terminal":
+        # For a person at this machine's own terminal: the program asks and
+        # they answer, with nothing of it read here.
+        if not words:
+            return 1
+        try:
+            return subprocess.run(words, check=False).returncode
+        except OSError as e:
+            sys.stderr.write(f"{words[0]}: {e}\n")
+            return 1
     return sign_in(argv[1], a) if argv[0] == "in" else sign_out(argv[1], a)
 
 

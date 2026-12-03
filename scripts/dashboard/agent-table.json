@@ -3,7 +3,8 @@
     "The coding agents AerieOS ships, one row each, in the words a pack's manifest says its own agent (docs/tool-packs.md): agents.py reads them into its table, and a row's install recipe and its maker's notes are agent-recipes.json's, by the same id.",
     "The first row is the one a record that names no agent is read as. A key that starts with // is a note for whoever reads this file, and nothing reads it.",
     "session_word is what a record stores for a change a session made, whichever agent ran it: it is on disk in every notebook, so it never changes, and the agent that made a record is named beside it (agent).",
-    "log is the shape of the conversation log an agent's program writes, which is how its conversations are read back: messages (a line a message, its content in blocks), rollout (response items), events (typed events with their data), acp (session updates, a message streamed in chunks), export (a line holding the whole conversation's messages and parts)."
+    "log is the shape of the conversation log an agent's program writes, which is how its conversations are read back: messages (a line a message, its content in blocks), rollout (response items), events (typed events with their data), acp (session updates, a message streamed in chunks), export (a line holding the whole conversation's messages and parts).",
+    "mcp is where an agent keeps the MCP servers an account set it up with, read by name only for the Profile page: a JSON file and the key they are under, or a TOML file and the table they are tables of. plugins is the same for the plugins an account installed: the file that lists them and the setting that says which are on."
   ],
   "session_word": "claude",
   "agents": [
@@ -78,6 +79,17 @@
         "plugins": true,
         "extras": "Changed with /plugin and /mcp in a Claude session, for you alone."
       },
+      "mcp": {
+        "file": ".claude.json",
+        "key": "mcpServers"
+      },
+      "plugins": {
+        "installed": ".claude/plugins/installed_plugins.json",
+        "enabled": {
+          "file": ".claude/settings.json",
+          "key": "enabledPlugins"
+        }
+      },
       "model_from": "space",
       "state_from": "title",
       "log": "messages",
@@ -130,7 +142,9 @@
             "status",
             "--json"
           ],
-          "out_squeezed": "\"loggedIn\":false"
+          "out_squeezed": "\"loggedIn\":false",
+          "here": true,
+          "plan": "subscriptionType"
         },
         "resume": {
           "args": [
@@ -241,6 +255,10 @@
       ],
       "page": {
         "guards": "the same guards through Codex's own hooks (before a tool, a prompt, the stop, its permission prompt and after a summary), but for the code map's hint before a search, which it has no tool for"
+      },
+      "mcp": {
+        "file": ".codex/config.toml",
+        "table": "mcp_servers"
       },
       "log": "rollout",
       "hooks": {
@@ -412,6 +430,10 @@
       ],
       "page": {
         "guards": "the same guards through Copilot's own hooks (before a tool, a prompt, the stop and its permission prompt), but for the house rules' recall after a summary, which it has no hook for, and the code map's hint"
+      },
+      "mcp": {
+        "file": ".copilot/mcp-config.json",
+        "key": "mcpServers"
       },
       "log": "events",
       "hooks": {

@@ -270,47 +270,51 @@ def signins():
 
 def mcp_of(home):
     """The MCP servers each coding agent of this account's is set up with
-    here, by name only: a server's settings can carry its own
-    keys, and nothing here reads them. Claude Code's from ~/.claude.json,
-    Codex's from its config.toml ([mcp_servers.NAME]), Copilot's from its
-    mcp-config.json. {agent: [names]}, an agent with none left out."""
+    here, by name only: a server's settings can carry its own keys, and
+    nothing here reads them. Each agent's from the file its row names (mcp):
+    a JSON file and the key its servers are under, or a TOML file and the
+    table they are tables of. {agent: [names]}, an agent with none left
+    out."""
     out = {}
-    try:
-        with open(os.path.join(home, ".claude.json")) as f:
-            got = (json.load(f) or {}).get("mcpServers")
-        if isinstance(got, dict) and got:
-            out["claude"] = sorted(str(k)[:80] for k in got)[:32]
-    except (OSError, ValueError, AttributeError):
-        pass
-    try:
-        with open(os.path.join(home, ".codex", "config.toml")) as f:
-            names = sorted({m.group(1).strip('"')[:80] for m in re.finditer(r'^\[mcp_servers\.("?[^\]."]+"?)\]', f.read(), re.M)})
+    for agent in agentids.SHIPPED:
+        m = agentids.row(agent).get("mcp")
+        if not (isinstance(m, dict) and m.get("file")):
+            continue
+        try:
+            with open(os.path.join(home, str(m["file"])), encoding="utf-8") as f:
+                text = f.read()
+            if m.get("table"):
+                names = {t.group(1).strip('"') for t in re.finditer(r"^\[" + re.escape(str(m["table"])) + r'\.("?[^\]."]+"?)\]', text, re.M)}
+            else:
+                got = (_jsonc(text)[1] or {}).get(str(m.get("key") or ""))
+                names = set(got) if isinstance(got, dict) else set()
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
         if names:
-            out["codex"] = names[:32]
-    except OSError:
-        pass
-    try:
-        with open(os.path.join(home, ".copilot", "mcp-config.json"), encoding="utf-8") as f:
-            got = (_jsonc(f.read())[1] or {}).get("mcpServers")
-        if isinstance(got, dict) and got:
-            out["copilot"] = sorted(str(k)[:80] for k in got)[:32]
-    except (OSError, ValueError, AttributeError):
-        pass
+            out[agent] = sorted(str(k)[:80] for k in names)[:32]
     return out
 
 
-def plugins_of(home):
-    """The Claude Code plugins this account installed here: what `claude
-    plugin list --json` prints, read from the same two files it reads, so a
-    person's plugins can be seen on their Profile and in aerie diag. Only the
-    names, versions and scope: a plugin's settings can hold its own secrets,
-    and nothing here reads them. None when the account never installed one."""
-    try:
-        got = json.load(open(os.path.join(home, ".claude", "plugins", "installed_plugins.json")))
-    except (OSError, ValueError):
+def plugins_of(home, agent):
+    """The plugins this account installed for an agent here, from the two
+    files its row names (plugins: the list of what is installed, and the
+    setting that says which are on), so a person's plugins can be seen on
+    their Profile and in aerie diag. Only the names, versions and scope: a
+    plugin's settings can hold its own secrets, and nothing here reads
+    them. None when the agent keeps none or the account never installed
+    one."""
+    said = agentids.row(agent).get("plugins")
+    if not (isinstance(said, dict) and said.get("installed")):
         return None
     try:
-        on = json.load(open(os.path.join(home, ".claude", "settings.json"))).get("enabledPlugins") or {}
+        with open(os.path.join(home, str(said["installed"])), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return None
+    enabled = said.get("enabled") if isinstance(said.get("enabled"), dict) else {}
+    try:
+        with open(os.path.join(home, str(enabled.get("file") or "")), encoding="utf-8") as f:
+            on = json.load(f).get(str(enabled.get("key") or "")) or {}
     except (OSError, ValueError, AttributeError):
         on = {}
     rows = []
@@ -346,11 +350,12 @@ def main():
             continue
         home = os.path.join(root, name)
         got = {k: who_of(home, k, a) for k, a in all_.items()}
-        # Claude's is the row's own address, as it was before the others had
-        # one; the rest are under `agents`.
-        email = str((got.pop("claude", None) or {}).get("email") or "")
+        # The first agent's is the row's own address and plugins, as they
+        # were before the others had a sign-in; the rest are under `agents`.
+        first = agentids.SHIPPED[0] if agentids.SHIPPED else ""
+        email = str((got.pop(first, None) or {}).get("email") or "")
         agents = {k: v for k, v in got.items() if v}
-        out.append({"uid": name, "email": email, "plugins": plugins_of(home), "agents": agents, "mcp": mcp_of(home)})
+        out.append({"uid": name, "email": email, "plugins": plugins_of(home, first), "agents": agents, "mcp": mcp_of(home)})
     print(json.dumps(out))
 
 

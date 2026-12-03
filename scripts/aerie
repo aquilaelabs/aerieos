@@ -1096,7 +1096,7 @@ cmd_projects() {
 claude_login_check() {
     on_node || return 0
     [ -n "${BB_TOKEN:-}" ] || return 0
-    api_py --auth "$(bb_auth_header)" login-check.py "${1:-}" "${2:-claude}" || true
+    api_py --auth "$(bb_auth_header)" login-check.py "${1:-}" "${2:-}" || true
 }
 
 cmd_login() {
@@ -1133,7 +1133,9 @@ cmd_login() {
     # The grant STAYS HERE. What goes up is which account this machine is
     # now signed in as, so its row can name it.
     if [ "${1:-}" = --flow ] || [ "${1:-}" = --out ]; then
-        local uid="${BB_ACCOUNT_UID:-}" base="${BUILDER_HOME:-$HOME}" ag=claude
+        local uid="${BB_ACCOUNT_UID:-}" base="${BUILDER_HOME:-$HOME}" ag first
+        first="$(first_agent)"
+        ag="$first"
         # The pinned copies are the agent's own folders; BB_CLAUDE_PINNED and
         # BB_AGENTS_PINNED are for the suite, which runs on a machine that
         # may carry a real one.
@@ -1146,7 +1148,7 @@ cmd_login() {
             HOME="$(user_home "$uid")" && export HOME
         elif [ "$1" = --out ]; then
             die "a sign-out names the account it is for"
-        elif [ "$ag" != claude ]; then
+        elif [ "$ag" != "$first" ]; then
             die "a sign-in names the account it is for"
         fi
         # The program from where a SESSION finds it (the agent's session
@@ -1165,33 +1167,31 @@ cmd_login() {
             python3 "$BB_LIB/login-flow.py" out "$ag" || die "the sign-out did not complete"
         fi
         # ...and said to the controller at once.
-        if [ "$ag" = claude ]; then claude_login_check --loud || true; else claude_login_check --loud "$ag" || true; fi
+        claude_login_check --loud "$ag" || true
         return 0
     fi
+    # With no flag this is the first agent's own sign-in, in this terminal:
+    # the command its row says signs it in, with the person answering it.
+    local ag product
+    ag="$(first_agent)"
+    product="$(python3 "$BB_LIB/login-flow.py" product "$ag" 2>/dev/null)" || product="${ag:-a coding agent}"
+    # On the controller there is nothing to run: an agent is installed
+    # where sessions are, which is a node. Sign in on a node's row
+    # starts the flow there and takes the code back; this says the same.
+    python3 "$BB_LIB/login-flow.py" here "$ag" 2>/dev/null \
+        || die "this machine carries no ${product}: a sign-in runs on a node, from Sign in on ${product}'s row of the Installed page with that node picked, or by running this on the node itself"
     # ON A NODE the flow below runs in this terminal: this machine signs
     # itself in and keeps the grant it alone refreshes.
     if on_node; then
-        # Signed in already: said to the controller, so this node's row
-        # reads it, and nothing else to do.
-        [ "$(claude auth status --json 2>/dev/null \
-             | tr -d ' ' | sed -n 's/.*"loggedIn":\([a-z]*\).*/\1/p')" != true ] \
-            || { claude_login_check --loud || true; return 0; }
+        # Signed in already, by its row's own check: said to the
+        # controller, so this node's row reads it, and nothing else to do.
+        if python3 "$BB_SCRIPTS/dashboard/bb-agent-hook" --signed-in "$ag" 2>/dev/null; then
+            claude_login_check --loud || true
+            return 0
+        fi
         log "sign in here: this machine keeps its own login, and no other machine's travels"
     fi
-    # And on the controller there is nothing to run: Claude Code is installed
-    # where sessions are, which is a node. Sign in on a node's row
-    # starts the flow there and takes the code back; this says the same.
-    command -v claude >/dev/null 2>&1 \
-        || die "this machine carries no Claude Code: a sign-in runs on a node, from Sign in on Claude Code's row of the Installed page with that node picked, or by running this on the node itself"
-    # `claude auth login` is the flow built for this and does not leave a
-    # session behind afterwards. The older path (start a session and use its
-    # slash command) is the fallback for an image whose claude predates the
-    # subcommand, which is exactly the case a first-time setup can be in.
-    if claude auth --help >/dev/null 2>&1; then
-        claude auth login
-    else
-        claude /login || claude
-    fi
+    python3 "$BB_LIB/login-flow.py" terminal "$ag" || true
     # ...and tell the controller who this machine is now signed in as, which
     # is what makes its row name it. Only --flow did this, so signing in
     # from a terminal left the row stale until a hook or the agent's own
