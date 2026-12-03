@@ -48,7 +48,11 @@ class PackAgent(unittest.TestCase):
 
     def test_listed_under_its_name_once_its_pack_brings_it_and_read_by_its_log_s_shape(self):
         self.assertEqual(transcripts.mine("u_00000001", ["web"]), [], "no such agent here: its folder is nobody's")
-        self.packs.append(("dunlin", "Dunlin", DUNLIN))
+        # A pack written before a pack could say its log's shape: passed over, as it was.
+        self.packs.append(("dunlin", "Dunlin", {k: v for k, v in DUNLIN.items() if k != "log"}))
+        agents.retable()
+        self.assertEqual(transcripts.mine("u_00000001", ["web"]), [])
+        self.packs[:] = [("dunlin", "Dunlin", DUNLIN)]
         agents.retable()
         self.assertIn("dunlin", transcripts.others())
         rows = transcripts.mine("u_00000001", ["web"])

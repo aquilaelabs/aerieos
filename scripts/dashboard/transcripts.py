@@ -296,10 +296,13 @@ OWN_AGENT = agents.default().id
 
 
 def others():
-    """Every other agent a session may run, a pack's agent as a shipped
-    one: read at each use, since a pack is added and removed while this
-    runs."""
-    return tuple(a.id for a in agents.live() if a.id != OWN_AGENT)
+    """Every other agent whose conversations are read here: the shipped
+    ones, and a pack's agent whose manifest says the shape of log its
+    program writes (agent.log, pack format 6). One that does not say is
+    passed over, as every pack's agent was: a log nothing here can read is
+    not listed as a conversation with nothing in it. Read at each use,
+    since a pack is added and removed while this runs."""
+    return tuple(a.id for a in agents.live() if a.id != OWN_AGENT and (not a.pack or a.pack.get("log")))
 # Who a turn is by, in turns()'s shape, when it is the agent's, whichever
 # agent: the word a record stores for a session (agents.SESSION_WORD).
 AGENT = agents.SESSION_WORD
