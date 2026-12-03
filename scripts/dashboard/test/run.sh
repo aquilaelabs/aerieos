@@ -1086,8 +1086,10 @@ cp "$HERE/catalog-apps.json" "$S/state/sideapps.json"
 # ago and holding nothing, and no catalog asked over the network (the seam
 # BB_CATALOG_OFFLINE below). A run's result then never moves with what the
 # real catalog holds that day; a suite that wants an entry writes this file
-# with it, as the Library keeps what it last read.
-printf '{"fetched_at": %s, "generated": "%s", "packs": []}\n' "$(date +%s)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$S/state/catalog-index.json"
+# with it, as the Library keeps what it last read. It says the address it
+# is the default's, as a kept index does, so a suite that names another
+# catalog reads that one's and never this.
+printf '{"url": "https://aerieos.org/cgi-bin/at/catalog/", "fetched_at": %s, "generated": "%s", "packs": []}\n' "$(date +%s)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$S/state/catalog-index.json"
 # alpha may push, on the deploy key its remote uses. Stated here rather than
 # left to a migration: the one-off that used to grant this on first boot went
 # at 0.5.0, and a fixture that leans on a migration is a fixture that breaks
