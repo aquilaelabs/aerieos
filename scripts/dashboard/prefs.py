@@ -776,10 +776,13 @@ def all_projects(workspace=None):
 
 def _agent_default(rec):
     """The coding agent a project's Start names: a live agent's id it does
-    not switch off, Claude's when it names none (or one it switched off)."""
+    not switch off; when it names none (or one it switched off), the first
+    of the table's it leaves on."""
     a = agents.get(rec.get("agent_default"))
     off = _agents_off(rec)
-    return a.id if a and a.live and a.id not in off else agents.default().id
+    if a and a.live and a.id not in off:
+        return a.id
+    return next((x.id for x in agents.live() if x.id not in off), agents.default().id)
 
 
 # A person's sessions of one agent on one project at once, unless
@@ -796,10 +799,15 @@ def _agent_slots(rec):
 
 def _agents_off(rec):
     """The coding agents switched off for a project, as stored: ids of the
-    agent table's other than Claude's, which a project always runs."""
+    agent table's, in its order. One agent stays on: a list that would
+    leave no live agent is read with the table's first live one left out
+    of it."""
     got = rec.get("agents_off") if isinstance(rec.get("agents_off"), list) else []
-    ids = [a.id for a in agents.rows() if a.id != agents.default().id]
-    return [i for i in ids if i in {str(x) for x in got}]
+    off = [a.id for a in agents.rows() if a.id in {str(x) for x in got}]
+    live = [a.id for a in agents.live()]
+    if live and all(i in off for i in live):
+        off.remove(live[0])
+    return off
 
 
 def _toolchain_names(rec, key):
@@ -1097,9 +1105,11 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 cur["nodes"] = [cur["node"]] + cur["nodes"]
         if agents_off is not None:
             got = agents_off if isinstance(agents_off, list) else [x for x in str(agents_off).split(",") if x]
-            bad = [x for x in got if x not in {a.id for a in agents.rows() if a.id != agents.default().id}]
+            bad = [x for x in got if x not in {a.id for a in agents.rows()}]
             if bad:
-                return {"error": f"agents_off names coding agents other than Claude's, not {', '.join(map(str, bad))}"}
+                return {"error": f"agents_off names coding agents, not {', '.join(map(str, bad))}"}
+            if all(a.id in got for a in agents.live()):
+                return {"error": f"one coding agent stays on for {project}: leave at least one ticked"}
             cur["agents_off"] = _agents_off({"agents_off": got})
         if agent_default is not None:
             a = agents.get(str(agent_default or agents.default().id))
@@ -1118,7 +1128,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             cur["agent_slots"] = n
         # An agent switched off is no longer the one Start opens.
         if cur.get("agent_default") in cur["agents_off"]:
-            cur["agent_default"] = agents.default().id
+            cur["agent_default"] = _agent_default({"agents_off": cur["agents_off"]})
         for key, val in (("tc_off", tc_off), ("packs_on", packs_on)):
             if val is not None:
                 got = val if isinstance(val, list) else str(val).split(",")

@@ -63,12 +63,22 @@ class Gpu(unittest.TestCase):
         self.assertIn("error", prefs.set_prefs("alpha", gpu="maybe"))
 
     def test_coding_agents_are_allowed_until_switched_off(self):
-        # Every live agent beside Claude may run until the project
-        # says otherwise; Claude is not one to switch off.
+        # Every live agent may run until the project says otherwise, the
+        # table's first as any other; one always stays on.
         self.assertEqual((prefs.get("alpha") or {}).get("agents_off", []), [])
         self.assertNotIn("error", prefs.set_prefs("alpha", agents_off="copilot,codex"))
         self.assertEqual(prefs.get("alpha")["agents_off"], ["codex", "copilot"])
-        self.assertIn("error", prefs.set_prefs("alpha", agents_off=["claude"]))
+        self.assertIn("error", prefs.set_prefs("alpha", agents_off=["nobody"]))
+        first = prefs.agents.default().id
+        self.assertNotIn("error", prefs.set_prefs("alpha", agents_off=[first]))
+        self.assertEqual(prefs.get("alpha")["agents_off"], [first])
+        self.assertNotEqual(prefs.get("alpha")["agent_default"], first, "Start opens the first agent left on")
+        self.assertIn(prefs.get("alpha")["agent_default"], [a.id for a in prefs.agents.live()])
+        every = [a.id for a in prefs.agents.live()]
+        self.assertIn("stays on", prefs.set_prefs("alpha", agents_off=every)["error"])
+        self.assertEqual(prefs.get("alpha")["agents_off"], [first], "a refused save changes nothing")
+        # A record that names them all, however it came to, is read with one left on.
+        self.assertEqual(prefs._agents_off({"agents_off": every}), every[1:])
         prefs.set_prefs("alpha", agents_off="")
         self.assertEqual((prefs.get("alpha") or {}).get("agents_off", []), [])
 

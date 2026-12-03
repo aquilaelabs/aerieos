@@ -109,8 +109,9 @@ While one of yours runs, the button reads **Manage agent**.
   only a word on that agent's list. Nothing is saved for the next start.
   Grok runs its own default model: no list of its is kept yet.
 - **Which agents a space allows.** Its settings' Agents may section has
-  Coding agents, a tick for each agent beside Claude; one left unticked is
-  not offered there and its terminal refuses. Claude always may.
+  Coding agents, a tick for each agent; one left unticked is not offered
+  there and its terminal refuses. One always stays on: the last one ticked
+  is held, and Start opens the first left on when the one it named is off.
 - **Who may.** A role's Terminal area covers every agent alike: an account
   that may start a Claude session on a space may start any agent the
   space allows, and one that may not is offered none, the server refusing

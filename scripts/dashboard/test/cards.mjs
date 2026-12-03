@@ -2030,8 +2030,25 @@ await page.click('#rnInviteOnly');
 // push line of its own: Permissions' Pushing shows and sets that.
 const gp = await page.evaluate(() => ({ push: !!document.getElementById('rnGitPolField'),
   guards: document.getElementById('rnAgentGuards')?.closest('details')?.open, label: document.getElementById('rnAgents')?.closest('.fgroup')?.querySelector('.fgrouphead')?.textContent }));
-ok(!gp.push && gp.guards === false && /Claude, which always may/.test(gp.label || ''),
-   `Agents may: no push line, the guards folded, and Claude's place said beside the list (${JSON.stringify(gp)})`);
+ok(!gp.push && gp.guards === false && /One always stays on/.test(gp.label || ''),
+   `Agents may: no push line, the guards folded, and the one rule of the list said beside it (${JSON.stringify(gp)})`);
+// Every agent has a tick, the table's first as any other, and the last one
+// ticked is held with the reason on its row; Start opens one left on.
+{
+  const boxes = () => page.$$eval('#rnAgents input', xs => xs.map(i => ({ id: i.value, on: i.checked, dead: i.disabled, says: i.closest('.lrow').querySelector('.lsub')?.textContent || '' })));
+  const was = await boxes();
+  const all = await page.evaluate(() => agentsLive().map(a => a.id));
+  ok(was.map(b => b.id).join() === all.join() && was.every(b => b.on && !b.dead),
+     `the list holds every agent, each ticked and free (${was.map(b => b.id).join()})`);
+  for (const b of was.slice(0, -1)) await page.click(`#rnAgents input[value="${b.id}"]`);
+  const one = await boxes(), last = one.at(-1);
+  ok(one.slice(0, -1).every(b => !b.on && !b.dead) && last.on && last.dead && /one agent stays on/.test(last.says)
+     && await page.$eval('#rnAgentDefault', e => [...e.options].map(o => o.value).join()) === last.id,
+     `...and with the rest unticked the last is held, saying one agent stays on, and is what Start opens (${JSON.stringify(last)})`);
+  await page.click(`#rnAgents input[value="${was[1].id}"]`);
+  const two = await boxes();
+  ok(!two.at(-1).dead && !/stays on/.test(two.at(-1).says), '...and is free again once another is ticked');
+}
 await page.click('#rnCancel');
 
 // Its Android signing keys are a view of the notebook's own, Signing,

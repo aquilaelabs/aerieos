@@ -556,8 +556,7 @@ function rnFillAgents(off = rnPrefWas.agents_off, dflt = rnPrefWas.agent_default
   const box = $("rnAgents");
   if (!box) return;
   const was = new Set(String(off || "").split(",").filter(Boolean));
-  drawHTML(box, agentsLive().filter(a => a !== agentFirst())
-    .map(a => lrow(a.id, a.name, a.product, !was.has(a.id))).join(""));
+  drawHTML(box, agentsLive().map(a => lrow(a.id, a.name, a.product, !was.has(a.id))).join(""));
   // Which guards hold for which agent, said rather than implied.
   const g = $("rnAgentGuards");
   if (g) drawHTML(g, agentsLive().map(a => `<div><b>${esc(a.name)}</b>: ${esc(AGENT_GUARDS[a.id] || "")}</div>`).join(""));
@@ -566,9 +565,19 @@ function rnFillAgents(off = rnPrefWas.agents_off, dflt = rnPrefWas.agent_default
   const offer = () => {
     const off2 = new Set([...box.querySelectorAll("input:not(:checked)")].map(i => i.value));
     const cur = sel.value || dflt || agentFirst()?.id;
-    drawHTML(sel, agentsLive().filter(a => !off2.has(a.id))
-      .map(a => `<option value="${esc(a.id)}"${a.id === cur ? " selected" : ""}>${esc(a.name)}</option>`).join(""));
-    if (!sel.value) sel.value = agentFirst()?.id || "";
+    const on = agentsLive().filter(a => !off2.has(a.id));
+    drawHTML(sel, on.map(a => `<option value="${esc(a.id)}"${a.id === cur ? " selected" : ""}>${esc(a.name)}</option>`).join(""));
+    if (!sel.value) sel.value = on[0]?.id || "";
+    // One agent stays on: the last one ticked is held, and its row says so.
+    const ticked = [...box.querySelectorAll("input:checked")];
+    box.querySelectorAll("input").forEach(i => {
+      const held = ticked.length === 1 && i === ticked[0];
+      if (!i.dataset.rnlock) i.disabled = held;
+      const sub = i.closest(".lrow").querySelector(".lsub");
+      if (!sub) return;
+      sub.dataset.was ??= sub.textContent;
+      sub.textContent = held ? `${sub.dataset.was} · one agent stays on` : sub.dataset.was;
+    });
   };
   if (sel){ sel.value = ""; offer(); box.querySelectorAll("input").forEach(i => i.addEventListener("change", offer)); }
   // Drawn again on a revert, after rnLockSettings ran: held the same way.
@@ -882,8 +891,8 @@ function rnDrawForms(){
       // may run here at once, each its own tree and branch; and how
       // each is guarded, reference rather than a setting, folded. The space's
       // own, lent dead to a repository's view (RN_SPACE_PARTS).
-      {head: "Coding agents", says: "Besides Claude, which always may: one left unticked does not start here.", attrs: `id="rnAgentsField"`, fields: [
-        `<div class="fcell fwide"><div class="lbox" id="rnAgents" role="group" aria-label="the coding agents besides Claude that may start here"></div></div>`,
+      {head: "Coding agents", says: "One left unticked does not start here. One always stays on.", attrs: `id="rnAgentsField"`, fields: [
+        `<div class="fcell fwide"><div class="lbox" id="rnAgents" role="group" aria-label="the coding agents that may start here"></div></div>`,
         formField("rnAgentDefault", "Start opens", `<select id="rnAgentDefault"></select>`, {hint: "the agent the space's Start agent button opens"}),
         formField("rnAgentSlots", "Sessions of one agent, each person", `<select id="rnAgentSlots">${optionList([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [String(n), String(n)]), "3")}</select>`,
           {hint: "how many a person may run here at once, each in a worktree of its own"}),
