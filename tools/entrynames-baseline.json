@@ -1,13 +1,9 @@
 {
  "nodes/bb-session": 1,
  "scripts/aerie": 2,
- "scripts/agent/aerieos_agent/base.py": 28,
- "scripts/agent/aerieos_agent/census.py": 3,
  "scripts/agent/aerieos_agent/claudesync.py": 1,
  "scripts/agent/aerieos_agent/gpu.py": 1,
- "scripts/agent/aerieos_agent/jobs.py": 3,
  "scripts/agent/aerieos_agent/keyops.py": 3,
- "scripts/agent/aerieos_agent/sessions.py": 1,
  "scripts/agent/aerieos_agent/stores.py": 23,
  "scripts/agent/aerieos_agent/toolchains.py": 7,
  "scripts/agent/aerieos_agent/work.py": 1,
