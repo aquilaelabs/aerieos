@@ -911,6 +911,7 @@ on its Details what that install leaves out.
 | 5.3 | A tool that cannot run from a network share saying so in a sentence (`install.local_disk`, a shipped row's `source.local_disk`): a node whose toolchain store is a share keeps it on its own disk, mounted at its place in the store. | Takes the entry and leaves the sentence out: the tool installs into the store, share or not. | the releases after 0.9.0-dev.6168 |
 | 5.4 | A coding agent that cannot be told which `aerie` verbs need no asking saying why in a sentence (`agent.allow.says` beside `how` `none`): its page on Installed shows the sentence, so an agent left asking is explained there and not in AerieOS's own code. | Takes the entry and leaves the sentence out: the agent asks, with no word of why. | the releases after 0.9.0-dev.6752 |
 | 5.5 | What an entry is said in one word (`kind`: `agent`, `toolchain`, `pack`, `service` or `app`), which the Library's shelves, Update, the bell and Installed read in place of working it out from how the entry was delivered. What each version an entry has served changed, kept beside its manifest (`history.json`) and shown when a person updates, with where its maker's notes for a version are (`notes`). | Takes the entry and leaves these out: a pack that says `toolchain` is filed with the tool packs, and an update shows no notes. | the releases after 0.9.0-dev.6752 |
+| 6.5 | A coding agent that says how it is launched in the words AerieOS's own agents are said in ([Everything a shipped agent says](#everything-a-shipped-agent-says): `agent.launch`, with `efforts`, `model_from`, `state_from`, `log`, `page`, `mcp` and where its hooks file lives), and a toolchain somebody packs (`"kind": "toolchain"`) that names no verb. | Hides the entry: needs the AerieOS that reads format 6. An official agent's entry keeps its format 5 pin for the releases that read only that. | the releases after 0.9.0-dev.6752 |
 
 ### What an entry is
 
@@ -1016,7 +1017,11 @@ AerieOS carries. These are the format's primitives:
 | A Docker app's blanks before format 4 | `${PORT}`, `${DATA}`, `${MEDIA}`, `${PUID}`, `${PGID}`, `${TZ}` |
 | AerieOS's own fields of a Docker app, and the kinds of its own | `${PUID}`, `${PGID}`, `${TZ}`, `${PORT}`; `folder`, `port`, `text`, `secret`, `choice`, `switch`, `router` |
 | The network a Docker app runs on | `host` |
-| How an agent takes the briefing | `flag-text`, `flag-file`, `env-file`, `hook`, `none` |
+| How an agent takes the briefing | `flag-text`, `flag-file`, `env-file`, `hook`, `none`; in `launch` also `arg-json`, `dir-env` |
+| What a `launch` word may hold | `{project}`, `{model}`, `{effort}`, `{json}`, `{id}`, `{file}`, `{dir}`, `{tdir}`, `{router_key}`, `{date}`, `{stamp}`, `{session}` |
+| Where an agent's models are read, and its state | `list`, `router`; `hooks`, `title` |
+| The shape of an agent's conversation log | `messages`, `rollout`, `events`, `acp`, `export` |
+| How an agent's trust-this-folder question is answered | `toml-table`, `json-list` |
 | A named hooks file shape and payload | `grouped`, `flat`; `snake`, `camel` |
 | AerieOS's events an agent's own are named for | `pre`, `prompt`, `stop`, `recall`, `asking`, `start` |
 | What an agent is answered | `refuse`, `pass`, `say`, `approve` |
@@ -1026,12 +1031,58 @@ AerieOS carries. These are the format's primitives:
 | How it is told what needs no asking | `settings`, `flag`, `rules-file`, `hook`, `none` |
 | An official toolchain's source, its version resolver and how its download is checked | `tarball`, `script`, `git`, `command`, `sdkmanager`; `approximate`, `android-repo`, `command-urls`, `zig-index`, `url-matches`, `text`, `node-index`, `github-release`, `match`, `git-tag`, `git-branch`; `json`, `go-json`, `none`, `file`, `github-asset`, `zsync`, `zig-index`, `android-repo`, `signature`, `pin` |
 | A package manager a lock is resolved by | `pip`, `npm` |
-| An official service's kind | `router` |
+| An official service's kind | `router`, `nginx`, `scanners`, `k3s` |
 
 A new primitive is a new format number, never a change to an old one: the
 words above mean what they mean for good. When something cannot be said
 with them, the answer is a new word in the next number, and every manifest
 already written stays as it is.
+
+### What is fixed, and how the format grows
+
+What a manifest already says keeps its meaning. These do not change at any
+later number:
+
+- **A key's name and what it means**, at the top of a manifest and inside
+  every object this page describes, and each primitive's words above.
+- **The five kinds** an entry is one of.
+- **The two numbers** and what moves each.
+- **The files' names and the index's shape**: a pack's manifest, a Docker
+  app's manifest with its compose file, an entry's history beside it; the
+  index's `version`, `generated`, `formats` and `packs`, an entry's own
+  keys, and its `older` pins.
+- **The signature**: Ed25519 over the index's bytes, in `index.sig`, checked
+  against the key an AerieOS release ships. A release ships two lines at
+  most, the key and its spare, so a key is replaced by a release that ships
+  the new one beside the old, and no install is cut off between them.
+
+It grows in three ways, each chosen so that nothing already written has to
+change:
+
+| What is added | The number that moves | An AerieOS from before it |
+|---|---|---|
+| A key at the top of a manifest, or in an object that takes keys freely | The second (framework) | Passes the key over and takes the entry. |
+| A key inside an object read whole: a download, a pin, a lock, an agent's `install`, a sign-in's `flow`, an agent's `launch` and the objects in it | The first (format) | Hides the entry and says which AerieOS it needs. |
+| A primitive: a new word in one of the lists above | The first (format) | Hides the entry and says which AerieOS it needs. |
+
+The second row is why some objects refuse a key they do not know while the
+top of a manifest passes one over: half a download's hold, half a sign-in
+or half a launch read would do the wrong thing in silence, so those are
+read whole or not at all.
+
+A key at the top that an AerieOS does not read is never an error, and
+**Look** names it before the pack is added (Not read by this AerieOS), so
+a misspelt key is seen and not lost. A key that starts with `x-` is the
+maker's own: it is never read, never named, and no later format will give
+it a meaning, so notes for your own tools can live in a manifest for good.
+
+**Retiring a key.** A key is marked deprecated in this page and by the
+catalog's check for at least one AerieOS release before any release stops
+reading it, and what replaces it is said beside the mark. A manifest
+already in the catalog is not touched for it: its entry keeps the pin of
+the manifest as it was for every release that still reads it
+([An entry's older pins](#an-entrys-older-pins)), and moves when its maker
+writes the newer form.
 
 A toolchain AerieOS ships is a row of its own table and an official pack
 in the catalog, written from that row. Most of a row is other people's

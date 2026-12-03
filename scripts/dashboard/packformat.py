@@ -110,6 +110,26 @@ FORMATS = {
 }
 
 
+# The keys a manifest carries at its top that this build reads. A key that
+# is not one of these is passed over, never refused: that is how the
+# framework's second number adds one that an earlier AerieOS leaves out.
+# So that a misspelt key is not passed over in silence, a manifest's check
+# names the ones it did not read (unread); and so that a maker can keep
+# notes of their own in a manifest for good, a key that starts with `x-` is
+# theirs: never read, never named, and never a key a later format takes.
+TOP_KEYS = frozenset(("name", "label", "about", "format", "framework", "tier", "kind", "platforms", "terms", "maker", "credits",
+                      "touches", "works_with", "install", "layout", "system", "verbs", "guidance", "icon", "config", "notes",
+                      "agent", "shipped", "service", "images"))
+OWN_PREFIX = "x-"
+
+
+def unread(doc):
+    """The top-level keys of a manifest this build does not read, in the
+    order they are written: a key of a later version of the framework, or a
+    slip of the hand. Not a maker's own (x-...), which are nobody's to read."""
+    return [str(k) for k in doc if isinstance(k, str) and k not in TOP_KEYS and not k.startswith(OWN_PREFIX)] if isinstance(doc, dict) else []
+
+
 # Who stands behind a catalog entry, as the signed index says it (`tier`)
 # and as a person reads it (Packaged by Aerie,
 # Verified and Vetted, in place of official and vetted, which did not say

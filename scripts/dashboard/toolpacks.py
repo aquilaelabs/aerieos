@@ -888,6 +888,10 @@ def validate(m, shipped=(), official=False):
     out: dict = {"name": name, "tier": tier, "format": fmt,
            "label": str(m.get("label") or name)[:80],
            "about": str(m.get("about") or "")[:400]}
+    # What it says at its top that this build does not read, for whoever is
+    # looking at it before adding it: passed over, and said.
+    if packformat.unread(m):
+        out["unread"] = packformat.unread(m)[:12]
     if official and isinstance(m.get("shipped"), dict):
         out["shipped"] = m["shipped"]
         # What its recipe says of its downloads (a pin, declared downloads,

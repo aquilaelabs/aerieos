@@ -73,6 +73,27 @@ class Kept(unittest.TestCase):
                 self.assertFalse(seen.get("error"), (p.name, seen))
 
 
+class Unread(unittest.TestCase):
+    """A key at a manifest's top that this build does not read is passed
+    over, which is how the second number grows, and named for whoever is
+    looking, so a misspelt key is seen; a maker's own (x-...) is nobody's."""
+
+    def test_no_kept_or_shipped_manifest_carries_a_key_nothing_reads(self):
+        for n in range(1, packformat.FORMAT + 1):
+            for p in kept(n):
+                self.assertEqual(packformat.unread(json.loads(p.read_text())), [], p.name)
+        for p in sorted((Path(__file__).resolve().parents[3] / "packs").glob("*/*/bbtool.json")):
+            self.assertEqual(packformat.unread(json.loads(p.read_text())), [], str(p))
+
+    def test_a_key_it_does_not_read_is_said_and_never_refused(self):
+        m = json.loads(kept(packformat.FORMAT)[0].read_text())
+        got, errors = toolpacks.validate({**m, "verbz": {}, "later_word": 1, "x-notes": "the maker's own"}, official=m.get("tier") == "official")
+        self.assertEqual(errors, [])
+        self.assertEqual(got["unread"], ["verbz", "later_word"])
+        self.assertNotIn("unread", toolpacks.validate(m, official=m.get("tier") == "official")[0])
+        self.assertEqual(packformat.unread("not a manifest"), [])
+
+
 class Makers(unittest.TestCase):
     """Who a tool is by: a line a card draws, from a
     manifest, an index entry or a shipped row; said wrong it is nobody."""
