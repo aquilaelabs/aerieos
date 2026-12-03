@@ -28,7 +28,7 @@
 - A space's settings can switch off any coding agent, the first included, as long as one stays on: the last one ticked is held and says so, and Start opens the first agent left on. (2586f20)
 - No coding agent starts without its guards: where an agent's hooks or settings cannot be written its session is refused with the reason in its tab, where some agents used to start with a warning. (7e75154)
 - The phone app lists the coding agents the controller has, an agent a pack brings and a model list the catalog corrected included, and keeps no list of its own. (df2f3a3)
-- A tool pack's install steps run in a view of their own on a node the provisioner set up: the pack's own folder is the one place they write, the node's other tools are read-only to them, the job account's home, the workspace and AerieOS's state are out of sight, and they see no process but their own. The pack's receipt in the Library says whether its steps ran so, and the job says why where a node gives them no such view. (a000ab3)
+- A tool pack's install steps run in a view of their own on a node the provisioner set up: the pack's own folder is the one place they write, the node's other tools are read-only to them, the job account's home, the workspace and AerieOS's state are out of sight, and they see no process but their own. A node says which it does before anything is installed and Look repeats it for the node the page is on, the pack's receipt in the Library says whether its steps ran so, and the job says why where a node gives them no such view. (a000ab3)
 
 ### Fixed
 
