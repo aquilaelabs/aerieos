@@ -383,7 +383,7 @@ class SessionsMixin:
         # The pinned Claude Code ahead of the account's own bin (claude_update):
         # root-owned, so `claude update` typed in a session changes nothing
         # that runs here, and the auto-updater is off (bb-tty).
-        pinned = [CLAUDE_DIR] if os.access(os.path.join(CLAUDE_DIR, "claude"), os.X_OK) else []
+        pinned = [CLAUDE_DIR] if os.access(os.path.join(CLAUDE_DIR, CLAUDE_INSTALL.get("command") or ""), os.X_OK) else []
         # ...and each other coding agent's pinned copy the same way.
         pinned += [os.path.join(AGENTS_DIR, s["id"]) for s in AGENT_INSTALLS.values()
                    if os.access(os.path.join(AGENTS_DIR, s["id"], s["command"]), os.X_OK)]

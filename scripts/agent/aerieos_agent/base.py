@@ -175,43 +175,47 @@ AGENTS_DIR = os.environ.get("BUILDERBOT_AGENTS_DIR", "/usr/local/lib/builderbot/
 # `aerie login --out` are run for. Claude's are the claude-login and
 # claude-logout of old, which name no agent.
 # How each shipped agent's sign-in is kept and whom it names, as the
-# controller's table says it (agents.py signin.flow: kept, who), copied
-# rather than imported since the agent carries no dashboard module;
+# controller's table says it (agents.py signin.flow: kept, who), read from
+# the rows this agent carries as data (agents.json, below);
 # unit/test_shipped_signin.py holds the two to each other. A pack's agent's
 # comes from its manifest the same way (pack_signins below), so the seal,
 # the watch and a seal's header read every agent's from data.
-SIGNINS = {
-    "claude": {"kept": ".claude/.credentials.json", "provider": "Anthropic",
-               "who": {"file": ".claude.json", "email": ["oauthAccount", "emailAddress"]}},
-    "codex": {"kept": ".codex/auth.json", "provider": "OpenAI",
-              "who": {"email": ["tokens", "id_token", "email"],
-                      "plan": ["tokens", "id_token", "https://api.openai.com/auth", "chatgpt_plan_type"],
-                      "key": ["OPENAI_API_KEY"], "key_named": "an OpenAI API key"}},
-    "grok": {"kept": ".grok/auth.json", "provider": "xAI", "who": {"named": "an xAI account"}},
-    "copilot": {"kept": ".copilot/config.json", "provider": "GitHub", "who": {"email": ["lastLoggedInUser", "login"]}},
-}
-AGENT_LOGINS = {"codex-login": "codex", "copilot-login": "copilot", "grok-login": "grok"}
-AGENT_LOGOUTS = {"codex-logout": "codex", "copilot-logout": "copilot", "grok-logout": "grok"}
-AGENT_INSTALLS = {
-    "codex-update": {"id": "codex", "command": "codex", "product": "Codex CLI", "reported": "codex",
-                     "bin": ".local/bin/codex"},
-    "copilot-update": {"id": "copilot", "command": "copilot", "product": "Copilot CLI", "reported": "copilot",
-                       "bin": ".local/bin/copilot"},
-    "grok-update": {"id": "grok", "command": "grok", "product": "Grok Build", "reported": "grok",
-                    "bin": ".local/bin/grok"},
-    # OpenCode, the open agent any model runs through: its
-    # installer puts the program in ~/.opencode/bin, whatever it is told
-    # (read off the script on 11 Nov), and the old place is still taken
-    # away with it on a removal.
-    "opencode-update": {"id": "open", "command": "opencode", "product": "OpenCode", "reported": "opencode",
-                        "bin": ".opencode/bin/opencode", "also": (".local/bin/opencode",)},
-}
-# Claude Code's row in the same shape, for the claude-update job: kept out of
-# AGENT_INSTALLS, which the census and the session PATH read for the agents
-# beside Claude. Its copy is pinned in CLAUDE_DIR, and a removal takes its
-# versions folder too.
-CLAUDE_INSTALL = {"id": "claude", "command": "claude", "product": "Claude Code", "reported": "claude",
-                  "bin": ".local/bin/claude", "pin_dir": CLAUDE_DIR, "also": (".local/share/claude",)}
+def _shipped_rows():
+    """The coding agents this agent's release ships, as agents.json beside
+    this module has them: written from the controller's tables
+    (tools/packs-export.py), since the agent carries no dashboard module,
+    and held to them by aerie lint. Read from the zip the agent runs as,
+    or from the folder beside this file. [] where it does not read, which
+    is an agent that knows the packs' agents alone."""
+    import pkgutil
+    try:
+        rows = json.loads(pkgutil.get_data(__package__, "agents.json") or b"{}").get("agents")
+    except (OSError, ValueError, AttributeError):
+        rows = None
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]] if isinstance(rows, list) else []
+
+
+SHIPPED_AGENTS = _shipped_rows()
+# The one a job or a report that names no agent is for: the table's first.
+FIRST_AGENT = SHIPPED_AGENTS[0]["id"] if SHIPPED_AGENTS else ""
+SIGNINS = {r["id"]: r["signin"] for r in SHIPPED_AGENTS if isinstance(r.get("signin"), dict)}
+# The first's jobs are named in the job table itself (jobs.py), as they were
+# before any other agent had one.
+AGENT_LOGINS = {r["login_job"]: r["id"] for r in SHIPPED_AGENTS[1:] if r.get("login_job")}
+AGENT_LOGOUTS = {r["logout_job"]: r["id"] for r in SHIPPED_AGENTS[1:] if r.get("logout_job")}
+
+
+def _install_row(r):
+    return {"id": r["id"], "command": r.get("command") or r["id"], "product": r.get("product") or r["id"], "reported": r.get("reported") or r["id"],
+            "bin": r.get("bin") or "", **({"also": tuple(r["also"])} if r.get("also") else {})}
+
+
+AGENT_INSTALLS = {r["update_job"]: _install_row(r) for r in SHIPPED_AGENTS[1:] if r.get("update_job")}
+# The first agent's row in the same shape, for its own update job: kept out
+# of AGENT_INSTALLS, which the census and the session PATH read for the
+# agents beside it. Its copy is pinned in CLAUDE_DIR, and a removal takes
+# its versions folder too.
+CLAUDE_INSTALL = {**_install_row(SHIPPED_AGENTS[0]), "pin_dir": CLAUDE_DIR} if SHIPPED_AGENTS else {}
 # The recipe the controller hands over with an install, an update or a
 # removal (its agent table's `install`, or its catalog's where that is
 # newer), held to the shape the controller holds a manifest's to (agents.py
@@ -467,11 +471,11 @@ SESSNET_LOCAL = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169
 SHARE = os.environ.get("BUILDERBOT_SHARE", "/workspace")
 # The live coding agents, each its id, its command and its session's
 # prefix at once: the live rows of the controller's agent table
-# (scripts/dashboard/agents.py), copied rather than imported since the agent
-# carries no dashboard module; unit/test_agents.py holds the two to each
+# (scripts/dashboard/agents.py), from the rows this agent carries as data
+# (agents.json); unit/test_agents.py holds the two to each
 # other. The session prefixes, the launchers a respawn may run and the
 # process kinds a busy machine is read by are all made from it.
-AGENT_IDS = ("claude", "codex", "copilot", "grok", "open")
+AGENT_IDS = tuple(r["id"] for r in SHIPPED_AGENTS)
 # The pane a respawn may run again: bb-tty's launcher of a coding agent
 # (claude-run.sh, codex-run.sh, copilot-run.sh, grok-run.sh; a second slot's
 # claude-2-run.sh), in the project's cache

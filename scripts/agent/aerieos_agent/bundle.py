@@ -22,7 +22,8 @@ def sources(src_dir):
     out = [("__main__.py", os.path.join(src_dir, ENTRY))]
     pkg = os.path.join(src_dir, PACKAGE)
     for name in sorted(os.listdir(pkg)):
-        if name.endswith(".py"):
+        # Its modules, and the tables it reads as data (agents.json).
+        if name.endswith((".py", ".json")):
             out.append((f"{PACKAGE}/{name}", os.path.join(pkg, name)))
     return out
 

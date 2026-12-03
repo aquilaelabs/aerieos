@@ -141,7 +141,8 @@ class TheTablesData(unittest.TestCase):
                 # maker's notes for a version are, which is 5.5's.
                 second = 5 if a.notes else 4 if (a.allow or {}).get("says") else 2
                 self.assertEqual(m.get("framework"), f"{packformat.of(m)}.{second}", f"{a.id}: who is signed in read from a named file is 2.2's")
-                self.assertEqual(packformat.of(m), packformat.HELD_FORMAT if "steps" in a.install else 1, a.id)
+                # ...and its adapter said whole, launch and all, is pack format 6's.
+                self.assertEqual(packformat.of(m), toolpacks.LAUNCH_FORMAT if a.launch else packformat.HELD_FORMAT if "steps" in a.install else 1, a.id)
 
     def test_who_and_forget_are_held_to_plain_keys(self):
         base = {"login": ["foo", "login"], "flow": {"url": "https://auth.example.com/", "code_after": "enter code", "kept": ".foo/auth.json"}}

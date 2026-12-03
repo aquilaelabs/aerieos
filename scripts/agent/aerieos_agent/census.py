@@ -18,6 +18,7 @@ from .base import (
     AGENTS_DIR,
     BREW_BIN,
     CLAUDE_DIR,
+    CLAUDE_INSTALL,
     OS_RELEASE,
     SANDBOX_BIN,
     REFUSED,
@@ -548,9 +549,9 @@ def session_now(state):
     # native installer's home) or ~/.npm-global/bin first, the system after.
     # The pinned copy first (claude_update): it is what a session runs.
     dirs = [CLAUDE_DIR] + ([os.path.join(home, ".local", "bin"), os.path.join(home, ".npm-global", "bin")] if home else [])
-    claude = ""
+    claude, first = "", CLAUDE_INSTALL
     for d in dirs + ["/usr/local/bin", "/usr/bin"]:
-        exe = os.path.join(d, "claude")
+        exe = os.path.join(d, first.get("command") or "")
         if os.access(exe, os.X_OK):
             # Through the probe, for the same reason the toolchains go through
             # it: a binary that is there and cannot START used to hand its own
@@ -559,11 +560,11 @@ def session_now(state):
             # a session, so it reports as none and says why in the log.
             out_, dead = _probe([exe, "--version"], timeout=15)
             if dead:
-                _probe_died("claude", exe, out_, dead)
+                _probe_died(first.get("command") or "", exe, out_, dead)
             else:
                 claude = out_.split("\n")[0][:40] or "installed"
             break
-    out["claude"] = claude
+    out[first.get("reported") or ""] = claude
     # The other coding agents the same way: the pinned copy
     # first, then the account's own, each under the census key the
     # controller's agent table names (codex, copilot).

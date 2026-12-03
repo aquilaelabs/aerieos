@@ -138,6 +138,29 @@ def agent_packs():
     return out
 
 
+AGENT_ROWS = os.path.join(ROOT, "scripts", "agent", "aerieos_agent", "agents.json")
+
+
+def agent_rows():
+    """What the node agent reads of the coding agents a release ships, as
+    its file beside its modules has it (aerieos_agent/agents.json): each
+    one's id, its program, the names a person and the census read, its jobs,
+    where its program is under the session account's home, and how its
+    sign-in is kept and whom it names. The agent carries no dashboard
+    module, so it is written here from the tables and names no agent in
+    its own code; the first is the one a job that names none is for."""
+    rows = []
+    for a in agents.TABLE:
+        flow = (a.signin or {}).get("flow") or {}
+        rows.append({"id": a.id, "command": a.command, "product": a.product, "reported": a.reported,
+                     "update_job": a.update_job, "login_job": a.login_job, "logout_job": a.logout_job,
+                     "bin": (a.install or {}).get("bin") or "", "also": list((a.install or {}).get("also") or []),
+                     "signin": {"kept": flow["kept"], "provider": a.provider, "who": flow.get("who") or {}} if flow.get("kept") else None})
+    return {"//": "Written by tools/packs-export.py --write from scripts/dashboard/agent-table.json and agent-recipes.json: "
+                  "what the node agent reads of the coding agents this release ships. Not edited by hand; aerie lint holds it to the tables.",
+            "agents": rows}
+
+
 def service_packs():
     """[(path, manifest)] for every deployed thing of AerieOS's that is a pack."""
     import services
@@ -478,8 +501,18 @@ def main(argv):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text(m))
-        print(f"  wrote {len(want)} pack(s) under packs/")
+        with open(AGENT_ROWS, "w", encoding="utf-8") as f:
+            f.write(text(agent_rows()))
+        print(f"  wrote {len(want)} pack(s) under packs/ and the node agent's rows")
         return 0
+    try:
+        with open(AGENT_ROWS, encoding="utf-8") as f:
+            have = f.read()
+    except OSError:
+        have = ""
+    if have != text(agent_rows()):
+        print(f"  [FAIL] {os.path.relpath(AGENT_ROWS, ROOT)} is not what the tables say: tools/packs-export.py --write rewrites it")
+        bad += 1
     wanted = {os.path.relpath(p, ROOT) for p, _ in want}
     for path, m in want:
         try:
