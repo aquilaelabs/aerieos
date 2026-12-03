@@ -358,6 +358,12 @@ function tpSeen(seen, was, offer = true){
   // from the manifest's own list.
   const dls = seen.downloads || (m.fetch || []).map(f => ({...f, held: f.sha256 ? "sha256" : "signed", keys: f.signed?.keys || "", platform: f.platform || ""}));
   const keeps = seen.held?.word === "installer" ? String(seen.held.why || "").replace(/\.+$/, "") : "";
+  // Where its steps would run on the node the page is on, as the node says
+  // before anything is installed: said for a pack that runs any.
+  const ps = toolchains?.steps, on = esc(toolchains?.node_name || "this node");
+  const where = !ps || !((m.steps || []).length || m.verify) ? ""
+    : ps.wall ? `<div class="sub" data-tpwhere="walled">On ${on} its install steps run in a view of their own: only its own folder is theirs to write, and the node's other tools and files are out of their reach.</div>`
+    : `<div class="sub" data-tpwhere="open">${on} gives a pack's steps no view of their own: they run as the node's job account, with that account's files${ps.docker ? " and its Docker access" : ""} in reach.</div>`;
   return `<div class="tpseen">
     <div class="name">${esc(m.label)} <span class="pill">${esc(m.name)}</span> <span class="sub">${seen.here
       ? `as given here, ${seen.nfiles} file${seen.nfiles === 1 ? "" : "s"}` : `at ${esc(seen.commit.slice(0, 12))}`}</span></div>
@@ -366,6 +372,7 @@ function tpSeen(seen, was, offer = true){
     <div class="sub">Installs ${seen.here ? "by copying these files to the node" : "by fetching the repository at that commit"}${steps ? `, then running ${steps}` : ""}${
       m.verify ? `, and checks it with ${w(m.verify)}` : ""}; on ${esc((m.platforms || []).join(", "))}.</div>
     ${verbs}
+    ${where}
     ${Object.keys(m.system || {}).length ? `<div class="sub">System packages it installs first: ${Object.entries(m.system).map(([k, v]) => `${esc(k)} <code>${esc(v.join(" "))}</code>`).join("; ")}; a node of another package manager is not offered it.</div>` : ""}
     ${(m.fetch || []).length ? `<div class="sub">It declares what it downloads, each held to ${dls.some(f => f.held === "signed") ? "its sha256 or its publisher's signature" : "its sha256"} before its ${
       keeps ? `installer runs, which keeps the network (${esc(keeps)})` : "steps run with no network"}: ${

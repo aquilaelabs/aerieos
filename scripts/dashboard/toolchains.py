@@ -1640,6 +1640,10 @@ def payload_for_node(nid):
             # What on the store no node runs from any more.
             "cleanable": cleanable(nid),
             "items": items, "job": job or {"running": False},
+            # Where a pack's install steps run on this node (a view of
+            # their own or not, and whether the job account reaches Docker):
+            # None from an agent that does not say.
+            "steps": (rep.get("pack_steps") if isinstance(rep.get("pack_steps"), dict) else None), "node_name": n.get("name") or "",
             # The node's platform: what the Library judges a card's platforms against.
             "platform": plat,
             # A job that ended and succeeded while the store still reads as

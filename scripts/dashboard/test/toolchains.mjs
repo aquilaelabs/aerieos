@@ -1025,6 +1025,40 @@ await section("tool packs (R77)", async () => {
   ok(true, 'a pack made here is removed from its card\'s Edit like any other');
 });
 
+await section("Where a pack's install steps run on a node is the node's word, said in Look before it is added", async () => {
+  const { writeFileSync, rmSync } = await import('node:fs');
+  const extra = `${DIR}/sandboxdata/census-extra.json`;
+  const says = want => untilTrue(async () => JSON.stringify((await api(`/api/toolchains?node=${sb.id}`)).steps ?? null) === JSON.stringify(want), 30000, 500);
+  // The line Look draws for a pack, with the page on that node's toolchains as the node answers them now.
+  const line = manifest => page.evaluate(async ([id, m]) => {
+    const was = toolchains;
+    toolchains = await getJSON(`/api/toolchains?node=${id}`);
+    try {
+      const d = document.createElement('div');
+      d.innerHTML = tpSeen({ manifest: m, here: true, nfiles: 1, commit: '' });
+      const e = d.querySelector('[data-tpwhere]');
+      return e ? `${e.dataset.tpwhere}: ${e.textContent}` : '';
+    } finally { toolchains = was; }
+  }, [sb.id, manifest]);
+  const runs = { name: 'kestrel', label: 'Kestrel', steps: [['sh', '{dir}/install.sh']], platforms: ['linux/amd64'], verbs: {} };
+  const copies = { name: 'kestrel', label: 'Kestrel', platforms: ['linux/amd64'], verbs: {} };
+  try {
+    writeFileSync(extra, JSON.stringify({ pack_steps: { wall: false, docker: true, more: 'not kept' } }));
+    ok(await says({ wall: false, docker: true }), 'a node that says it gives a pack\'s steps no view of their own is kept as the two answers it gave');
+    const open = await line(runs);
+    ok(/^open: sandbox gives a pack's steps no view of their own: they run as the node's job account, with that account's files and its Docker access in reach\.$/.test(open),
+       `Look says so of that node, with the Docker access the account has (${open})`);
+    ok(await line(copies) === '', 'a pack that runs nothing at install says nothing of it');
+    writeFileSync(extra, JSON.stringify({ pack_steps: { wall: true, docker: true } }));
+    ok(await says({ wall: true, docker: true }), 'a node that walls them says that');
+    const walled = await line(runs);
+    ok(/^walled: On sandbox its install steps run in a view of their own: only its own folder is theirs to write/.test(walled), `...and Look says where its steps run (${walled})`);
+    writeFileSync(extra, JSON.stringify({ pack_steps: { wall: 'yes' } }));
+    ok(await says(null), 'a word that is not an answer is not kept, and Look says nothing');
+    ok(await line(runs) === '', '...so an agent that does not say draws no line');
+  } finally { rmSync(extra, { force: true }); }
+});
+
 // 400s and 409s are asked for on purpose above; the browser logs a failed
 // fetch either way.
 const errs = page.errors.filter(e => !/status of (400|409)/.test(e));

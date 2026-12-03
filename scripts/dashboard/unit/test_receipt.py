@@ -147,6 +147,56 @@ class Receipt(unittest.TestCase):
             self.assertEqual(agent.sdk_receipts({})["hexkit"]["why"], "")
 
 
+    def test_where_a_pack_s_steps_would_run_is_said_before_any_is_installed(self):
+        import nodes  # noqa: PLC0415
+        mod = sys.modules[agent.sdk_receipts.__module__]
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        rule, helper = os.path.join(d, "rule"), os.path.join(d, "bb-netcut")
+        # An agent that is not root walls nothing, whatever is on the disk.
+        with mock.patch.object(mod, "NETCUT_SUDOERS", rule), mock.patch.object(mod, "NETCUT_BIN", helper):
+            got = agent.pack_steps({"user": ""})
+            self.assertEqual((got["wall"], set(got)), (False, {"wall", "docker"}))
+            # Root, an account of its own for the jobs, the rule and root's helper: the helper is asked, once.
+            put(d, "rule", "")
+            put(d, "bb-netcut", "#!/bin/sh\n")
+            os.chmod(helper, 0o755)
+            asked = []
+            me = __import__("pwd").getpwuid(os.getuid())
+
+            def ran(argv, **kw):
+                asked.append((argv, kw["env"].get("SUDO_UID")))
+                return mock.Mock(returncode=0 if len(asked) < 3 else 71)
+            lstat = os.lstat
+            real = lstat(helper)
+            as_roots = mock.Mock(st_mode=real.st_mode, st_uid=0, st_size=real.st_size, st_mtime_ns=real.st_mtime_ns)
+            with mock.patch.object(mod.os, "geteuid", lambda: 0), \
+                    mock.patch.object(mod.os, "lstat", lambda p, **kw: as_roots if p == helper else lstat(p, **kw)), \
+                    mock.patch.object(mod.os, "chown", lambda *a: None), mock.patch.object(mod.subprocess, "run", ran), \
+                    mock.patch.dict(mod._PACK_STEPS, {}, clear=True):
+                self.assertFalse(agent.pack_steps({"user": "root"})["wall"])
+                self.assertEqual(asked, [])
+                self.assertTrue(agent.pack_steps({"user": me.pw_name})["wall"])
+                self.assertTrue(agent.pack_steps({"user": me.pw_name})["wall"])
+                self.assertEqual(len(asked), 1, "asked once for the helper as it stands")
+                argv, uid = asked[0]
+                self.assertEqual((argv[0], argv[1], argv[3:], uid), (helper, "--own", ["--keep-net", "--", "true"], str(me.pw_uid)))
+                self.assertFalse(os.path.exists(argv[2]), "its probe folder is gone")
+                # A helper that changed is asked again, and one that refuses is a node that walls nothing.
+                as_roots.st_size += 1
+                self.assertTrue(agent.pack_steps({"user": me.pw_name})["wall"])
+                as_roots.st_size += 1
+                self.assertFalse(agent.pack_steps({"user": me.pw_name})["wall"])
+                # No rule for the account: nothing an install could use.
+                os.unlink(rule)
+                self.assertFalse(agent.pack_steps({"user": me.pw_name})["wall"])
+        # The controller keeps the two answers and nothing else, and none from a word that is not one.
+        keep = lambda ps: nodes._census({"pack_steps": ps}).get("pack_steps")  # noqa: E731
+        self.assertEqual(keep({"wall": True, "docker": False, "x": 1}), {"wall": True, "docker": False})
+        self.assertEqual(keep({"wall": False, "docker": "yes"}), {"wall": False, "docker": False})
+        self.assertIsNone(keep({"wall": "yes"}))
+        self.assertIsNone(keep("walled"))
+
     def test_a_pack_s_steps_walled_or_not_is_the_field_after_the_sentence(self):
         import nodes  # noqa: PLC0415
         store = self.store()

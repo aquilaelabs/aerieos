@@ -38,7 +38,7 @@ from .stores import _stores, console_said, noexec, store_dirs, tc_root
 from .controller import KEY_PIN
 from .base import CHANNEL
 from .backends import _have, net_backend, pkg_backend
-from .toolchains import _toolchains, sdk_images, sdk_receipts, sdk_verified, sdk_versions, sysdeps_now
+from .toolchains import _toolchains, pack_steps, sdk_images, sdk_receipts, sdk_verified, sdk_versions, sysdeps_now
 from .gpu import (
     _gpu_amd,
     _gpu_card,
@@ -500,6 +500,9 @@ def census(state):
         "toolchain_verified": sdk_verified(state),
         # ...and what each pinned install left behind: its receipt.
         "toolchain_receipts": sdk_receipts(state),
+        # ...and where a pack's install steps would run here: a view of
+        # their own, or this node's job account with what it reaches.
+        "pack_steps": pack_steps(state),
         "services": services_now(),
         # The session half (roadmap #24), as this process is holding it.
         "session": session_now(state),

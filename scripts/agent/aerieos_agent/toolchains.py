@@ -11,6 +11,8 @@ from .base import (
     APK_BIN,
     APT_CACHE_BIN,
     DNF_BIN,
+    NETCUT_BIN,
+    NETCUT_SUDOERS,
     PACMAN_BIN,
     ROOT_BUNDLE_DIR,
     XBPS_QUERY_BIN,
@@ -804,6 +806,61 @@ def netcut_sudoers(user, tool):
             f"# is handed as {user} again, in a network namespace that holds no network.\n"
             f"Defaults!{tool} !use_pty, !lecture\n"
             f"{user} ALL=(root) NOPASSWD: {tool}\n")
+
+
+_PACK_STEPS = {}        # {(the helper as it stands, the account): whether it walls a step}: asked once for each
+
+
+def pack_steps(state):
+    """Where a pack's install steps run on this node, said before any is
+    installed: {wall, docker}. `wall` is whether they get a view of their
+    own, which is the helper root's agent keeps (bb-netcut), the job
+    account's rule for it, and a machine that lets the helper make one:
+    asked of the helper itself for an empty folder of that account's, as
+    an install asks before it relies on it (sdk.sh sdk_wall), once for the
+    helper as it stands. `docker` is whether the account they run as
+    reaches a Docker daemon by its groups, which is what a step with no
+    view of its own has in reach."""
+    import grp
+    import pwd
+    import stat
+    import tempfile
+    user = str(state.get("user") or "")
+    try:
+        who = pwd.getpwnam(user) if user else pwd.getpwuid(os.geteuid())
+    except KeyError:
+        return {"wall": False, "docker": False}
+    docker = False
+    with contextlib.suppress(OSError, KeyError):
+        gid = os.stat("/run/docker.sock").st_gid
+        docker = gid == who.pw_gid or who.pw_name in grp.getgrgid(gid).gr_mem
+    out = {"wall": False, "docker": bool(docker)}
+    if os.geteuid() != 0 or not user or user == "root" or not os.path.isfile(NETCUT_SUDOERS):
+        return out
+    try:
+        st = os.lstat(NETCUT_BIN)
+    except OSError:
+        return out
+    if not (stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022 and st.st_mode & 0o100):
+        return out
+    key = (st.st_size, st.st_mtime_ns, who.pw_uid)
+    if key not in _PACK_STEPS:
+        made, d = False, ""
+        try:
+            d = tempfile.mkdtemp(prefix="aerie-wall.")
+            os.chown(d, who.pw_uid, who.pw_gid)
+            made = subprocess.run([NETCUT_BIN, "--own", os.path.realpath(d), "--keep-net", "--", "true"], cwd="/", timeout=30, check=False,
+                                  env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "SUDO_UID": str(who.pw_uid)},
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            made = False
+        finally:
+            if d:
+                shutil.rmtree(d, ignore_errors=True)
+        _PACK_STEPS.clear()
+        _PACK_STEPS[key] = made
+    out["wall"] = _PACK_STEPS[key]
+    return out
 
 
 def sdk_receipts(state):

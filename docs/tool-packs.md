@@ -344,7 +344,10 @@ state are empty folders, `/tmp` is a fresh one, and they see no process but
 their own. So a step cannot change another tool, read a sign-in, or leave
 something running. The view is the same whether or not the steps keep the
 network. What a step may still do there is read what any account on the
-machine can read. The job says which it was, and the pack's receipt in the
+machine can read. A node says which it does before anything is installed,
+and **Look** repeats it for the node the page is on: that the pack's steps
+run in a view of their own there, or that the node gives them none, with
+the Docker access its job account has where it has any. The job says which it was, and the pack's receipt in the
 Library keeps it: **its steps ran in a view of their own**, or, on a node
 that makes none (an agent that is not root, a controller's own
 container, or a machine that refuses the namespaces), that they ran **as the node's job account, with its files

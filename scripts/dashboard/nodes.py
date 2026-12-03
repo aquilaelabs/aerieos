@@ -1783,6 +1783,14 @@ def _c_toolchain_receipts(c, out):
                 out["toolchain_receipts"][str(k)[:40]]["wall"] = v["wall"]
 
 
+def _c_pack_steps(c, out):
+    # Where a pack's install steps run on the node: kept only as the two
+    # answers it is, and only from an agent that says.
+    ps = c.get("pack_steps")
+    if isinstance(ps, dict) and isinstance(ps.get("wall"), bool):
+        out["pack_steps"] = {"wall": ps["wall"], "docker": ps.get("docker") is True}
+
+
 def _c_store_dirs(c, out):
     # Kept only when the agent sent one: a listing that is there and empty
     # is a store with nothing in it, a key that is absent is a node
@@ -2645,6 +2653,7 @@ CENSUS = (
     (("tokseal",), _c_tokseal),
     (("toolchain_verified",), _c_toolchain_verified),
     (("toolchain_receipts",), _c_toolchain_receipts),
+    (("pack_steps",), _c_pack_steps),
     (("store_dirs",), _c_store_dirs),
     (("images",), _c_images),
     (("toolchains",), _c_toolchains),
