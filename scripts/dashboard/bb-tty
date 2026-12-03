@@ -1084,10 +1084,10 @@ agent_allow() {
 
 # agent_first_run AGENT DIR: another coding agent's "trust this folder?",
 # answered for the session's own tree where it is not answered already,
-# the way claude_first_run answers Claude Code's. Codex CLI keeps it in its
-# config.toml ([projects."DIR"] trust_level), Copilot CLI in its config.json
-# (trustedFolders); appended or merged, never replacing what is there.
-# Checked against Codex CLI 0.163.0 and Copilot CLI 1.0.102.
+# the way claude_first_run answers Claude Code's: in the file and the way
+# the agent's row says (launch.trust: a table of a TOML config, a list in a
+# JSON one), appended or merged, never replacing what is there
+# (bb-agent-hook --first-run).
 # Sets AGENT_TRUST_ADDED=1 and AGENT_TRUST_FILE when the answer was missing
 # and has just been written, as CLAUDE_TRUST_ADDED says for Claude Code.
 AGENT_TRUST_ADDED=0
@@ -1095,28 +1095,8 @@ AGENT_TRUST_FILE=""
 agent_first_run() {
     local ag="$1" dir="$2" f
     AGENT_TRUST_ADDED=0
-    case "$ag" in
-        codex)
-            f="${CODEX_HOME:-$HOME/.codex}/config.toml"
-            ( umask 077; mkdir -p "${f%/*}" ) 2>/dev/null || return 1
-            grep -qF "[projects.\"$dir\"]" "$f" 2>/dev/null && return 0
-            printf '\n[projects."%s"]\ntrust_level = "trusted"\n' "$dir" >> "$f" || return 1 ;;
-        copilot)
-            f="${COPILOT_HOME:-$HOME/.copilot}/config.json"
-            ( umask 077; mkdir -p "${f%/*}" ) 2>/dev/null || return 1
-            [ -s "$f" ] || printf '{}\n' > "$f"
-            # Read past the // lines 1.0.103 opens it with, and kept.
-            local head body
-            head="$(grep '^[[:space:]]*//' "$f" 2>/dev/null)"
-            grep -v '^[[:space:]]*//' "$f" | jq -e --arg d "$dir" '(.trustedFolders // []) | index($d)' >/dev/null 2>&1 && return 0
-            body="$(grep -v '^[[:space:]]*//' "$f" | jq --arg d "$dir" '.trustedFolders = ((.trustedFolders // []) + [$d])')" || return 1
-            # Written through the file, never moved over it: where sign-ins
-            # are sealed config.json is a link into the account's
-            # opened copy, and a move would leave a plain file in the home.
-            { [ -z "$head" ] || printf '%s\n' "$head"; printf '%s\n' "$body"; } > "$f.new" \
-                && cat "$f.new" > "$f" && rm -f "$f.new" || return 1 ;;
-        *) return 0 ;;
-    esac
+    f="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --first-run "$ag" "$dir")" || return 1
+    [ -n "$f" ] || return 0
     AGENT_TRUST_ADDED=1 AGENT_TRUST_FILE="$f"
 }
 
@@ -1125,7 +1105,7 @@ agent_first_run() {
 # answer and keeps asking until it is restarted. Every agent, in its own file.
 trust_note() {
     local f
-    if [ "$1" = claude ]; then
+    if [ "${AGENT_TRUST_HOW:-}" = own ]; then
         [ "${CLAUDE_TRUST_ADDED:-0}" = 1 ] || return 0
         f="${HOME}/.claude.json"
     else
@@ -1645,7 +1625,7 @@ agent_reattach() {
         # On the session's own tree, which for anybody but the owner is
         # their worktree (session_dir, already there for a running one).
         dir="$(session_dir "$proj" "$account" "$agent" "$slot")"
-        if [ "$agent" = claude ]; then claude_first_run "$dir" || true
+        if [ "${AGENT_TRUST_HOW:-}" = own ]; then claude_first_run "$dir" || true
         else agent_first_run "$agent" "$dir" || true; fi
         trust_note "$agent" "$dir"
         tmux_keys
@@ -1781,14 +1761,14 @@ agent_resume_id() {
     if [ -n "$resume" ] && [ -n "$PACK_AGENT" ]; then
         bad "${agent_name} resumes its newest conversation when its session comes back, not one picked by its id."
     fi
-    if [ -n "$resume" ] && [ "$agent" != claude ]; then
-        # Another agent's conversation resumes below, once its tree is
+    if [ -n "$resume" ] && [ -z "${AGENT_RESUME_OWN:-}" ]; then
+        # Its conversation resumes below, once its tree is
         # known: its log is kept in that tree's folder.
         case "$resume" in
             *[!0-9A-Za-z-]*|"") bad "Not a session id: ${resume}" ;;
         esac
     fi
-    if [ -n "$resume" ] && [ "$agent" = claude ]; then
+    if [ -n "$resume" ] && [ -n "${AGENT_RESUME_OWN:-}" ]; then
         # Checked against a transcript that actually exists, so a mistyped
         # URL cannot turn into an argument claude tries to interpret.
         case "$resume" in
@@ -1818,7 +1798,7 @@ agent_resume_id() {
             bad "No transcript ${resume} for ${proj}." \
                 "It may have been cleaned up; start a new conversation instead."
         fi
-        cmd+=(--resume "$resume")
+        cmd+=("${AGENT_RESUME_FLAG:---resume}" "$resume")
     fi
 }
 
@@ -1934,13 +1914,13 @@ agent_trees() {
 # agent_resume_other: another agent's conversation named in the argument,
 # brought to where that agent looks for it and named on its command.
 agent_resume_other() {
-    local kd cs cd_ sd
+    local kd
     # Another agent's conversation, resumed in that agent and no other:
     # its log is the copy its Stop hook keeps in the tree's
     # folder of the account's transcripts (bb-agent-hook keep), fetched
     # first on a node that has not got it, and put back where the agent
     # itself looks for it when it is not there (a node it never ran on).
-    if [ -n "$resume" ] && [ "$agent" != claude ]; then
+    if [ -n "$resume" ] && [ -z "${AGENT_RESUME_OWN:-}" ]; then
         kd="$HOME/.claude/projects/$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')/$agent"
         if on_node && [ ! -f "$kd/$resume.jsonl" ]; then
             ( umask 077; mkdir -p "$kd" ) 2>/dev/null || true
@@ -1950,40 +1930,18 @@ agent_resume_other() {
         [ -f "$kd/$resume.jsonl" ] \
             || bad "No ${agent_name} conversation ${resume} for ${proj}." \
                    "It may have been deleted; start a new one instead."
-        case "$agent" in
-            codex)
-                cs="${CODEX_HOME:-$HOME/.codex}/sessions"
-                if ! find "$cs" -name "rollout-*-${resume}.jsonl" 2>/dev/null | grep -q .; then
-                    cd_="$cs/$(date +%Y/%m/%d)"
-                    ( umask 077; mkdir -p "$cd_" && cp -f "$kd/$resume.jsonl" "$cd_/rollout-$(date +%Y-%m-%dT%H-%M-%S)-${resume}.jsonl" ) \
-                        || bad "Could not put ${resume} back where Codex keeps its conversations."
-                fi
-                cmd+=(resume "$resume") ;;
-            copilot)
-                sd="${COPILOT_HOME:-$HOME/.copilot}/session-state/$resume"
-                if [ ! -f "$sd/events.jsonl" ]; then
-                    ( umask 077; mkdir -p "$sd" && cp -f "$kd/$resume.jsonl" "$sd/events.jsonl" ) \
-                        || bad "Could not put ${resume} back where Copilot keeps its sessions."
-                fi
-                cmd+=(--resume "$resume") ;;
-            # Grok keeps a session under a folder named by its own
-            # encoding of the tree: resumed where this node has it.
-            grok)
-                find "${GROK_HOME:-$HOME/.grok}/sessions" -path "*/${resume}/updates.jsonl" 2>/dev/null | grep -q . \
-                    || bad "Grok's conversation ${resume} is not on this node." \
-                           "Grok resumes a session where it ran; start a new one here instead."
-                cmd+=(--resume "$resume") ;;
-            # OpenCode keeps its sessions in its own database on the
-            # node it ran on: resumed by id where this node has it, the
-            # export in the tree's folder put back through its import
-            # where it has not.
-            open)
-                if ! opencode export "$resume" >/dev/null 2>&1; then
-                    opencode import "$kd/$resume.jsonl" >/dev/null 2>&1 \
-                        || bad "Any model's conversation ${resume} is not on this node and could not be brought here."
-                fi
-                cmd+=(--session "$resume") ;;
-        esac
+        # ...and resumed the way its row says: its log put back under its
+        # own home where this node has not got it, or asked of its own
+        # program, or resumed only where it ran (bb-agent-hook --resume-args).
+        local words why
+        if words="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --resume-args "$agent" "$resume" "$kd/$resume.jsonl" 2>"$kd/.resume-why")"; then
+            rm -f "$kd/.resume-why"
+            while IFS= read -r why; do [ -z "$why" ] || cmd+=("$why"); done <<<"$words"
+        else
+            mapfile -t why < "$kd/.resume-why" 2>/dev/null || why=("Could not resume ${resume}.")
+            rm -f "$kd/.resume-why"
+            bad "${why[@]}"
+        fi
     fi
 }
 
@@ -2005,17 +1963,18 @@ agent_trust() {
     # onboarding done. Merged into whatever is there, never replacing a
     # file a person has already shaped, and only when the answer is
     # missing: a theme somebody set with /theme stays theirs.
-    if [ "$agent" != claude ]; then
-        # The other agents ask whether to trust the folder too; the
-        # session's own tree is answered for them the same way.
+    if [ "${AGENT_TRUST_HOW:-}" != own ]; then
+        # An agent that asks whether to trust the folder in a config of its
+        # own has the session's own tree answered there the same way.
         agent_first_run "$agent" "$dir" || true
-        # ...and its project's other repositories, trusted and
-        # writable to it as Claude's settings make them; a pack agent
-        # names no such option, so it works in its own tree alone.
+        # ...and its project's other repositories, trusted and writable to
+        # it as the settings of the agent above make them; an agent whose
+        # row names no word for another folder (a pack's names none) works
+        # in its own tree alone.
         for wd in ${BB_WORK_DIRS:-}; do
-            [ -z "$PACK_AGENT" ] || break
+            [ -n "${AGENT_MORE_DIRS:-}" ] || break
             agent_first_run "$agent" "$wd" || true
-            cmd+=(--add-dir "$wd")
+            cmd+=("$AGENT_MORE_DIRS" "$wd")
         done
     elif ! claude_first_run "$dir"; then
         echo "WARNING: could not record ${dir} as trusted in ${HOME}/.claude.json." >&2

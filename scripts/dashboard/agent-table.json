@@ -15,7 +15,7 @@
         "model_from": "Its models and efforts are the space's own dialog's, kept as each account's for the space and read by the launcher when a session starts, so none rides the terminal's argument.",
         "state_from": "Working and waiting are read from the title its program sets on its pane (a spinner before the task), and asking from its permission hook; every other agent's are what its hooks last said.",
         "hooks": "Its hooks are written into its settings (shape settings: groups with a matcher, the steps themselves in the file). Checked as each release's hooks were read.",
-        "launch": "Its model and effort are the space's own (model_from space): read at exec from the account's kept pick, held to its lists, each after its flag. A respawn resumes the newest conversation kept for the tree. Its base command names the session as the dashboard shows the space ({project}), which is what its app lists it under. The briefing is a system prompt file.",
+        "launch": "Its model and effort are the space's own (model_from space): read at exec from the account's kept pick, held to its lists, each after its flag. A respawn resumes the newest conversation kept for the tree. Its base command names the session as the dashboard shows the space ({project}), which is what its app lists it under. The briefing is a system prompt file. A conversation picked by its id is resumed from the transcripts folder itself, which is its own (store own). Its first-run questions (a theme, whether to trust the folder, its onboarding) are answered in its own record before it starts (trust own).",
         "models": "The families the space's own dialog offers (prefs.py reads its choices from here)."
       },
       "id": "claude",
@@ -131,6 +131,18 @@
             "--json"
           ],
           "out_squeezed": "\"loggedIn\":false"
+        },
+        "resume": {
+          "args": [
+            "--resume",
+            "{id}"
+          ],
+          "store": {
+            "own": true
+          }
+        },
+        "trust": {
+          "how": "own"
         }
       },
       "models": [
@@ -153,7 +165,7 @@
         "install": "Its vendor's installer as each release carries it, held to the sha256 GitHub states for it: it lays a package out under ~/.codex with links into it, which no step here could stand in for, and downloads that package by itself.",
         "models": "Read off Codex CLI 0.163.0's `codex debug models` on 22 Oct.",
         "hooks": "Codex CLI 0.163.0's hooks, read on 22 Oct: Claude's names, a file of its own. Its hooks file is its own home's, which a person's hooks are in too: theirs are kept, and only AerieOS's own entries are replaced (keep others).",
-        "launch": "Its effort is a config word. own_server: a session's Codex is its own, never a server another account's shares (the flag, where its help names it). hook_trust: it trusts a hook by its hash once a person has reviewed it; AerieOS's own are trusted for the launch by the hashes it reports (the script, handed its home and the folder), and only where it cannot say is its bypass flag used. The briefing is developer instructions, a JSON string TOML reads as its own, added to its own and never written into the tree. resume --last keeps to the working directory. Its own alternate screen is off, so tmux keeps what scrolled by."
+        "launch": "Its effort is a config word. own_server: a session's Codex is its own, never a server another account's shares (the flag, where its help names it). hook_trust: it trusts a hook by its hash once a person has reviewed it; AerieOS's own are trusted for the launch by the hashes it reports (the script, handed its home and the folder), and only where it cannot say is its bypass flag used. The briefing is developer instructions, a JSON string TOML reads as its own, added to its own and never written into the tree. resume --last keeps to the working directory. Its own alternate screen is off, so tmux keeps what scrolled by. One picked by its id is put back under its sessions folder by the day, in the name it gives a rollout, where the node has not got it. Whether it trusts a folder is a table of its config, added where it is missing and never replacing what is there."
       },
       "id": "codex",
       "name": "ChatGPT",
@@ -290,7 +302,28 @@
             "status"
           ],
           "out_starts": "not logged in"
-        }
+        },
+        "resume": {
+          "args": [
+            "resume",
+            "{id}"
+          ],
+          "store": {
+            "find": "sessions",
+            "name": "rollout-*-{id}.jsonl",
+            "put": "sessions/{date}/rollout-{stamp}-{id}.jsonl"
+          }
+        },
+        "trust": {
+          "how": "toml-table",
+          "file": "config.toml",
+          "table": "projects",
+          "line": "trust_level = \"trusted\""
+        },
+        "more_dirs": [
+          "--add-dir",
+          "{dir}"
+        ]
       }
     },
     {
@@ -300,7 +333,7 @@
         "install": "The program itself, pinned: its release's tarball for each platform, held to the sha256 GitHub states and unpacked into ~/.local/bin, which is all its vendor's installer does with it.",
         "models": "Read off Copilot CLI 1.0.102's `copilot help config` on 22 Oct.",
         "hooks": "Copilot CLI 1.0.102's hooks, read on 22 Oct: camel-cased, a tool's arguments as JSON text, a decision on stdout before a tool (shape flat). It has no hook after a summary, so no recall. Its log is where its payload says, else under its own home.",
-        "launch": "COPILOT_CUSTOM_INSTRUCTIONS_DIRS is the folder it reads an AGENTS.md from, which is how it takes the briefing. Its --continue is its newest conversation anywhere, which with two slots on a space is either's: a respawn resumes the newest its Stop hook kept for the tree, by its id. A first prompt goes after -i, which keeps the session open after it. Its own updater is off: the copy on the node is the one its page installed."
+        "launch": "COPILOT_CUSTOM_INSTRUCTIONS_DIRS is the folder it reads an AGENTS.md from, which is how it takes the briefing. Its --continue is its newest conversation anywhere, which with two slots on a space is either's: a respawn resumes the newest its Stop hook kept for the tree, by its id. A first prompt goes after -i, which keeps the session open after it. Its own updater is off: the copy on the node is the one its page installed. One picked by its id is put back as its session's events where the node has not got it. Whether it trusts a folder is a list in its config, added to where it is missing; the // lines the file opens with are kept."
       },
       "id": "copilot",
       "name": "Copilot",
@@ -446,7 +479,26 @@
             "login"
           ],
           "comments": true
-        }
+        },
+        "resume": {
+          "args": [
+            "--resume",
+            "{id}"
+          ],
+          "store": {
+            "at": "session-state/{id}/events.jsonl"
+          }
+        },
+        "trust": {
+          "how": "json-list",
+          "file": "config.json",
+          "key": "trustedFolders",
+          "comments": true
+        },
+        "more_dirs": [
+          "--add-dir",
+          "{dir}"
+        ]
       }
     },
     {
@@ -455,7 +507,7 @@
         "signin": "A device code: a link at one of its hosts, the code under it, the program ending itself once confirmed; who is signed in is the address a token of its session names, where one does. No status verb either: its session token in its own home, or an API key in the environment.",
         "install": "The program itself, pinned: its vendor publishes one binary a platform at each version and states no digest for it, and its installer checks none, so the pin is the sha256 of the file as it was when the pin was made. Put where the installer keeps it (~/.grok/downloads) with the command a link to it.",
         "hooks": "Grok Build's hooks, read in its user guide on 25 Oct: Claude's event names, a camel-cased payload. None for its permission prompt alone, so no asking. Its log is under a folder it names by its own encoding of the tree, so it is found by the conversation's id. Its global hooks folder is always trusted (a project's own need the folder trusted first): a file of AerieOS's alone.",
-        "launch": "Claude's hooks, which it would also read from ~/.claude/settings.json, are kept out (a session runs its own copy of the guards, once), and its updater is off: the node's copy is the one its page pinned. The briefing is appended to its own prompt (--rules)."
+        "launch": "Claude's hooks, which it would also read from ~/.claude/settings.json, are kept out (a session runs its own copy of the guards, once), and its updater is off: the node's copy is the one its page pinned. The briefing is appended to its own prompt (--rules). It keeps a session under a folder named by its own encoding of the tree, so one picked by its id is resumed only where this node has it."
       },
       "id": "grok",
       "name": "Grok",
@@ -548,7 +600,22 @@
             "XAI_API_KEY"
           ],
           "file": "auth.json"
-        }
+        },
+        "resume": {
+          "args": [
+            "--resume",
+            "{id}"
+          ],
+          "store": {
+            "find": "sessions",
+            "path": "*/{id}/updates.jsonl",
+            "only_here": true
+          }
+        },
+        "more_dirs": [
+          "--add-dir",
+          "{dir}"
+        ]
       }
     },
     {
@@ -557,7 +624,7 @@
         "install": "Its vendor's installer as its repository has it at each release's tag, held to its sha256. It picks the build for the machine (one for a processor without AVX2, which a platform's name cannot say), puts the program in ~/.opencode/bin whatever it is told (read off the script on 11 Nov), and is asked not to write the account's shell files; the old place goes with a removal.",
         "model_from": "Its models are the ones the space's model router offers, read per space.",
         "hooks": "A plugin of AerieOS's in OpenCode (bb-tty writes it) raises these and hands a tool by its name and its arguments; it keeps its own export of a conversation, so nothing is copied.",
-        "launch": "Its model is one the space's router lists, named under the router's provider in its config; the router's key and its config ride the environment (model_from router). It reads the briefing as one of its instructions files, named in the config written for the session."
+        "launch": "Its model is one the space's router lists, named under the router's provider in its config; the router's key and its config ride the environment (model_from router). It reads the briefing as one of its instructions files, named in the config written for the session. It keeps its sessions in a database of its own on the node it ran on: one picked by its id is resumed where its export answers for it, and brought in through its import where it does not."
       },
       "id": "open",
       "name": "Any model",
@@ -624,7 +691,27 @@
         },
         "briefing": {
           "how": "config"
-        }
+        },
+        "resume": {
+          "args": [
+            "--session",
+            "{id}"
+          ],
+          "store": {
+            "has": [
+              "export",
+              "{id}"
+            ],
+            "bring": [
+              "import",
+              "{file}"
+            ]
+          }
+        },
+        "more_dirs": [
+          "--add-dir",
+          "{dir}"
+        ]
       }
     }
   ]

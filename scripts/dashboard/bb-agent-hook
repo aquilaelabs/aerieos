@@ -680,6 +680,103 @@ def _has(path):
         return False
 
 
+def first_run(agent, tree):
+    """An agent's own question at its first run in a folder, whether to
+    trust it, answered for the session's tree where it is not answered
+    already, in the file and the way its row says (launch.trust): a table
+    of a TOML config, or a list in a JSON one. Added, never replacing what
+    is there. The file it wrote the answer into, "" when there was nothing
+    to add, or None where it could not."""
+    row = shipped_adapter(agent) or {}
+    t = (row.get("launch") or {}).get("trust") or {}
+    if t.get("how") not in ("toml-table", "json-list") or not t.get("file"):
+        return ""
+    path = os.path.join(_own_home(row.get("hooks") or {}, os.environ.get("HOME", "")), str(t["file"]))
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        try:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+        except FileNotFoundError:
+            text = ""
+        if t["how"] == "toml-table":
+            head = f'[{t.get("table")}."{tree}"]'
+            if head in text:
+                return ""
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(f'\n{head}\n{t.get("line")}\n')
+            return path
+        # A JSON config, read past the // lines it may open with, which are kept.
+        lines = text.split("\n")
+        notes = [line for line in lines if line.lstrip().startswith("//")] if t.get("comments") else []
+        body = "\n".join(line for line in lines if not (t.get("comments") and line.lstrip().startswith("//")))
+        doc = json.loads(body) if body.strip() else {}
+        if not isinstance(doc, dict):
+            return None
+        listed = doc.get(t.get("key")) if isinstance(doc.get(t.get("key")), list) else []
+        if tree in listed:
+            return ""
+        doc[t["key"]] = [*listed, tree]
+        # Written through the file, never moved over it: where sign-ins are
+        # sealed it is a link into the account's opened copy, and a move
+        # would leave a plain file in the home.
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("".join(n + "\n" for n in notes) + json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+        return path
+    except (OSError, ValueError):
+        return None
+
+
+def resume_args(agent, sid, kept):
+    """(the words that resume a conversation by its id, "") for a shipped
+    agent, with its log put back where its program looks for it when this
+    machine has not got it (`kept` is the copy its Stop hook keeps for the
+    tree); or (None, why) where it cannot be resumed here. Where its row
+    says: a file under its own home found by a name or kept at a path, a
+    session that is resumed only where it ran, or one its own program is
+    asked for and brought in by."""
+    row = shipped_adapter(agent) or {}
+    r = (row.get("launch") or {}).get("resume") or {}
+    st = r.get("store") if isinstance(r.get("store"), dict) else {}
+    name, product, cmd = str(row.get("name") or agent), str(row.get("product") or agent), str(row.get("command") or agent)
+    if not SID.fullmatch(str(sid or "")) or not r.get("args"):
+        return None, f"Not a session id: {sid}"
+    own = _own_home(row.get("hooks") or {}, os.environ.get("HOME", ""))
+    at = lambda t: str(t).replace("{id}", sid)  # noqa: E731
+    cannot = f"Could not put {sid} back where {product} keeps its conversations."
+    try:
+        if st.get("at"):
+            dest = os.path.join(own, at(st["at"]))
+            if not os.path.isfile(dest):
+                os.makedirs(os.path.dirname(dest), mode=0o700, exist_ok=True)
+                _copy(kept, dest)
+        elif st.get("find"):
+            import fnmatch                                      # noqa: PLC0415
+            base, want = os.path.join(own, st["find"]), at(st.get("name") or st.get("path") or "")
+            had = any(fnmatch.fnmatch(os.path.relpath(os.path.join(d, f), base) if st.get("path") else f, want)
+                      for d, _dirs, files in os.walk(base) for f in files)
+            if not had and st.get("only_here"):
+                return None, f"{name}'s conversation {sid} is not on this node.\n{name} resumes a session where it ran; start a new one here instead."
+            if not had:
+                dest = os.path.join(own, at(st["put"]).replace("{date}", time.strftime("%Y/%m/%d")).replace("{stamp}", time.strftime("%Y-%m-%dT%H-%M-%S")))
+                os.makedirs(os.path.dirname(dest), mode=0o700, exist_ok=True)
+                _copy(kept, dest)
+        elif st.get("has"):
+            quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "check": False}
+            if subprocess.run([cmd, *(at(w) for w in st["has"])], **quiet).returncode != 0 \
+                    and subprocess.run([cmd, *(at(w).replace("{file}", kept) for w in st.get("bring") or [])], **quiet).returncode != 0:
+                return None, f"{name}'s conversation {sid} is not on this node and could not be brought here."
+    except OSError:
+        return None, cannot
+    return [at(w) for w in r["args"]], ""
+
+
+def _copy(src, dest):
+    with open(src, "rb") as a, open(os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as b:
+        while chunk := a.read(1 << 20):
+            b.write(chunk)
+
+
 def agent_facts(agent):
     """What bb-tty reads of an agent before it starts one, as assignments
     its shell takes, each value quoted here: whether it is a shipped agent
@@ -717,6 +814,15 @@ def agent_facts(agent):
         ("AGENT_BRIEF_FILE", str(((a.get("launch") or {}).get("briefing") or {}).get("file") or "") if row else ""),
         # The file its sign-in is kept in, under the account's home.
         ("AGENT_KEPT_FILE", str((((a.get("signin") or {}).get("flow") or {}).get("kept")) or "") if row else ""),
+        # Whether a conversation picked by its id is resumed from the
+        # transcripts folder itself, which is then this agent's own.
+        ("AGENT_RESUME_OWN", "1" if row and (((a.get("launch") or {}).get("resume") or {}).get("store") or {}).get("own") else ""),
+        # How its first-run questions are answered: in its own record
+        # (own), in a config its row names, or it asks none.
+        ("AGENT_TRUST_HOW", str(((a.get("launch") or {}).get("trust") or {}).get("how") or "") if row else ""),
+        # The word that hands it another folder to work in, with the folder.
+        ("AGENT_MORE_DIRS", str((((a.get("launch") or {}).get("more_dirs")) or [""])[0]) if row else ""),
+        ("AGENT_RESUME_FLAG", str((((a.get("launch") or {}).get("resume") or {}).get("args") or [""])[0]) if row else ""),
         # ...and how a first prompt is handed over: after a flag, after --, or not.
         ("AGENT_FIRST_HOW", str(((a.get("launch") or a).get("first_prompt") or {}).get("how") or ("after-dashdash" if row else "none"))),
         ("AGENT_FIRST_FLAG", str(((a.get("launch") or a).get("first_prompt") or {}).get("flag") or "")))) \
@@ -902,6 +1008,20 @@ def main(argv):
     if argv[:1] == ["--pack-hooks"] and len(argv) == 2:
         here = os.path.dirname(os.path.abspath(__file__))
         return 0 if pack_hooks(argv[1], os.environ.get("HOME", ""), f"{os.path.join(os.environ.get('BB_HOOKS_DIR') or here, 'bb-agent-hook')} {argv[1]}") else 1
+    if argv[:1] == ["--first-run"] and len(argv) == 3:
+        got = first_run(*argv[1:])
+        if got is None:
+            return 1
+        sys.stdout.write(got + "\n" if got else "")
+        return 0
+    if argv[:1] == ["--resume-args"] and len(argv) == 4:
+        # The words that resume a conversation, one a line, or why not on stderr.
+        words, why = resume_args(*argv[1:])
+        if words is None:
+            print(why, file=sys.stderr)
+            return 1
+        sys.stdout.write("".join(w + "\n" for w in words))
+        return 0
     if argv[:1] == ["--signed-in"] and len(argv) == 2:
         return 0 if signed_in(argv[1]) else 1
     if argv[:1] == ["--hooks-path"] and len(argv) == 2:
