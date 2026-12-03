@@ -2034,7 +2034,7 @@ ok(!gp.push && gp.guards === false && /One always stays on/.test(gp.label || '')
    `Agents may: no push line, the guards folded, and the one rule of the list said beside it (${JSON.stringify(gp)})`);
 // Every agent has a tick, the table's first as any other, and the last one
 // ticked is held with the reason on its row; Start opens one left on.
-{
+await section("a space's coding agents, one of which stays on", async () => {
   const boxes = () => page.$$eval('#rnAgents input', xs => xs.map(i => ({ id: i.value, on: i.checked, dead: i.disabled, says: i.closest('.lrow').querySelector('.lsub')?.textContent || '' })));
   const was = await boxes(), opened = await page.$eval('#rnAgentDefault', e => e.value);
   const all = await page.evaluate(() => agentsLive().map(a => a.id));
@@ -2051,7 +2051,7 @@ ok(!gp.push && gp.guards === false && /One always stays on/.test(gp.label || '')
   // As it was, so the dialog closes with nothing staged.
   for (const b of two.filter(x => !x.on)) await page.click(`#rnAgents input[value="${b.id}"]`);
   await page.selectOption('#rnAgentDefault', opened);
-}
+});
 await page.click('#rnCancel');
 
 // Its Android signing keys are a view of the notebook's own, Signing,
