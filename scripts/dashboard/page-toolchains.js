@@ -369,6 +369,7 @@ function tpSeen(seen, was, offer = true){
       ? `as given here, ${seen.nfiles} file${seen.nfiles === 1 ? "" : "s"}` : `at ${esc(seen.commit.slice(0, 12))}`}</span></div>
     ${m.about ? `<div class="sub">${esc(m.about)}</div>` : ""}
     ${(m.unread || []).length ? `<div class="sub warn" data-tpunread>Not read by this AerieOS: ${m.unread.map(k => `<code>${esc(k)}</code>`).join(", ")}. A key written for a later version is passed over; a misspelt one is too.</div>` : ""}
+    ${(m.going || []).map(g => `<div class="sub warn" data-tpgoing>Marked as going: <code>${esc(g.key)}</code>. ${esc(g.instead)}. This AerieOS still reads it.</div>`).join("")}
     <div class="sub">Installs ${seen.here ? "by copying these files to the node" : "by fetching the repository at that commit"}${steps ? `, then running ${steps}` : ""}${
       m.verify ? `, and checks it with ${w(m.verify)}` : ""}; on ${esc((m.platforms || []).join(", "))}.</div>
     ${verbs}

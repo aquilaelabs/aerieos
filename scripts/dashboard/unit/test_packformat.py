@@ -13,6 +13,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import catalogindex  # noqa: E402
@@ -92,6 +93,35 @@ class Unread(unittest.TestCase):
         self.assertEqual(got["unread"], ["verbz", "later_word"])
         self.assertNotIn("unread", toolpacks.validate(m, official=m.get("tier") == "official")[0])
         self.assertEqual(packformat.unread("not a manifest"), [])
+
+
+class Going(unittest.TestCase):
+    """A key marked as going is still read, and said with what replaces
+    it, for a release before any stops reading it: at a manifest's top or
+    inside it, and named in the docs where it is marked."""
+    MARKED = {"about": "say what it is in label", "agent.model_flag": "say how a model is picked in agent.launch.model_args"}
+
+    def test_a_key_marked_as_going_is_said_and_the_manifest_taken_whole(self):
+        m = json.loads((KEPT / "2" / "heron.json").read_text())
+        self.assertEqual(packformat.deprecated(m), [], "none is going today")
+        self.assertNotIn("going", toolpacks.validate(m)[0])
+        with mock.patch.dict(packformat.DEPRECATED, self.MARKED):
+            says = {**m, "agent": {**m["agent"], "model_flag": "--model"}}
+            self.assertEqual(packformat.deprecated(says), list(self.MARKED.items()))
+            self.assertEqual(packformat.deprecated(m), [("about", self.MARKED["about"])])
+            self.assertEqual(packformat.deprecated({"agent": "not an object"}), [])
+            self.assertEqual(packformat.deprecated("not a manifest"), [])
+            got, errors = toolpacks.validate(m)
+            self.assertEqual(errors, [])
+            self.assertEqual(got["going"], [{"key": "about", "instead": self.MARKED["about"]}])
+            self.assertEqual(got["about"], m["about"], "and it is read as ever")
+
+    def test_every_key_marked_is_named_where_the_docs_say_how_one_is_retired(self):
+        page = (Path(__file__).resolve().parents[3] / "docs" / "tool-packs.md").read_text()
+        said = page.split("**Retiring a key.**", 1)[1].split("\n\n", 2)
+        for key in packformat.DEPRECATED:
+            self.assertIn(f"`{key}`", said[0] + said[1], key)
+        self.assertIn("None is marked today" if not packformat.DEPRECATED else "Marked today", said[0] + said[1])
 
 
 class Makers(unittest.TestCase):

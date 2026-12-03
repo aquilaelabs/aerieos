@@ -1097,13 +1097,25 @@ a misspelt key is seen and not lost. A key that starts with `x-` is the
 maker's own: it is never read, never named, and no later format will give
 it a meaning, so notes for your own tools can live in a manifest for good.
 
-**Retiring a key.** A key is marked deprecated in this page and by the
-catalog's check for at least one AerieOS release before any release stops
-reading it, and what replaces it is said beside the mark. A manifest
-already in the catalog is not touched for it: its entry keeps the pin of
-the manifest as it was for every release that still reads it
+**Retiring a key.** A key is marked as going in this page, by **Look**
+(Marked as going, with what to write in its place) and by the catalog's
+check for at least one AerieOS release before any release stops reading
+it, and it is read as ever meanwhile. A manifest already in the catalog is
+not touched for it: its entry keeps the pin of the manifest as it was for
+every release that still reads it
 ([An entry's older pins](#an-entrys-older-pins)), and moves when its maker
-writes the newer form.
+writes the newer form. None is marked today.
+
+**How the catalog holds it.** The catalog's own check reads every entry
+with the readers of each AerieOS release it serves, and asks each which
+keys of an entry's newest manifest it left unread. A key that every release
+asked leaves unread was checked by nobody, and the entry is refused until
+the key is put right, starts with `x-`, or the AerieOS that reads it is
+named; a key only the older releases pass over is said as a note, and so is
+one marked as going. Each release also reads the manifests every other
+release keeps (below) as far as its own format goes, so a manifest written
+in a format that one release reads and another refuses fails there, before
+an entry like it could reach an install.
 
 A toolchain AerieOS ships is a row of its own table and an official pack
 in the catalog, written from that row. Most of a row is other people's

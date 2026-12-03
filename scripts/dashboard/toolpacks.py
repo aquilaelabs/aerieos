@@ -892,6 +892,10 @@ def validate(m, shipped=(), official=False):
     # looking at it before adding it: passed over, and said.
     if packformat.unread(m):
         out["unread"] = packformat.unread(m)[:12]
+    # ...and what it says that is marked as going, with what replaces each:
+    # read as ever, and said.
+    if packformat.deprecated(m):
+        out["going"] = [{"key": k, "instead": said} for k, said in packformat.deprecated(m)[:12]]
     if official and isinstance(m.get("shipped"), dict):
         out["shipped"] = m["shipped"]
         # What its recipe says of its downloads (a pin, declared downloads,

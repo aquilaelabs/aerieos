@@ -130,6 +130,32 @@ def unread(doc):
     return [str(k) for k in doc if isinstance(k, str) and k not in TOP_KEYS and not k.startswith(OWN_PREFIX)] if isinstance(doc, dict) else []
 
 
+# The keys that are going: {key: what to write in its place, a sentence
+# with no full stop}, a key at the top of a manifest or one inside it as a
+# dotted path (agent.model_flag).
+# One is marked here, in docs/tool-packs.md (Retiring a key) and so by the
+# catalog's check, for at least one release before any release stops
+# reading it, and a manifest that says one is taken whole meanwhile. None
+# is going today.
+DEPRECATED: dict = {}
+
+
+def deprecated(doc):
+    """[(key, what to write in its place)] for each key a manifest says
+    that is marked as going (DEPRECATED), in the order they are marked."""
+    out = []
+    for key, instead in DEPRECATED.items():
+        at, there = doc, True
+        for part in key.split("."):
+            there = isinstance(at, dict) and part in at
+            if not there:
+                break
+            at = at[part]
+        if there:
+            out.append((key, instead))
+    return out
+
+
 # Who stands behind a catalog entry, as the signed index says it (`tier`)
 # and as a person reads it (Packaged by Aerie,
 # Verified and Vetted, in place of official and vetted, which did not say

@@ -54,6 +54,22 @@ await section('a toolchain of your own is a toolchain', async () => {
   const five = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify(bare) });
   ok(!six.error && six.manifest?.kind === 'toolchain' && /names no verb is pack format 6/.test(five.error || ''),
      `...and one with no verb of its own is taken at pack format 6, and told that number at 5 (${six.error || six.manifest?.kind}; ${(five.error || '').slice(0, 90)})`);
+  // A key this AerieOS does not read is passed over and named by Look, a
+  // maker's own is nobody's, and one marked as going is said with what
+  // replaces it.
+  const slip = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify({ ...ZAG, verbz: {}, 'x-notes': 'the maker\'s own' }) });
+  const drawn = m => page.evaluate(m => {
+    const d = document.createElement('div');
+    d.innerHTML = tpSeen({ manifest: m, here: true, nfiles: 1, commit: '' });
+    return [...d.querySelectorAll('[data-tpunread], [data-tpgoing]')].map(e => e.textContent.replace(/\s+/g, ' ').trim());
+  }, m);
+  const said = slip.error ? [] : await drawn(slip.manifest);
+  ok(!slip.error && JSON.stringify(slip.manifest.unread) === '["verbz"]' && said.length === 1 && /^Not read by this AerieOS: verbz\. /.test(said[0]),
+     `a key at its top that this AerieOS does not read is passed over and named by Look, and a maker's own (x-) is not (${slip.error || said.join(' | ')})`);
+  const going = await drawn({ ...slip.manifest, unread: [], going: [{ key: 'agent.model_flag', instead: 'Say how a model is picked in agent.launch.model_args' }] });
+  ok(going.length === 1 && going[0] === 'Marked as going: agent.model_flag. Say how a model is picked in agent.launch.model_args. This AerieOS still reads it.',
+     `a key marked as going is said with what replaces it (${going.join(' | ')})`);
+  ok((await drawn(ZAG)).length === 0, 'and a manifest with neither draws neither line');
   const { seen, kept } = await paste(ZAG);
   ok(seen.manifest?.kind === 'toolchain' && kept.pack?.name === 'zagc', `a pasted manifest that says kind toolchain is looked at and kept (${kept.error || kept.pack?.name})`);
   const r = await row('toolchain:zagc');
