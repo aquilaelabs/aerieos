@@ -142,5 +142,55 @@ class Taken(unittest.TestCase):
             self.assertEqual(catalogagents.wanted({"packs": [e]}), [], e)
 
 
+class OnANode(unittest.TestCase):
+    """A bundle as a node unpacks it: the table as its release signed it,
+    and the catalog's newer adapter in the file of the catalog's rows
+    beside the toolchains' catalog, a member name a pinned node admits."""
+
+    def setUp(self):
+        self.b = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.b, True)
+        for sub in ("scripts/lib", "scripts/dashboard", "config"):
+            os.makedirs(os.path.join(self.b, sub))
+        for rel in ("scripts/lib/agentids.py", "scripts/dashboard/agent-table.json", "scripts/dashboard/bb-agent-hook",
+                    "scripts/dashboard/agents.py", "scripts/dashboard/agent-recipes.json"):
+            shutil.copy(ROOT / rel, os.path.join(self.b, rel))
+        self.agent = next(r["id"] for r in ROWS if r.get("models") and (r.get("model_from") or "list") == "list")
+        self.row = next(r for r in ROWS if r["id"] == self.agent)
+        with open(os.path.join(self.b, "config", "toolchains.json"), "w") as f:
+            json.dump({"toolchains": [{"name": "zig", "rev": 1}]}, f)
+
+    def hook(self, *args, **env):
+        import subprocess
+        r = subprocess.run([sys.executable, os.path.join(self.b, "scripts", "dashboard", "bb-agent-hook"), *args], capture_output=True, text=True,
+                           env={"PATH": os.environ["PATH"], "HOME": self.b, **env}, timeout=60, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_the_launcher_reads_the_newer_adapter_and_the_release_s_row_without_one(self):
+        self.assertIn(f"AGENT_MODELS='{' '.join(self.row['models'])}'", self.hook("--agent-facts", self.agent))
+        adapter = {k: self.row[k] for k in agentids.ADAPTER if self.row.get(k) is not None}
+        with open(os.path.join(self.b, "config", "toolchains.catalog.json"), "w") as f:
+            json.dump({"toolchains": [{"name": "zig", "rev": 1}], "agents": {self.agent: {**adapter, "rev": 2, "models": ["model-next"]}}}, f)
+        self.assertIn("AGENT_MODELS=model-next\n", self.hook("--agent-facts", self.agent))
+        lines = self.hook("--launch-lines", self.agent, "/c", "/t", LAUNCH_MODEL="model-next")
+        self.assertIn('case " model-next " in', lines)
+        # One no newer than the row, and a file that does not read, leave the row.
+        for doc in ({"agents": {self.agent: {**adapter, "rev": 1, "models": ["older"]}}}, "{", {"agents": []}):
+            with open(os.path.join(self.b, "config", "toolchains.catalog.json"), "w") as f:
+                f.write(doc if isinstance(doc, str) else json.dumps(doc))
+            self.assertIn(f"AGENT_MODELS='{' '.join(self.row['models'])}'", self.hook("--agent-facts", self.agent), doc)
+
+    def test_a_pinned_node_admits_the_file_and_its_toolchain_readers_pass_the_agents_over(self):
+        sys.path.insert(0, str(ROOT / "scripts" / "agent"))
+        from aerieos_agent import release, toolchains as agent_toolchains  # noqa: PLC0415
+        self.assertTrue(release.BUNDLE_ADDS.fullmatch("config/toolchains.catalog.json"))
+        self.assertFalse(release.BUNDLE_ADDS.fullmatch("scripts/dashboard/agent-table.catalog.json"), "no member of its own: an older agent would refuse the bundle")
+        with open(os.path.join(self.b, "config", "toolchains.catalog.json"), "w") as f:
+            json.dump({"toolchains": [{"name": "zig", "rev": 2}], "agents": {"x": {"rev": 9}}}, f)
+        got = agent_toolchains.read_catalog(self.b)
+        self.assertTrue(got)
+
+
 if __name__ == "__main__":
     unittest.main()

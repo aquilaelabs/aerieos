@@ -8,6 +8,9 @@
 - A pack's manifest can say what it is in one word, kind: a compiler or SDK somebody packs says toolchain and is filed with the toolchains (catalog framework 5.5). (b57394a)
 - Software update opens one dialog for everything the Library installs, a coding agent, a toolchain or a tool pack: the version there and the version served, what it interrupts on that machine, and what changed, with the maker's notes for the versions in between where the catalog keeps them and the link to them where it does not. (bcc3b91)
 
+- A coding agent a pack brings can say everything AerieOS's own agents say, in the same words (pack format 6): how its model and effort are picked, how it takes the briefing, how a conversation is resumed by its id, how it is known an account is signed in, how its trust-this-folder question is answered and where its hooks file lives. The older words keep meaning what they meant. (85e492b)
+- A shipped coding agent's models, options and hooks are corrected by the vetted catalog between releases: where the catalog's copy of an agent's adapter is newer than the release's and holds the agent to no less, Start and every node use it, and the agent's page on Installed says so. (5b9491a)
+
 ### Changed
 
 - A coding agent no longer asks a person about each aerie command the first time it meets it: every agent is told that the commands that only read (status, help, map, jobs, logs, the tests and the rest) need no asking, beside the ones a space's Agents may already decides; what runs a command of the session's own choosing (aerie run, gpu run, shell) is still the agent's to judge (7da1d4c)
