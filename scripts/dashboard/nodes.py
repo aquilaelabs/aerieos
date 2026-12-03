@@ -1777,6 +1777,10 @@ def _c_toolchain_receipts(c, out):
             if v.get("net") == "online":
                 why = " ".join(v["why"].split()) if isinstance(v.get("why"), str) else ""
                 out["toolchain_receipts"][str(k)[:40]]["why"] = "".join(ch for ch in why if ch.isprintable())[:RECEIPT_WHY_MAX]
+            # A pack's steps in a view of their own, or as the node's job
+            # account where the node walls none: said only where it is one.
+            if v.get("wall") in ("walled", "open"):
+                out["toolchain_receipts"][str(k)[:40]]["wall"] = v["wall"]
 
 
 def _c_store_dirs(c, out):

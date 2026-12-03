@@ -146,6 +146,27 @@ class Receipt(unittest.TestCase):
         with mock.patch.object(mod, "tc_root", lambda state: store):
             self.assertEqual(agent.sdk_receipts({})["hexkit"]["why"], "")
 
+
+    def test_a_pack_s_steps_walled_or_not_is_the_field_after_the_sentence(self):
+        import nodes  # noqa: PLC0415
+        store = self.store()
+        d = self.pack(store)
+        mod = sys.modules[agent.sdk_receipts.__module__]
+        for net, wall in (("cut", "walled"), ("online", "walled"), ("", "open"), ("cut", "nonsense")):
+            put(d, ".bb-net", (net + "\n" + (SENTENCE + "\n" if net == "online" else "")) if net else "\n")
+            put(d, ".bb-wall", wall + "\n")
+            said = sdkmeta.receipt(d, C1)
+            want = wall if wall in ("walled", "open") else ""
+            self.assertEqual("a view of their own" in said, want == "walled", said)
+            self.assertEqual("walls no step" in said, want == "open", said)
+            with mock.patch.object(mod, "tc_root", lambda state: store):
+                got = agent.sdk_receipts({})["hexkit"]
+            self.assertEqual((got["net"], got.get("wall", "")), (net, want), (net, wall))
+            if net == "online":
+                self.assertEqual(got["why"], SENTENCE)
+            kept = nodes._census({"toolchain_receipts": {"hexkit": dict(got)}})["toolchain_receipts"]["hexkit"]
+            self.assertEqual(kept.get("wall", ""), want)
+
     def test_the_controller_keeps_the_shape_it_knows(self):
         import nodes  # noqa: PLC0415
         t = "c" * 64

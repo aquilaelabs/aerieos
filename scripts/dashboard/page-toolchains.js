@@ -200,6 +200,9 @@ function tcReceiptLines(p){
     : "Its download was checked, but this node cannot cut the network for a step, so what it ran after that ran with it."}</span>`);
   if (r.net === "online") lines.push(`<span class="sub tcreceipt">${said ? `${said} and each matched ${how}` : "Its download was checked"}; its installer kept the network${
     r.why ? `: ${esc(String(r.why).replace(/\.+$/, ""))}` : ""}.</span>`);
+  // A pack's steps had a view of their own, or this node makes none.
+  if (r.wall === "walled") lines.push(`<span class="sub tcreceipt">Its install steps ran in a view of their own: only its own folder was theirs to write, and this node's other tools and files were out of their reach.</span>`);
+  if (r.wall === "open") lines.push(`<span class="sub tcreceipt">This node gives a pack's steps no view of their own, so its install steps ran as the node's job account does, with that account's files in reach.</span>`);
   if (r.stale) lines.push(`<span class="sub warn tcreceipt">This copy is from an earlier manifest: the one kept now is <code>${short(r.stale)}</code>. Install again takes what that one installs.</span>`);
   if (r.before) lines.push(`<span class="sub warn tcreceipt">The same manifest left other files here the time before (receipt <code>${short(r.before)}</code>): something its install fetches has changed.</span>`);
   if (r.differs?.length) lines.push(`<span class="sub warn tcreceipt">The same manifest left other files on ${esc(r.differs.map(d => d.node).join(", "))} (receipt ${

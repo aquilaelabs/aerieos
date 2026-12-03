@@ -1384,6 +1384,9 @@ def receipt_of(nid, rep, name, p, plat=""):
     # entry's own sentence as `why` ("" for the other two).
     out["net"] = rc.get("net") or ""
     out["why"] = str(rc.get("why") or "") if out["net"] == "online" else ""
+    # A pack's steps: in a view of their own ("walled"), or as the node's
+    # job account with its files in reach where the node walls none ("open").
+    out["wall"] = rc.get("wall") if rc.get("wall") in ("walled", "open") else ""
     # The downloads its entry declares that a machine of this platform
     # fetches, each with how it is held (its sha256, or its publisher's
     # signature and the keys' name) and the platform it names: from the

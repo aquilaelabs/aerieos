@@ -841,6 +841,10 @@ def sdk_receipts(state):
             # its installer downloads by itself, and from where.
             if out[name]["net"] == "online":
                 out[name]["why"] = " ".join(r[8].split())[:300] if len(r) > 8 else ""
+            # A pack's steps in a view of their own, or as this account
+            # where this node walls none: the field after the sentence.
+            if len(r) > 9 and r[9] in ("walled", "open"):
+                out[name]["wall"] = r[9]
     return out
 
 

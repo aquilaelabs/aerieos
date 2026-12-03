@@ -1721,6 +1721,9 @@ sdk_install_git() {
     # its steps and its verify then run as it declares (sdk_declared), so
     # what it did not declare cannot arrive.
     sdk_declared "$what" "$d"
+    # Somebody's pack: its steps in a view of their own where this node
+    # makes one (sdk_wall), whatever was decided of the network.
+    sdk_wall "$what" "$d"
     local -a warm
     sdk_meta_into warm argv "$what" source.warm "dir=$d"
     if [ "${#warm[@]}" != 0 ]; then
@@ -2139,6 +2142,64 @@ sdk_net_cut() {
         printf 'open\n' > "$d/.bb-net" 2>/dev/null || true
     else
         sdk_net_said "$said" "$d" ""
+    fi
+}
+
+# A WALLED VIEW FOR SOMEBODY'S PACK. A pack's steps run as the account that
+# owns the whole toolchain store, so the cut of the network alone leaves a
+# step free to write another tool's files there, or to read what else this
+# account keeps. Where the node's helper can (bb-netcut --own, a managed
+# node), every step of a pack runs in a view of its own: this pack's
+# folder alone writable, everything else read-only, this account's home,
+# the workspace and AerieOS's state out of sight, its own scratch folders
+# and its own process space. A shipped row's steps are AerieOS's own and
+# are not walled (some install beside their folder by design).
+#
+# sdk_wall WHAT DIR: SDK_CUT becomes the walled helper for a pack where
+# this node walls a step, with the network kept where its steps keep it or
+# were never cut (SDK_CUT empty). DIR/.bb-wall keeps which, for the receipt:
+# walled, or open with the reason said in the log.
+# shellcheck disable=SC2016  # the words are for the bash -c that runs them
+SDK_WALL_RELAY='su="$1" own="$2" keep="$3" n="$4"; shift 4
+w=(--own "$own")
+while [ "$n" -gt 0 ]; do w+=(--hide "$1"); shift; n=$((n - 1)); done
+[ -z "$keep" ] || w+=(--keep-net)
+f="$(mktemp "$own/.bb-env.XXXXXX")" || exit 1
+export -p > "$f"
+"$su" -n "$0" "${w[@]}" -- bash -c '\''. "$0"; rm -f "$0"; exec "$@"'\'' "$f" "$@"
+rc=$?
+rm -f "$f"
+exit "$rc"'
+sdk_wall() {
+    local what="$1" d="$2" su sh real keep="" h
+    [ -n "$(sdk_meta field "$what" pack.url 2>/dev/null)" ] || return 0
+    # Started inside a cut somebody else made (the root agent's own run of
+    # a held recipe): that run is not a pack's.
+    [ -z "$SDK_CUT_MADE" ] || return 0
+    su="$(sdk_sys_path sudo)" || su=""
+    sh="$(sdk_sys_path bash)" || sh=""
+    real="$(sdk_sys realpath -e -- "$d" 2>/dev/null)" || real=""
+    # What is kept out of its sight, each by its real path where it is a
+    # folder: this account's home, the workspace, AerieOS's state here.
+    local -a hide=()
+    for h in "${HOME:-}" "${WORKSPACE:-}" "${BUILDERBOT_VAR:-/var/lib/builderbot}"; do
+        [ -n "$h" ] && h="$(sdk_sys realpath -e -- "$h" 2>/dev/null)" && [ -d "$h" ] && [ "$h" != / ] || continue
+        # Never the folder the store is in itself: its place there is made again by the helper.
+        hide+=("$h")
+    done
+    [ "${#SDK_CUT[@]}" != 0 ] || keep=--keep-net
+    local -a ask=(--own "$real")
+    for h in "${hide[@]}"; do ask+=(--hide "$h"); done
+    [ -z "$keep" ] || ask+=(--keep-net)
+    # shellcheck disable=SC2016  # for the sh the helper starts
+    if [ -n "$su" ] && [ -n "$sh" ] && [ -n "$real" ] && [ -x "$SDK_NETCUT_BIN" ] \
+            && "$su" -n "$SDK_NETCUT_BIN" "${ask[@]}" -- sh -c '[ "${BB_NETCUT_WALL:-}" = walled ]' 2>/dev/null; then
+        SDK_CUT=("$sh" -c "$SDK_WALL_RELAY" "$SDK_NETCUT_BIN" "$su" "$real" "$keep" "${#hide[@]}" "${hide[@]}")
+        log "${what}: its steps run in a view of their own, where its folder alone is theirs to write"
+        printf 'walled\n' > "$d/.bb-wall" 2>/dev/null || true
+    else
+        log "${what}: this node cannot give a pack's steps a view of their own (no bb-netcut that makes one for this account), so they run as this account does, with its files in reach"
+        printf 'open\n' > "$d/.bb-wall" 2>/dev/null || true
     fi
 }
 

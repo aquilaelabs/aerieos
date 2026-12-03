@@ -46,7 +46,8 @@ class Helper(unittest.TestCase):
         me = str(ME.pw_uid) if ME.pw_uid else "1"
         got = netcut.plan(["--", "sh", "-c", "true"], {"SUDO_UID": me, "LD_PRELOAD": "/tmp/x.so", "PATH": "/tmp/evil"}, 0)
         self.assertNotIsInstance(got, str, got)
-        who, cmd, env = got
+        who, cmd, env, walled = got
+        self.assertIsNone(walled, "no wall unless one is asked for")
         self.assertEqual((str(who.pw_uid), cmd), (me, ["sh", "-c", "true"]))
         # A plain environment of the caller's, whatever sudo kept.
         self.assertEqual(set(env), {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG"})
@@ -63,7 +64,7 @@ class Helper(unittest.TestCase):
         cmd = ["env", "HOME=/somewhere/else", "SUDO_UID=0", "bash", "held-run.sh", "--run", "/home/x/.cache/aerie-held.1", "X CLI"]
         got = netcut.plan(cmd, started, 0)
         self.assertNotIsInstance(got, str, got)
-        who, argv, env = got
+        who, argv, env, _walled = got
         self.assertEqual((str(who.pw_uid), argv, env["HOME"], env["USER"]), (me, cmd, who.pw_dir, who.pw_name))
         self.assertEqual(got[1:], netcut.plan(cmd, {**started, "SUDO_USER": who.pw_name, "SUDO_GID": str(who.pw_gid), "SUDO_COMMAND": "x"}, 0)[1:])
         self.assertIn("never root", netcut.plan(cmd, {**started, "SUDO_UID": "0"}, 0))
@@ -71,6 +72,26 @@ class Helper(unittest.TestCase):
         # What the agent starts it with is those three words and no more.
         with open(os.path.join(ROOT, "scripts", "agent", "aerieos_agent", "sessions.py"), encoding="utf-8") as f:
             self.assertIn('"SUDO_UID": str(who["user"])', f.read())
+
+    def test_a_walled_view_is_asked_for_by_real_paths_and_whole(self):
+        me = str(ME.pw_uid) if ME.pw_uid else "1"
+        d = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        got = netcut.plan(["--own", d, "--hide", os.path.dirname(d), "--keep-net", "--", "sh", "-c", "true"], {"SUDO_UID": me}, 0)
+        self.assertNotIsInstance(got, str, got)
+        self.assertEqual((got[1], got[3]), (["sh", "-c", "true"], {"own": d, "hide": [os.path.dirname(d)], "keep_net": True}))
+        link = d + "-link"
+        os.symlink(d, link)
+        self.addCleanup(os.unlink, link)
+        for bad in (["--own", link, "true"], ["--own", d + "/../x", "true"], ["--own", "relative", "true"], ["--own", "/", "true"],
+                    ["--own", d, "--hide", link, "true"], ["--hide", d, "true"], ["--keep-net", "true"], ["--own"], ["--own", d],
+                    ["--own", d, *["--hide", d] * 17, "true"]):
+            self.assertIsInstance(netcut.plan(bad, {"SUDO_UID": me}, 0), str, bad)
+
+    def test_the_mounts_it_reads_are_every_one_with_what_a_remount_says_again(self):
+        got = netcut.mounts()
+        self.assertIn("/", [w for w, _f in got])
+        self.assertTrue(all(isinstance(f, int) for _w, f in got))
 
     def test_what_it_refuses(self):
         for argv, environ, euid, said in (

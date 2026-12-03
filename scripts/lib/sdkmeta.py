@@ -1284,8 +1284,20 @@ def receipt(d, commit, name=""):
         pass
     net = net if net in ("cut", "open", "online") else ""
     why = why if net == "online" else ""
+    # Whether a pack's steps ran in a view of their own (sdk.sh sdk_wall):
+    # walled, or open on a node that makes none; nothing for a shipped row.
+    wall = ""
+    try:
+        with open(os.path.join(d, ".bb-wall"), encoding="utf-8") as f:
+            wall = f.readline().strip()
+    except OSError:
+        pass
+    wall = wall if wall in ("walled", "open") else ""
     with open(os.path.join(d, ".bb-receipt"), "w", encoding="utf-8", errors="surrogateescape") as f:
-        f.write(f"1\t{commit}\t{tree}\t{len(lines)}\t{total}\t{now}\t{before}\t{net}" + (f"\t{why}" if why else "") + f"\n{body}")
+        # The wall's word is the field after the sentence, which is empty for
+        # every word of the network's but online.
+        f.write(f"1\t{commit}\t{tree}\t{len(lines)}\t{total}\t{now}\t{before}\t{net}"
+                + (f"\t{why}\t{wall}" if wall else f"\t{why}" if why else "") + f"\n{body}")
     try:
         with open(log, "a", encoding="utf-8") as f:
             f.write(f"{now}\t{name}\t{commit}\t{tree}\t{len(lines)}\t{total}\n")
@@ -1296,6 +1308,8 @@ def receipt(d, commit, name=""):
     said = f"receipt: {len(lines)} files, {total} bytes, " + (f"from {commit[:12]}, " if commit else "") + f"{tree[:12]} over them all"
     said += {"cut": "; its steps ran with no network", "open": "; its steps ran with the network, which this node cannot cut",
              "online": f"; its steps kept the network, as its entry says: {why or 'its installer downloads the rest'}"}.get(net, "")
+    said += {"walled": "; in a view of their own, its folder alone theirs to write",
+             "open": "; as this account, with its files in reach, since this node walls no step"}.get(wall, "")
     return said + (f"; the same commit made {before[:12]} here before" if before else "")
 
 

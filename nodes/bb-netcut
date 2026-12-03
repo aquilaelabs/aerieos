@@ -9,6 +9,7 @@ itself where the machine lets it. Where it does not (a distribution that
 keeps user namespaces from unprivileged accounts), this makes it:
 
     sudo -n bb-netcut CMD [ARG...]
+    sudo -n bb-netcut --own DIR [--hide DIR]... [--keep-net] -- CMD [ARG...]
 
 A new network namespace, holding nothing but a loopback that is down, and
 a mount namespace of its own with an empty tmpfs only root may write over
@@ -31,6 +32,22 @@ account nothing but the loss of the network: the caller is read from sudo
 alone, root is never a caller, and the environment CMD starts with is a
 plain one of the caller's, whatever sudo kept.
 
+A WALLED VIEW (--own DIR). A step of somebody's pack runs as the account
+that owns the whole toolchain store, so a cut of the network alone leaves
+it free to write another tool's files there, or to read what else that
+account keeps. With --own it is given a view of the machine of its own:
+every mount read-only, DIR alone (the pack's own folder, the caller's,
+named by its real path and held by descriptor) writable, each --hide DIR
+(the account's home, AerieOS's state, the workspace: the caller says
+which) covered by an empty folder, /tmp, /var/tmp and /dev/shm fresh and
+its own, and a process space of its own in which it sees and can signal
+nothing but what it started. The step is told BB_NETCUT_WALL=walled. Where
+any of it is refused, nothing is run: a wall that was asked for is never
+left out in silence. --keep-net is for a step whose entry keeps the
+network (an installer that downloads by itself): the wall, the dropped
+groups and no_new_privs without the cut and with /run as it is, since a
+name is looked up through it.
+
 The node's agent, where it is root, runs it too, with no sudo: for the
 steps of a coding agent's install, which run as the session account, an
 account that has no rule for this and is given none. The agent names that
@@ -50,16 +67,40 @@ MS_NOSUID, MS_NODEV, MS_NOEXEC, MS_REC, MS_PRIVATE = 0x2, 0x4, 0x8, 0x4000, 0x40
 PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 # What is covered, and whether each is a folder of its own there to cover.
 RUN = ("/run", "/var/run")
+CLONE_NEWPID = 0x20000000
+MS_RDONLY, MS_REMOUNT, MS_BIND, MS_NOATIME, MS_NODIRATIME, MS_RELATIME = 0x1, 0x20, 0x1000, 0x400, 0x800, 0x200000
+# A walled step's own scratch: fresh, and nobody else's.
+FRESH = ("/tmp", "/var/tmp", "/dev/shm")
+# What a mount's options say that a remount has to say again.
+KEEP = {"nosuid": MS_NOSUID, "nodev": MS_NODEV, "noexec": MS_NOEXEC, "noatime": MS_NOATIME, "nodiratime": MS_NODIRATIME, "relatime": MS_RELATIME}
+
+
+USAGE = ("usage: sudo -n bb-netcut [--own DIR [--hide DIR]... [--keep-net] --] CMD [ARG...]: "
+         "CMD is run as you, with no network, and with --own in a view where DIR alone is writable")
 
 
 def plan(argv, environ, euid):
-    """(account, command, environment) for what was asked, or a sentence
-    saying why not. The account is the passwd entry of the caller sudo names."""
-    cmd = list(argv)
+    """(account, command, environment, wall) for what was asked, or a
+    sentence saying why not. The account is the passwd entry of the caller
+    sudo names; `wall` is None, or {own, hide, keep_net} for a walled view."""
+    cmd, own, hide, keep = list(argv), "", [], False
+    while cmd[:1] and cmd[0] in ("--own", "--hide", "--keep-net"):
+        if cmd[0] == "--keep-net":
+            keep, cmd = True, cmd[1:]
+            continue
+        if len(cmd) < 2:
+            return USAGE
+        if cmd[0] == "--own":
+            own = cmd[1]
+        else:
+            hide.append(cmd[1])
+        cmd = cmd[2:]
+    if (hide or keep) and not own:
+        return USAGE
     if cmd[:1] == ["--"]:
         cmd = cmd[1:]
     if not cmd or cmd[0].startswith("-"):
-        return "usage: sudo -n bb-netcut CMD [ARG...]: CMD is run as you, with no network"
+        return USAGE
     if euid != 0:
         return "bb-netcut makes a network namespace, which takes root: it is run through sudo"
     uid = str(environ.get("SUDO_UID") or "")
@@ -69,9 +110,16 @@ def plan(argv, environ, euid):
         who = pwd.getpwuid(int(uid))
     except KeyError:
         return f"bb-netcut: no account has the uid {uid}"
+    # A path is one as the machine has it: absolute, with no link and no
+    # dot in it, so what is checked is what is mounted.
+    for path in [own, *hide] if own else []:
+        if not path.startswith("/") or path == "/" or os.path.realpath(path) != path:
+            return f"bb-netcut: {path} is not a folder's real path"
+    if len(hide) > 16:
+        return "bb-netcut: at most 16 folders are hidden"
     env = {"PATH": PATH, "HOME": who.pw_dir, "USER": who.pw_name, "LOGNAME": who.pw_name,
            "SHELL": who.pw_shell or "/bin/sh", "LANG": "C.UTF-8"}
-    return who, cmd, env
+    return who, cmd, env, ({"own": own, "hide": hide, "keep_net": keep} if own else None)
 
 
 def _call(libc, name, *args):
@@ -80,14 +128,163 @@ def _call(libc, name, *args):
         raise OSError(e, f"{name}: {os.strerror(e)}")
 
 
+def _mount(libc, src, where, kind, flags, data=None):
+    _call(libc, "mount", ctypes.c_char_p(src.encode() if src else None), ctypes.c_char_p(where.encode()),
+          ctypes.c_char_p(kind.encode() if kind else None), ctypes.c_ulong(flags), ctypes.c_char_p(data.encode() if data else None))
+
+
+_OWN_MOUNTS = []
+
+
+def own_mounts(libc):
+    """A mount namespace of this process's own, private: once."""
+    if not _OWN_MOUNTS:
+        _call(libc, "unshare", ctypes.c_int(CLONE_NEWNS))
+        _mount(libc, "none", "/", None, MS_REC | MS_PRIVATE)
+        _OWN_MOUNTS.append(True)
+
+
+def mounts():
+    """[(where, the flags a remount of it says again)] for every mount this
+    process sees, as /proc/self/mountinfo lists them, deepest last."""
+    out = []
+    with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as f:
+        for line in f:
+            w = line.split(" ")
+            if len(w) < 6:
+                continue
+            where = w[4].encode("utf-8", "surrogateescape").decode("unicode_escape").encode("latin-1").decode("utf-8", "surrogateescape")
+            flags = 0
+            for opt in w[5].split(","):
+                flags |= KEEP.get(opt, 0)
+            out.append((where, flags))
+    return out
+
+
+def wall(libc, who, own, hide):
+    """The view a walled step runs in, made in this process's own mount
+    namespace: every mount read-only, each folder of `hide` covered by an
+    empty one, fresh scratch folders, and `own` alone writable, bound from
+    the descriptor it was checked through. Raises OSError, or ValueError
+    with a sentence, where it cannot be made."""
+    flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(own, flags)
+    st = os.fstat(fd)
+    if st.st_uid != who.pw_uid:
+        raise ValueError(f"{own} is not a folder of the caller's own")
+    store = os.path.dirname(own)
+    sfd = os.open(store, flags)
+    own_mounts(libc)
+    # Read-only, every mount there is: a remount of each as it stands. One
+    # that is gone by the time it is reached (a mount under one just
+    # covered) is passed over; one that refuses stops everything.
+    for where, kept in mounts():
+        try:
+            _mount(libc, None, where, None, MS_BIND | MS_REMOUNT | MS_RDONLY | kept)
+        except OSError as e:
+            import errno                                        # noqa: PLC0415
+            if e.errno not in (errno.ENOENT, errno.EINVAL, errno.EACCES):
+                raise
+            if os.path.ismount(where) and os.access(where, os.W_OK):
+                raise ValueError(f"{where} could not be made read-only for the step") from None
+    # What the caller keeps elsewhere, out of sight: an empty folder over
+    # each, the account's home a scratch one of its own to write in.
+    home = os.path.realpath(who.pw_dir)
+    covered = []
+    for path in hide:
+        if not os.path.isdir(path):
+            continue
+        if path == home:
+            _mount(libc, "tmpfs", path, "tmpfs", MS_NOSUID | MS_NODEV, f"mode=0700,uid={who.pw_uid},gid={who.pw_gid},size=512m")
+        else:
+            _mount(libc, "tmpfs", path, "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=1m")
+            covered.append(path)
+    for path in FRESH:
+        if os.path.isdir(path) and not os.path.islink(path):
+            _mount(libc, "tmpfs", path, "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777,size=2g")
+
+    def same(path, held):
+        try:
+            a, b = os.stat(path), os.fstat(held)
+            return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+        except OSError:
+            return False
+    # The store, read-only, where a cover took it out of sight: its place
+    # made again inside the cover, which is this process's own, and the
+    # store bound there from its descriptor.
+    if not same(store, sfd):
+        if not any(store == h or store.startswith(h + "/") for h in hide):
+            raise ValueError(f"{store} is not where it was")
+        os.makedirs(own, mode=0o755, exist_ok=True)
+        _mount(libc, f"/proc/self/fd/{sfd}", store, None, MS_BIND | MS_REC)
+        _mount(libc, None, store, None, MS_BIND | MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NODEV)
+    # ...and every cover but the home's is nobody's to write.
+    for path in covered:
+        _mount(libc, None, path, None, MS_BIND | MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC)
+    # The pack's own folder, writable over the store, from its descriptor.
+    _mount(libc, f"/proc/self/fd/{fd}", own, None, MS_BIND)
+    _mount(libc, None, own, None, MS_BIND | MS_REMOUNT | MS_NOSUID | MS_NODEV)
+    if not same(own, fd) or not os.access(own, os.W_OK):
+        raise ValueError(f"{own} is not the folder that was asked for")
+    os.close(fd)
+    os.close(sfd)
+
+
+def as_init(libc, drop, cmd, env):
+    """Run CMD in a process space of its own and answer with how it ended:
+    this process makes the space, its child is the first process there and
+    stays as the one that reaps what CMD leaves behind, and CMD is that
+    child's child, after `drop` (the caller's account, for good). Killing
+    the child ends everything in the space, so a signal here is passed on
+    as that."""
+    import signal                                               # noqa: PLC0415
+    _call(libc, "unshare", ctypes.c_int(CLONE_NEWPID))
+    first = os.fork()
+    if first:
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(sig, lambda *_a: os.kill(first, signal.SIGKILL))
+        while True:
+            try:
+                _pid, status = os.waitpid(first, 0)
+                break
+            except InterruptedError:
+                continue
+        return os.waitstatus_to_exitcode(status) if os.waitstatus_to_exitcode(status) >= 0 else 128 - os.waitstatus_to_exitcode(status)
+    # The first process of the new space: its own /proc, then the account.
+    try:
+        _mount(libc, "proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC)
+        drop()
+        step = os.fork()
+        if step == 0:
+            try:
+                os.execvpe(cmd[0], cmd, env)
+            except OSError as e:
+                print(f"bb-netcut: {cmd[0]}: {e}", file=sys.stderr)
+            os._exit(127)
+        code = 0
+        while True:
+            try:
+                pid, status = os.wait()
+            except ChildProcessError:
+                break
+            except InterruptedError:
+                continue
+            if pid == step:
+                got = os.waitstatus_to_exitcode(status)
+                code = got if got >= 0 else 128 - got
+                break
+        os._exit(code)
+    except (OSError, ValueError) as e:
+        print(f"bb-netcut: {e}", file=sys.stderr)
+        os._exit(71)
+
+
 def cover_run(libc):
     """A mount namespace of this process's own, private, with an empty tmpfs
     over /run and over /var/run where that is a folder and not a link.
     Whether it held; what refused it is said on stderr."""
     try:
-        _call(libc, "unshare", ctypes.c_int(CLONE_NEWNS))
-        _call(libc, "mount", ctypes.c_char_p(b"none"), ctypes.c_char_p(b"/"), ctypes.c_char_p(None),
-              ctypes.c_ulong(MS_REC | MS_PRIVATE), ctypes.c_char_p(None))
+        own_mounts(libc)
         for where in RUN:
             if where != RUN[0] and (os.path.islink(where) or not os.path.isdir(where)):
                 continue
@@ -104,23 +301,31 @@ def main(argv):
     if isinstance(got, str):
         print(got, file=sys.stderr)
         return 64
-    who, cmd, env = got
+    who, cmd, env, walled = got
     libc = ctypes.CDLL(None, use_errno=True)
-    try:
-        _call(libc, "unshare", ctypes.c_int(CLONE_NEWNET))
-        if cover_run(libc):
-            env["BB_NETCUT_RUN"] = "covered"
-        # The caller's own account again, for good, with no group but its own.
+
+    def drop():
+        """The caller's own account again, for good, with no group but its own."""
         os.setgroups([])
         os.setgid(who.pw_gid)
         os.setuid(who.pw_uid)
         _call(libc, "prctl", ctypes.c_int(PR_SET_NO_NEW_PRIVS), ctypes.c_ulong(1), ctypes.c_ulong(0),
               ctypes.c_ulong(0), ctypes.c_ulong(0))
-    except OSError as e:
+        if os.getuid() != who.pw_uid or os.geteuid() != who.pw_uid or os.getgroups() not in ([], [who.pw_gid]):
+            raise ValueError("the drop to the caller's account did not hold")
+    try:
+        if not (walled and walled["keep_net"]):
+            _call(libc, "unshare", ctypes.c_int(CLONE_NEWNET))
+            if cover_run(libc):
+                env["BB_NETCUT_RUN"] = "covered"
+        if walled:
+            # Asked for, so made whole or nothing is run.
+            wall(libc, who, walled["own"], walled["hide"])
+            env["BB_NETCUT_WALL"] = "walled"
+            return as_init(libc, drop, cmd, env)
+        drop()
+    except (OSError, ValueError) as e:
         print(f"bb-netcut: {e}", file=sys.stderr)
-        return 71
-    if os.getuid() != who.pw_uid or os.geteuid() != who.pw_uid or os.getgroups() not in ([], [who.pw_gid]):
-        print("bb-netcut: the drop to the caller's account did not hold", file=sys.stderr)
         return 71
     try:
         os.execvpe(cmd[0], cmd, env)
