@@ -33,7 +33,10 @@ function agentsAdopt(table){
     // Where Start's models are read (its own list, the space's router, or the
     // space's own dialog, whose pick the launcher reads and no argument
     // carries), and the keys this account's kept model and effort are under.
-    model_from: r.model_from || "list", kept: Array.isArray(r.kept) ? r.kept : [`${r.id}_model`, `${r.id}_effort`]})));
+    model_from: r.model_from || "list", kept: Array.isArray(r.kept) ? r.kept : [`${r.id}_model`, `${r.id}_effort`],
+    // Whose its adapter is where it is not this release's own row's (the
+    // vetted catalog's newer copy), and its revision.
+    adapter: r.adapter || "", rev: r.rev || 1})));
   for (const r of want){
     // A row that lists no model has none of its own to offer: they are read elsewhere.
     if ((r.models || []).length || (r.efforts || []).length || r.pack)
