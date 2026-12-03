@@ -387,7 +387,9 @@ The check runs on the pull request. A red check says why in its log.
   not, and its page says so. Declare what your install downloads
   ([Declared downloads](tool-packs.md#declared-downloads)): each file's
   address and sha256 in the manifest, so AerieOS fetches and checks it and
-  your steps run with no network.
+  your steps run with no network. Your steps write inside your pack's own
+  folder and nowhere else: a node runs them in a view where the rest is
+  read-only or out of sight ([Where its steps run](tool-packs.md#declared-downloads)).
 - **Sign and merge.** A maintainer runs the catalog's `sign` workflow for
   the change's branch, whose key only a maintainer's approval releases;
   it commits the signed index there, and the pull request is merged. From then on every install lists the entry at its

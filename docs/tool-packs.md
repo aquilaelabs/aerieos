@@ -333,6 +333,24 @@ Manifest update shows.
 **Look** lists what a pack declares before it is added, or says that it
 declares none.
 
+**Where its steps run.** A pack's install steps and its verify command run
+as the account a node's jobs run as, which is the account the whole
+toolchain store belongs to. On a node the provisioner set up (its agent
+root, its jobs an account of their own) they are given a view of the
+machine of their own: the pack's own folder is the one place
+they write, every other tool in the store and the rest of the disk is
+read-only to them, that account's home, the workspace and AerieOS's own
+state are empty folders, `/tmp` is a fresh one, and they see no process but
+their own. So a step cannot change another tool, read a sign-in, or leave
+something running. The view is the same whether or not the steps keep the
+network. What a step may still do there is read what any account on the
+machine can read. The job says which it was, and the pack's receipt in the
+Library keeps it: **its steps ran in a view of their own**, or, on a node
+that makes none (an agent that is not root, a controller's own
+container, or a machine that refuses the namespaces), that they ran **as the node's job account, with its files
+in reach**. A step that needs to write outside its own folder fails in the
+view: a pack installs into its folder and nowhere else.
+
 **The three words.** What an entry's downloads are held to comes down to
 one word, worked out from the entry alone, the same way for a shipped
 toolchain, an official pack, a vetted one and one you sideload:
@@ -1501,9 +1519,12 @@ editor commits one, still runs.
 
 ### What a pack can and cannot do
 
-- It installs and runs as the node's job account, inside the session's view
+- Its verbs run as the node's job account, inside the session's view
   and network, like everything else a session runs. It gets no access a
   session does not already have.
+- Its install steps write its own folder and nothing else, where the node
+  gives them a view of their own ([Declared downloads](#declared-downloads),
+  Where its steps run), and its receipt says whether it did.
 - Its files are read-only to sessions, so a session cannot change what a
   verb runs.
 - It runs only what its manifest says, at the commit an administrator

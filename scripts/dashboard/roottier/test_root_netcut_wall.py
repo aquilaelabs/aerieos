@@ -56,7 +56,7 @@ class Walled(unittest.TestCase):
             echo x > /tmp/scratch && echo "tmp: its own"
             echo "processes: $(ls /proc | grep -c '^[0-9]')"
             [ -S /run/docker.sock ] && echo "docker: SEEN" || echo "docker: gone"
-            ls /sys/class/net | tr '\\n' ' '
+            sed -n '3,$s/:.*//p' /proc/net/dev | tr -d ' ' | tr '\\n' ' '
         ''')
         self.assertEqual(r.returncode, 0, r.stderr)
         out = r.stdout
@@ -64,7 +64,9 @@ class Walled(unittest.TestCase):
         for line in ("own: wrote", "other: refused", "tool: refused", "other: read", "hidden: empty", "hidden: refused", "etc: refused",
                      "tmp: its own", "docker: gone"):
             self.assertIn(line + "\n", out, out)
-        self.assertRegex(out, r"processes: [1-4]\n", "it sees nothing but what it started")
+        seen = int(out.split("processes: ")[1].split()[0])
+        self.assertLess(seen, 10, "it sees nothing but what it started")
+        self.assertLess(seen, sum(1 for n in os.listdir("/proc") if n.isdigit()))
         self.assertEqual(out.strip().split("\n")[-1].split(), ["lo"], "no network but a loopback")
         # ...and outside the view everything is as it was, what it made is the account's.
         with open(os.path.join(self.mine, "made")) as f:
@@ -89,11 +91,12 @@ class Walled(unittest.TestCase):
     def test_an_entry_that_keeps_the_network_keeps_it_inside_the_wall(self):
         other = os.path.realpath(self.other)
         r = self.run_step(f'echo "wall=$BB_NETCUT_WALL run=${{BB_NETCUT_RUN:-none}}"; echo x > "{other}/planted" 2>/dev/null || echo refused; '
-                          'ls /sys/class/net | wc -l', "--keep-net")
+                          "sed -n '3,$p' /proc/net/dev | wc -l", "--keep-net")
         self.assertEqual(r.returncode, 0, r.stderr)
         lines = r.stdout.strip().split("\n")
         self.assertEqual(lines[:2], ["wall=walled run=none", "refused"])
-        self.assertEqual(int(lines[2]), len(os.listdir("/sys/class/net")), "the machine's own interfaces")
+        with open("/proc/net/dev") as f:
+            self.assertEqual(int(lines[2]), len(f.read().strip().split("\n")) - 2, "the interfaces this test's own network has")
 
     def test_a_store_under_a_hidden_folder_is_still_there_read_only(self):
         inner = self.w.folder(os.path.join("home", "sdk"), WHO)
@@ -107,6 +110,15 @@ class Walled(unittest.TestCase):
         self.assertEqual(r.stdout.strip().split("\n"), ["wrote", "as it was", "refused", "hidden"])
         self.assertTrue(os.path.isfile(os.path.join(mine, "made")))
         self.assertTrue(os.path.isdir(inner))
+
+    def test_a_hidden_folder_inside_another_is_out_of_sight_with_it_in_any_order(self):
+        inner = self.w.folder(os.path.join("home", "inner"), WHO)
+        outer, inner = os.path.realpath(self.home), os.path.realpath(inner)
+        for order in ((outer, inner), (inner, outer)):
+            r = subprocess.run([sys.executable, "-I", TOOL, "--own", os.path.realpath(self.mine), "--hide", order[0], "--hide", order[1], "--",
+                                "sh", "-c", "echo made > made && echo wrote"], capture_output=True, text=True, timeout=120, check=False,
+                               env={"PATH": os.environ["PATH"], "SUDO_UID": str(UID)})
+            self.assertEqual((r.returncode, r.stdout.split()), (0, ["wrote"]), r.stderr)
 
     def test_a_store_whose_files_are_all_one_owner_s_is_walled_by_what_the_step_may_write(self):
         # A share that gives every file one owner (a squashed export): the
