@@ -165,6 +165,25 @@ await section("A label, a note and Kept", async () => {
     await page.waitForFunction(() => /left off at the token test/.test(document.querySelector('.resumemenu .rmnote')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
     const picked = await page.evaluate(() => ({ note: document.querySelector('.resumemenu .rmnote')?.textContent || '', cv: document.querySelector('.resumemenu [data-cv]')?.dataset.cv || '' }));
     ok(/left off at the token test/.test(picked.note) && picked.cv === 'conv-two-2025', `picking one shows its note under it and points Resume at it (${JSON.stringify(picked)})`);
+    // A conversation goes on with its own agent, on that agent's kept
+    // model, whichever agent the Start line above is on: said under it only
+    // where the boxes above are another agent's.
+    const goes = await page.evaluate(async () => {
+      const m = () => document.querySelector('.resumemenu'), line = () => m()?.querySelector('.rmgoes')?.textContent || '';
+      const same = line(), other = [...(m()?.querySelector('#rmAgentSel')?.options || [])].map(o => o.value).find(v => v !== rmAgent.agent);
+      if (!other) return { same, other: '' };
+      const was = rmAgent;
+      rmAgent = { project: 'alpha', agent: other };
+      placeResumeMenu();
+      await new Promise(r => setTimeout(r, 200));
+      const said = line(), cv = m()?.querySelector('[data-cv]')?.dataset.cvagent || '';
+      rmAgent = was;
+      placeResumeMenu();
+      await new Promise(r => setTimeout(r, 200));
+      return { same, other, said, cv, first: agentFirst().id, back: line() };
+    });
+    ok(goes.same === '' && (!goes.other || (/^Goes on with Claude( on [^,.]+)?(, \w+ effort)?\.$/.test(goes.said) && goes.cv === goes.first && goes.back === '')),
+       `...and with another agent on the Start line it says what it goes on with, and nothing while the boxes above are its own (${JSON.stringify(goes)})`);
     await page.evaluate(() => document.querySelector('.resumemenu [data-rmall]')?.click());
     await page.waitForSelector(`${SESS} .cvlogs .artrow`, { timeout: 10000 });
     ok(await page.evaluate(() => !document.querySelector('.resumemenu') && !!document.querySelector('.nb .nbview[data-view="sessions"]:not([hidden]) .cvlogs')),

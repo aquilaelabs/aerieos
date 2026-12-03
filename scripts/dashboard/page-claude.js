@@ -532,6 +532,15 @@ function agentOffers(a, p){
   if (a.model_from === "router") return routerModels(p);
   return AGENT_MODELS[a.id] || {models: [], efforts: []};
 }
+// What a conversation goes on with, where the boxes above are another
+// agent's: its own agent, on that agent's kept model and effort, which the
+// dialog otherwise shows nowhere.
+function rmGoesOn(p, a){
+  const t = agentOffers(a, p), [mk, ek] = agentKept(a.id), cur = p.yours || {};
+  const said = (rows, v) => { const r = rows.find(x => (Array.isArray(x) ? x[0] : x) === v); return r ? (Array.isArray(r) ? r[1] : r) : ""; };
+  const model = said(t.models, cur[mk] || ""), effort = said(t.efforts, cur[ek] || "");
+  return `Goes on with ${a.name}${t.models.length ? ` on ${model || "its default model"}` : ""}${effort ? `, ${effort} effort` : ""}.`;
+}
 function rmStartOn(p, a){
   const t = agentOffers(a, p);
   if (!t.models.length && !t.efforts.length) return "";
@@ -736,7 +745,8 @@ function placeResumeMenu(){
         live ? `<span class="rmsays rmin">running in ${esc(agentSlotName(live.agent, live.slot))}</span>`
         : full ? `<span class="rmsays rmin">every ${esc(a.name)} session you may run here is running</span>`
              : `<div class="actbar rmacts"><button data-cv="${esc(r.id)}" data-cvagent="${esc(a.id)}" data-cvat="${esc(String(r.at))}" data-node="${esc(at(n))}" title="go on with this conversation">Resume</button></div>`}${
-        under ? `<div class="rmfirst${r.note ? " rmnote" : ""}">${esc(under)}</div>` : ""}</div>
+        under ? `<div class="rmfirst${r.note ? " rmnote" : ""}">${esc(under)}</div>` : ""}${
+        !live && !full && a.id !== rmAgent.agent ? `<div class="rmfirst rmgoes">${esc(rmGoesOn(p, a))}</div>` : ""}</div>
       <button type="button" class="link rmall" data-rmall title="every conversation of yours on this space: read, label, keep or delete one">${
         rmConvs.rows.length === 1 ? "Your conversation here" : `All ${rmConvs.rows.length} conversations`}</button>`;
   };
