@@ -79,13 +79,28 @@ release_file() {
     [ "$RELEASE_FILE_HTTP" = 200 ]
 }
 
-# newest_release: the newest stable release's tag, or with none yet the
-# newest published one's, as the site's list of releases says; nothing when
-# the site does not answer, and GitHub is then asked its own way.
+# newest_release: the newest stable release's tag as the site's list of
+# releases says, or as the site's address for that one release says where a
+# page of pre-releases hid it; with no stable release yet, the newest
+# published one. Nothing when the site does not answer, and GitHub is then
+# asked its own way.
 newest_release() {
-    curl -fsSL --connect-timeout 10 -H 'Accept: application/json' "${SITE}/releases" 2>/dev/null | python3 -c '
+    local rows one
+    rows="$(curl -fsSL --connect-timeout 10 -H 'Accept: application/json' "${SITE}/releases" 2>/dev/null || true)"
+    [ -n "$rows" ] || return 0
+    one="$(curl -fsSL --connect-timeout 10 -H 'Accept: application/json' "${SITE}/releases/latest" 2>/dev/null || true)"
+    printf '%s\n%s\n' "$rows" "${one:-null}" | python3 -c '
 import json, re, sys
-rows = [r for r in (json.load(sys.stdin) or []) if isinstance(r, dict) and not r.get("draft")]
+text = sys.stdin.read()
+try:
+    rows, one = json.JSONDecoder().raw_decode(text)[0], None
+    rest = text[json.JSONDecoder().raw_decode(text)[1]:].strip()
+    one = json.loads(rest) if rest else None
+except ValueError:
+    raise SystemExit(0)
+rows = [r for r in (rows or []) if isinstance(r, dict) and not r.get("draft")]
+if isinstance(one, dict) and not one.get("draft"):
+    rows.append(one)
 tags = [str(r.get("tag_name") or "") for r in rows]
 stable = [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
 stable.sort(key=lambda t: tuple(int(n) for n in t[1:].split(".")), reverse=True)

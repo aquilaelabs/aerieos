@@ -32,6 +32,8 @@ import sys
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 PUB = os.path.join(ROOT, "config", "aerieos-release.pub")
 SIGNERS = os.path.join(ROOT, "config", "release-signers")
+# The keys trusted no longer (config/release-revoked says how one gets there).
+REVOKED = os.path.join(ROOT, "config", "release-revoked")
 STICK = os.path.join(ROOT, "tools", "aerieos-stick.py")
 DEV, RELEASE = "aerieos-dev", "aerieos-release"
 # A key line: who, the one namespace that who may sign in, the key, a comment.
@@ -92,10 +94,22 @@ def with_block(text, lines):
     return BLOCK.sub(lambda m: 'RELEASE_SIGNERS = """\n' + body + '"""', text, count=1)
 
 
-def problems(pub=None, signers=None, stick=None):
+def revoked_keys(path=None):
+    """The keys config/release-revoked names: the base64 of each, as a
+    signer's line carries it. None for a file that is not there."""
+    try:
+        with open(path or REVOKED, encoding="utf-8") as f:
+            rows = key_lines(f.read())
+    except (OSError, UnicodeDecodeError):
+        return None
+    return {parts[1] for parts in (ln.split() for ln in rows) if len(parts) >= 2 and parts[0] in ("ssh-ed25519", "sk-ssh-ed25519@openssh.com")}
+
+
+def problems(pub=None, signers=None, stick=None, revoked=None):
     """What is wrong, a sentence each; nothing when the file's dev lines are
     config/aerieos-release.pub's, every line is in its form, no stable signer
-    is a key the release build holds, and the stick maker carries the same."""
+    is a key the release build holds, no signer is a key that was revoked,
+    and the stick maker carries the same."""
     signers, stick = signers or SIGNERS, stick or STICK
     want, why = dev_lines(pub)
     if why:
@@ -120,6 +134,14 @@ def problems(pub=None, signers=None, stick=None):
     if [ln for ln in have if ln.startswith(DEV + " ")] != want:
         bad.append("config/release-signers: its aerieos-dev lines are not config/aerieos-release.pub's keys "
                    "(the release key or its spare moved, or a line was typed): tools/release-signers.py --write writes them")
+    # A key trusted no longer is never a signer again, in either channel.
+    gone = revoked_keys(revoked or os.path.join(os.path.dirname(signers), "release-revoked"))
+    if gone is None:
+        bad.append("config/release-revoked is not there: it is the record of the keys trusted no longer, empty while none is")
+    for ln in have:
+        if LINE.fullmatch(ln).group(4) in (gone or ()):
+            bad.append(f"config/release-signers: {ln.split(' ', 1)[0]} names a key config/release-revoked says is trusted no longer: "
+                       "a revoked key is never a signer again")
     held = {LINE.fullmatch(ln).group(4) for ln in want}
     for ln in have:
         m = LINE.fullmatch(ln)

@@ -736,5 +736,17 @@ spare, or whose console chose to pin no key, is left as it is. Its row
 says no spare is pinned under Updates until then.
 `config/release-signers` was a list from the start, and its dev lines are
 written from the release key and its spare (`tools/release-signers.py`,
-held by `aerie lint`), so a build signed by either is taken.
+held by `aerie lint`), so a build signed by either is taken. The stable
+channel names a key and may name a spare the same way.
+
+**Taking a signer away.** A key that is lost or no longer trusted is
+revoked by a release: its line leaves `config/release-signers`, its key is
+written into `config/release-revoked` with the day and the reason, and the
+release that carries both is signed by a key that stays, which is what the
+spare of each channel is for. An install trusts the old key until it has
+updated to that release, and takes nothing signed with it afterwards;
+nothing reaches an install that does not update, which is why the key CI
+holds can sign no stable release and the stable key never leaves its
+holder's machine. A revoked key is never a signer again: `aerie lint`
+refuses a signers file that names one.
 

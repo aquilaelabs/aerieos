@@ -62,7 +62,7 @@ def release(v=None):
     """The release a version is, as its tag says it without the v (a build's
     own version by default), or "" for one that names none."""
     v = str(_version() if v is None else v or "").lstrip("v").split("+")[0]
-    return v if re.fullmatch(r"\d+\.\d+\.\d+(-[a-z]+\.\d+)?", v) else ""
+    return v if re.fullmatch(r"\d+\.\d+\.\d+(-[a-z][a-z0-9]*\.\d+)?", v) else ""
 
 
 def _where():

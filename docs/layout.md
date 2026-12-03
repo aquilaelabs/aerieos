@@ -463,6 +463,7 @@ nodes/vm/                        the same machine for the other six hypervisors:
 config/skel/                     home directory skeleton
 config/icon.png                  the icon the Unraid template shows
 config/toolchains.json           the toolchains the Library offers, and how to install each
+config/release-revoked           the keys that once signed releases and are trusted no longer, with how a signer is taken away; aerie lint refuses a signers file that names one
 config/release-signers           who may sign a release's SHA256SUMS (R199), as ssh-keygen's allowed signers, the namespace naming the channel: aerieos-dev for the release build's key and its spare (written from config/aerieos-release.pub), aerieos-release for the stable key's holder; in the image, and what AerieOS's updater, the installer, the stick maker and the Library's downloads check a release by
 config/apk-signers               the certificates a release's Android app may be signed by, one SHA-256 fingerprint a line (R199): the app is the one file no build attests, so the release's list of files is signed only over an APK apksigner verifies against one of these; read by tools/release-sign.py alone
 config/catalog.pub               the catalog maintainers' Ed25519 public key (R169 step 2): what every install checks the catalog's index.sig against, with its spare on a second line (R232)

@@ -25,6 +25,9 @@ CATALOG_AT = "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog"
 
 # The releases, newest first: a page of a hundred either way.
 RELEASES = (f"{SITE}/releases", f"{API}/releases?per_page=100")
+# The newest stable release alone, for an ask that found none in its page:
+# more than a page of pre-releases can come after one.
+RELEASE_LATEST = (f"{SITE}/releases/latest", f"{API}/releases/latest")
 # A release's files: under these, TAG/FILE.
 RELEASE_FILES = (f"{SITE}/release", f"{CODE}/releases/download")
 # What attests to a file, by its sha256: under these, sha256:HEX.

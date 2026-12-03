@@ -54,7 +54,9 @@ such a tag (no bump) and pushes it, which is what a session's release from a
 branch other than main is unless `--stable` says otherwise; `--pre NAME`
 cuts a pre-release of any other name, `vX.Y.Z-rc.N` or `-beta.N`, numbered by
 the commit as a dev build is, so one number orders every pre-release whatever
-it is called. The dev channel takes a pre-release of any name, Check for updates and
+it is called. A name is a lowercase letter, then lowercase letters and
+digits (`dev`, `rc`, `beta`, `rc2`), read that one way by everything that
+reads a tag. The dev channel takes a pre-release of any name, Check for updates and
 the stick maker's `--channel dev` alike, and Release makes its page on the
 forge marked a pre-release, where the space's CI does not make it;
 the stick maker's `--latest` takes the normal channel unless `--channel dev`

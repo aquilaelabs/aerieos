@@ -54,6 +54,7 @@ class Tree(unittest.TestCase):
         self.put("config/aerieos-release.pub", f"# the key and its spare\n{releasepub.NAME} {K1}\n{releasepub.NAME} {K2}\n")
         self.put("config/release-signers", HEAD)
         self.put("tools/aerieos-stick.py", 'X = 1\nRELEASE_SIGNERS = """\n"""\nY = 2\n')
+        self.put("config/release-revoked", "# Keys trusted no longer.\n")
 
     def put(self, rel, text):
         with open(os.path.join(self.d, rel), "w", encoding="utf-8") as f:
@@ -92,6 +93,33 @@ class Written(Tree):
         rc, said = self.tool("--write")
         self.assertEqual(rc, 0)
         self.assertIn("nothing to write", said)
+
+    def test_a_revoked_key_is_never_a_signer_again(self):
+        self.tool("--write")
+        stable = "33" * 32
+        line = f'aerieos-release namespaces="aerieos-release" {gen.ssh_key(stable)} aerieos-release'
+        self.put("config/release-signers", self.get("config/release-signers") + line + "\n")
+        self.tool("--write")
+        self.assertEqual(self.lint()[0], 0, "a stable key, and a spare beside it, are signers like any")
+        spare = f'aerieos-release namespaces="aerieos-release" {gen.ssh_key("44" * 32)} the spare'
+        self.put("config/release-signers", self.get("config/release-signers") + spare + "\n")
+        self.tool("--write")
+        self.assertEqual(self.lint()[0], 0)
+        # Revoked: its key is in the record, and its line still in the file fails.
+        self.put("config/release-revoked", f"# Keys trusted no longer.\n{gen.ssh_key(stable)} 2027-01-05 its holder's machine was lost\n")
+        rc, said = self.lint()
+        self.assertEqual(rc, 1)
+        self.assertIn("aerieos-release names a key config/release-revoked says is trusted no longer: a revoked key is never a signer again", said)
+        # Its line gone, the spare signs on, and the file is clean.
+        self.put("config/release-signers", self.get("config/release-signers").replace(line + "\n", ""))
+        self.tool("--write")
+        self.assertEqual(self.lint()[0], 0, self.lint()[1])
+        # ...and a dev key written there is refused the same way.
+        self.put("config/release-revoked", f"{gen.ssh_key(K2)} 2027-01-05\n")
+        self.assertIn("aerieos-dev names a key config/release-revoked says is trusted no longer", self.lint()[1])
+        # The record itself must be there.
+        os.unlink(os.path.join(self.d, "config", "release-revoked"))
+        self.assertIn("config/release-revoked is not there", self.lint()[1])
 
     def test_a_key_that_moved_is_a_red_lint_until_it_is_written_again(self):
         self.tool("--write")

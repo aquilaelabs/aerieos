@@ -437,7 +437,26 @@ class OneRule(unittest.TestCase):
     TAGS = {"v1.2.3": "stable", "v0.10.0": "stable",
             "v1.2.3-dev.45": "pre", "v1.2.3-rc.1": "pre", "v1.2.3-beta.2": "pre",
             "1.2.3": "", "v1.2": "", "v1.2.3.4": "", "v1.2.3-dev": "", "v1.2.3-dev.4+abc1234": "", "v1.2.3-Dev.1": "",
+            # A pre-release's name is a lowercase letter, then letters and digits: rc2 is one, 2rc and r_c are none.
+            "v1.2.3-rc2.7": "pre", "v1.2.3-preview.1": "pre", "v1.2.3-2rc.1": "", "v1.2.3-r_c.1": "", "v1.2.3-.1": "",
             "latest": "", "": ""}
+
+    def test_the_pre_release_name_is_written_one_way_wherever_a_tag_is_read(self):
+        # One grammar, in every reader of a tag: a copy that took dev, rc and
+        # beta alone, or letters alone, would refuse a release the others
+        # take. Each place a pre-release part is matched writes this fragment.
+        root = Path(HERE).resolve().parents[2]
+        files = [*root.glob("scripts/dashboard/*.py"), *root.glob("scripts/agent/aerieos_agent/*.py"), *root.glob("scripts/lib/*.py"),
+                 *root.glob("tools/*.py"), root / "nodes" / "install-controller.sh"]
+        one, other = 0, []
+        for f in files:
+            text = f.read_text(encoding="utf-8", errors="replace")
+            one += text.count("-[a-z][a-z0-9]*") + text.count("-([a-z][a-z0-9]*)")
+            for odd in ("-(dev|", "(dev|rc|beta)", "-[a-z]+\\.", "-[a-z]{1,", "-[a-zA-Z]"):
+                if odd in text and f.name != "test_release_signing.py":
+                    other.append(f"{f.relative_to(root)}: {odd}")
+        self.assertEqual(other, [], "a tag's pre-release part read another way")
+        self.assertGreaterEqual(one, 12, "the readers of a tag there are")
 
     def test_a_tags_shape_says_who_may_sign_in_every_verifier(self):
         want = {"stable": (REL,), "pre": (REL, DEV), "": ()}

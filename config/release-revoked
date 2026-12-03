@@ -1,0 +1,11 @@
+# Keys that once signed AerieOS releases and are trusted no longer, one a
+# line as OpenSSH writes a public key (ssh-ed25519 AAAA...), with the day and
+# the reason after it. A signer is taken away by a release: its line leaves
+# config/release-signers and its key is written here, in a release signed by
+# a key that stays, which is why each channel names a key and a spare. An
+# install trusts that key until it has updated to such a release, and from
+# then on takes nothing signed with it. A key written here is never a signer
+# again: aerie lint refuses a signers file that names one, so a line typed
+# back by mistake, or put back from an old copy, fails before it ships.
+#
+# None has been revoked.

@@ -283,7 +283,9 @@ Three rules follow from that and are held on their own:
 - **Who depends on it**: every installed updater, the USB maker, and
   anybody who checks a download.
 - **Versioned by**: `.release-files` at the tag, and the signature's
-  namespace by the tag's shape (`config/release-signers`).
+  namespace by the tag's shape (`config/release-signers`). A signer is
+  taken away only by a release another key signed, and a key once revoked
+  (`config/release-revoked`) is never a signer again.
 - **Held by**: `scripts/dashboard/unit/test_release_files.py`,
   `scripts/dashboard/unit/test_release_signing.py`,
   `scripts/dashboard/unit/test_release_sign_tool.py`,

@@ -107,6 +107,20 @@ def asked(url=None, direct=False):
     return (url + ("?per_page=100" if url.startswith("https://") else ""),)
 
 
+# How many releases one page of the list holds: the most the far end gives.
+PAGE = 100
+
+
+def latest_asked(direct=False):
+    """Where the newest stable release alone is asked, for a read whose page
+    was full and held none: the site's address and the far one, the far one
+    alone for an ask that carries a token, and nowhere for a stand-in, which
+    is one file."""
+    if RELEASES_URL != RELEASES_FAR:
+        return ()
+    return addresses.RELEASE_LATEST[1:] if direct else addresses.RELEASE_LATEST
+
+
 def _token():
     """The token drafts are asked with: on the dev channel alone, and only
     ever to GitHub's own API."""
@@ -212,6 +226,19 @@ def _read():
             with urllib.request.urlopen(req, timeout=min(TIMEOUT, wait) if wait else TIMEOUT) as r:   # noqa: S310 (our releases, or a test's file://)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 return json.loads(r.read(8 << 20) or b"[]")
         rows = addresses.first(asked(direct=bool(token)), get)
+        # A full page with no stable release in it says nothing about
+        # whether there is one: a hundred dev builds after a release hid it
+        # from the channel that takes nothing else. The newest stable
+        # release is asked for by itself then, and read as a row like the
+        # rest: its tag still says what it is.
+        if isinstance(rows, list) and len(rows) >= PAGE and latest_asked() \
+                and not any(isinstance(x, dict) and tag_kind(x.get("tag_name")) == "stable" for x in rows):
+            try:
+                one = addresses.first(latest_asked(direct=bool(token)), get)
+            except (OSError, ValueError):
+                one = None
+            if isinstance(one, dict):
+                rows.append(one)
         # The stable channel's: a release whose tag is a stable release's
         # (tag_kind), whatever the pre-release flag beside it says. The flag
         # is the git host's, flipped by whoever can edit a release; the tag

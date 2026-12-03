@@ -575,7 +575,7 @@ class TheUpdatesFetch(unittest.TestCase):
     list stops there, unpacked nowhere; the signed list's rules are
     test_release_signing.py's."""
 
-    def world(self, code, gh_ok=True, site=""):
+    def world(self, code, gh_ok=True, site="", latest=""):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         tree = os.path.join(d, "t", "builderbot-9")
@@ -595,6 +595,7 @@ while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; -w) w="$2"; shift 2;
 case "$url" in
   *aerieos.org/cgi-bin/at/attestation/*) exit 22 ;;   # the site does not answer for it: GitHub is asked by its own name
   *attestations/sha256:*) echo '{{"attestations":[{{"bundle":{{"x":1}}}}]}}' > "$out" ;;
+  *aerieos.org/cgi-bin/at/releases/latest) [ -z '{latest}' ] && exit 22; echo '{latest}' ;;
   *aerieos.org/cgi-bin/at/releases) [ -z '{site}' ] && exit 22; echo '{site}' ;;
   *releases/latest*) ;;
   *api.github.com/repos/*/releases?per_page=1) echo '[{{"tag_name":"v0.9.0-dev.5700","assets":[{{"name":"aerieos-controller-0.9.0-dev.5700.tar.gz"}}]}}]' ;;
@@ -615,8 +616,8 @@ case " $* " in *" --bundle "*) exit {0 if gh_ok else 1};; *) exit 1;; esac
             os.chmod(os.path.join(bin_, n), 0o755)
         return d, bin_
 
-    def fetch(self, tag, code, gh_ok=True, site=""):
-        d, bin_ = self.world(code, gh_ok, site)
+    def fetch(self, tag, code, gh_ok=True, site="", latest=""):
+        d, bin_ = self.world(code, gh_ok, site, latest)
         with open(os.path.join(d, "release-signers"), "w") as f:
             f.write("# no key\n")
         r = sh(f'fetch_tree {tag}', env={"PATH": bin_ + ":" + os.environ["PATH"],
@@ -654,6 +655,13 @@ case " $* " in *" --bundle "*) exit {0 if gh_ok else 1};; *) exit 1;; esac
         self.assertIn("bundle aerieos-controller-1.0.0.tar.gz", r.stderr)
         r, _ = self.fetch("", 200, site=json.dumps([{"tag_name": "v1.0.1-dev.7100"}, {"tag_name": "v1.0.1-dev.7000"}]))
         self.assertIn("bundle aerieos-controller-1.0.1-dev.7100.tar.gz", r.stderr)
+        # A page of pre-releases with the stable release behind it: the
+        # site's address for the newest stable one says which it is.
+        devs = [{"tag_name": f"v1.1.0-dev.{8000 - n}", "prerelease": True} for n in range(100)]
+        r, _ = self.fetch("", 200, site=json.dumps(devs), latest=json.dumps({"tag_name": "v1.0.3"}))
+        self.assertIn("bundle aerieos-controller-1.0.3.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=json.dumps(devs), latest=json.dumps({"tag_name": "v1.0.4", "draft": True}))
+        self.assertIn("bundle aerieos-controller-1.1.0-dev.8000.tar.gz", r.stderr, "a draft is nobody's newest")
 
     def test_a_bundle_that_does_not_verify_is_not_taken(self):
         r, _ = self.fetch("v0.9.1", 200, gh_ok=False)

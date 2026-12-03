@@ -43,6 +43,7 @@ class TheList(unittest.TestCase):
         # In every released install: a change here cuts those installs off from the site.
         self.assertEqual(addresses.SITE, "https://aerieos.org/cgi-bin/at")
         self.assertEqual(addresses.RELEASES[0], "https://aerieos.org/cgi-bin/at/releases")
+        self.assertEqual(addresses.RELEASE_LATEST[0], "https://aerieos.org/cgi-bin/at/releases/latest")
         self.assertEqual(addresses.release_file(TAG, FILE)[0], f"https://aerieos.org/cgi-bin/at/release/{TAG}/{FILE}")
         self.assertEqual(addresses.attestation(HEX)[0], f"https://aerieos.org/cgi-bin/at/attestation/sha256:{HEX}")
         self.assertEqual((addresses.CATALOG[0], addresses.CATALOG_FRESH[0]),
@@ -64,6 +65,7 @@ class TheList(unittest.TestCase):
         m = stick()
         self.assertEqual(m.SITE, addresses.SITE)
         self.assertEqual(tuple(m.asked(m.API + "?per_page=100")), addresses.RELEASES)
+        self.assertEqual(tuple(m.asked(m.API + "/latest")), addresses.RELEASE_LATEST)
         self.assertEqual(tuple(m.asked(f"{m.RELEASES}/download/{TAG}/{FILE}")), addresses.release_file(TAG, FILE))
         self.assertEqual(tuple(m.asked(m.ATTEST.format(digest=HEX))), addresses.attestation(HEX))
         self.assertEqual(m.asked("https://example.org/x"), ["https://example.org/x"], "the site answers for nothing else")
@@ -77,6 +79,7 @@ class TheList(unittest.TestCase):
         def said(text):
             return text.replace("${SITE}", addresses.SITE).replace("${REPO}", repo)
         self.assertIn(said('"${SITE}/releases"'), said(sh))
+        self.assertIn(said('"${SITE}/releases/latest"'), said(sh))
         for rel, far in ((said("${SITE}/release/${rel}"), said("https://github.com/${REPO}/releases/download/${rel}")),
                          (said("${SITE}/attestation/sha256:${sum}"), said("https://api.github.com/repos/${REPO}/attestations/sha256:${sum}"))):
             self.assertIn(rel, said(sh))

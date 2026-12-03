@@ -66,6 +66,35 @@ class ReleaseCheck(unittest.TestCase):
         releasecheck.configure(version=lambda: "0.8.2", bare_metal=lambda: False)
         self.assertEqual((releasecheck.status(), releasecheck.attention("n_own")), ({}, []))
 
+    def test_a_stable_release_behind_a_page_of_dev_builds_is_still_found(self):
+        d = tempfile.mkdtemp()
+        rows = [{"tag_name": f"v1.1.0-dev.{9000 - n}", "prerelease": True} for n in range(releasecheck.PAGE)]
+        with open(os.path.join(d, "releases.json"), "w") as f:
+            json.dump(rows, f)
+        with open(os.path.join(d, "latest.json"), "w") as f:
+            json.dump({"tag_name": "v1.0.3", "html_url": "https://example/v1.0.3"}, f)
+        releasecheck.RELEASES_URL = "file://" + os.path.join(d, "releases.json")
+        releasecheck.configure(version=lambda: "1.0.0", bare_metal=lambda: True, channel=lambda: "normal")
+        self.assertEqual(releasecheck.latest_asked(), (), "a stand-in is one file: nothing else is asked")
+        self.assertIn("no published release", releasecheck.check()["error"])
+        with mock.patch.object(releasecheck, "latest_asked", lambda direct=False: ("file://" + os.path.join(d, "latest.json"),)):
+            got = releasecheck.check()
+            self.assertEqual((got["version"], got["url"], got["error"]), ("1.0.3", "https://example/v1.0.3", ""))
+            self.assertEqual(got["dev"]["version"], "1.1.0-dev.9000", "and the dev channel's newest is the page's, as before")
+            # What answers there is read as any row: a pre-release's tag is no stable release.
+            with open(os.path.join(d, "latest.json"), "w") as f:
+                json.dump({"tag_name": "v1.1.0-rc.3"}, f)
+            self.assertIn("no published release", releasecheck.check()["error"])
+        # A page that is not full is the whole list: nothing more is asked.
+        with open(os.path.join(d, "releases.json"), "w") as f:
+            json.dump(rows[:5], f)
+        with mock.patch.object(releasecheck, "latest_asked", lambda direct=False: (_ for _ in ()).throw(AssertionError("asked"))):
+            self.assertIn("no published release", releasecheck.check()["error"])
+        # On the default addresses it is the site's and then the far one, and the far one alone with a token.
+        with mock.patch.object(releasecheck, "RELEASES_URL", releasecheck.RELEASES_FAR):
+            self.assertEqual(releasecheck.latest_asked(), releasecheck.addresses.RELEASE_LATEST)
+            self.assertEqual(releasecheck.latest_asked(direct=True), releasecheck.addresses.RELEASE_LATEST[1:])
+
     def test_a_registry_that_does_not_answer_is_said(self):
         releasecheck.RELEASES_URL = "file:///nonexistent/releases.json"
         releasecheck.configure(version=lambda: "0.8.2", bare_metal=lambda: True, channel=lambda: "normal", debug=lambda: False)

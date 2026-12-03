@@ -179,6 +179,8 @@ def near(url):
     the site does not answer for."""
     if url.partition("?")[0] == API:
         return f"{SITE}/releases"
+    if url == API + "/latest":
+        return f"{SITE}/releases/latest"
     for far, at in ((RELEASES + "/download/", "release"), (ATTESTATIONS + "/", "attestation")):
         if url.startswith(far):
             return f"{SITE}/{at}/{url[len(far):]}"
@@ -245,6 +247,15 @@ def release_image(tag, channel="normal"):
         # A page of a hundred: dev builds never push the newest release off it.
         rows = read_json(API + "?per_page=100", "application/json", timeout=30) or []
         dev = channel == "dev"
+        # A full page with no stable release in it: more than a page of dev
+        # builds came after the newest one, which is asked for by itself.
+        if not dev and len(rows) >= 100 and not any(re.fullmatch(r"v\d+\.\d+\.\d+", str(x.get("tag_name") or "")) for x in rows):
+            try:
+                one = read_json(API + "/latest", "application/json", timeout=30)
+            except (OSError, ValueError):
+                one = None
+            if isinstance(one, dict):
+                rows.append(one)
         live = [x for x in rows if not x.get("draft") and bool(x.get("prerelease")) == dev
                 and re.fullmatch(TAG if dev else r"v\d+\.\d+\.\d+", str(x.get("tag_name") or ""))]
         # The newest that carries this tool's stick image, by its exact name:
