@@ -60,6 +60,11 @@ KEEP = 3
 # migration there is. A move from a controller at this state lands. It is
 # the state v0.9.0-dev.6645 wrote, the oldest release there is.
 SUPPORTED_FROM = 44
+# ...and that release by its version: the oldest an install updates from,
+# which is also the oldest whose node agent a controller must still take
+# forward (the docs say it, and the suite that enrolls a released agent
+# starts from it). It moves with the floor, in the same change.
+SUPPORTED_RELEASE = "0.9.0-dev.6645"
 
 # What the copy before a migration leaves out: what grows and is not state
 # (each kind paths.py lets the Settings page move: logs, the trees jobs ran

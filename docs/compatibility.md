@@ -103,10 +103,15 @@ Three rules follow from that and are held on their own:
 - **Versioned by**: `AGENT_VERSION` in
   `scripts/agent/aerieos_agent/__init__.py`, written WINDOW.BUILD. BUILD
   moves with every change to the agent; the window moves only for a break.
+  The path an older agent takes to its own update (enroll, hello, work,
+  the self-update job, the download) holds across every window:
+  [nodes.md](nodes.md) lists it.
 - **Held by**: `scripts/dashboard/unit/test_agent_version_check.py`,
   `scripts/dashboard/unit/test_auto_update.py`,
   `scripts/dashboard/unit/test_agent_older_refused.py`,
-  `scripts/dashboard/test/agent.mjs`.
+  `scripts/dashboard/unit/test_agent_applies.py`,
+  `scripts/dashboard/test/agent.mjs` (a released agent, and the same one
+  from the window before, enrolled, updated and given work).
 
 ### The device door
 

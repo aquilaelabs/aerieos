@@ -411,8 +411,14 @@ class Job(threading.Thread):
             elif kind in AGENT_INSTALLS:
                 # The other coding agents' installs.
                 state, code = self.agent.agent_update(self, spec)
-            else:
+            elif kind in ("exec", "", None):
                 state, code = self.exec(spec)
+            else:
+                # A kind of work this agent is from before: said, and
+                # nothing run. It was taken for a command before, and a
+                # spec that happened to carry one ran it.
+                self.say(f"refused: this agent does not know a {kind} job, which a later one does: update this node's agent\n")
+                state, code, error = "failed", 64, f"this agent does not know a {kind} job"
         except NotHeld as e:
             # Work in the account's folder this machine does not do as the
             # account (base.fs_holds): the row says that, and nothing ran as root.

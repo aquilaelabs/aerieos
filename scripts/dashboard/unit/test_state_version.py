@@ -164,6 +164,18 @@ class Gate(unittest.TestCase):
         self.assertIn("will not start", err.getvalue())
         self.assertEqual(sv.read(self.state)[0], self.cur + 1, "nothing written")
 
+    def test_the_oldest_release_an_install_updates_from_is_said_one_way(self):
+        root = Path(__file__).resolve().parents[3]
+        rel = sv.SUPPORTED_RELEASE
+        self.assertRegex(rel, r"^\d+\.\d+\.\d+(-[a-z][a-z0-9]*\.\d+)?$")
+        for page in ("docs/versions.md", "docs/install.md"):
+            self.assertIn(rel, (root / page).read_text(), f"{page} names the floor's release")
+        # ...and no page names another dev build as the oldest.
+        import re
+        said = set(re.findall(r"0\.9\.0-dev\.\d+", (root / "docs" / "install.md").read_text().split("**What is supported:**", 1)[1].split("\n\n", 2)[1]))
+        self.assertEqual(said, {rel})
+        self.assertIn("SUPPORTED_RELEASE", (root / "scripts" / "dashboard" / "test" / "agent.mjs").read_text(), "the released-agents suite starts from it")
+
     def test_nothing_older_than_the_floor_starts_and_it_says_to_install_fresh(self):
         self.stamp(sv.SUPPORTED_FROM, "0.9.0")
         self.assertEqual(sv.refusal(self.state, "0.9.0"), "", "the floor is what the controller moving over holds")

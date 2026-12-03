@@ -413,14 +413,24 @@ class JobTypes(unittest.TestCase):
                     self.assertEqual(job.ended, ("failed", 64, "exit 64"))
                     self.assertEqual(me._logins_at, 0)
 
-    def test_any_other_type_is_a_command(self):
-        for kind in ("exec", "build", "nope", "", "System", "self_update", "RUNNERS", "run", 7):
+    def test_exec_is_a_command_and_so_is_a_job_that_says_no_type(self):
+        for kind in ("exec", ""):
             with self.subTest(type=kind):
                 spec = {"argv": ["true"]}
                 job, me, calls = run(kind, spec)
                 self.assertEqual(work(calls), [("job.exec", (spec,), {})])
                 self.assertEqual(job.ended, ("succeeded", 0, ""))
                 self.assertEqual(me._logins_at, 99)
+
+    def test_a_type_this_agent_does_not_know_is_refused_and_nothing_runs(self):
+        # A kind of work a later agent does: it was taken for a command, and
+        # a spec that carried one ran it. Said by name, with what to do.
+        for kind in ("build", "nope", "System", "self_update", "RUNNERS", "run", 7):
+            with self.subTest(type=kind):
+                job, me, calls = run(kind, {"argv": ["true"]})
+                self.assertEqual(work(calls), [], "nothing is run of it")
+                self.assertEqual(job.said[1:], [f"refused: this agent does not know a {kind} job, which a later one does: update this node's agent\n"])
+                self.assertEqual(job.ended, ("failed", 64, f"this agent does not know a {kind} job"))
 
     def test_a_job_with_no_type_is_a_command(self):
         for record_type in (None, "absent"):

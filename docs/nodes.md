@@ -587,6 +587,35 @@ window: it is assembled per session by the controller and handed to `claude`
 on the way in, so there is no copy of it on a node or in a space to be from
 another version (R63). The window is the agent's alone.
 
+**What holds across every window.** An agent from any release an install
+still updates from must be able to reach this controller's agent, so the
+path that takes it there never changes, whatever else a window moves:
+
+- **enroll**: the one-use token, the node's name and stores sent, a node
+  id and its own token answered.
+- **hello** and **beat**: the agent's version and digest said, so the
+  controller knows what it is talking to; what an older agent does not
+  send is taken as not said, never as an error.
+- **work**, **log** and **result**: a job handed down by long-poll with its
+  `id`, `type` and `spec`, its lines posted by sequence number, its end
+  posted with a state and an exit code.
+- **the `self-update` job**: its spec's `digest`, `version` and `timeout`,
+  and where the build is signed its `sig` and the release keys beside it.
+- **download**: the agent itself, with `X-Agent-Digest` and, signed,
+  `X-Agent-Sig`, and the bundle with `X-Bundle-Digest`.
+- **token rotation**: a new token handed on hello, the old one good for a
+  short grace.
+- **moved**: where a controller that moved says it is now.
+
+Everything else (sync, sign-ins, sessions, storage, the screen relay) is
+the window's, and an agent from another one is given none of it: it is
+sent its own update and nothing more, and it refuses a job of a kind it
+does not know rather than taking it for a command. `test/agent.mjs` runs
+it: the agent of the oldest release an install updates from, as that
+release built it and again as one from the window before, enrolls, says
+hello, is held, takes this controller's agent by its own update and then
+takes work.
+
 ### Tailscale
 
 Optional at every tier, exactly as the brief says: a way for the controller to

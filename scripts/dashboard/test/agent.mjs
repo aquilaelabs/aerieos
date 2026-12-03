@@ -3579,16 +3579,30 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
     const has = t => { try { git('rev-parse', '-q', '--verify', `${t}^{commit}`); return true; } catch { return false; } };
     let newest = '';
     try { newest = ORIGIN ? git('for-each-ref', '--sort=-creatordate', '--count=1', '--format=%(refname:short)', 'refs/tags/v*').trim() : ''; } catch { newest = ''; }
-    // The oldest release an install upgrades from (every older one was withdrawn on 10 Nov).
-    const FLOOR = 'v0.9.0-dev.5173';
+    // The oldest release an install upgrades from, as the tree says it
+    // (stateversion.SUPPORTED_RELEASE): the floor moves there, never here.
+    const FLOOR = 'v' + (readFileSync(`${REPO}/scripts/dashboard/stateversion.py`, 'utf8').match(/^SUPPORTED_RELEASE = "([^"]+)"/m) || ['', ''])[1];
+    ok(/^v\d+\.\d+\.\d+/.test(FLOOR), `the oldest release an install updates from is the tree's own word (${FLOOR})`);
     const tags = [...new Set([FLOOR, newest].filter(t => t && ORIGIN && has(t)))];
+    // ...and the same floor agent once more as one from the window before
+    // this controller's: what is promised across a window is that such an
+    // agent still enrolls, says hello, is held, and takes its own update.
+    const runs = [...tags.map(tag => ({ tag, across: false })), ...(tags.includes(FLOOR) ? [{ tag: FLOOR, across: true }] : [])];
     if (!tags.length) console.log('NOTE  released agents against this controller: not run, this copy of the tree reaches no release tag'
       + (ORIGIN ? ` in ${ORIGIN}` : ' (no BB_TEST_ORIGIN)'));
     const ships = (await api('/api/v1/nodes')).agent;
-    for (const [i, tag] of tags.entries()){
-      const R = `${DIR}/released/${tag}`;
+    for (const [i, { tag, across }] of runs.entries()){
+      const R = `${DIR}/released/${tag}${across ? '-across' : ''}`;
       mkdirSync(R, { recursive: true });
       execFileSync('sh', ['-c', 'git -C "$1" -c safe.directory="$1" archive "$2" scripts/agent | tar -x -C "$3"', 'sh', ORIGIN, tag, R]);
+      if (across){
+        // The release's own agent, saying it is from the window before: its
+        // version's window one minor back, everything else as it was built.
+        const init = `${R}/scripts/agent/aerieos_agent/__init__.py`;
+        const text = readFileSync(init, 'utf8');
+        const m = text.match(/^AGENT_VERSION = "(\d+)\.(\d+)\.(\d+)"/m);
+        writeFileSync(init, text.replace(m[0], `AGENT_VERSION = "${m[1]}.${Number(m[2]) - 1}.${m[3]}"`));
+      }
       const OLD = `${R}/aerieos-agent`;
       execFileSync('python3', ['-c', `
 import importlib.util, sys
@@ -3597,6 +3611,7 @@ b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
 open(sys.argv[2], "wb").write(b.build(sys.argv[1]))`, `${R}/scripts/agent`, OLD]);
       chmodSync(OLD, 0o755);
       const was = execFileSync('python3', ['-c', 'import zipfile,sys,re; print(re.search(r\'AGENT_VERSION = "([^"]+)"\', zipfile.ZipFile(sys.argv[1]).read("aerieos_agent/__init__.py").decode()).group(1))', OLD], { encoding: 'utf8' }).trim();
+      const what = across ? `${tag}, as an agent of the window before` : tag;
       const m = await api('/api/v1/nodes', { action: 'enroll', name: `released${i}`, user: 'nobody' });
       const env = { ...agentEnv, HOME: `${R}/home`, BUILDERBOT_NODE_JSON: `${R}/node.json`, BUILDERBOT_SHARE: `${R}/workspace`,
                     BUILDERBOT_SCREEN_PORT: String(SCREEN_PORT + 1 + i) };
@@ -3606,15 +3621,26 @@ open(sys.argv[2], "wb").write(b.build(sys.argv[1]))`, `${R}/scripts/agent`, OLD]
         said = execFileSync('python3', [OLD, 'enroll', '--controller', URL, '--token', m.token, '--user', process.env.USER || 'builder',
           '--store', `data=${R}/data`, '--store', `toolchains=${R}/toolchains`], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
       } catch (e) { said = String(e.stdout) + String(e.stderr); }
-      ok(/enrolled as node n_/.test(said), `the agent of ${tag} (${was}) enrolls on this controller (${said.split('\n')[0].slice(0, 80)})`);
+      ok(/enrolled as node n_/.test(said), `the agent of ${what} (${was}) enrolls on this controller (${said.split('\n')[0].slice(0, 80)})`);
       const out = openSync(`${R}/agent.log`, 'a');
       const proc = spawn('python3', [OLD, 'run'], { env, stdio: ['ignore', out, out] });
       try {
         const live = await until(async () => { const n = await nodeById(m.id); return n && n.live ? n : null; }, 60000);
         ok(live !== null && live.agent.version === was && live.agent.digest !== ships.digest,
            `...dials in, live, and is seen as behind (runs ${live?.agent?.version}, this controller ships ${ships.version})`);
+        if (across){
+          // Across a window nothing is sent by itself and no work is given:
+          // the node is said to be from another window, a job for it is
+          // refused in a sentence, and the update waits for a person's press.
+          const row = (await api('/api/v1/nodes')).nodes.find(n => n.id === m.id);
+          const held = await api('/api/v1/nodes', { action: 'exec', id: m.id, argv: ['true'] });
+          ok(!held.job && /agent/.test(held.error || ''), `...is given no work while it is from another window (${(held.error || 'a job was queued').slice(0, 110)})`);
+          ok(row?.agent?.version === was && row.agent.version.split('.').slice(0, 2).join('.') !== ships.version.split('.').slice(0, 2).join('.'),
+             `...and its row says the window it is from (${row?.agent?.version} against ${ships.version})`);
+        }
         // The controller sends the update by itself to an idle node inside the
-        // window; the press asks for the same one where it has not yet.
+        // window; the press asks for the same one where it has not yet, and
+        // is the only way across one.
         await api('/api/v1/nodes', { action: 'update-agent', id: m.id });
         const cur = await until(async () => { const n = await nodeById(m.id); return n && n.live && n.agent.digest === ships.digest ? n : null; }, 90000);
         ok(cur !== null && cur.agent.version === ships.version,
