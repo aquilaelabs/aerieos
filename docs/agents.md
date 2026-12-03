@@ -34,6 +34,29 @@ A session's name carries its agent (`claude-alpha`,
 `codex-alpha`), so one person may run a Claude session and a Codex session
 on one space at once, and two people may run different agents on it.
 
+### What a row says
+
+A row of `agent-table.json` is an agent's adapter, in the words a pack's
+manifest says its own agent where the pack format has the word. Beside the
+names and the jobs in the table above:
+
+| Key | What it says |
+|---|---|
+| `models`, `efforts` | what Start offers for it |
+| `model_from` | where those are read: its own `list`, the space's model `router`, or the `space`'s own dialog (the pick is each account's kept one for the space, read by the launcher) |
+| `state_from` | where working and waiting are read: what its `hooks` last said, or the `title` its program sets on its pane |
+| `log` | the shape of the conversation log its program writes, which is how its conversations are read back: `messages`, `rollout`, `events`, `acp`, `export` |
+| `signin` | how it signs in: the command, and the flow as a pack's agent says its own |
+| `allow` | how it is told a command needs no asking |
+| `hooks` | how the guards reach it: its `events` by its own names for them, its `payload`'s shape (a name, or the paths written out), its hooks file (`shape`, `file`, under its own home: `home_env`, `home`), and where its conversation's `log` is |
+| `launch` | its launcher's lines: `base` (the words after its program), `model_args` and `effort_args`, `env`, `briefing` (how it is handed the briefing), `respawn` and `resume` (how a conversation goes on), `first_prompt`, `signed_in` (how it is known an account is signed in), `trust` (how its trust-this-folder question is answered), `more_dirs` |
+| `page` | what the page says of it in its own words: which `guards` hold for it and through what |
+
+The page is sent these rows and draws from them; `bb-agent-hook` answers the
+launcher from them (`--agent-facts`, `--launch-lines`, `--signed-in`,
+`--resume-args`, `--first-run`) for a shipped agent and a pack's alike. A key
+that starts with `//` is a note for the file's reader.
+
 ## Starting a session
 
 A space's **Start agent** opens the chooser, in three bands under the
