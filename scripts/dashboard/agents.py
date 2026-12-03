@@ -57,6 +57,7 @@ class Agent:
     install: dict = field(default=None, compare=False, hash=False)  # its install recipe (install_checked), None for one a pack installs
     signin: dict = field(default=None, compare=False, hash=False)  # how it signs in, as a pack's manifest says its own (agent.signin), None for none
     notes: dict = field(default=None, compare=False, hash=False)  # where its maker's notes for a version are (packformat.notes_refused), None for none
+    hooks: dict = field(default=None, compare=False, hash=False)  # how AerieOS's guards reach it, in the words a pack's agent says its own (bb-agent-hook reads them from the table's file): its events' names, its payload's shape, its hooks file's shape, and where its conversation's log is
     models: tuple = ()      # the models Start offers for it, () where they are read elsewhere (the space's router, the space's own dialog)
     efforts: tuple = ()     # ...and the reasoning efforts
     model_from: str = "list"  # where Start's models are read (MODEL_FROM below)

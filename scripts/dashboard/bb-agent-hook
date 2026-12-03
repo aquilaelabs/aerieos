@@ -91,18 +91,38 @@ def pack_adapter(agent):
     return None
 
 
+_SHIPPED_ROWS = None
+
+
+def shipped_adapter(agent):
+    """A shipped agent's row, from the table's file beside this one
+    (agent-table.json, which a bundle carries): its hooks are said there in
+    the words a pack's agent says its own, so no agent is a branch here."""
+    global _SHIPPED_ROWS
+    if _SHIPPED_ROWS is None:
+        try:
+            with open(os.path.join(BUNDLED, "agent-table.json"), encoding="utf-8") as f:
+                rows = json.load(f).get("agents") or []
+        except (OSError, ValueError, AttributeError):
+            rows = []
+        _SHIPPED_ROWS = {r["id"]: r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str)}
+    return _SHIPPED_ROWS.get(str(agent or ""))
+
+
+def adapter(agent):
+    """Whichever it is: the shipped agent's row, or a pack's adapter."""
+    return shipped_adapter(agent) or pack_adapter(agent)
+
+
 def protocol(agent):
-    """How the agent reads a hook's answer: "copilot" (a permissionDecision
-    on stdout before a tool), "answers" (a JSON object on stdout for every
-    event, written from its adapter's own templates) or "claude" (exit 2
-    and the reason on stderr)."""
-    if agent == "copilot":
-        return "copilot"
-    a = pack_adapter(agent) if agent not in SHIPPED else None
-    hooks = (a.get("hooks") or {}) if a else {}
+    """How the agent reads a hook's answer: "decision" (a permissionDecision
+    on stdout before a tool: an agent whose hooks file is the flat shape),
+    "answers" (a JSON object on stdout for every event, written from its
+    adapter's own templates) or "exit" (exit 2 and the reason on stderr)."""
+    hooks = ((adapter(agent) or {}).get("hooks") or {})
     if isinstance(hooks.get("answers"), dict) and hooks["answers"]:
         return "answers"
-    return "copilot" if hooks.get("shape") == "flat" else "claude"
+    return "decision" if hooks.get("shape") == "flat" else "exit"
 
 
 # The payload shapes that have a name, each as the paths an adapter may
@@ -134,51 +154,34 @@ def _names(v):
 
 
 def as_claude(agent, raw):
-    """The payload in Claude Code's shape: the fields AerieOS's hooks read."""
+    """The payload in Claude Code's shape: the fields AerieOS's hooks read.
+    Where each thing is in the agent's own payload is its adapter's to say
+    (hooks.payload): a shape by its name, or the paths written out. The
+    snake shape is Claude Code's own and goes through as it came."""
     d = raw if isinstance(raw, dict) else {}
-    pack = pack_adapter(agent) if agent not in SHIPPED else None
-    tools = (pack.get("hooks") or {}).get("tools") or {} if pack else {}
-    if pack and (pack.get("hooks") or {}).get("payload") == "camel":
-        agent = "grok"
-    # A payload its adapter describes by paths: read where it
-    # says each thing is, and its tools' arguments by its own names for a
-    # command, a file and a search.
-    where = (pack.get("hooks") or {}).get("payload") if pack else None
+    hooks = (adapter(agent) or {}).get("hooks") or {}
+    tools = hooks.get("tools") or {}
+    where = hooks.get("payload")
+    if isinstance(where, str) and where != "snake":
+        where = PAYLOADS.get(where)
     argnames = {}
     if isinstance(where, dict):
+        # Read where it says each thing is, and its tools' arguments by its
+        # own names for a command, a file and a search. Arguments handed as
+        # JSON text are read as the object they spell; any other text is
+        # the command, or the patch, itself.
         args = _at(d, where.get("input"))
+        if isinstance(args, str):
+            with contextlib.suppress(ValueError):
+                got = json.loads(args)
+                args = got if isinstance(got, dict) else args
         d = {"session_id": str(_at(d, where.get("session")) or ""), "cwd": str(_at(d, where.get("cwd")) or ""),
              "tool_name": str(_at(d, where.get("tool")) or ""), "tool_input": args if isinstance(args, (dict, str)) else {},
              "prompt": str(_at(d, where.get("prompt")) or ""), "stop_hook_active": bool(_at(d, where.get("stop_active"))),
              "transcript_path": str(_at(d, where.get("transcript")) or "")}
         argnames = where.get("args") if isinstance(where.get("args"), dict) else {}
-    if agent == "grok":
-        # Grok Build's camelCase, its tool's input an object.
-        args = d.get("toolInput")
-        d = {"session_id": d.get("sessionId") or "", "cwd": d.get("cwd") or "",
-             "tool_name": d.get("toolName") or "", "tool_input": args if isinstance(args, dict) else {},
-             "prompt": d.get("prompt") or d.get("userPrompt") or "",
-             "stop_hook_active": bool(d.get("stopHookActive"))}
-    if agent == "open":
-        # OpenCode's plugin (bb-tty writes it): the tool by its name and its
-        # arguments as the plugin was handed them.
-        args = d.get("args")
-        d = {"session_id": d.get("session_id") or "", "cwd": d.get("cwd") or "",
-             "tool_name": d.get("tool") or "", "tool_input": args if isinstance(args, dict) else {},
-             "prompt": d.get("prompt") or "", "stop_hook_active": False}
-    if agent == "copilot":
-        args = d.get("toolArgs")
-        if isinstance(args, str):
-            try:
-                args = json.loads(args)
-            except ValueError:
-                args = {"command": args}
-        out = {"session_id": d.get("sessionId") or "", "cwd": d.get("cwd") or "",
-               "tool_name": d.get("toolName") or "", "tool_input": args if isinstance(args, dict) else {},
-               "prompt": d.get("prompt") or "", "stop_hook_active": bool(d.get("stopHookActive"))}
-    else:
-        out = dict(d)
-        out.setdefault("tool_input", d.get("tool_input") or {})
+    out = dict(d)
+    out.setdefault("tool_input", d.get("tool_input") or {})
     name, spec = str(out.get("tool_name") or ""), out.get("tool_input") or {}
     # A pack agent's own tool names, beside the usual ones.
     shell, edit, grep = SHELL | set(tools.get("shell") or ()), EDIT | set(tools.get("edit") or ()), GREP | set(tools.get("grep") or ())
@@ -206,6 +209,12 @@ def as_claude(agent, raw):
     return out
 
 
+def _own_home(log, home):
+    """The agent's own home, where its log's place is said from: the folder
+    its variable names when it is set, else its folder under the account's."""
+    return os.environ.get(str(log.get("home_env") or "")) or os.path.join(home, str(log.get("home") or ""))
+
+
 SID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,99}")
 UUID_TAIL = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$")
 
@@ -219,44 +228,48 @@ def keep(agent, raw):
     when it names one, else where it keeps it; nothing when neither is there."""
     d = raw if isinstance(raw, dict) else {}
     tree, home = os.environ.get("BB_TREE", ""), os.environ.get("HOME", "")
-    if not tree or not home or agent == "open":
-        # Any model's plugin keeps its own export (opencode export) in the
-        # same folder; nothing to copy here.
+    ad = adapter(agent) or {}
+    hooks = ad.get("hooks") or {}
+    log = hooks.get("log") if isinstance(hooks.get("log"), dict) else {}
+    if not tree or not home or log.get("from") == "own":
+        # An agent that keeps its own export of a conversation in the same
+        # folder: nothing to copy here.
         return
-    pack = pack_adapter(agent)
-    if pack:
-        # Where its adapter says it keeps a conversation, by the id its
-        # payload carries, inside that folder and nowhere else.
-        tr = pack.get("transcripts") or {}
-        where = (pack.get("hooks") or {}).get("payload")
-        key = tr.get("session_key") or (where.get("session") if isinstance(where, dict) else "sessionId" if where == "camel" else "session_id")
-        sid = str(_at(d, key) or "")
+    where = hooks.get("payload")
+    paths = where if isinstance(where, dict) else PAYLOADS.get(where) or PAYLOADS["snake"]
+    tr = ad.get("transcripts") if isinstance(ad.get("transcripts"), dict) else {}
+    sid = str(_at(d, tr.get("session_key") or paths.get("session")) or "")
+    src = ""
+    if tr:
+        # A pack's agent: where its adapter says it keeps a conversation, by
+        # the id its payload carries, inside that folder and nowhere else.
         base = os.path.realpath(os.path.join(home, tr.get("dir") or ""))
         src = os.path.realpath(os.path.join(base, (tr.get("file") or "").replace("{session}", sid))) if tr.get("dir") and tr.get("file") else ""
         if not src.startswith(base + os.sep):
             return
-    elif agent == "copilot":
-        sid = str(d.get("sessionId") or "")
-        src = str(d.get("transcriptPath") or "") or os.path.join(
-            os.environ.get("COPILOT_HOME") or os.path.join(home, ".copilot"), "session-state", sid, "events.jsonl")
-    elif agent == "grok":
-        # ~/.grok/sessions/<its encoding of the folder>/<id>/updates.jsonl,
-        # found by the id rather than by repeating its encoding.
-        sid = str(d.get("sessionId") or "")
-        base = os.path.join(os.environ.get("GROK_HOME") or os.path.join(home, ".grok"), "sessions")
-        src = ""
-        if SID.fullmatch(sid):
-            with contextlib.suppress(OSError):
-                for sub in os.listdir(base):
-                    cand = os.path.join(base, sub, sid, "updates.jsonl")
-                    if os.path.isfile(cand):
-                        src = cand
-                        break
-    else:
-        src = str(d.get("transcript_path") or "")
-        m = UUID_TAIL.search(src)
-        sid = str(d.get("session_id") or (m.group(1) if m else ""))
+    elif log.get("from") == "payload":
+        # The path its payload names, when it names one...
+        src = str(_at(d, paths.get("transcript")) or "")
+        if not sid:
+            m = UUID_TAIL.search(src)
+            sid = m.group(1) if m else ""
+        # ...else where it keeps it, under its own home.
+        other = log.get("else") if isinstance(log.get("else"), dict) else {}
+        if not src and other.get("file") and SID.fullmatch(sid):
+            src = os.path.join(_own_home(other, home), other["file"].replace("{session}", sid))
+    elif log.get("from") == "search" and SID.fullmatch(sid):
+        # Under a folder it names its own way, found by the conversation's
+        # id rather than by repeating its naming.
+        base = os.path.join(_own_home(log, home), log.get("under") or "")
+        with contextlib.suppress(OSError):
+            for sub in os.listdir(base):
+                cand = os.path.join(base, sub, str(log.get("file") or "").replace("{session}", sid))
+                if os.path.isfile(cand):
+                    src = cand
+                    break
     if not SID.fullmatch(sid) or not os.path.isfile(src):
+        return
+    # Named as Claude Code names a tree's folder    if not SID.fullmatch(sid) or not os.path.isfile(src):
         return
     # Named as Claude Code names a tree's folder (every character not a
     # letter or a digit a dash), which claudesync knows a project's by.
@@ -398,34 +411,28 @@ def refusal(code, out, err):
 # for (none: every call). Claude Code's settings are written from it
 # (claude_settings, which bb-tty asks for) and the other agents' calls run
 # from it (plan), so a guard added here holds every agent's sessions and one
-# cannot be added to only some of them. Each event also says where each
-# agent raises it: Claude Code's event name and the matcher that picks it
-# out, and Codex's, Copilot's and Grok's event names with the time their call
-# here is given (Copilot CLI 1.0.102 has no hook after a summary, so no
-# recall; Grok Build none for its permission prompt alone, so no asking).
+# cannot be added to only some of them. Where each agent raises an event is
+# its adapter's to say (hooks.events: its own name for it, and for the
+# agent whose hooks are in its settings the matcher that picks it out,
+# hooks.matchers); an agent with no hook for an event names none.
 P, W = "{proj}", "{who}"
 HOOKS = {
-    "pre": {"claude": ("PreToolUse", None), "codex": ("PreToolUse", 120), "copilot": ("preToolUse", 120),
-            "grok": ("PreToolUse", 120), "open": ("tool.execute.before", 120), "steps": [
+    "pre": {"steps": [
         ("bb-gate", [P, W], 60, None, None),
         ("bb-work-note", [P, W], 30, ("Edit", "Write", "NotebookEdit"), None),
         ("bb-rule-hook", ["guard", P, W], 30, ("Bash",), None),
         ("bb-rule-hook", ["map", P, W], 30, ("Grep",), None)]},
-    # Claude Code waiting on its own permission prompt: said to the
+    # An agent waiting on its own permission prompt: said to the
     # controller, so the dock and the bell show it.
-    "asking": {"claude": ("Notification", "permission_prompt"), "codex": ("PermissionRequest", 15),
-               "copilot": ("permissionRequest", 15), "open": ("permission.ask", 15), "steps": [
+    "asking": {"steps": [
         ("bb-gate", ["--asking", P, W], 15, None, None)]},
-    "recall": {"claude": ("SessionStart", "compact"), "codex": ("PostCompact", 30), "grok": ("PostCompact", 30),
-               "open": ("session.compacted", 30), "steps": [
+    "recall": {"steps": [
         ("bb-rule-hook", ["recall", P, W], 30, None, None)]},
-    "prompt": {"claude": ("UserPromptSubmit", None), "codex": ("UserPromptSubmit", 900),
-               "copilot": ("userPromptSubmitted", 900), "grok": ("UserPromptSubmit", 900), "open": ("chat.message", 900), "steps": [
+    "prompt": {"steps": [
         ("bb-prompt-relay", [P, W], 30, None, None),
         ("bb-rule-hook", ["prompt", P, W], 10, None, None),
         ("bb-gate", ["--turn", P, W, "--wait", "840"], 900, None, "Waiting for a turn on this node")]},
-    "stop": {"claude": ("Stop", None), "codex": ("Stop", 3600), "copilot": ("agentStop", 3600),
-             "grok": ("Stop", 3600), "open": ("session.idle", 3600), "steps": [
+    "stop": {"steps": [
         ("bb-check-relay", [P, W], 3600, None, None),
         ("bb-gate", ["--turn-done", P, W], 30, None, None)]},
 }
@@ -474,8 +481,13 @@ def claude_settings(proj, who, where):
     group per event and matcher, a step for some tools in a group of its own
     matched on them, as Claude Code runs them."""
     out = {}
-    for spec in HOOKS.values():
-        name, matcher = spec["claude"]
+    # The agent whose hooks are written into its settings (shape settings).
+    shipped_adapter("")
+    mine = next((r.get("hooks") or {} for r in _SHIPPED_ROWS.values() if (r.get("hooks") or {}).get("shape") == "settings"), {})
+    for event, spec in HOOKS.items():
+        name, matcher = (mine.get("events") or {}).get(event), (mine.get("matchers") or {}).get(event)
+        if not name:
+            continue
         groups = out.setdefault(name, [])
         every = {"hooks": []} if matcher is None else {"matcher": matcher, "hooks": []}
         for script, args, timeout, tools, status in spec["steps"]:
@@ -505,13 +517,11 @@ START_TIMEOUT = 30
 
 def agent_events(agent):
     """[[the agent's event name, this script's event, its timeout]], for
-    bb-tty to write into that agent's hooks file."""
-    pack = pack_adapter(agent)
-    if pack:
-        evs = (pack.get("hooks") or {}).get("events") or {}
-        return [[evs[ev], ev, TIMEOUTS[ev]] for ev in HOOKS if ev in evs and ev in TIMEOUTS] \
-            + ([[evs["start"], "start", START_TIMEOUT]] if evs.get("start") else [])
-    return [[spec[agent][0], ev, spec[agent][1]] for ev, spec in HOOKS.items() if agent in spec]
+    bb-tty to write into that agent's hooks file: the events its adapter
+    names, a shipped agent's and a pack's alike."""
+    evs = ((adapter(agent) or {}).get("hooks") or {}).get("events") or {}
+    return [[evs[ev], ev, TIMEOUTS[ev]] for ev in HOOKS if ev in evs and ev in TIMEOUTS] \
+        + ([[evs["start"], "start", START_TIMEOUT]] if evs.get("start") else [])
 
 
 # The hooks file's shapes that have a name, each as the layout an adapter
@@ -692,7 +702,7 @@ def main(argv):
     why = wall((call.get("tool_input") or {}).get("file_path", ""), call.get("cwd") or "") \
         if event == "pre" and call.get("tool_name") == "Edit" else ""
     if why:
-        if proto == "copilot":
+        if proto == "decision":
             print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": why}))
             return 0
         print(why, file=sys.stderr)
@@ -706,7 +716,7 @@ def main(argv):
         if out.strip() and not reason:
             said.append(out.strip())
         if reason:
-            if proto == "copilot" and event == "pre":
+            if proto == "decision" and event == "pre":
                 print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": reason}))
                 return 0
             if event == "stop" and not mark_write(agent, sid, "stop", "1"):
@@ -719,7 +729,7 @@ def main(argv):
     # What a hook had to say to the model (a rule's text, a note), passed on
     # where the agent reads a hook's output; Copilot's before a tool reads
     # only a decision, so nothing goes there.
-    if said and not (proto == "copilot" and event == "pre"):
+    if said and not (proto == "decision" and event == "pre"):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": EVENTS.get(event, event),
                                                  "additionalContext": context(said)}}))
     return 0

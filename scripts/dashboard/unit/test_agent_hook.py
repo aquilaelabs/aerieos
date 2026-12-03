@@ -219,7 +219,8 @@ class OneList(unittest.TestCase):
     def claude_runs(self, event, tool=None):
         """The commands Claude Code runs for an event and a tool, by its
         settings' own matchers (a regex on the tool name, or the event's)."""
-        name, matcher = self.h.HOOKS[event]["claude"]
+        hooks = self.h.shipped_adapter("claude")["hooks"]
+        name, matcher = hooks["events"][event], hooks.get("matchers", {}).get(event)
         out = []
         for group in self.settings.get(name, []):
             m = group.get("matcher")
@@ -268,11 +269,18 @@ class OneList(unittest.TestCase):
                 self.assertIn(shlex.join(argv), said, event)
 
     def test_each_agent_hooks_file_calls_every_event_it_has(self):
-        for agent in ("codex", "copilot"):
-            evs = {ev for _n, ev, _t in self.h.agent_events(agent)}
-            want = {ev for ev, spec in self.h.HOOKS.items() if agent in spec}
-            self.assertEqual(evs, want, agent)
+        # Each agent's events are its row's to name (agent-table.json), and
+        # its hooks file calls this script for every one it names.
+        for agent in ("codex", "copilot", "grok", "open"):
+            named = self.h.shipped_adapter(agent)["hooks"]["events"]
+            got = self.h.agent_events(agent)
+            self.assertEqual({ev for _n, ev, _t in got}, set(named) & set(self.h.HOOKS), agent)
+            self.assertEqual({n for n, _ev, _t in got}, set(named.values()), agent)
+            self.assertTrue(all(t == self.h.TIMEOUTS[ev] for _n, ev, t in got), agent)
         self.assertEqual({ev for _n, ev, _t in self.h.agent_events("codex")}, set(self.h.HOOKS))
+        # Copilot has no hook after a summary, Grok none for its permission prompt alone.
+        self.assertNotIn("recall", {ev for _n, ev, _t in self.h.agent_events("copilot")})
+        self.assertNotIn("asking", {ev for _n, ev, _t in self.h.agent_events("grok")})
 
 if __name__ == "__main__":
     unittest.main()

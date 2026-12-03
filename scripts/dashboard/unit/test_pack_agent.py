@@ -198,14 +198,14 @@ class OnTheNode(unittest.TestCase):
         self.assertEqual(path, os.path.join(os.path.realpath(home), ".kite", "hooks", "builderbot.json"))
         doc = json.loads(Path(path).read_text())
         self.assertEqual(doc["hooks"]["PreToolUse"], [{"hooks": [{"type": "command", "command": "/b/bb-agent-hook kite pre", "timeout": 120}]}])
-        self.assertEqual(self.h.protocol("kite"), "claude")
+        self.assertEqual(self.h.protocol("kite"), "exit", "a refusal is exit 2 and the reason on stderr")
         flat = copy.deepcopy(KITE)
         flat["agent"]["hooks"]["shape"] = "flat"
         self.write(flat)
         doc = json.loads(Path(self.h.pack_hooks("kite", home, "/b/h kite")).read_text())
         self.assertEqual(doc["version"], 1)
         self.assertEqual(doc["hooks"]["Stop"], [{"type": "command", "bash": "/b/h kite stop", "timeoutSec": 3600}])
-        self.assertEqual(self.h.protocol("kite"), "copilot", "a flat file's agent reads a refusal as Copilot does")
+        self.assertEqual(self.h.protocol("kite"), "decision", "a flat file's agent reads a refusal as a decision on stdout")
 
     def test_its_launcher_lines_are_quoted_words(self):
         lines = self.h.pack_launch("kite")

@@ -12,7 +12,6 @@
  "scripts/agent/aerieos_agent/toolchains.py": 7,
  "scripts/agent/aerieos_agent/work.py": 1,
  "scripts/agent/aerieos_agent/wssync.py": 1,
- "scripts/dashboard/bb-agent-hook": 33,
  "scripts/dashboard/bb-codex-trust": 1,
  "scripts/dashboard/bb-gate": 1,
  "scripts/dashboard/bb-tty": 1,
