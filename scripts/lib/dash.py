@@ -55,7 +55,7 @@ def statefile(here):
     return sf
 
 
-# Which account this session belongs to, for the notebook's logs: "claude"
+# Which account this session belongs to, for the notebook's logs: the session's word
 # says a session wrote it, and with two people each running one that does not
 # say whose. Read from the users file the way `aerie settings` reads the commit
 # identity: no configure, two fields.
@@ -75,7 +75,7 @@ def account_name(state_dir):
 
 def wrote(e):
     """Who made a change, for a log line: the mark, and the person behind it
-    where the entry carries one. "you" and "claude" say a person or a
+    where the entry carries one. "you" and the session's word say a person or a
     session; with two people on a project the name is the half that answers
     which. Entries written before this carry no name and read as they did."""
     by = str(e.get("by", "") or "")

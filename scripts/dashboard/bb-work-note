@@ -136,7 +136,7 @@ def main():
                           workspace=os.environ.get("WORKSPACE", "/workspace"),
                           write_json=rulehook.write_json)
         # Keyed by account and agent, named the same way.
-        me = overlap.key(session, os.environ.get("BB_AGENT") or "claude")
+        me = overlap.key(session, os.environ.get("BB_AGENT") or "")
         others = [overlap.said(o) for o in overlap.others_touching(project, me, rel)]
         overlap.note(project, me, rel, symbol)
         ruled, names = house_rules(project, rel, rulehook.fired(project, req.get("session_id")))

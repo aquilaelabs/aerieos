@@ -13,9 +13,7 @@
  "scripts/agent/aerieos_agent/work.py": 1,
  "scripts/agent/aerieos_agent/wssync.py": 1,
  "scripts/dashboard/bb-codex-trust": 1,
- "scripts/dashboard/bb-gate": 1,
  "scripts/dashboard/bb-tty": 1,
- "scripts/dashboard/bb-work-note": 1,
  "scripts/dashboard/channel.py": 1,
  "scripts/dashboard/claudecode.py": 1,
  "scripts/dashboard/claudegrant.py": 1,
@@ -32,10 +30,7 @@
  "scripts/dashboard/tab-nodes.js": 1,
  "scripts/dashboard/toolchains.py": 9,
  "scripts/lib/capture.py": 1,
- "scripts/lib/dash.py": 2,
  "scripts/lib/login-check.py": 7,
  "scripts/lib/login-list.py": 4,
- "scripts/lib/rulehook.py": 2,
- "scripts/lib/sound.py": 3,
- "scripts/lib/tidy.py": 3
+ "scripts/lib/sound.py": 3
 }

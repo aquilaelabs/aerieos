@@ -27,6 +27,8 @@ import os
 import re
 import time
 
+import agentids
+
 from scopedir import scope_dir
 
 # cmdmatch, the shell reader, is loaded by the two functions that read a
@@ -56,7 +58,7 @@ def post_hook(body, timeout=10):
     # restarting controller (bbapi.request), it says so at once.
     os.environ["BB_CONTROLLER_WAIT"] = "0"
     import bbapi
-    body = {**body, "agent": os.environ.get("BB_AGENT") or "claude", "slot": os.environ.get("BB_SLOT") or "1"}
+    body = {**body, "agent": os.environ.get("BB_AGENT") or "", "slot": os.environ.get("BB_SLOT") or "1"}
     r = bbapi.call("/api/v1/hook", body, auth="Bearer " + os.environ.get("BB_TOKEN", ""), timeout=timeout)
     return r if isinstance(r, dict) else {}
 
@@ -161,7 +163,7 @@ def refusal(g, command):
     the line as the session wrote it: the part refused hands back is
     cmdmatch's words joined again, which read `2>&1` as `2 >` and dropped
     quotes, so a session could not see what to change."""
-    whose = {"builderbot": "AerieOS's briefing", "claude": "a note a session left"}.get(
+    whose = {"builderbot": "AerieOS's briefing", agentids.SESSION_WORD: "a note a session left"}.get(
         g.get("by"), "the operator's house rule")
     line = " ".join(str(command).split())
     return (f"Refused by {whose} [{g.get('name', '')}], and nothing in this call ran: `{line[:200]}"

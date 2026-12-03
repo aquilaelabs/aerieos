@@ -178,8 +178,9 @@ def turn(project, wait, conv=""):
 
 
 # Which coding agent's session this hook is for: the launcher's
-# BB_AGENT, Claude's when there is none, as a session from before it had.
-AGENT = os.environ.get("BB_AGENT") or "claude"
+# BB_AGENT, and none named when there is none (a session from before it had
+# one), which the controller reads as its table's first.
+AGENT = os.environ.get("BB_AGENT") or ""
 # ...and which of its slots on the project, the first when unset.
 SLOT = os.environ.get("BB_SLOT") or "1"
 

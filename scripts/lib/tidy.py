@@ -36,11 +36,18 @@ import subprocess
 import sys
 import time
 
+# The agents' ids and programs, from beside this file however it was loaded.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agentids  # noqa: E402
+
 KINDS = ("emulator", "gpu", "gradle", "browser", "server", "tmp")
 TMP = os.environ.get("BB_TIDY_TMP", "/tmp")
 PROC = os.environ.get("BB_TIDY_PROC", "/proc")
+# The programs a session's coding agent runs as, whichever agent (the
+# table's rows and the packs' adapters say).
+AGENTS = agentids.commands(os.path.dirname(os.path.abspath(__file__)))
 # Never ended, whatever they hold: what this session runs inside of.
-SPARE = ("claude", "tmux", "tmux: server", "bb-session", "bash", "sh", "zsh", "sudo", "node")
+SPARE = (*AGENTS, "tmux", "tmux: server", "bb-session", "bash", "sh", "zsh", "sudo", "node")
 
 
 def proc_info(pid, root=PROC):
@@ -131,16 +138,16 @@ def ppid_of(pid, root=PROC):
         return -1
 
 
-# What a tool call's background job runs under between Claude Code and its
+# What a tool call's background job runs under between the agent's program and its
 # server: the call's own shell, aerie run's, and what wraps a command.
 LAUNCHERS = ("bash", "sh", "env", "timeout", "nohup", "setsid")
 
 
 def orphaned(pid, root=PROC):
     """Whether what started this process is gone: it was adopted by the
-    session's first process or by Claude Code, which adopts what a tool
+    session's first process or by the coding agent's program, which adopts what a tool
     call put in the background once that call's shell has ended. Or it is a
-    background tool call's own job still running, reached from Claude Code
+    background tool call's own job still running, reached from the agent's program
     through nothing but shells and aerie run: nobody keeps that open once the
     task is done, and tidy said nothing was running beside one."""
     ppid = ppid_of(pid, root)
@@ -151,7 +158,7 @@ def orphaned(pid, root=PROC):
     info = proc_info(ppid, root)
     if not info:
         return False
-    if info[0] == "claude":
+    if info[0] in AGENTS:
         return True
     for _ in range(6):
         if info[0] not in LAUNCHERS:
@@ -160,7 +167,7 @@ def orphaned(pid, root=PROC):
         info = proc_info(ppid, root) if ppid > 1 else None
         if not info:
             return False
-        if info[0] == "claude":
+        if info[0] in AGENTS:
             return True
     return False
 

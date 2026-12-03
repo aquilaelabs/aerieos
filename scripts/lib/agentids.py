@@ -2,6 +2,8 @@
 bundle carries, for the programs that have to tell the one from the other.
 
     SHIPPED            the shipped agents' ids
+    SESSION_WORD       what a record stores for a session's change
+    commands(here)     the programs agents run as, shipped and packs'
     packs_file(here)   the bundle's config/toolpacks.json
     pack_rows(here)    its rows
 
@@ -20,20 +22,41 @@ import os
 
 
 
-def _shipped():
-    """The shipped agents' ids in their table's order, read from the table
-    itself (scripts/dashboard/agent-table.json, which a bundle carries
-    beside this folder), by this file's own path with its links followed."""
+def _table():
+    """The agents' table as its file has it (scripts/dashboard/
+    agent-table.json, which a bundle carries beside this folder), by this
+    file's own path with its links followed; {} where it does not read."""
     here = os.path.dirname(os.path.realpath(__file__))
     try:
         with open(os.path.join(here, "..", "dashboard", "agent-table.json"), encoding="utf-8") as f:
-            rows = json.load(f).get("agents") or []
-    except (OSError, ValueError, AttributeError):
-        return ()
-    return tuple(r["id"] for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"])
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
 
 
-SHIPPED = _shipped()
+def _rows():
+    rows = _table().get("agents")
+    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]] if isinstance(rows, list) else []
+
+
+# The shipped agents' ids in their table's order.
+SHIPPED = tuple(r["id"] for r in _rows())
+# What a record stores for a change a session made, whichever agent ran it.
+SESSION_WORD = str(_table().get("session_word") or "")
+
+
+def commands(here=None):
+    """The programs a session's agent runs as, by the name a process list
+    shows: each shipped agent's command, and each pack agent's where
+    `here` (the caller's folder, as packs_file takes it) leads to a bundle's
+    packs."""
+    out = [str(r.get("command") or r["id"]) for r in _rows()]
+    for r in pack_rows(here) if here else []:
+        a = r.get("agent") if isinstance(r, dict) else None
+        if isinstance(a, dict) and isinstance(a.get("command"), str) and a["command"]:
+            out.append(a["command"])
+    return tuple(dict.fromkeys(out))
 
 
 def packs_file(here):
