@@ -15,6 +15,9 @@ BB_PART_DATA=6a5c2f3e-0b7d-4b2a-9c1e-b0b1de5b0e0d   # /var, and under it /etc's 
 BB_ESP_FSUUID=BB00-B007                             # the ESP's FAT serial, what GRUB searches for
 BB_ESP_LABEL=AERIEBOOT
 BB_DATA_LABEL=aeriedata
+# The ESP's and a slot's size are for good: every disk already installed has
+# them, and an update writes a slot where it is. An image is built to fit
+# (build.sh), and these two numbers do not move (test_image.py).
 BB_SIZE_ESP_MIB=512
 BB_SIZE_SLOT_MIB=4096
 BB_SIZE_DATA_MIB=2048

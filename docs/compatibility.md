@@ -316,7 +316,10 @@ Three rules follow from that and are held on their own:
 - **Who depends on it**: every machine installed from the USB edition,
   whose disk was laid out once.
 - **Versioned by**: `image/partitions.sh`, and the marks of the regions the
-  USB maker fills.
+  USB maker fills. What a laid disk fixes for good (the sizes of the ESP
+  and a slot, the partitions' order and UUIDs, GRUB itself, the words on
+  the kernel's line, the regions' sizes) is listed in
+  [image.md](image.md); everything else of the disk follows the image.
 - **Held by**: `scripts/dashboard/unit/test_image.py`,
   `scripts/dashboard/unit/test_osimage.py`,
   `scripts/dashboard/unit/test_stick.py`,

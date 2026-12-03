@@ -100,6 +100,35 @@ class Partitions(unittest.TestCase):
         self.assertIn("aerieslot=b", g)
         self.assertIn("overlayroot=tmpfs", g)
 
+    def test_what_a_laid_disk_fixes_for_good_does_not_move(self):
+        """Every installed disk has these: an update writes a slot where it
+        is and never lays the disk again. A change here is an image no
+        installed machine can take."""
+        v = shell_vars(os.path.join(IMG, "partitions.sh"))
+        self.assertEqual((v["BB_SIZE_ESP_MIB"], v["BB_SIZE_SLOT_MIB"]), ("512", "4096"))
+        self.assertEqual((v["BB_PART_ESP"][-4:], v["BB_PART_ROOT_A"][-4:], v["BB_PART_ROOT_B"][-4:], v["BB_PART_DATA"][-4:]), ("0e01", "0e0a", "0e0b", "0e0d"))
+        self.assertEqual((v["BB_ESP_FSUUID"], v["BB_ESP_LABEL"], v["BB_DATA_LABEL"]), ("BB00-B007", "AERIEBOOT", "aeriedata"))
+        build = read(IMG, "build.sh")
+        self.assertIn('[ "$SQ_MIB" -lt "$BB_SIZE_SLOT_MIB" ] || die', build, "an image that does not fit a slot is not built")
+        self.assertIn("BB_SIZE_SLOT_MIB * 3 / 4", build, "and one nearing it is said while there is time")
+
+    def test_the_menu_asks_nothing_of_grub_that_the_oldest_disk_s_grub_lacks(self):
+        """GRUB's own program is the one a disk was laid with: an update
+        brings a new menu (boot-menu) and never a new GRUB. So the menus
+        use these commands and no other; one more is a menu the disks
+        already out there stop at."""
+        known = {"set", "if", "elif", "else", "fi", "}", "menuentry", "submenu", "linux", "initrd", "save_env", "load_env",
+                 "source", "search", "serial", "terminal_input", "terminal_output"}
+        used = {}
+        for name in ("grub.cfg", "iso-grub.cfg"):
+            for line in read(IMG, name).splitlines():
+                word = line.split()[0] if line.strip() and not line.lstrip().startswith("#") else ""
+                if word and word not in known:
+                    used.setdefault(name, set()).add(word)
+        self.assertEqual(used, {})
+        # The Older versions menu the agent writes beside it is held the same
+        # way where the agent is at hand (test_osimage.py).
+
     def test_the_disk_is_laid_out_by_these_names(self):
         lay = read(IMG, "lay-disk")
         for k in ("BB_PART_BIOS", "BB_PART_ESP", "BB_PART_ROOT_A", "BB_PART_ROOT_B", "BB_PART_DATA",

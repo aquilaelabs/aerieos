@@ -202,6 +202,44 @@ class TheAgent(unittest.TestCase):
             uuid = re.search(rf"^{key}=([0-9a-f-]+)", sh, re.M).group(1)
             self.assertEqual(self.av.SLOT_DEV[slot], f"/dev/disk/by-partuuid/{uuid}")
         self.assertEqual(str(self.av.SLOT_MIB), re.search(r"^BB_SIZE_SLOT_MIB=(\d+)", sh, re.M).group(1))
+        self.assertEqual(self.av.DATA_PARTUUID, re.search(r"^BB_PART_DATA=(\S+)", sh, re.M).group(1))
+
+    def test_the_older_versions_menu_asks_grub_for_what_every_laid_disk_s_grub_has(self):
+        """GRUB itself is the one a disk was laid with, never updated: the
+        menu the agent writes uses the commands and modules that GRUB
+        carries, and finds the data partition as the fifth of the ESP's own
+        disk, which is where every layout puts it (image/lay-disk)."""
+        import tempfile
+        esp = tempfile.mkdtemp()
+        os.makedirs(os.path.join(esp, "grub"))
+        with mock.patch.object(self.av, "kept_list", lambda: [{"version": "0.9.0"}]):
+            self.av.write_kept_menu(esp)
+        text = open(os.path.join(esp, "grub", "kept.cfg"), encoding="utf-8").read()
+        words = {ln.split()[0] for ln in text.splitlines() if ln.strip()}
+        self.assertEqual(words - {"insmod", "regexp", "set", "if", "export", "submenu", "menuentry", "linux", "initrd", "}"}, set())
+        self.assertEqual(set(re.findall(r"^insmod (\S+)", text, re.M)), {"regexp", "part_gpt", "ext2"})
+        self.assertIn('set aerie_data="($aerie_disk,gpt5)"', text)
+        lay = open(os.path.join(ROOT, "image", "lay-disk"), encoding="utf-8").read()
+        table = lay[lay.index("label: gpt"):lay.index("\nPT\n")].splitlines()
+        parts = [ln for ln in table if "uuid=" in ln]
+        self.assertEqual(len(parts), 5)
+        self.assertIn("name=aeriedata", parts[4], "the data partition is the fifth a disk is laid with, for good")
+
+    def test_the_data_partition_is_found_on_its_disk_by_what_it_is(self):
+        """Not by its number, which is only where every layout so far has
+        put it, nor by its UUID alone, which a stick in the same machine
+        shares."""
+        import json
+        data = self.av.DATA_PARTUUID
+        laid = {"blockdevices": [{"name": "/dev/nvme0n1", "partuuid": None, "children": [
+            {"name": "/dev/nvme0n1p1", "partuuid": "6a5c2f3e-0b7d-4b2a-9c1e-b0b1de5b0e00"},
+            {"name": "/dev/nvme0n1p2", "partuuid": "6a5c2f3e-0b7d-4b2a-9c1e-b0b1de5b0e01"},
+            {"name": "/dev/nvme0n1p7", "partuuid": data.upper()}]}]}
+        self.assertEqual(self.av.data_part("/dev/nvme0n1", json.dumps(laid)), "/dev/nvme0n1p7", "wherever a layout puts it")
+        self.assertEqual(self.av.data_part("/dev/sdb", json.dumps({"blockdevices": [{"name": "/dev/sdb", "children": [{"name": "/dev/sdb1", "partuuid": "x"}]}]})),
+                         "/dev/sdb5", "a disk lsblk shows no such partition on: its fifth, as before")
+        self.assertEqual(self.av.data_part("/dev/nvme0n1", "not json"), "/dev/nvme0n1p5")
+        self.assertEqual(self.av.data_part("/dev/vda", "{}"), "/dev/vda5")
 
     def test_a_sealed_root_is_held_to_its_hash_before_the_slot_is_written_and_as_it_reads_back(self):
         w = World(slot="a")

@@ -187,7 +187,14 @@ bash "$HERE/seal-root" "$OUT/$NAME.root.squashfs" "$OUT/$NAME.initrd" > "$OUT/$N
 grep -Eqx '[0-9a-f]{64}' "$OUT/$NAME.verity" || die "seal-root gave no root hash"
 echo "   root hash $(cat "$OUT/$NAME.verity")"
 SQ_MIB=$(( ($(stat -c %s "$OUT/$NAME.root.squashfs") + 1048575) / 1048576 ))
-[ "$SQ_MIB" -lt "$BB_SIZE_SLOT_MIB" ] || die "the root squashfs is ${SQ_MIB} MiB and a slot holds ${BB_SIZE_SLOT_MIB}: fewer packages, or a bigger slot in image/partitions.sh"
+# A slot's size is fixed on every disk already installed, so the image is
+# what fits: refused past it, and said from three quarters on, while there
+# is still time to take something out.
+[ "$SQ_MIB" -lt "$BB_SIZE_SLOT_MIB" ] || die "the root squashfs is ${SQ_MIB} MiB and a slot holds ${BB_SIZE_SLOT_MIB} on every installed disk: fewer packages"
+echo "   the root is ${SQ_MIB} MiB of the ${BB_SIZE_SLOT_MIB} a slot holds"
+if [ "$SQ_MIB" -ge $(( BB_SIZE_SLOT_MIB * 3 / 4 )) ]; then
+    echo "::warning title=The root image is past three quarters of a slot::${SQ_MIB} MiB of ${BB_SIZE_SLOT_MIB}: an installed disk's slots never grow, so an image that outgrows one cannot be installed as an update"
+fi
 
 # ---- the disk ---------------------------------------------------------------
 # Laid out by image/lay-disk on a loop device, the same script the installer

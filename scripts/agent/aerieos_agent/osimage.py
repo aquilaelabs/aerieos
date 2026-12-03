@@ -40,6 +40,27 @@ ESP = "/boot/efi"
 SLOT_DEV = {"a": "/dev/disk/by-partuuid/6a5c2f3e-0b7d-4b2a-9c1e-b0b1de5b0e0a",
             "b": "/dev/disk/by-partuuid/6a5c2f3e-0b7d-4b2a-9c1e-b0b1de5b0e0b"}
 SLOT_MIB = 4096
+# The data partition's own UUID, the same on every AerieOS disk.
+DATA_PARTUUID = "6a5c2f3e-0b7d-4b2a-9c1e-b0b1de5b0e0d"
+
+
+def data_part(disk, lsblk=None):
+    """The data partition of the AerieOS disk at `disk`: the partition of
+    that disk whose UUID is the data partition's, asked of lsblk, so the one
+    on a stick in the same machine (every AerieOS disk shares the UUID) is
+    never taken for it. Where lsblk cannot say, the disk's fifth, which is
+    where every layout so far has put it. `lsblk` stands in for the read."""
+    fifth = f"{disk}p5" if disk[-1:].isdigit() else f"{disk}5"
+    try:
+        out = lsblk if lsblk is not None else subprocess.run(
+            ["lsblk", "-J", "-p", "-o", "NAME,PARTUUID", disk], capture_output=True, text=True, timeout=30, check=False).stdout
+        for d in json.loads(out or "{}").get("blockdevices") or []:
+            for part in d.get("children") or []:
+                if str(part.get("partuuid") or "").lower() == DATA_PARTUUID and str(part.get("name") or "").startswith("/dev/"):
+                    return part["name"]
+    except (OSError, ValueError, subprocess.TimeoutExpired, AttributeError, TypeError):
+        pass
+    return fifth
 # Where a release's files and what attests to one are asked: the project's
 # own site first, which sends the ask on to where they are kept, and that
 # place by its own name behind it, so neither moving them nor the site being
@@ -1015,10 +1036,10 @@ class OsImageMixin:
             job.say(f"the disk was not laid out, and nothing is installed; {disk} may be partly written\n")
             return "failed", rc
         # The features asked for, onto the data partition of the disk just
-        # laid out: its fifth, as lay-disk numbers it, never found by its
-        # UUID, which every AerieOS disk shares.
+        # laid out: found on that disk by what it is (data_part), never by
+        # its UUID alone, which every AerieOS disk shares.
         feats = [f for f in (cfg.get("features") or []) if f in INSTALL_FEATURES]
-        data = f"{disk}p5" if disk[-1].isdigit() else f"{disk}5"
+        data = data_part(disk)
         mnt = tempfile.mkdtemp(prefix="aerieos-install-")
         try:
             if subprocess.run(["mount", data, mnt], capture_output=True, timeout=60, check=False).returncode == 0:

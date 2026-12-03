@@ -46,12 +46,41 @@ the initramfs, `fstab` and GRUB alike:
 | `esp` | 512 MiB | the ESP: GRUB for UEFI and BIOS, one menu, its environment, each slot's kernel and initrd under `/aerieos/a` and `/aerieos/b` |
 | `bbroot-a` | 4 GiB | root slot A: a squashfs, read-only |
 | `bbroot-b` | 4 GiB | root slot B: empty until an update writes it |
-| `bbdata` | 2 GiB in the image, the rest of the disk when installed | `/var`, and under it the changes to `/etc` |
+| `aeriedata` | 2 GiB in the image, the rest of the disk when installed | `/var`, and under it the changes to `/etc` |
 
 Beside the disk, the build leaves the slot's squashfs (`.root.squashfs`),
 its kernel and initrd, and the release stamp, each with a `.sha256`; the ISO
 carries the same four under `live/`, which is where an update takes them
 from.
+
+### What a laid disk fixes for good
+
+A disk is laid once, at install, and an update only ever writes a slot and
+the files of the ESP. So a few things are the same on a machine for as long
+as it runs from that disk, and every later image is made to live with them:
+
+- **The sizes of the ESP and of a slot**, 512 MiB and 4 GiB. An image is
+  built to fit a slot: the build refuses one that does not and says so from
+  three quarters on. A machine that ever needs larger slots is installed
+  anew from a stick, with its configuration put back from a backup.
+- **The order and the UUIDs of the partitions.** Each is found by its UUID;
+  the data partition is also the fifth, which is how the boot menu's Older
+  versions finds it on the disk it started from.
+- **GRUB itself.** The program and its modules are the ones the disk was
+  laid with. Its menu is not: after an update that is marked good, the menu
+  on the ESP is replaced by the running image's. So the menus are written
+  with the commands every laid disk's GRUB has, and no others.
+- **The words on the kernel's line** (`aerieslot=`, `aerietoram=1`,
+  `aeriekept=` and the rest). Each image's own start reads them, and the
+  menu that writes them arrives with the image, so a word is added beside
+  the ones before it and none is taken away while a slot or a kept older
+  version from before it can still be chosen.
+- **The regions a stick is filled through**: `aerieos.env` (4 KiB),
+  `aerieos/firstboot.json` (64 KiB) and `aerieos/catalog-mirror.bin`
+  (64 MiB), each behind a line that marks it. A region keeps its size under
+  its mark; one that has to grow gets a new mark and its own size, beside
+  the old, so a stick maker saved years ago still fills the image it
+  downloads.
 
 ## On a stick, run from memory
 
