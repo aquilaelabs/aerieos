@@ -145,18 +145,11 @@ function wireSignin(root){
   });
 }
 
-// Open the Installed page on one node with the agent's row open on its
-// sign-in and in view: where a Claude button sends its press when
-// that node has no sign-in of this account's yet.
+// Open an agent's own page on one node at its sign-in, open and in view:
+// where a Start sends its press when that node has no sign-in of this
+// account's yet (the page opens the section once its rows land).
 function openNodeClaude(nodeId, agent = ""){
-  agent = agentOr(agent).id;
-  openInstalledOn(nodeId, agent);
-  const show = (tries) => {
-    const s = document.querySelector(`.installedtab [data-instnode="${CSS.escape(nodeId)}"] .irow.open [data-signin][data-siagent="${CSS.escape(agent)}"]`)?.closest(".irow");
-    if (s) return s.scrollIntoView({block: "start", behavior: "smooth"});
-    if (tries > 0) setTimeout(() => show(tries - 1), 150);
-  };
-  show(40);
+  openInstalledOn(nodeId, agentOr(agent).id);
 }
 
 // Sign in on one node, however many times it takes. No terminal: the flow

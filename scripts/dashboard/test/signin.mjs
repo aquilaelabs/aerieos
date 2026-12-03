@@ -91,6 +91,19 @@ await page.waitForFunction(id => !!document.querySelector(`.thingtab [data-instn
 ok(await terms() === before && await page.$('#resumemenu') === null
    && (await page.evaluate(() => location.hash)) === `#/machines/installed/${encodeURIComponent(box.id)}/${encodeURIComponent('agent:claude-code')}`,
    '...which opens Claude Code\'s own page on that node at its sign-in (R181 step 2), and starts no session');
+// On a phone one section stands open at a time, and the door's is the one:
+// the page was brought to its sign-in and left it folded.
+{
+  const was = page.viewportSize();
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.evaluate(id => openInstalledOn(id), box.id);
+  await page.waitForFunction(id => !!document.querySelector(`.installedtab [data-instnode="${id}"] .irow[data-irow^="agent:"]`), box.id, { timeout: 20000 });
+  await page.evaluate(id => openNodeClaude(id, 'claude'), box.id);
+  const open = await page.waitForFunction(() => document.querySelector('.thingtab details.sect[data-sect="thing:signin"]')?.open === true
+    && [...document.querySelectorAll('.thingtab details.sect')].filter(d => d.open).length === 1, null, { timeout: 20000 }).then(() => true, () => false);
+  ok(open, 'at a phone\'s width the door opens the page with its sign-in the one section open');
+  await page.setViewportSize(was);
+}
 // The page holds the coding agents installed on the node, and Claude Code
 // whether or not it is, in the table's order, each saying where it stands:
 // here Claude Code and Codex CLI are installed, a row

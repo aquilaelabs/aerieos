@@ -111,7 +111,9 @@ function renderThingInto(i){
   patch(d.list, `<div data-instnode="${esc(instNode)}" data-thing="${esc(thingKey)}">${head}${err}${sects}</div>`);
   wireInstalled(d.el);
   if (thingAt){
-    d.el.querySelector(`details.sect[data-sect="${CSS.escape("thing:" + thingAt)}"]`)?.scrollIntoView({block: "start"});
+    // Opened as well as brought into view: on a phone one section stands
+    // open at a time, and the one a door named was left folded.
+    sectGoTo(d.el.querySelector(`details.sect[data-sect="${CSS.escape("thing:" + thingAt)}"]`), {smooth: false});
     thingAt = "";
   }
 }
