@@ -27,6 +27,7 @@
 - The coding agents AerieOS ships are rows of data, one file: a model list, a flag or a hook's name is corrected there, and the page, the server, the session's guard and its launcher name no agent. (a58fc51)
 - A space's settings can switch off any coding agent, the first included, as long as one stays on: the last one ticked is held and says so, and Start opens the first agent left on. (2586f20)
 - No coding agent starts without its guards: where an agent's hooks or settings cannot be written its session is refused with the reason in its tab, where some agents used to start with a warning. (7e75154)
+- The phone app lists the coding agents the controller has, an agent a pack brings and a model list the catalog corrected included, and keeps no list of its own. (df2f3a3)
 
 ### Fixed
 
@@ -38,6 +39,7 @@
 - aerie tidy in a ChatGPT, Copilot, Grok or Any model session found nothing a tool call had left running in the background: it knew only one agent's program. (40aef67)
 - A session refused with a reason (not signed in on the node, an agent not installed) also said its terminal had ended before it started, at an unknown line. (04eabe1)
 - On a phone, a press that opens an installed thing's page at one section (Sign in from Start, a card's Configure) left that section folded. (e4a5e7e)
+- In the phone app, Any model was said to be not signed in on a node and could not be started: nobody signs in to it. (df2f3a3)
 
 ## 0.9.0-dev.6752: 2026-12-01
 
