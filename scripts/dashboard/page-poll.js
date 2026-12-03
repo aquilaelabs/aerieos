@@ -239,7 +239,7 @@ async function refresh(){
     // from what the server still had: a group gone for that one draw, which
     // put a chip pressed on it back to All.
     projHeldLay();
-    agentsAdopt(state.pack_agents);
+    agentsAdopt(state.agents_table);
     // A new run of the container under this page, noticed here or by the
     // revs poll, whichever answers first: its code is what that run serves,
     // so the page starts again rather than carrying on with the old code.

@@ -96,9 +96,9 @@ await section('a coding agent of your own is a coding agent', async () => {
      `its row is a coding agent's, and says why no session is offered it yet (${r?.unoffered || JSON.stringify(r && r.kind)})`);
   const c = await shelfOf('agent', 'agent:kite');
   ok(c.pills.includes('sideloaded') && c.acts.includes('install:Install'), `its card is among the Coding agents (${c.acts.join(', ')})`);
-  ok(!((await api('/api/status')).pack_agents || []).some(a => a.id === 'kite'), 'until the install offers agents from packs added here, no session may start it');
+  ok(!((await api('/api/status')).agents_table?.agents || []).some(a => a.id === 'kite'), 'until the install offers agents from packs added here, no session may start it');
   await api('/api/settings', { set: { sideload_agents: true } });
-  const offered = await until(async () => ((await api('/api/status')).pack_agents || []).find(a => a.id === 'kite'), 20000, 500);
+  const offered = await until(async () => ((await api('/api/status')).agents_table?.agents || []).find(a => a.id === 'kite'), 20000, 500);
   r = await row('agent:kite');
   ok(!!offered && offered.name === 'Kite' && !r.unoffered, `with that setting on it is one of the agents a session may start, and the card stops saying otherwise (${JSON.stringify(offered && { id: offered.id, models: offered.models })})`);
 
@@ -116,7 +116,7 @@ await section('a coding agent of your own is a coding agent', async () => {
   await until(async () => { const x = await local(); return x.job && !x.job.running && !item(x, 'kite')?.installed ? x : null; }, 120000, 500);
   const gone = await api('/api/toolpacks', { action: 'remove', name: 'kite' });
   await api('/api/settings', { set: { sideload_agents: false } });
-  ok(!gone.error && !(await row('agent:kite')) && !((await api('/api/status')).pack_agents || []).some(a => a.id === 'kite'),
+  ok(!gone.error && !(await row('agent:kite')) && !((await api('/api/status')).agents_table?.agents || []).some(a => a.id === 'kite'),
      `removed, it is off the Library and off the agents a session may start (${gone.error || 'removed'})`);
 });
 

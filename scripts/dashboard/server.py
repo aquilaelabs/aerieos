@@ -3784,6 +3784,13 @@ def _versioned_page(raw, tag):
         + (MOVED_BAND.replace(' hidden>', '>', 1) if move.moved_to() else MOVED_BAND)
     out = out.replace(b"<!--BANNER-->", band.encode())
     parts.append(hashlib.sha256(band.encode()).hexdigest()[:8])
+    # The coding agents a session may run, as data the page's scripts read
+    # as they load (page-agents.js): the page names no agent itself, and its
+    # first draw, before any status read, knows them all. Part of the tag,
+    # so a pack that brings an agent is not met by a kept page without it.
+    table = json.dumps(agents.page_table(), separators=(",", ":")).replace("<", "\\u003c").encode()
+    out = out.replace(b"<!--AGENTS-->", b'<script type="application/json" id="agentsTable">' + table + b"</script>")
+    parts.append(hashlib.sha256(table).hexdigest()[:8])
     # Every script runs as written, in order: Cloudflare's Rocket Loader
     # defers the ones that do not say so, and the page then met its own
     # names before they were defined (a ReferenceError).
@@ -5893,9 +5900,10 @@ def _snapshot(who):
         "catalog_mirror": catalogmirror.held() if users.is_admin(who) else None,
         # When the catalog's index in use was made and read, said beside it.
         "catalog_index": catalogindex.said(settings.get("catalog_url") or None) if users.is_admin(who) else None,
-        # The coding agents installed packs bring, which the
-        # page adds to its own table of the shipped five.
-        "pack_agents": agents.page_rows(),
+        # The coding agents a session may run, the shipped and the ones
+        # installed packs bring: the page's whole table, sent with the page
+        # and again here, where a pack added or gone since changes it.
+        "agents_table": agents.page_table(),
         # ...and where this controller went, when it moved:
         # the page is read-only then and says so.
         "moved_to": move.moved_to(),

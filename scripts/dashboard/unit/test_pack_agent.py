@@ -117,16 +117,16 @@ class Listed(unittest.TestCase):
         self.assertEqual(agents.session_name("kite", "alpha", 2), "kite-alpha~2")
         self.assertNotIn(a, agents.installable(), "installed and updated as its pack, never by a job of its own")
         page = agents.page_rows()
-        self.assertEqual([r["id"] for r in page], ["kite"])
-        self.assertEqual(page[0]["models"], ["kite-1", "kite-1-mini"])
-        self.assertIn("but for the asking mark", page[0]["guards"])
+        self.assertEqual([r["id"] for r in page], [*agents.IDS, "kite"], "after the shipped, in the table's order")
+        self.assertEqual((page[-1]["pack"], page[-1]["models"]), (True, ["kite-1", "kite-1-mini"]))
+        self.assertIn("but for the asking mark", page[-1]["guards"])
         self.assertEqual(toolpacks.recipe(rec)["agent"]["command"], "kite", "the node's bundle carries the adapter")
         self.assertTrue(toolpacks.recipe(rec)["pack"]["agent"])
 
     def test_a_pack_added_by_its_address_offers_no_agent(self):
         rec = self.keep("url")
         self.assertIsNone(agents.get("kite"))
-        self.assertEqual(agents.page_rows(), [])
+        self.assertEqual([r["id"] for r in agents.page_rows()], list(agents.IDS))
         self.assertNotIn("agent", toolpacks.recipe(rec))
 
     def test_the_library_files_it_under_coding_agents(self):

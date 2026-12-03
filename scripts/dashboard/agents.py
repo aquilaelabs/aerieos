@@ -17,15 +17,18 @@ False is planned and not wired: nothing parses a session name or an
 argument as one of its, and no Start offers it, so the table can carry
 the agents a later step wires without anything behaving differently now.
 
-No imports from the rest of the dashboard, like names.py, so bb-tty, the
-node's bundle and the doctor can read it standalone. The page's copy is
-page-agents.js, held to this one by unit/test_agents.py; the node agent's
-prefixes (aerieos_agent/sessions.py AGENT_PREFIXES) by the same test.
+The rows themselves are data, agent-table.json beside this file, so this
+module names no agent. No imports from the rest of the dashboard, like
+names.py, so bb-tty, the node's bundle and the doctor can read it
+standalone. The page holds no copy: it is sent page_rows() with the page
+and with each status read (page-agents.js); the node agent's prefixes
+(aerieos_agent/sessions.py AGENT_PREFIXES) are held to this table by
+unit/test_agents.py.
 """
 import json
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,9 @@ class Agent:
     install: dict = field(default=None, compare=False, hash=False)  # its install recipe (install_checked), None for one a pack installs
     signin: dict = field(default=None, compare=False, hash=False)  # how it signs in, as a pack's manifest says its own (agent.signin), None for none
     notes: dict = field(default=None, compare=False, hash=False)  # where its maker's notes for a version are (packformat.notes_refused), None for none
+    models: tuple = ()      # the models Start offers for it, () where they are read elsewhere (the space's router, the space's own dialog)
+    efforts: tuple = ()     # ...and the reasoning efforts
+    page: dict = field(default=None, compare=False, hash=False)  # what the page says of it in its own words: `guards`, which of AerieOS's guards hold for it and through what
 
     @property
     def arg(self):
@@ -112,132 +118,44 @@ NOTES = _recipes_file("notes")
 GUARDS = {"hooks", "plugin", "approval"}
 STATES = {"hooks", "plugin", "session-log"}
 
-TABLE = (
-    Agent(id="claude", name="Claude", product="Claude Code", command="claude",
-          provider="Anthropic", reported="claude", update_job="claude-update",
-          login_job="claude-login", logout_job="claude-logout",
-          briefing="system-prompt-file", guards="hooks", state="hooks",
-          transcripts=".claude/projects", live=True, tool="claude-code",
-          latest_file="https://downloads.claude.ai/claude-code-releases/latest",
-          census_suffix=" (Claude Code)",
-          says={"no_account": "{node} runs no session account, so there is no {product} there to update",
-                "hold": "{product} is updating on {node}: press {name} on {project} again when its row comes back"},
-          allow={"how": "settings", "rule": "Bash({cmd} *)"},
-          # Its sign-in as a pack's agent says its own: a link
-          # at one of three hosts, a code pasted back, the program ending
-          # itself once signed in; who is signed in is the address its own
-          # record names, while the credential beside it is there.
-          signin={"login": ["claude", "auth", "login"],
-                  "flow": {"url": ["https://claude.com/", "https://console.anthropic.com/", "https://platform.claude.com/"],
-                           "prompt": "Paste code", "refused": "Invalid code", "ends": "exit", "kept": ".claude/.credentials.json",
-                           "logout": ["claude", "auth", "logout"],
-                           "who": {"file": ".claude.json", "email": ["oauthAccount", "emailAddress"]}}},
-          # Its vendor's installer, held to its sha256 and run from the file:
-          # it has no version in its address, so the day its vendor edits
-          # it an install is refused until the pin moves. It is handed no
-          # version: the one asked for is read from the versions folder it
-          # leaves (fresh).
-          install=RECIPES.get("claude"), notes=NOTES.get("claude")),
-    Agent(id="codex", name="ChatGPT", product="Codex CLI", command="codex",
-          provider="OpenAI", reported="codex", update_job="codex-update",
-          login_job="codex-login", logout_job="codex-logout",
-          briefing="instructions-file", guards="hooks", state="hooks",
-          transcripts=".codex/sessions", tool="codex-cli", live=True,
-          latest_url="https://registry.npmjs.org/@openai/codex/latest",
-          allow={"how": "rules-file", "file": ".codex/rules/aerieos.rules",
-                 "rule": 'prefix_rule(pattern={argv}, decision="allow")'},
-          # A device login (0.164.0): a link, a one-time code under it,
-          # the program ending itself once the person has entered the code
-          # on OpenAI's page; who is signed in is the address its id token
-          # names, or that it is an API key.
-          signin={"login": ["codex", "login", "--device-auth"],
-                  "flow": {"url": "https://auth.openai.com/", "code_after": "Enter this one-time code", "ends": "exit",
-                           "kept": ".codex/auth.json", "logout": ["codex", "logout"],
-                           "who": {"email": ["tokens", "id_token", "email"],
-                                   "plan": ["tokens", "id_token", "https://api.openai.com/auth", "chatgpt_plan_type"],
-                                   "key": ["OPENAI_API_KEY"], "key_named": "an OpenAI API key"}}},
-          # Its vendor's installer as each release carries it, held to the
-          # sha256 GitHub states for it: it lays a package out under
-          # ~/.codex with links into it, which no step here could stand in
-          # for, and downloads that package by itself.
-          install=RECIPES.get("codex"), notes=NOTES.get("codex")),
-    Agent(id="copilot", name="Copilot", product="Copilot CLI", command="copilot",
-          provider="GitHub", reported="copilot", update_job="copilot-update",
-          login_job="copilot-login", logout_job="copilot-logout",
-          briefing="instructions-file", guards="hooks", state="hooks",
-          transcripts=".copilot/session-state", tool="copilot-cli", live=True,
-          latest_url="https://registry.npmjs.org/@github/copilot/latest",
-          # Told nothing, and saying why: Copilot's rules name a command by
-          # its first word and match a subcommand for git, gh, npm and
-          # their like alone (`copilot help permissions`), so
-          # shell(aerie status:*) matched nothing and it asked anyway, and
-          # shell(aerie:*) would hand it `aerie run -- anything` unasked.
-          allow={"how": "none", "says": "Copilot asks before each aerie command: its own rules can allow aerie only as a whole, "
-                 "which would let aerie run through unasked, so AerieOS hands it none. Its prompt offers Yes, and don't ask "
-                 "again for aerie in this repo, which is yours to choose for a space."},
-          # A device login (1.0.102). With no keyring on the machine it
-          # asks, once GitHub has the code, whether to keep its token in
-          # its config file: answered yes, the file being the account's
-          # own. It has no sign-out of its own outside a session, so the
-          # logins its config remembers are forgotten from it, and the
-          # token with them where it was kept there.
-          signin={"login": ["copilot", "login", "--device-code"], "env": {"COPILOT_AUTO_UPDATE": "false"},
-                  "flow": {"url": "https://github.com/login/device", "code_after": "enter code", "ends": "exit",
-                           "answers": [{"when": "plaintext config file", "send": "y"}],
-                           "kept": ".copilot/config.json",
-                           "forget": {"keys": ["lastLoggedInUser", "loggedInUsers"], "like": "token"},
-                           "who": {"email": ["lastLoggedInUser", "login"]}}},
-          # The program itself, pinned: its release's tarball for each
-          # platform, held to the sha256 GitHub states and unpacked into
-          # ~/.local/bin, which is all its vendor's installer does with it.
-          install=RECIPES.get("copilot"), notes=NOTES.get("copilot")),
-    # Grok Build: xAI's coding agent, checked against its user
-    # guide on 25 Oct (xai-org/grok-build, Apache-2.0). Its hooks are
-    # Claude's events (PreToolUse, UserPromptSubmit, Stop), its sign-in a
-    # device code into ~/.grok/auth.json, its sessions under ~/.grok/sessions.
-    Agent(id="grok", name="Grok", product="Grok Build", command="grok",
-          provider="xAI", reported="grok", update_job="grok-update",
-          login_job="grok-login", logout_job="grok-logout",
-          briefing="system-prompt-file", guards="hooks", state="hooks",
-          transcripts=".grok/sessions", tool="grok-build", live=True,
-          latest_url="https://x.ai/cli/stable",
-          allow={"how": "flag", "flag": "--allow", "rule": "Bash({cmd}:*)"},
-          # A device code: a link at one of its hosts, the code under it,
-          # the program ending itself once confirmed; who is signed in is
-          # the address a token of its session names, where one does.
-          signin={"login": ["grok", "login", "--device-auth"], "env": {"GROK_DISABLE_AUTOUPDATER": "1"},
-                  "flow": {"url": ["https://accounts.x.ai/", "https://auth.x.ai/", "https://x.ai/", "https://grok.com/"],
-                           "code_after": "Confirm this code in your browser", "ends": "exit", "kept": ".grok/auth.json",
-                           "logout": ["grok", "logout"], "who": {"named": "an xAI account"}}},
-          # The program itself, pinned: its vendor publishes one binary a
-          # platform at each version and states no digest for it, and its
-          # installer checks none, so the pin is the sha256 of the file as
-          # it was when the pin was made. Put where the installer keeps it
-          # (~/.grok/downloads) with the command a link to it.
-          install=RECIPES.get("grok"), notes=NOTES.get("grok")),
-    # Any model: OpenCode, the open agent, pointed at a node's
-    # model router (router.py) rather than signed in to anybody: its keys
-    # are the router's, handed to a session at its start with the models
-    # the router offers; its briefing an instructions file in its config,
-    # its guards and its state a plugin of AerieOS's (bb-tty writes it)
-    # calling bb-agent-hook as the others' hooks do, its conversations
-    # exported by that plugin at each turn's end. Checked against OpenCode
-    # 1.x's docs on 28 Oct.
-    Agent(id="open", name="Any model", product="OpenCode", command="opencode",
-          provider="", reported="opencode", update_job="opencode-update",
-          login_job="", logout_job="",
-          briefing="instructions-file", guards="plugin", state="plugin",
-          transcripts=".local/share/opencode", tool="opencode", live=True,
-          latest_url="https://registry.npmjs.org/opencode-ai/latest",
-          # Its vendor's installer as its repository has it at each release's
-          # tag, held to its sha256. It picks the build for the machine (one
-          # for a processor without AVX2, which a platform's name cannot
-          # say), puts the program in ~/.opencode/bin whatever it is told
-          # (read off the script on 11 Nov), and is asked not to write the
-          # account's shell files; the old place goes with a removal.
-          install=RECIPES.get("open"), notes=NOTES.get("open")),
-)
+def _table_file():
+    """agent-table.json beside this file as it reads, {} where it does not."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent-table.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
 
+
+def _table():
+    """The shipped agents' rows, read from agent-table.json beside this
+    file: each in the words a pack's manifest says its own agent, so the
+    table names nobody and a shipped agent is added, or one of its flags
+    corrected, in data. A row's install recipe and its maker's notes are
+    agent-recipes.json's, by its id. A key that starts with // is a note
+    for the file's reader; one the adapter has no field for is passed
+    over, so a file a later build wrote still reads. A reader with no such
+    file beside it has no shipped agent, and says nothing: bb-tty and the
+    hook then know the packs' alone."""
+    rows = _table_file().get("agents")
+    known, out = {f.name for f in fields(Agent)} - {"install", "notes", "pack"}, []
+    for r in rows if isinstance(rows, list) else ():
+        if not (isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]):
+            continue
+        row = {k: (tuple(v) if k in ("models", "efforts") else v) for k, v in r.items() if k in known}
+        try:
+            out.append(Agent(**row, install=RECIPES.get(r["id"]), notes=NOTES.get(r["id"])))
+        except TypeError:
+            continue
+    return tuple(out)
+
+
+TABLE = _table()
+# What a record stores for a change a session made, whichever agent ran it:
+# the word is on disk in every notebook, so it is the file's to say and
+# never a module's to spell, and the agent is named beside it (asker).
+SESSION_WORD = str(_table_file().get("session_word") or "")
 _BY_ID = {a.id: a for a in TABLE}
 # The shipped agents' ids in the table's order, for a module that must name
 # them. A program that cannot import this one reads lib/agentids.py or
@@ -613,35 +531,41 @@ def rows():
 
 
 def page_rows():
-    """The pack agents as the page's table holds an agent (page-agents.js
-    AGENTS), with the models Start offers and what holds its guards."""
+    """Every agent a session may run, as the page's table holds one
+    (page-agents.js AGENTS): the shipped in the table's order, then the
+    ones installed packs bring, each with the models and efforts Start
+    offers and what holds its guards. The page keeps no row of its own: it
+    is sent these with the page and again with each status read."""
     out = []
-    for a in _pack_rows():
-        evs = (a.pack.get("hooks") or {}).get("events") or {}
-        lacks = [w for k, w in (("recall", "the house rules' recall after a summary"), ("asking", "the asking mark")) if k not in evs]
-        out.append({"id": a.id, "name": a.name, "product": a.product, "command": a.command, "provider": a.provider, "live": True, "pack": True,
-                    # Signed in from the page where its pack says how; else in its session's terminal.
-                    "signin": bool(a.login_job),
-                    "models": list(a.pack.get("models") or []),
-                    "guards": "the same guards through its own hooks, from its pack's adapter" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else "")})
+    for a in live():
+        row = {"id": a.id, "name": a.name, "product": a.product, "command": a.command, "provider": a.provider, "live": True, "pack": bool(a.pack),
+               # Signed in from the page where its row or its pack says how; else in its session's terminal.
+               "signin": bool(a.login_job)}
+        if a.pack:
+            evs = (a.pack.get("hooks") or {}).get("events") or {}
+            lacks = [w for k, w in (("recall", "the house rules' recall after a summary"), ("asking", "the asking mark")) if k not in evs]
+            row.update(models=list(a.pack.get("models") or []), efforts=[],
+                       guards="the same guards through its own hooks, from its pack's adapter" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else ""))
+        else:
+            row.update(models=list(a.models), efforts=list(a.efforts), guards=str((a.page or {}).get("guards") or ""))
+        out.append(row)
     return out
 
 
 # Each agent's own models and reasoning efforts, what Start's model and
-# effort step offers for it and the only words bb-tty passes on
-# (a table lookup, never a word from the URL): read off Codex CLI 0.163.0's
-# `codex debug models` and Copilot CLI 1.0.102's `copilot help config` on
-# 22 Oct. Claude's are the project dialog's (MODELS, EFFORTS) as before.
-# page-agents.js and bb-tty carry the same lists, held to these by
-# unit/test_agents.py.
-MODELS = {
-    "codex": ('gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-astra', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'),
-    "copilot": ('auto', 'claude-sonnet-5.5', 'claude-opus-5.5', 'claude-haiku-5.5', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-5.6-sol', 'gpt-5-mini', 'gemini-4-argon', 'gemini-3.8-flash', 'grok-4.7'),
-}
-EFFORTS = {
-    "codex": ('low', 'medium', 'high', 'xhigh', 'max'),
-    "copilot": ('low', 'medium', 'high', 'xhigh', 'max'),
-}
+# effort step offers for it and the only words bb-tty passes on (a table
+# lookup, never a word from the URL): its row's `models` and `efforts`, by
+# its id, for the rows that list any. bb-tty carries the same lists, held
+# to these by unit/test_agents.py.
+MODELS = {a.id: a.models for a in TABLE if a.models}
+EFFORTS = {a.id: a.efforts for a in TABLE if a.efforts}
+def page_table():
+    """What the page is sent of the agents, with the page and with each
+    status read: the rows (page_rows) and the word a record stores for a
+    session's change, which the page reads a record's `by` against."""
+    return {"agents": page_rows(), "session_word": SESSION_WORD}
+
+
 # Any model's models are the router's (router.models_for), read per project
 # rather than kept here; a pick is held to that list by prefs and bb-tty.
 OPEN_MODEL = re.compile(r"^[A-Za-z0-9._:/-]{1,120}$")
@@ -659,6 +583,8 @@ def live():
 
 
 def default():
+    """The agent a record or an argument that names none is read as: the
+    table's first."""
     return TABLE[0]
 
 
@@ -760,10 +686,10 @@ def asked_by():
 
 
 def asker(by):
-    """{"agent": id} for a record made by a session ("claude", the stored
-    word for any session's), {} otherwise: added beside `by`, which keeps
-    its stored values."""
-    a = asked_by() if by == "claude" else ""
+    """{"agent": id} for a record made by a session (SESSION_WORD, the
+    stored word for any session's), {} otherwise: added beside `by`, which
+    keeps its stored values."""
+    a = asked_by() if SESSION_WORD and by == SESSION_WORD else ""
     return {"agent": a} if a else {}
 
 

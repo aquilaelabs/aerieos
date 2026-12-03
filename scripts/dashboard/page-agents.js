@@ -1,55 +1,42 @@
 "use strict";
-// The coding agents a session may run: the page's copy of agents.py's
-// table, which unit/test_agents.py holds to the server's. A place on the page
-// that used to say claude asks here which agent a session name or a
-// terminal argument is, so a second agent is one row, not a hunt. A row whose
-// `live` is false is planned and not wired: no name is read as its and no
-// Start offers it.
+// The coding agents a session may run. The page names none itself: the
+// server sends the table (agents.py page_rows: the shipped in their order,
+// then the ones installed packs bring) inside the page, where it is read as
+// this script loads, and again with each status read. A place on the page
+// that needs to know which agent a session name or a terminal argument is
+// asks here, so another agent is a row of data and nothing on the page. A
+// row whose `live` is false is planned and not wired: no name is read as
+// its and no Start offers it.
 
 // ---- the table ----
-const AGENTS = [
-  {id: "claude", name: "Claude", product: "Claude Code", command: "claude", provider: "Anthropic", live: true},
-  {id: "codex", name: "ChatGPT", product: "Codex CLI", command: "codex", provider: "OpenAI", live: true},
-  {id: "copilot", name: "Copilot", product: "Copilot CLI", command: "copilot", provider: "GitHub", live: true},
-  {id: "grok", name: "Grok", product: "Grok Build", command: "grok", provider: "xAI", live: true},
-  {id: "open", name: "Any model", product: "OpenCode", command: "opencode", provider: "", live: true},
-];
+// The rows, with each one's models and efforts (what Start's model and
+// effort step offers for it) and which of AerieOS's guards hold for it and
+// through what, as a space's settings say it rather than implying parity.
+const AGENTS = [], AGENT_MODELS = {}, AGENT_GUARDS = {};
+// The word a record stores for a change a session made, whichever agent
+// ran it (agents.py SESSION_WORD): the table's to say, with its rows.
+let AGENT_SESSION_WORD = "";
 
-// Each agent's own models and efforts beside Claude's (agents.py MODELS,
-// EFFORTS), what Start's model and effort step offers for it.
-const AGENT_MODELS = {
-  codex: {models: ["gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"],
-          efforts: ["low", "medium", "high", "xhigh", "max"]},
-  copilot: {models: ["auto", "claude-sonnet-5.5", "claude-opus-5.5", "claude-haiku-5.5", "gpt-6.1-sol", "gpt-6-sol", "gpt-5.6-sol", "gpt-5-mini", "gemini-4-argon", "gemini-3.8-flash", "grok-4.7"],
-            efforts: ["low", "medium", "high", "xhigh", "max"]},
-};
-
-// Which of AerieOS's guards hold for each agent, and through what,
-// as a project's settings say it rather than implying parity.
-const AGENT_GUARDS = {
-  claude: "every guard, through Claude Code's own hooks: the hold while AerieOS updates, the node's turn limit, the house rules' command guard and their recall after a summary, the work note, the prompt relay, the stop check and the asking mark",
-  codex: "the same guards through Codex's own hooks (before a tool, a prompt, the stop, its permission prompt and after a summary), but for the code map's hint before a search, which it has no tool for",
-  copilot: "the same guards through Copilot's own hooks (before a tool, a prompt, the stop and its permission prompt), but for the house rules' recall after a summary, which it has no hook for, and the code map's hint",
-  open: "the same guards through a plugin of AerieOS's in OpenCode (before a tool, a prompt, the stop, its permission ask and after a summary); its keys are the router's, never a sign-in of its own",
-  grok: "the same guards through Grok's own hooks (before a tool, a prompt, the stop and after a summary), but for the asking mark, which it has no permission-prompt hook for, and a house rule's words on a prompt, which it does not pass on to the model",
-};
-
-// The coding agents installed packs bring, from the status's
-// pack_agents: added after the shipped five, their models and what holds
-// their guards beside them, and dropped again when their pack goes.
-function agentsAdopt(rows){
-  const want = Array.isArray(rows) ? rows.filter(r => r && r.id && !AGENTS.some(a => a.id === r.id && !a.pack)) : [];
-  for (let i = AGENTS.length - 1; i >= 0; i--)
-    if (AGENTS[i].pack && !want.some(r => r.id === AGENTS[i].id)){ delete AGENT_MODELS[AGENTS[i].id]; delete AGENT_GUARDS[AGENTS[i].id]; AGENTS.splice(i, 1); }
+// The table as the server sends it: every row replaced in the server's
+// order, and one it no longer sends dropped with its models and guards.
+function agentsAdopt(table){
+  if (!Array.isArray(table?.agents)) return;
+  AGENT_SESSION_WORD = String(table.session_word || "");
+  const want = table.agents.filter(r => r && r.id);
+  for (const a of AGENTS) if (!want.some(r => r.id === a.id)){ delete AGENT_MODELS[a.id]; delete AGENT_GUARDS[a.id]; }
+  // `signin`: its row or its pack says how it signs in, so the page signs it in.
+  AGENTS.splice(0, AGENTS.length, ...want.map(r => ({id: r.id, name: r.name, product: r.product, command: r.command,
+    provider: r.provider || "", live: r.live !== false, pack: !!r.pack, signin: !!r.signin})));
   for (const r of want){
-    // `signin`: its pack says how it signs in, so the page signs it in.
-    const row = {id: r.id, name: r.name, product: r.product, command: r.command, provider: r.provider || "", live: true, pack: true, signin: !!r.signin};
-    const at = AGENTS.findIndex(a => a.id === r.id);
-    if (at < 0) AGENTS.push(row); else AGENTS[at] = row;
-    AGENT_MODELS[r.id] = {models: Array.isArray(r.models) ? r.models : [], efforts: []};
+    // A row that lists no model has none of its own to offer: they are read elsewhere.
+    if ((r.models || []).length || (r.efforts || []).length || r.pack)
+      AGENT_MODELS[r.id] = {models: Array.isArray(r.models) ? r.models : [], efforts: Array.isArray(r.efforts) ? r.efforts : []};
+    else delete AGENT_MODELS[r.id];
     AGENT_GUARDS[r.id] = r.guards || "";
   }
 }
+// ...and as the page carries it, read once as this script loads.
+try { agentsAdopt(JSON.parse(document.getElementById("agentsTable")?.textContent || "{}")); } catch (e) { /* the status read brings it */ }
 
 // ---- reading names ----
 // The agents a session may run today, Claude first.
@@ -96,22 +83,23 @@ function agentSessionWords(name){
   if (!at) return b;
   return `${agentSlotName(at.agent, at.slot)} on ${projLabel(projFor(at.stem) ?? at.stem)}`;
 }
-// An agent's slot as a person reads it: "Claude", then "Claude 2".
-const agentSlotName = (a, slot = 1) => `${a?.name || "Claude"}${slot > 1 ? ` ${slot}` : ""}`;
+// An agent's slot as a person reads it: its name, then its name and 2;
+// the table's first for a session that names none.
+const agentSlotName = (a, slot = 1) => `${a?.name || AGENTS[0]?.name || ""}${slot > 1 ? ` ${slot}` : ""}`;
 // What a count of agent sessions is called: the one agent's name when they
 // are all one agent's ("2 of them Claude"), else "coding agents".
 function agentsWord(names){
   const ids = new Set(names.map(n => agentOfSession(tmuxBase(n))?.agent.id).filter(Boolean));
   return ids.size === 1 ? agentById([...ids][0]).name : "coding agents";
 }
-// Who a record says asked, when it was a session ("claude", the stored word
-// for any session's): the agent it names, or Claude, whose sessions
+// Who a record says asked, when it was a session (the stored word for any
+// session's): the agent it names, or the table's first, whose sessions
 // were the only ones before a record named its agent.
-function agentAsker(rec){ return agentById(rec?.agent)?.name || "Claude"; }
+function agentAsker(rec){ return agentById(rec?.agent)?.name || AGENTS[0]?.name || ""; }
 // Who did it, from the word a record stores: a session by its agent's name
 // (agentAsker, with the record that names it), a person as "you", and
-// anything else as it is stored. Without a record a session reads Claude.
-function byWho(by, rec){ return by === "claude" ? agentAsker(rec) : by || ""; }
+// anything else as it is stored. Without a record a session reads the table's first.
+function byWho(by, rec){ return by && by === AGENT_SESSION_WORD ? agentAsker(rec) : by || ""; }
 // The argument that opens an agent's session on a project: `claude:alpha`.
 function agentArg(id, project){ return `${(agentById(id) || AGENTS[0]).id}:${project}`; }
 // ...and its slot's, which bb-tty reads by suffix before the boot, so

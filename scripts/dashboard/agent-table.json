@@ -1,0 +1,327 @@
+{
+  "//": [
+    "The coding agents AerieOS ships, one row each, in the words a pack's manifest says its own agent (docs/tool-packs.md): agents.py reads them into its table, and a row's install recipe and its maker's notes are agent-recipes.json's, by the same id.",
+    "The first row is the one a record that names no agent is read as. A key that starts with // is a note for whoever reads this file, and nothing reads it.",
+    "session_word is what a record stores for a change a session made, whichever agent ran it: it is on disk in every notebook, so it never changes, and the agent that made a record is named beside it (agent)."
+  ],
+  "session_word": "claude",
+  "agents": [
+    {
+      "//": {
+        "says": "Its own wording of two sentences every agent's row says (agentcode.SAYS).",
+        "signin": "Its sign-in as a pack's agent says its own: a link at one of three hosts, a code pasted back, the program ending itself once signed in; who is signed in is the address its own record names, while the credential beside it is there.",
+        "install": "Its vendor's installer, held to its sha256 and run from the file: it has no version in its address, so the day its vendor edits it an install is refused until the pin moves. It is handed no version: the one asked for is read from the versions folder it leaves (fresh)."
+      },
+      "id": "claude",
+      "name": "Claude",
+      "product": "Claude Code",
+      "command": "claude",
+      "provider": "Anthropic",
+      "reported": "claude",
+      "update_job": "claude-update",
+      "login_job": "claude-login",
+      "logout_job": "claude-logout",
+      "briefing": "system-prompt-file",
+      "guards": "hooks",
+      "state": "hooks",
+      "transcripts": ".claude/projects",
+      "live": true,
+      "tool": "claude-code",
+      "latest_file": "https://downloads.claude.ai/claude-code-releases/latest",
+      "census_suffix": " (Claude Code)",
+      "says": {
+        "no_account": "{node} runs no session account, so there is no {product} there to update",
+        "hold": "{product} is updating on {node}: press {name} on {project} again when its row comes back"
+      },
+      "allow": {
+        "how": "settings",
+        "rule": "Bash({cmd} *)"
+      },
+      "signin": {
+        "login": [
+          "claude",
+          "auth",
+          "login"
+        ],
+        "flow": {
+          "url": [
+            "https://claude.com/",
+            "https://console.anthropic.com/",
+            "https://platform.claude.com/"
+          ],
+          "prompt": "Paste code",
+          "refused": "Invalid code",
+          "ends": "exit",
+          "kept": ".claude/.credentials.json",
+          "logout": [
+            "claude",
+            "auth",
+            "logout"
+          ],
+          "who": {
+            "file": ".claude.json",
+            "email": [
+              "oauthAccount",
+              "emailAddress"
+            ]
+          }
+        }
+      },
+      "page": {
+        "guards": "every guard, through Claude Code's own hooks: the hold while AerieOS updates, the node's turn limit, the house rules' command guard and their recall after a summary, the work note, the prompt relay, the stop check and the asking mark"
+      }
+    },
+    {
+      "//": {
+        "signin": "A device login (0.164.0): a link, a one-time code under it, the program ending itself once the person has entered the code on OpenAI's page; who is signed in is the address its id token names, or that it is an API key.",
+        "install": "Its vendor's installer as each release carries it, held to the sha256 GitHub states for it: it lays a package out under ~/.codex with links into it, which no step here could stand in for, and downloads that package by itself.",
+        "models": "Read off Codex CLI 0.163.0's `codex debug models` on 22 Oct."
+      },
+      "id": "codex",
+      "name": "ChatGPT",
+      "product": "Codex CLI",
+      "command": "codex",
+      "provider": "OpenAI",
+      "reported": "codex",
+      "update_job": "codex-update",
+      "login_job": "codex-login",
+      "logout_job": "codex-logout",
+      "briefing": "instructions-file",
+      "guards": "hooks",
+      "state": "hooks",
+      "transcripts": ".codex/sessions",
+      "live": true,
+      "tool": "codex-cli",
+      "latest_url": "https://registry.npmjs.org/@openai/codex/latest",
+      "allow": {
+        "how": "rules-file",
+        "file": ".codex/rules/aerieos.rules",
+        "rule": "prefix_rule(pattern={argv}, decision=\"allow\")"
+      },
+      "signin": {
+        "login": [
+          "codex",
+          "login",
+          "--device-auth"
+        ],
+        "flow": {
+          "url": "https://auth.openai.com/",
+          "code_after": "Enter this one-time code",
+          "ends": "exit",
+          "kept": ".codex/auth.json",
+          "logout": [
+            "codex",
+            "logout"
+          ],
+          "who": {
+            "email": [
+              "tokens",
+              "id_token",
+              "email"
+            ],
+            "plan": [
+              "tokens",
+              "id_token",
+              "https://api.openai.com/auth",
+              "chatgpt_plan_type"
+            ],
+            "key": [
+              "OPENAI_API_KEY"
+            ],
+            "key_named": "an OpenAI API key"
+          }
+        }
+      },
+      "models": [
+        "gpt-6.1-sol",
+        "gpt-6-sol",
+        "gpt-6-astra",
+        "gpt-6-luna",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-5.6-luna",
+        "gpt-5.5"
+      ],
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "page": {
+        "guards": "the same guards through Codex's own hooks (before a tool, a prompt, the stop, its permission prompt and after a summary), but for the code map's hint before a search, which it has no tool for"
+      }
+    },
+    {
+      "//": {
+        "allow": "Told nothing, and saying why: Copilot's rules name a command by its first word and match a subcommand for git, gh, npm and their like alone (`copilot help permissions`), so shell(aerie status:*) matched nothing and it asked anyway, and shell(aerie:*) would hand it `aerie run -- anything` unasked.",
+        "signin": "A device login (1.0.102). With no keyring on the machine it asks, once GitHub has the code, whether to keep its token in its config file: answered yes, the file being the account's own. It has no sign-out of its own outside a session, so the logins its config remembers are forgotten from it, and the token with them where it was kept there.",
+        "install": "The program itself, pinned: its release's tarball for each platform, held to the sha256 GitHub states and unpacked into ~/.local/bin, which is all its vendor's installer does with it.",
+        "models": "Read off Copilot CLI 1.0.102's `copilot help config` on 22 Oct."
+      },
+      "id": "copilot",
+      "name": "Copilot",
+      "product": "Copilot CLI",
+      "command": "copilot",
+      "provider": "GitHub",
+      "reported": "copilot",
+      "update_job": "copilot-update",
+      "login_job": "copilot-login",
+      "logout_job": "copilot-logout",
+      "briefing": "instructions-file",
+      "guards": "hooks",
+      "state": "hooks",
+      "transcripts": ".copilot/session-state",
+      "live": true,
+      "tool": "copilot-cli",
+      "latest_url": "https://registry.npmjs.org/@github/copilot/latest",
+      "allow": {
+        "how": "none",
+        "says": "Copilot asks before each aerie command: its own rules can allow aerie only as a whole, which would let aerie run through unasked, so AerieOS hands it none. Its prompt offers Yes, and don't ask again for aerie in this repo, which is yours to choose for a space."
+      },
+      "signin": {
+        "login": [
+          "copilot",
+          "login",
+          "--device-code"
+        ],
+        "env": {
+          "COPILOT_AUTO_UPDATE": "false"
+        },
+        "flow": {
+          "url": "https://github.com/login/device",
+          "code_after": "enter code",
+          "ends": "exit",
+          "answers": [
+            {
+              "when": "plaintext config file",
+              "send": "y"
+            }
+          ],
+          "kept": ".copilot/config.json",
+          "forget": {
+            "keys": [
+              "lastLoggedInUser",
+              "loggedInUsers"
+            ],
+            "like": "token"
+          },
+          "who": {
+            "email": [
+              "lastLoggedInUser",
+              "login"
+            ]
+          }
+        }
+      },
+      "models": [
+        "auto",
+        "claude-sonnet-5.5",
+        "claude-opus-5.5",
+        "claude-haiku-5.5",
+        "gpt-6.1-sol",
+        "gpt-6-sol",
+        "gpt-5.6-sol",
+        "gpt-5-mini",
+        "gemini-4-argon",
+        "gemini-3.8-flash",
+        "grok-4.7"
+      ],
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "page": {
+        "guards": "the same guards through Copilot's own hooks (before a tool, a prompt, the stop and its permission prompt), but for the house rules' recall after a summary, which it has no hook for, and the code map's hint"
+      }
+    },
+    {
+      "//": {
+        "row": "Grok Build: xAI's coding agent, checked against its user guide on 25 Oct (xai-org/grok-build, Apache-2.0). Its hooks are Claude's events (PreToolUse, UserPromptSubmit, Stop), its sign-in a device code into ~/.grok/auth.json, its sessions under ~/.grok/sessions.",
+        "signin": "A device code: a link at one of its hosts, the code under it, the program ending itself once confirmed; who is signed in is the address a token of its session names, where one does.",
+        "install": "The program itself, pinned: its vendor publishes one binary a platform at each version and states no digest for it, and its installer checks none, so the pin is the sha256 of the file as it was when the pin was made. Put where the installer keeps it (~/.grok/downloads) with the command a link to it."
+      },
+      "id": "grok",
+      "name": "Grok",
+      "product": "Grok Build",
+      "command": "grok",
+      "provider": "xAI",
+      "reported": "grok",
+      "update_job": "grok-update",
+      "login_job": "grok-login",
+      "logout_job": "grok-logout",
+      "briefing": "system-prompt-file",
+      "guards": "hooks",
+      "state": "hooks",
+      "transcripts": ".grok/sessions",
+      "live": true,
+      "tool": "grok-build",
+      "latest_url": "https://x.ai/cli/stable",
+      "allow": {
+        "how": "flag",
+        "flag": "--allow",
+        "rule": "Bash({cmd}:*)"
+      },
+      "signin": {
+        "login": [
+          "grok",
+          "login",
+          "--device-auth"
+        ],
+        "env": {
+          "GROK_DISABLE_AUTOUPDATER": "1"
+        },
+        "flow": {
+          "url": [
+            "https://accounts.x.ai/",
+            "https://auth.x.ai/",
+            "https://x.ai/",
+            "https://grok.com/"
+          ],
+          "code_after": "Confirm this code in your browser",
+          "ends": "exit",
+          "kept": ".grok/auth.json",
+          "logout": [
+            "grok",
+            "logout"
+          ],
+          "who": {
+            "named": "an xAI account"
+          }
+        }
+      },
+      "page": {
+        "guards": "the same guards through Grok's own hooks (before a tool, a prompt, the stop and after a summary), but for the asking mark, which it has no permission-prompt hook for, and a house rule's words on a prompt, which it does not pass on to the model"
+      }
+    },
+    {
+      "//": {
+        "row": "Any model: OpenCode, the open agent, pointed at a node's model router (router.py) rather than signed in to anybody: its keys are the router's, handed to a session at its start with the models the router offers; its briefing an instructions file in its config, its guards and its state a plugin of AerieOS's (bb-tty writes it) calling bb-agent-hook as the others' hooks do, its conversations exported by that plugin at each turn's end. Checked against OpenCode 1.x's docs on 28 Oct.",
+        "install": "Its vendor's installer as its repository has it at each release's tag, held to its sha256. It picks the build for the machine (one for a processor without AVX2, which a platform's name cannot say), puts the program in ~/.opencode/bin whatever it is told (read off the script on 11 Nov), and is asked not to write the account's shell files; the old place goes with a removal."
+      },
+      "id": "open",
+      "name": "Any model",
+      "product": "OpenCode",
+      "command": "opencode",
+      "provider": "",
+      "reported": "opencode",
+      "update_job": "opencode-update",
+      "login_job": "",
+      "logout_job": "",
+      "briefing": "instructions-file",
+      "guards": "plugin",
+      "state": "plugin",
+      "transcripts": ".local/share/opencode",
+      "live": true,
+      "tool": "opencode",
+      "latest_url": "https://registry.npmjs.org/opencode-ai/latest",
+      "page": {
+        "guards": "the same guards through a plugin of AerieOS's in OpenCode (before a tool, a prompt, the stop, its permission ask and after a summary); its keys are the router's, never a sign-in of its own"
+      }
+    }
+  ]
+}

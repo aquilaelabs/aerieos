@@ -10,14 +10,30 @@ whoever reads a pack's agent passes over these five first: login-list.py
 (how a pack's agent signs in), bb-agent-hook (how one is held to its hooks)
 and bb-tty, whose case of the targets that are no pack's names the same five
 beside its own shell and ctr. The dashboard's table of the agents is
-agents.py, and unit/test_agentids.py holds this list and bb-tty's to it.
+agents.py, whose rows are agent-table.json beside it: this list is read from
+that file, and unit/test_agentids.py holds it and bb-tty's to the table.
 Here, standard library only, because a node carries this folder and its root
 reads a sign-in with nothing else on its path (python3 -I login-list.py).
 """
 import json
 import os
 
-SHIPPED = ("claude", "codex", "copilot", "grok", "open")
+
+
+def _shipped():
+    """The shipped agents' ids in their table's order, read from the table
+    itself (scripts/dashboard/agent-table.json, which a bundle carries
+    beside this folder), by this file's own path with its links followed."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    try:
+        with open(os.path.join(here, "..", "dashboard", "agent-table.json"), encoding="utf-8") as f:
+            rows = json.load(f).get("agents") or []
+    except (OSError, ValueError, AttributeError):
+        return ()
+    return tuple(r["id"] for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"])
+
+
+SHIPPED = _shipped()
 
 
 def packs_file(here):

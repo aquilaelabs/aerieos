@@ -12,8 +12,11 @@ signed in to, and how each is wired.
 ## One table of agents
 
 Every place that names an agent asks one table which agent it is
-looking at: `scripts/dashboard/agents.py`, with the page's copy in
-`page-agents.js` (held to it by `unit/test_agents.py`). A row is an
+looking at: `scripts/dashboard/agents.py`, whose rows are data
+(`agent-table.json` beside it, in the words a pack's manifest says its own
+agent), so the module names no agent. The page keeps no copy: the server
+sends it the table inside the page and again with each status read
+(`page-agents.js` reads it). A row is an
 adapter: the agent's name as a person reads it, its program and command,
 whose account signs it in, the node jobs that install, sign in and sign out,
 how it takes the briefing, what holds its guards, where its state and its

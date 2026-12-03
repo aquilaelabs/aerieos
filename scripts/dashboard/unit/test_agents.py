@@ -1,7 +1,8 @@
-"""agents.py: the table of coding agents. Claude's adapter is
-the one live row, and every name and argument reads as it did before the
-table; the page's copy (page-agents.js) and the node agent's prefixes are
-held to the table here."""
+"""agents.py: the table of coding agents, whose rows are data
+(agent-table.json). Every name and argument reads as it did before the
+table; the page is sent the rows and keeps none, and the node agent's
+prefixes are held to the table here."""
+import dataclasses
 import json
 import os
 import re
@@ -354,25 +355,55 @@ class OtherTranscripts(unittest.TestCase):
 
 
 class Copies(unittest.TestCase):
-    def test_the_page_s_table_is_this_one(self):
+    def test_the_page_keeps_no_table_of_its_own(self):
+        # The page is sent the table, in the page itself and with each
+        # status read: its script holds no row, no model and no guard's words.
         with open(os.path.join(HERE, "..", "page-agents.js")) as f:
             src = f.read()
-        body = src[src.index("const AGENTS = ["):src.index("];", src.index("const AGENTS = ["))]
-        rows = re.findall(r"\{id: \"(\w+)\", name: \"([^\"]+)\", product: \"([^\"]+)\", command: \"(\w+)\", "
-                          r"provider: \"([^\"]*)\", live: (true|false)\}", body)
-        self.assertEqual(rows, [(a.id, a.name, a.product, a.command, a.provider, "true" if a.live else "false")
-                                for a in agents.TABLE])
+        self.assertIn("const AGENTS = [], AGENT_MODELS = {}, AGENT_GUARDS = {};", src)
+        for a in agents.TABLE:
+            self.assertNotIn(f'"{a.id}"', src, a.id)
+            self.assertNotIn(f'"{a.name}"', src, a.name)
+            self.assertNotIn(a.product, src, a.product)
+        for xs in agents.MODELS.values():
+            for m in xs:
+                self.assertNotIn(f'"{m}"', src, m)
 
-    def test_each_agent_s_models_are_the_same_in_all_three_places(self):
-        with open(os.path.join(HERE, "..", "page-agents.js")) as f:
-            js = f.read()
+    def test_the_page_is_sent_every_live_row_in_the_table_s_order(self):
+        table = agents.page_table()
+        self.assertEqual(table["session_word"], agents.SESSION_WORD)
+        rows = table["agents"]
+        self.assertEqual([(r["id"], r["name"], r["product"], r["command"], r["provider"], r["live"], r["pack"]) for r in rows],
+                         [(a.id, a.name, a.product, a.command, a.provider, True, False) for a in agents.TABLE if a.live])
+        by = {r["id"]: r for r in rows}
+        for ag, xs in agents.MODELS.items():
+            self.assertEqual(tuple(by[ag]["models"]), xs, ag)
+            self.assertEqual(tuple(by[ag]["efforts"]), agents.EFFORTS[ag], ag)
+        # Each says which guards hold for it and through what, and whether
+        # the page signs it in: by a job of its own, where it has one.
+        for a in agents.TABLE:
+            self.assertTrue(by[a.id]["guards"], a.id)
+            self.assertEqual(by[a.id]["signin"], bool(a.login_job), a.id)
+
+    def test_the_rows_are_data_and_the_module_names_no_agent(self):
+        with open(os.path.join(HERE, "..", "agents.py")) as f:
+            src = f.read()
+        for a in agents.TABLE:
+            self.assertNotIn(f'"{a.id}"', src, a.id)
+        with open(os.path.join(HERE, "..", "agent-table.json")) as f:
+            doc = json.load(f)
+        self.assertEqual([r["id"] for r in doc["agents"]], list(agents.IDS))
+        self.assertEqual(doc["session_word"], agents.SESSION_WORD)
+        # A key the adapter has no field for is passed over, and a note is nobody's.
+        known = {f.name for f in dataclasses.fields(agents.Agent)}
+        for r in doc["agents"]:
+            self.assertEqual(set(r) - known, {"//"}, r["id"])
+
+    def test_each_agent_s_models_are_bb_tty_s(self):
         with open(os.path.join(HERE, "..", "bb-tty")) as f:
             tty = f.read()
         for kind, key in (("MODELS", "models"), ("EFFORTS", "efforts")):
             for ag, xs in getattr(agents, kind).items():
-                m = re.search(ag + r": \{models: \[(.*?)\],\s*efforts: \[(.*?)\]\}", js, re.S)
-                got = re.findall(r'"([^"]+)"', m.group(1 if key == "models" else 2))
-                self.assertEqual(tuple(got), xs, (ag, kind))
                 fn = "agent_" + key
                 body = tty[tty.index(fn + "() {"):tty.index("}", tty.index(fn + "() {"))]
                 m = re.search(ag + r'\) printf %s "([^"]*)"', body)
