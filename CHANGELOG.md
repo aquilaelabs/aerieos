@@ -29,6 +29,7 @@
 - No coding agent starts without its guards: where an agent's hooks or settings cannot be written its session is refused with the reason in its tab, where some agents used to start with a warning. (7e75154)
 - The phone app lists the coding agents the controller has, an agent a pack brings and a model list the catalog corrected included, and keeps no list of its own. (df2f3a3)
 - A tool pack's install steps run in a view of their own on a node the provisioner set up: the pack's own folder is the one place they write, the node's other tools are read-only to them, the job account's home, the workspace and AerieOS's state are out of sight, and they see no process but their own. A node says which it does before anything is installed and Look repeats it for the node the page is on, the pack's receipt in the Library says whether its steps ran so, and the job says why where a node gives them no such view. (a000ab3)
+- The pack format says what it promises from one release to the next: a patch release changes nothing a manifest says, a minor may add keys and a new format and still reads every older one, and a key is only retired at a major release after Look and the catalog's check marked it as going for a minor. The vetted catalog serves the stable releases of the two newest minor lines and the newest dev build (docs/tool-packs.md, What is fixed, and how the format grows). (63fdab3)
 
 ### Fixed
 
