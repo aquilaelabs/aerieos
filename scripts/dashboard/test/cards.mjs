@@ -2036,7 +2036,7 @@ ok(!gp.push && gp.guards === false && /One always stays on/.test(gp.label || '')
 // ticked is held with the reason on its row; Start opens one left on.
 {
   const boxes = () => page.$$eval('#rnAgents input', xs => xs.map(i => ({ id: i.value, on: i.checked, dead: i.disabled, says: i.closest('.lrow').querySelector('.lsub')?.textContent || '' })));
-  const was = await boxes();
+  const was = await boxes(), opened = await page.$eval('#rnAgentDefault', e => e.value);
   const all = await page.evaluate(() => agentsLive().map(a => a.id));
   ok(was.map(b => b.id).join() === all.join() && was.every(b => b.on && !b.dead),
      `the list holds every agent, each ticked and free (${was.map(b => b.id).join()})`);
@@ -2048,6 +2048,9 @@ ok(!gp.push && gp.guards === false && /One always stays on/.test(gp.label || '')
   await page.click(`#rnAgents input[value="${was[1].id}"]`);
   const two = await boxes();
   ok(!two.at(-1).dead && !/stays on/.test(two.at(-1).says), '...and is free again once another is ticked');
+  // As it was, so the dialog closes with nothing staged.
+  for (const b of two.filter(x => !x.on)) await page.click(`#rnAgents input[value="${b.id}"]`);
+  await page.selectOption('#rnAgentDefault', opened);
 }
 await page.click('#rnCancel');
 
