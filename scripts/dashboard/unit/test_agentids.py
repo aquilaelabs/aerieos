@@ -1,9 +1,9 @@
 """agentids.py: the one list of the coding agents that ship, held to the
 dashboard's table of them (agents.py), to the case in bb-tty that passes
-over them before it asks whether a name is a pack's agent, and to the two
-copies a node's own programs carry (the agent's and bb-session's, neither
-of which can read this folder); and the packs' rows, which read as nothing
-from a file that is not there or not a list."""
+over them before it asks whether a name is a pack's agent, and to the copy
+the node's agent carries (it cannot read this folder; bb-session reads the
+table from the bundle root keeps); and the packs' rows, which read as
+nothing from a file that is not there or not a list."""
 import json
 import os
 import re
@@ -26,12 +26,10 @@ class Shipped(unittest.TestCase):
         self.assertEqual(list(agentids.SHIPPED), [a.id for a in agents.TABLE])
         self.assertEqual(agents.IDS, agentids.SHIPPED)
 
-    def test_the_copies_a_node_s_programs_carry_are_this_list(self):
+    def test_the_copy_the_node_s_agent_carries_is_this_list(self):
         self.assertEqual(tuple(agentpkg.load("aerieos_agent").AGENT_IDS), agentids.SHIPPED)
         with open(os.path.join(HERE, "..", "..", "..", "nodes", "bb-session"), encoding="utf-8") as f:
-            m = re.search(r"^AGENT_IDS = \(([^)]*)\)$", f.read(), re.M)
-        self.assertIsNotNone(m, "bb-session's own list of the shipped agents")
-        self.assertEqual(tuple(re.findall(r'"(\w+)"', m.group(1))), agentids.SHIPPED)
+            self.assertNotIn("AGENT_IDS", f.read(), "bb-session keeps no list of its own")
 
     def test_bb_tty_asks_the_table_which_agent_a_prefix_names(self):
         # It keeps no list of its own: a prefix is an agent's when the

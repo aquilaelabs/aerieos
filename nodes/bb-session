@@ -1607,33 +1607,50 @@ def caller(c, account=""):
 
 
 PROJECT_DIR = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
-AGENT_IDS = ("claude", "codex", "copilot", "grok", "open")
 PACK_AGENT = re.compile(r"[a-z][a-z0-9]{1,15}")
 BRANCH_TAIL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]{0,79}")
 
 
-def pack_agents(c):
-    """The coding agents vetted packs bring: the rows of the
-    node's own bundle's config/toolpacks.json that carry an adapter, read
-    from the bundle root keeps (BUNDLE in /etc/bb-session.conf), never from
-    anything the caller names. Never a shipped agent's id."""
-    path = os.path.join(c.get("BUNDLE") or "/nonexistent", "config", "toolpacks.json")
+def _kept(c, *rel):
+    """What a JSON file of the bundle root keeps (BUNDLE in
+    /etc/bb-session.conf) holds, or None: never a file the caller names,
+    and as root only one nobody else can write, since it says who an agent
+    is."""
+    path = os.path.join(c.get("BUNDLE") or "/nonexistent", *rel)
     try:
-        # As root, only a file nobody else can write says who an agent is.
         if os.geteuid() == 0 and not _root_owned(path):
-            return ()
+            return None
         with open(path, encoding="utf-8") as f:
-            rows = json.load(f).get("toolchains") or []
-    except (OSError, ValueError, AttributeError):
-        return ()
-    return tuple(sorted(r["name"] for r in rows if isinstance(r, dict) and isinstance(r.get("agent"), dict)
-                        and PACK_AGENT.fullmatch(str(r.get("name") or "")) and r["name"] not in AGENT_IDS))
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def shipped_agents(c):
+    """The coding agents AerieOS ships, by id, as the bundle's table of
+    them says (scripts/dashboard/agent-table.json). Its first is the one a
+    session that names no agent is, whose tree goes by no agent's name. ()
+    where no bundle is kept: this program keeps no list of its own."""
+    t = _kept(c, "scripts", "dashboard", "agent-table.json")
+    rows = t.get("agents") if isinstance(t, dict) else None
+    return tuple(r["id"] for r in rows or [] if isinstance(r, dict) and PACK_AGENT.fullmatch(str(r.get("id") or "")))
+
+
+def pack_agents(c):
+    """The coding agents vetted packs bring: the rows of the node's own
+    bundle's config/toolpacks.json that carry an adapter. Never a shipped
+    agent's id."""
+    t = _kept(c, "config", "toolpacks.json")
+    rows = t.get("toolchains") if isinstance(t, dict) else None
+    shipped = shipped_agents(c)
+    return tuple(sorted(r["name"] for r in rows or [] if isinstance(r, dict) and isinstance(r.get("agent"), dict)
+                        and PACK_AGENT.fullmatch(str(r.get("name") or "")) and r["name"] not in shipped))
 
 
 def agent_branch(c, agent, branch):
     """Whether `agent` is a coding agent here, shipped or a pack's, and
     `branch` a branch of its own: AGENT/NAME."""
-    if agent not in AGENT_IDS and agent not in pack_agents(c):
+    if agent not in shipped_agents(c) and agent not in pack_agents(c):
         return False
     return branch.startswith(agent + "/") and bool(BRANCH_TAIL.fullmatch(branch[len(agent) + 1:]))
 
@@ -1663,7 +1680,7 @@ def worktree(c, argv):
     src = f"{ws}/{project}"
     if not _own_repository(src):
         raise Refused(f"bb-session worktree: {project} is not a repository here")
-    wt = f"{ws}/.worktrees/{project}/{account}" + ("" if agent == "claude" else f"-{agent}") + ("" if slot == "1" else f"-{slot}")
+    wt = f"{ws}/.worktrees/{project}/{account}" + ("" if agent in shipped_agents(c)[:1] else f"-{agent}") + ("" if slot == "1" else f"-{slot}")
     if not os.path.isdir(wt):
         st = os.stat(src)
         for d in (f"{ws}/.worktrees", f"{ws}/.worktrees/{project}"):

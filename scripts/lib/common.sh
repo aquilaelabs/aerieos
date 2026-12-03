@@ -784,6 +784,15 @@ BB_WORKTREES="${BB_WORKTREES:-${WORKSPACE:-/workspace}/.worktrees}"
 # a worktree can never be mistaken for a project, land on the sibling deny list
 # or appear in the picker.
 
+# first_agent: the coding agent a session that names none is, by its id: the
+# first row of the shipped agents' table (lib/agentids.py reads it). Its
+# sessions keep the owner's own tree and the worktree with no agent's name,
+# so nothing here names one. BB_FIRST_AGENT holds it once it is known.
+first_agent() {
+    [ -n "${BB_FIRST_AGENT:-}" ] || BB_FIRST_AGENT="$(python3 -I "${BASH_SOURCE[0]%/*}/agentids.py" --first 2>/dev/null)"
+    printf '%s' "$BB_FIRST_AGENT"
+}
+
 # session_dir PROJECT UID [AGENT]: where that account's session of that coding
 # agent on that project works.
 #
@@ -803,14 +812,15 @@ BB_WORKTREES="${BB_WORKTREES:-${WORKSPACE:-/workspace}/.worktrees}"
 # on a project works in a worktree of its own on <agent>/<name>-N, the
 # owner's included, so the first slot is where it always was.
 session_dir() {
-    local proj="${1:-}" uid="${2:-}" agent="${3:-claude}" slot="${4:-1}" src="${WORKSPACE:-/workspace}/$1" wt branch
+    local proj="${1:-}" uid="${2:-}" agent="${3:-}" slot="${4:-1}" src="${WORKSPACE:-/workspace}/$1" wt branch first
     [ -d "$src" ] || { printf '%s' "$src"; return 0; }
     case "$uid" in
         u_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
         *) printf '%s' "$src"; return 0 ;;
     esac
+    first="$(first_agent)"
     case "$agent" in
-        claude|'') agent=claude ;;
+        '') agent="$first" ;;
         *[!a-z]*) printf '%s' "$src"; return 0 ;;
     esac
     case "$slot" in [1-9]) ;; *) slot=1 ;; esac
@@ -823,7 +833,7 @@ session_dir() {
     # transcripts would not line up. A node has no users.json to say who the
     # owner is, so the controller says it in the terminal's URL (owner:1)
     # and bb-tty exports BB_TREE_OWNER.
-    if [ "$agent" = claude ] && [ "$slot" = 1 ] && { [ "$uid" = "${BB_OWNER_UID:-$(owner_uid)}" ] \
+    if [ "$agent" = "$first" ] && [ "$slot" = 1 ] && { [ "$uid" = "${BB_OWNER_UID:-$(owner_uid)}" ] \
        || { on_node && [ "${BB_TREE_OWNER:-}" = 1 ] && [ "${BB_ACCOUNT_UID:-}" = "$uid" ]; }; }; then
         printf '%s' "$src"; return 0
     fi
@@ -834,7 +844,7 @@ session_dir() {
     # that is another's, which git otherwise refuses as dubious.)
     git -c safe.directory='*' -C "$src" rev-parse --git-dir >/dev/null 2>&1 || { printf '%s' "$src"; return 0; }
     wt="$BB_WORKTREES/$proj/$uid"
-    [ "$agent" = claude ] || wt="$wt-$agent"
+    [ "$agent" = "$first" ] || wt="$wt-$agent"
     [ "$slot" = 1 ] || wt="$wt-$slot"
     if [ -d "$wt" ]; then printf '%s' "$wt"; return 0; fi
     branch="$agent/$(account_name "$uid" || printf '%s' "$uid")"

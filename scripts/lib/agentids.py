@@ -21,7 +21,6 @@ import json
 import os
 
 
-
 def _table():
     """The agents' table as its file has it (scripts/dashboard/
     agent-table.json, which a bundle carries beside this folder), by this
@@ -38,6 +37,12 @@ def _table():
 def _rows():
     rows = _table().get("agents")
     return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]] if isinstance(rows, list) else []
+
+
+def row(agent):
+    """A shipped agent's row as the table's file has it, {} for no such
+    agent."""
+    return next((r for r in _rows() if r["id"] == agent), {})
 
 
 # The shipped agents' ids in their table's order.
@@ -78,3 +83,10 @@ def pack_rows(here):
     except (OSError, ValueError, AttributeError):
         return []
     return rows if isinstance(rows, list) else []
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] == ["--first"]:
+        # The agent a session that names none is, for the shell library.
+        print(SHIPPED[0] if SHIPPED else "")
