@@ -9,9 +9,8 @@
                                                  models and efforts, as shell assignments
     bb-agent-hook --pack-agent AGENT             a pack agent's adapter, as JSON
     bb-agent-hook --pack-hooks AGENT             its hooks file written in its shape
-    bb-agent-hook --pack-launch AGENT            its launcher's lines, for bb-tty
-    bb-agent-hook --launch-lines AGENT CACHE TDIR   a shipped agent's own lines of its
-                                                 launcher, from its row's launch data
+    bb-agent-hook --launch-lines AGENT CACHE TDIR   an agent's own lines of its launcher,
+                                                 from its adapter's launch words
     bb-agent-hook --launch-respawn AGENT TDIR    ...and its lines for a respawn
     bb-agent-hook --allow AGENT                  what its session's start does so it need
                                                  not ask about the aerie verbs the controller
@@ -777,25 +776,47 @@ def _copy(src, dest):
             b.write(chunk)
 
 
+def _launch(agent):
+    """(adapter, launch, shipped, older) for an agent, None for a name that
+    is no agent's: its row's or its pack's `launch`, the words its
+    launcher's lines are written from. A pack written before a pack could
+    say `launch` says less, in words beside it (env, briefing, model_flag,
+    respawn, first_prompt): those are read as the launch words they are, and
+    `older` says so, for the order its lines were always written in."""
+    row = shipped_adapter(agent)
+    if row is not None:
+        return row, row.get("launch") if isinstance(row.get("launch"), dict) else {}, True, False
+    pack = pack_adapter(agent)
+    if pack is None:
+        return None
+    if isinstance(pack.get("launch"), dict):
+        return pack, pack["launch"], False, False
+    L = {"env": pack.get("env") or {}, "briefing": pack.get("briefing") or {}, "respawn": pack.get("respawn") or [],
+         "first_prompt": pack.get("first_prompt") or {"how": "none"}}
+    if pack.get("models") and pack.get("model_flag"):
+        L["model_args"] = [pack["model_flag"], "{model}"]
+    return pack, L, False, True
+
+
 def agent_facts(agent):
     """What bb-tty reads of an agent before it starts one, as assignments
     its shell takes, each value quoted here: whether it is a shipped agent
     or a pack's, what a person reads it and its program as, the command
     where that is not its id, and the models and efforts Start may hand it.
     "" for a name that is no agent's."""
-    row, pack = shipped_adapter(agent), None
-    if row is None:
-        pack = pack_adapter(agent)
-        if pack is None:
-            return ""
-    a = row or pack
+    got = _launch(agent)
+    if got is None:
+        return ""
+    a, L, shipped, _older = got
     q = shlex.quote
     words = lambda xs: " ".join(x for x in xs or [] if isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,60}", x))  # noqa: E731
     cmd = str(a.get("command") or "")
+    part = lambda k: L.get(k) if isinstance(L.get(k), dict) else {}  # noqa: E731
+    brief, resume, first = part("briefing"), part("resume"), part("first_prompt")
     return "".join(f"{k}={q(v)}\n" for k, v in (
-        ("AGENT_ID", str(agent)), ("AGENT_SHIPPED", "1" if row else ""),
+        ("AGENT_ID", str(agent)), ("AGENT_SHIPPED", "1" if shipped else ""),
         ("AGENT_NAME", str(a.get("name") or agent)), ("AGENT_PRODUCT", str(a.get("product") or "")),
-        ("AGENT_CMD", cmd if cmd != agent or pack else ""),
+        ("AGENT_CMD", cmd if cmd != agent or not shipped else ""),
         ("AGENT_MODELS", words(a.get("models"))), ("AGENT_EFFORTS", words(a.get("efforts"))),
         # Whether this account's kept model and effort are under keys of the
         # agent's own (its id before them), and not the space's bare two.
@@ -805,28 +826,28 @@ def agent_facts(agent):
         ("AGENT_HOOKS_SHAPE", str((a.get("hooks") or {}).get("shape") or "grouped")),
         ("AGENT_MODEL_FROM", str(a.get("model_from") or "list")),
         # How bb-tty hands the briefing's file over before the launcher is
-        # written: as a flag's file on the command (flag-file, a shipped
-        # agent's), in a folder its environment names (dir-env), or by its
-        # path in BB_AGENT_BRIEFING for the launcher's own lines.
-        ("AGENT_BRIEF_HOW", str(((a.get("launch") or {}).get("briefing") or {}).get("how") or "") if row else ""),
-        ("AGENT_BRIEF_FLAG", str(((a.get("launch") or {}).get("briefing") or {}).get("flag") or "") if row else ""),
-        ("AGENT_BRIEF_ENV", str(((a.get("launch") or {}).get("briefing") or {}).get("env") or "") if row else ""),
-        ("AGENT_BRIEF_FILE", str(((a.get("launch") or {}).get("briefing") or {}).get("file") or "") if row else ""),
+        # written: as a flag's file on the command (flag-file), in a folder
+        # its environment names (dir-env), or by its path in
+        # BB_AGENT_BRIEFING for the launcher's own lines.
+        ("AGENT_BRIEF_HOW", str(brief.get("how") or "")), ("AGENT_BRIEF_FLAG", str(brief.get("flag") or "")),
+        ("AGENT_BRIEF_ENV", str(brief.get("env") or "")), ("AGENT_BRIEF_FILE", str(brief.get("file") or "")),
         # The file its sign-in is kept in, under the account's home.
-        ("AGENT_KEPT_FILE", str((((a.get("signin") or {}).get("flow") or {}).get("kept")) or "") if row else ""),
+        ("AGENT_KEPT_FILE", str((((a.get("signin") or {}).get("flow") or {}).get("kept")) or "")),
         # Whether a conversation picked by its id is resumed from the
         # transcripts folder itself, which is then this agent's own.
-        ("AGENT_RESUME_OWN", "1" if row and (((a.get("launch") or {}).get("resume") or {}).get("store") or {}).get("own") else ""),
+        ("AGENT_RESUME_OWN", "1" if (resume.get("store") or {}).get("own") else ""),
         # How its first-run questions are answered: in its own record
-        # (own), in a config its row names, or it asks none.
-        ("AGENT_TRUST_HOW", str(((a.get("launch") or {}).get("trust") or {}).get("how") or "") if row else ""),
+        # (own), in a config its adapter names, or it asks none.
+        ("AGENT_TRUST_HOW", str(part("trust").get("how") or "")),
         # The word that hands it another folder to work in, with the folder.
-        ("AGENT_MORE_DIRS", str((((a.get("launch") or {}).get("more_dirs")) or [""])[0]) if row else ""),
-        ("AGENT_RESUME_FLAG", str((((a.get("launch") or {}).get("resume") or {}).get("args") or [""])[0]) if row else ""),
+        ("AGENT_MORE_DIRS", str((L.get("more_dirs") or [""])[0])),
+        # The word a conversation picked by its id is resumed after: none
+        # for an agent that goes on only with its newest.
+        ("AGENT_RESUME_FLAG", str((resume.get("args") or [""])[0])),
         # ...and how a first prompt is handed over: after a flag, after --, or not.
-        ("AGENT_FIRST_HOW", str(((a.get("launch") or a).get("first_prompt") or {}).get("how") or ("after-dashdash" if row else "none"))),
-        ("AGENT_FIRST_FLAG", str(((a.get("launch") or a).get("first_prompt") or {}).get("flag") or "")))) \
-        + "AGENT_BASE=(" + " ".join(q(str(w)) for w in [cmd or str(agent), *(((a.get("launch") or {}).get("base") or []) if row else [])]) + ")\n"
+        ("AGENT_FIRST_HOW", str(first.get("how") or ("after-dashdash" if shipped else "none"))),
+        ("AGENT_FIRST_FLAG", str(first.get("flag") or "")))) \
+        + "AGENT_BASE=(" + " ".join(q(str(w)) for w in [cmd or str(agent), *(L.get("base") or [])]) + ")\n"
 
 
 _BARE = re.compile(r"[A-Za-z0-9=._/:-]+")
@@ -846,98 +867,119 @@ def _arg_words(template, var):
     return " ".join(out)
 
 
+# The order an older pack's lines were written in (its briefing before its
+# model), kept for it: the words they put on its command line stay where
+# they were.
+ORDER = ("model", "from", "steps", "env", "briefing")
+ORDER_OLDER = ("env", "briefing", "model")
+
+
 def launch_lines(agent, cache, tdir):
-    """A shipped agent's own lines of the launcher bb-tty writes, from its
-    row's launch data: its model and effort after its flags (the space's
-    pick read at exec, or the one Start handed over held to its list, or
-    one the space's router lists), what its environment carries, its
-    server and its hooks' trust, and the briefing its way. What Start
-    handed over and where things are come in the environment, as bb-tty
-    has them. None for an agent that is not a shipped one."""
-    row = shipped_adapter(agent)
-    if row is None:
+    """An agent's own lines of the launcher bb-tty writes, from its
+    adapter's launch words, a shipped agent's row or a pack's manifest
+    alike: its model and effort after its flags (the space's pick read at
+    exec, or the one Start handed over held to its list, or one the
+    space's router lists), what its environment carries, its server and
+    its hooks' trust, and the briefing its way. What Start handed over and
+    where things are come in the environment, as bb-tty has them. None for
+    a name that is no agent's."""
+    got = _launch(agent)
+    if got is None:
         return None
-    q, env, L = shlex.quote, os.environ, row.get("launch") or {}
+    row, L, _shipped, older = got
+    q, env = shlex.quote, os.environ
     words = lambda xs: " ".join(str(x) for x in xs or [])  # noqa: E731
-    out = []
+    pick, seg = [], {k: [] for k in ORDER}
     model, effort, source = L.get("model_args"), L.get("effort_args"), row.get("model_from") or "list"
     if source == "space":
         # The account's kept pick for the space (m and e, read above), held to its lists.
         if model:
-            out.append(f'case "$m" in {"|".join(row.get("models") or [])}) extra+=({_arg_words(model, "m")}) ;; esac')
+            seg["model"].append(f'case "$m" in {"|".join(row.get("models") or [])}) extra+=({_arg_words(model, "m")}) ;; esac')
         if effort:
-            out.append(f'case "$e" in {"|".join(row.get("efforts") or [])}) extra+=({_arg_words(effort, "e")}) ;; esac')
+            seg["model"].append(f'case "$e" in {"|".join(row.get("efforts") or [])}) extra+=({_arg_words(effort, "e")}) ;; esac')
     elif source == "router":
         # One the space's router lists, as it was handed over at this session's start.
         if env.get("LAUNCH_MODEL"):
-            out.append(f"am={q(env['LAUNCH_MODEL'])}")
+            pick.append(f"am={q(env['LAUNCH_MODEL'])}")
         try:
             listed = [str(m.get("id")) for m in json.loads(env.get("BB_ROUTER_MODELS") or "[]") if isinstance(m, dict) and m.get("id")]
         except ValueError:
             listed = []
-        out.append(f'case " {words(listed)} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
+        pick.append(f'case " {words(listed)} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
         if model:
-            out.append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')
+            seg["model"].append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')
     else:
         # As picked at Start when this session was, else the person's kept
         # pick read above; each held to the agent's own list again here,
         # since the file is read at exec.
         if env.get("LAUNCH_MODEL"):
-            out.append(f"am={q(env['LAUNCH_MODEL'])}")
+            pick.append(f"am={q(env['LAUNCH_MODEL'])}")
         if env.get("LAUNCH_EFFORT"):
-            out.append(f"ae={q(env['LAUNCH_EFFORT'])}")
-        out.append(f'case " {words(row.get("models"))} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
-        out.append(f'case " {words(row.get("efforts"))} " in *" ${{ae:-}} "*) ;; *) ae="" ;; esac')
+            pick.append(f"ae={q(env['LAUNCH_EFFORT'])}")
+        pick.append(f'case " {words(row.get("models"))} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
+        pick.append(f'case " {words(row.get("efforts"))} " in *" ${{ae:-}} "*) ;; *) ae="" ;; esac')
         if model:
-            out.append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')
+            seg["model"].append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')
         if effort:
-            out.append(f'[ -z "${{ae:-}}" ] || extra+=({_arg_words(effort, "ae")})')
+            seg["model"].append(f'[ -z "${{ae:-}}" ] || extra+=({_arg_words(effort, "ae")})')
     # What its environment carries from this start: the router's key, its
     # own config beside this file, where its conversations are kept.
     at = {"{router_key}": env.get("BB_ROUTER_KEY", ""), "{dir}": cache, "{tdir}": tdir, "{id}": agent}
     fill = lambda v: re.sub(r"\{[a-z_]+\}", lambda m: at.get(m.group(0), ""), str(v))  # noqa: E731
     named = [(k, v) for k, v in (L.get("env_from") or {}).items() if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k)]
     if named:
-        out.append("export " + " ".join(f"{k}={q(fill(v))}" for k, v in named))
+        seg["from"].append("export " + " ".join(f"{k}={q(fill(v))}" for k, v in named))
     cmd = str(row.get("command") or agent)
     trust = L.get("hook_trust") if isinstance(L.get("hook_trust"), dict) else None
     if L.get("own_server") or trust:
-        out.append(f'ch="$({cmd} --help 2>/dev/null)"')
+        seg["steps"].append(f'ch="$({cmd} --help 2>/dev/null)"')
     if L.get("own_server"):
-        out.append(f'case "$ch" in *{L["own_server"]}*) extra+=({L["own_server"]}) ;; esac')
+        seg["steps"].append(f'case "$ch" in *{L["own_server"]}*) extra+=({L["own_server"]}) ;; esac')
     if trust:
         script = q(os.path.join(env.get("BB_LASTING_DIR", ""), str(trust.get("script") or "")))
-        out.append(f'if ht="$(python3 {script} "${{{trust.get("home_env")}:-$HOME/{trust.get("home")}}}" "$PWD" 2>/dev/null)" && [ -n "$ht" ]; '
-                   f'then extra+=({trust.get("arg")} "$ht")')
-        out.append(f'else case "$ch" in *{trust.get("bypass")}*) extra+=({trust.get("bypass")}) ;; esac; fi')
-    fixed = [(k, v) for k, v in (L.get("env") or {}).items() if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k)]
-    if fixed:
-        out.append("export " + " ".join(f"{k}={q(str(v))}" for k, v in fixed))
+        seg["steps"].append(f'if ht="$(python3 {script} "${{{trust.get("home_env")}:-$HOME/{trust.get("home")}}}" "$PWD" 2>/dev/null)" && [ -n "$ht" ]; '
+                            f'then extra+=({trust.get("arg")} "$ht")')
+        seg["steps"].append(f'else case "$ch" in *{trust.get("bypass")}*) extra+=({trust.get("bypass")}) ;; esac; fi')
+    # Words of its own alone: never AerieOS's variables, the PATH or the home.
+    fixed = [(k, v) for k, v in sorted((L.get("env") or {}).items())
+             if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k) and not k.startswith("BB_") and k not in ("PATH", "HOME")]
+    if older:
+        seg["env"].extend(f"export {k}={q(str(v))}" for k, v in fixed)
+    elif fixed:
+        seg["env"].append("export " + " ".join(f"{k}={q(str(v))}" for k, v in fixed))
     b, bf = L.get("briefing") if isinstance(L.get("briefing"), dict) else {}, env.get("BB_AGENT_BRIEFING", "")
-    if b.get("how") in ("arg-json", "flag-text") and bf:
+    if b.get("how") in ("arg-json", "flag-text", "env-file", "hook") and bf:
         # Read from its file at exec, so a respawn hands over what it says then.
-        out.append(f"bf={q(bf)}")
+        seg["briefing"].append(f"bf={q(bf)}")
         if b.get("how") == "arg-json":
             args = " ".join('"' + str(w).replace("{json}", '$(jq -Rs . < "$bf")') + '"' if "{json}" in str(w) else str(w) for w in b.get("args") or [])
-            out.append(f'if [ -s "$bf" ]; then extra+=({args}); fi')
+            seg["briefing"].append(f'if [ -s "$bf" ]; then extra+=({args}); fi')
         elif b.get("how") == "flag-text" and b.get("flag"):
-            out.append(f'if [ -s "$bf" ]; then extra+=({b["flag"]} "$(cat "$bf")"); fi')
+            seg["briefing"].append(f'if [ -s "$bf" ]; then extra+=({q(str(b["flag"]))} "$(cat "$bf")"); fi')
+        elif b.get("how") == "env-file" and re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", str(b.get("env") or "")):
+            # A variable of its own that names the briefing's file.
+            seg["briefing"].append(f'if [ -s "$bf" ]; then export {b["env"]}="$bf"; fi')
+        elif b.get("how") == "hook":
+            # Handed over by its hooks (briefed): the file's place is all
+            # the launcher says.
+            seg["briefing"].append('if [ -s "$bf" ]; then export BB_BRIEFING_FILE="$bf"; fi')
     if b.get("how") == "dir-env" and re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", str(b.get("env") or "")) and env.get(b["env"]):
         # The folder it reads its instructions file from, which bb-tty made
         # for this start and named in the environment.
-        out.append(f"export {b['env']}={q(env[b['env']])}")
+        seg["briefing"].append(f"export {b['env']}={q(env[b['env']])}")
+    out = pick + [line for k in (ORDER_OLDER if older else ORDER) for line in seg[k]]
     return "".join(line + "\n" for line in out)
 
 
 def launch_respawn(agent, tdir):
-    """A shipped agent's lines for a respawn, which goes on with the
-    conversation it was in: the words its row gives, or the newest
-    conversation kept for the tree (in the folder itself, or the agent's
-    under it), by its id after the row's flag. None for no shipped agent."""
-    row = shipped_adapter(agent)
-    if row is None:
+    """An agent's lines for a respawn, which goes on with the conversation
+    it was in: the words its adapter gives, or the newest conversation
+    kept for the tree (in the folder itself, or the agent's under it), by
+    its id after the adapter's flag. None for a name that is no agent's."""
+    got = _launch(agent)
+    if got is None:
         return None
-    r = (row.get("launch") or {}).get("respawn")
+    r = got[1].get("respawn")
     if isinstance(r, list) and r:
         return f'if [ "${{1:-}}" = --respawn ]; then extra+=({" ".join(shlex.quote(str(w)) for w in r)}); fi\n'
     if isinstance(r, dict) and r.get("flag"):
@@ -948,36 +990,6 @@ def launch_respawn(agent, tdir):
                 f'  if [ -n "$n" ]; then n="${{n##*/}}"; extra+=({r["flag"]} "${{n%.jsonl}}"){other}; fi\n'
                 'fi\n')
     return ""
-
-
-def pack_launch(agent):
-    """The lines bb-tty's launcher takes for a pack agent, quoted here: its
-    environment words, the briefing its way (from $bf, the briefing's file
-    when there is one), the model picked ($am) after its flag, and its
-    resume arguments on a respawn. The exec line itself is bb-tty's."""
-    pack = pack_adapter(agent)
-    if not pack:
-        return ""
-    q = shlex.quote
-    out = [f"export {k}={q(v)}" for k, v in sorted((pack.get("env") or {}).items())
-           if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k) and not k.startswith("BB_") and k not in ("PATH", "HOME")]
-    b = pack.get("briefing") or {}
-    if b.get("how") == "flag-text" and b.get("flag"):
-        out.append(f'if [ -n "${{bf:-}}" ] && [ -s "$bf" ]; then extra+=({q(b["flag"])} "$(cat "$bf")"); fi')
-    elif b.get("how") == "flag-file" and b.get("flag"):
-        out.append(f'if [ -n "${{bf:-}}" ] && [ -s "$bf" ]; then extra+=({q(b["flag"])} "$bf"); fi')
-    elif b.get("how") == "env-file" and b.get("env"):
-        out.append(f'if [ -n "${{bf:-}}" ] && [ -s "$bf" ]; then export {b["env"]}="$bf"; fi')
-    elif b.get("how") == "hook":
-        # Handed over by its hooks (briefed): the file's place is all the
-        # launcher says.
-        out.append('if [ -n "${bf:-}" ] && [ -s "$bf" ]; then export BB_BRIEFING_FILE="$bf"; fi')
-    if pack.get("models") and pack.get("model_flag"):
-        out.append(f'case " {" ".join(q(m) for m in pack["models"])} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
-        out.append(f'[ -z "${{am:-}}" ] || extra+=({q(pack["model_flag"])} "$am")')
-    if pack.get("respawn"):
-        out.append(f'if [ "${{1:-}}" = --respawn ]; then extra+=({" ".join(q(w) for w in pack["respawn"])}); fi')
-    return "\n".join(out) + "\n"
 
 
 def main(argv):
@@ -1040,12 +1052,6 @@ def main(argv):
     if argv[:1] == ["--launch-respawn"] and len(argv) == 3:
         got = launch_respawn(*argv[1:])
         if got is None:
-            return 1
-        sys.stdout.write(got)
-        return 0
-    if argv[:1] == ["--pack-launch"] and len(argv) == 2:
-        got = pack_launch(argv[1])
-        if not got:
             return 1
         sys.stdout.write(got)
         return 0

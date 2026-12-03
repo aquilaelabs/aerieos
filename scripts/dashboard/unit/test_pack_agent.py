@@ -208,12 +208,17 @@ class OnTheNode(unittest.TestCase):
         self.assertEqual(self.h.protocol("kite"), "decision", "a flat file's agent reads a refusal as a decision on stdout")
 
     def test_its_launcher_lines_are_quoted_words(self):
-        lines = self.h.pack_launch("kite")
+        # One writer for a pack's agent and a shipped one's (launch_lines):
+        # a pack written before a pack could say `launch` is read as the
+        # launch words its own are, its briefing before its model as ever.
+        with mock.patch.dict(os.environ, {"BB_AGENT_BRIEFING": "/b/brief.txt"}):
+            lines = self.h.launch_lines("kite", "/c", "/t")
         self.assertIn("export KITE_DISABLE_AUTOUPDATER=1\n", lines)
         self.assertIn('extra+=(--rules "$(cat "$bf")")', lines)
-        self.assertIn('if [ "${1:-}" = --respawn ]; then extra+=(-c); fi', lines)
         self.assertIn('[ -z "${am:-}" ] || extra+=(--model "$am")', lines)
-        self.assertEqual(self.h.pack_launch("claude"), "")
+        self.assertLess(lines.index("--rules"), lines.index("--model"))
+        self.assertEqual(self.h.launch_respawn("kite", "/t"), 'if [ "${1:-}" = --respawn ]; then extra+=(-c); fi\n')
+        self.assertIsNone(self.h.launch_lines("nobody", "/c", "/t"))
 
     def test_its_conversation_is_copied_from_its_folder_and_never_from_outside_it(self):
         home = os.environ["HOME"]
@@ -504,9 +509,10 @@ class AnsweredInJson(unittest.TestCase):
             self.assertEqual(self.call("prompt", {"conversationId": CONV, "lastUserInput": "x", "invocationNum": 0}), {})
 
     def test_its_launcher_names_the_briefing_s_file_for_its_hooks(self):
-        lines = self.h.pack_launch("gemini")
+        with mock.patch.dict(os.environ, {"BB_AGENT_BRIEFING": "/b/brief.txt"}):
+            lines = self.h.launch_lines("gemini", "/c", "/t")
         self.assertIn('export BB_BRIEFING_FILE="$bf"', lines)
-        self.assertIn('if [ "${1:-}" = --respawn ]; then extra+=(--continue); fi', lines)
+        self.assertEqual(self.h.launch_respawn("gemini", "/t"), 'if [ "${1:-}" = --respawn ]; then extra+=(--continue); fi\n')
 
 
 class AProtocolNobodyHasMet(unittest.TestCase):

@@ -855,21 +855,12 @@ PY
             printf '  ae="$(jq -r %q <<<"$s" 2>/dev/null)"\n' ".${ag}_effort // empty"
         fi
         printf 'fi\n'
-        # The agent's own lines, written from its row's launch data
-        # (bb-agent-hook --launch-lines) or, a pack's agent, from its
-        # adapter (--pack-launch): its model and effort after its flags,
-        # held to its lists, what its environment carries, its server and
-        # its hooks' trust, the briefing its way from its file.
-        if [ -n "${PACK_AGENT:-}" ] && [ "$ag" = "$PACK_AGENT" ]; then
-            [ -z "${LAUNCH_MODEL:-}" ] || printf 'am=%q\n' "$LAUNCH_MODEL"
-            [ -z "${LAUNCH_EFFORT:-}" ] || printf 'ae=%q\n' "$LAUNCH_EFFORT"
-            printf 'case " %s " in *" ${am:-} "*) ;; *) am="" ;; esac\n' "$(agent_models "$ag")"
-            printf 'case " %s " in *" ${ae:-} "*) ;; *) ae="" ;; esac\n' "$(agent_efforts "$ag")"
-            printf 'bf=%q\n' "${BB_AGENT_BRIEFING:-}"
-            python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --pack-launch "$ag" || return 1
-        else
-            BB_LASTING_DIR="$(lasting_dir)" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --launch-lines "$ag" "$dir" "$tdir" || return 1
-        fi
+        # The agent's own lines, written from its adapter's launch words,
+        # a shipped agent's row or a pack's manifest alike (bb-agent-hook
+        # --launch-lines): its model and effort after its flags, held to
+        # its lists, what its environment carries, its server and its
+        # hooks' trust, the briefing its way from its file.
+        BB_LASTING_DIR="$(lasting_dir)" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --launch-lines "$ag" "$dir" "$tdir" || return 1
         # A new project's brief, handed over once: bb-tty took it as this
         # session was made and left it beside this file, and the first exec
         # that is not a respawn gives it to claude as the first prompt and
@@ -885,8 +876,7 @@ PY
         # conversation in this folder (resume --last keeps to the working
         # directory), Copilot CLI's newest in this tree (below), Grok Build's
         # newest in its folder (-c).
-        # (A pack's agent says its own in its lines above.)
-        if [ "$base_resumes" -eq 0 ] && [ -z "${PACK_AGENT:-}" ]; then
+        if [ "$base_resumes" -eq 0 ]; then
             python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --launch-respawn "$ag" "$tdir" || return 1
         fi
         printf 'exec'
