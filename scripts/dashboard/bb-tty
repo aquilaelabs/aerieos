@@ -979,51 +979,26 @@ lasting_dir() {
 # them. Merged into a hooks file somebody else wrote, never replacing it.
 # The hooks by the name that outlives this bundle, as claude_scope's are.
 agent_hooks() {
-    local ag="$1" hooks f cmd
+    local ag="$1" hooks f
     hooks="$(lasting_dir)"
-    cmd="$hooks/bb-agent-hook $ag"
-    # Which of the agent's events call it, and for how long: bb-agent-hook's
-    # one list, which Claude's settings are written from as well.
-    local evs
-    evs="$(python3 "$hooks/bb-agent-hook" --agent-events "$ag")" || return 1
-    case "$ag" in
-        codex)
-            f="${CODEX_HOME:-$HOME/.codex}/hooks.json"
-            ( umask 077; mkdir -p "${f%/*}" ) 2>/dev/null || return 1
-            [ -s "$f" ] || printf '{}\n' > "$f"
-            jq --arg c "$cmd" --argjson evs "$evs" '
-              def ours(ev; t): {hooks: [{type: "command", command: "\($c) \(ev)", timeout: t}]};
-              def mine: (.hooks // []) | any(.command // "" | contains("bb-agent-hook"));
-              .hooks = ((.hooks // {}) | with_entries(.value |= map(select(mine | not))))
-              | reduce $evs[] as [$n, $ev, $t] (.; .hooks[$n] += [ours($ev; $t)])' "$f" > "$f.new" 2>/dev/null \
-                && mv -f "$f.new" "$f" ;;
-        copilot)
-            f="${COPILOT_HOME:-$HOME/.copilot}/hooks/builderbot.json"
-            ( umask 077; mkdir -p "${f%/*}" ) 2>/dev/null || return 1
-            jq -n --arg c "$cmd" --argjson evs "$evs" '
-              def ours(ev; t): [{type: "command", bash: "\($c) \(ev)", timeoutSec: t}];
-              {version: 1, hooks: (reduce $evs[] as [$n, $ev, $t] ({}; .[$n] = ours($ev; $t)))}' \
-                > "$f.new" 2>/dev/null && mv -f "$f.new" "$f" ;;
-        # Grok Build's global hooks folder, always trusted (a project's own
-        # need the folder trusted first): a file of AerieOS's alone.
-        grok)
-            f="${GROK_HOME:-$HOME/.grok}/hooks/builderbot.json"
-            ( umask 077; mkdir -p "${f%/*}" ) 2>/dev/null || return 1
-            jq -n --arg c "$cmd" --argjson evs "$evs" '
-              def ours(ev; t): [{hooks: [{type: "command", command: "\($c) \(ev)", timeout: t}]}];
-              {hooks: (reduce $evs[] as [$n, $ev, $t] ({}; .[$n] = ours($ev; $t)))}' \
-                > "$f.new" 2>/dev/null && mv -f "$f.new" "$f" ;;
-        # OpenCode's guards are a plugin of AerieOS's in
-        # the account's global plugins folder, which every session of its
-        # loads: each hook runs bb-agent-hook with the agent and the event,
-        # a tool refused by exit 2 thrown so OpenCode does not run it, and
-        # the conversation exported into the tree's folder at each turn's
-        # end, where aerie transcripts reads it.
-        open)
-            f="${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}/plugins/builderbot.js"
-            ( umask 077; mkdir -p "${f%/*}" ) 2>/dev/null || return 1
-            opencode_plugin "$hooks/bb-agent-hook" > "$f.new" 2>/dev/null && mv -f "$f.new" "$f" ;;
-    esac
+    if [ "${AGENT_HOOKS_SHAPE:-}" = plugin ]; then
+        # Its guards are a plugin of AerieOS's in the account's global
+        # plugins folder, which every session of its loads: each hook runs
+        # bb-agent-hook with the agent and the event, a tool refused by
+        # exit 2 thrown so it does not run, and the conversation exported
+        # into the tree's folder at each turn's end, where aerie
+        # transcripts reads it.
+        f="$(python3 "$hooks/bb-agent-hook" --hooks-path "$ag")" || return 1
+        ( umask 077; mkdir -p "${f%/*}" ) 2>/dev/null || return 1
+        opencode_plugin "$hooks/bb-agent-hook" > "$f.new" 2>/dev/null && mv -f "$f.new" "$f"
+        return
+    fi
+    # Its own hooks file, in the shape and at the place its row says, each
+    # of its events calling bb-agent-hook with the agent and the event for
+    # as long as that event is given (bb-agent-hook's one list, which the
+    # settings of the agent whose hooks are there are written from too). A
+    # file a person's hooks are in as well keeps theirs.
+    BB_HOOKS_DIR="$hooks" python3 "$hooks/bb-agent-hook" --pack-hooks "$ag"
 }
 
 # opencode_plugin HOOK: the plugin's text (agent_hooks open writes it).
@@ -2096,7 +2071,7 @@ agent_project_env() {
 # (agent_allow, which adds to the command), or Claude's scope with its hooks.
 agent_guards() {
     local scope
-    if [ "$agent" = open ]; then
+    if [ "${AGENT_HOOKS_SHAPE:-}" = plugin ]; then
         # Its config for this session: the router as its one
         # provider with the models handed over, the briefing as its
         # instructions, and what it may do without asking.
@@ -2109,8 +2084,8 @@ agent_guards() {
         # start without them.
         BB_HOOKS_DIR="$(lasting_dir)" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --pack-hooks "$agent" \
             || bad "Could not write ${agent_product}'s hooks, so it would run without AerieOS's guards: it does not start."
-    elif [ "$agent" != claude ]; then
-        # Its guards are its own hooks, holding Claude's.
+    elif [ "${AGENT_HOOKS_SHAPE:-}" != settings ]; then
+        # Its guards are its own hooks, holding the same ones.
         if ! agent_hooks "$agent"; then
             echo "WARNING: could not write ${agent_product}'s hooks; this session is held by" >&2
             echo "its view and bb's own checks alone, not by AerieOS's guards." >&2
@@ -2118,9 +2093,9 @@ agent_guards() {
     fi
     # What it need not ask about, in its own words (its manifest's
     # allow): options on its command line, or a rules file under its
-    # home. Claude's ride in its settings file below.
-    [ "$agent" = claude ] || agent_allow "$agent"
-    if [ -n "$PACK_AGENT" ] || [ "$agent" != claude ]; then
+    # home. Those of the agent whose hooks are in its settings ride there, below.
+    [ "${AGENT_HOOKS_SHAPE:-}" = settings ] || agent_allow "$agent"
+    if [ -n "$PACK_AGENT" ] || [ "${AGENT_HOOKS_SHAPE:-}" != settings ]; then
         :
     elif scope="$(claude_scope "$proj" "$dir")"; then
         cmd+=(--settings "$scope")

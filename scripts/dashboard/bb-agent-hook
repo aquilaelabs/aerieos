@@ -215,10 +215,11 @@ def as_claude(agent, raw):
     return out
 
 
-def _own_home(log, home):
-    """The agent's own home, where its log's place is said from: the folder
-    its variable names when it is set, else its folder under the account's."""
-    return os.environ.get(str(log.get("home_env") or "")) or os.path.join(home, str(log.get("home") or ""))
+def _own_home(hooks, home):
+    """The agent's own home, which its hooks file and its log's place are
+    said from (hooks.home_env, hooks.home): the folder its variable names
+    when it is set, else its folder under the account's."""
+    return os.environ.get(str(hooks.get("home_env") or "")) or os.path.join(home, str(hooks.get("home") or ""))
 
 
 SID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,99}")
@@ -260,13 +261,12 @@ def keep(agent, raw):
             m = UUID_TAIL.search(src)
             sid = m.group(1) if m else ""
         # ...else where it keeps it, under its own home.
-        other = log.get("else") if isinstance(log.get("else"), dict) else {}
-        if not src and other.get("file") and SID.fullmatch(sid):
-            src = os.path.join(_own_home(other, home), other["file"].replace("{session}", sid))
+        if not src and log.get("else") and SID.fullmatch(sid):
+            src = os.path.join(_own_home(hooks, home), str(log["else"]).replace("{session}", sid))
     elif log.get("from") == "search" and SID.fullmatch(sid):
         # Under a folder it names its own way, found by the conversation's
         # id rather than by repeating its naming.
-        base = os.path.join(_own_home(log, home), log.get("under") or "")
+        base = os.path.join(_own_home(hooks, home), log.get("under") or "")
         with contextlib.suppress(OSError):
             for sub in os.listdir(base):
                 cand = os.path.join(base, sub, str(log.get("file") or "").replace("{session}", sid))
@@ -567,33 +567,45 @@ def hooks_document(layout, evs, cmd, was=None):
     keeps what is there, in the one read before (`was`)."""
     doc = dict(was) if layout.get("keep") and isinstance(was, dict) else {}
     doc.update(layout.get("with") or {})
-    events = {}
-    for name, ev, seconds in evs:
-        hook = _fill(layout.get("handler") or {}, {"{command}": f"{cmd} {ev}", "{seconds}": seconds})
-        events[name] = _fill((layout.get("entries") or {}).get(ev) or layout.get("entry") or ["{handler}"], {"{handler}": hook})
     cur, under = doc, list(layout.get("under") or ["hooks"])
     for key in under[:-1]:
         if not isinstance(cur.get(key), dict):
             cur[key] = {}
         cur = cur[key]
+    events = {}
+    if layout.get("keep") == "others" and isinstance(cur.get(under[-1]), dict):
+        # A file a person's hooks are in too, event by event: theirs stay,
+        # and what an earlier start of AerieOS's wrote there goes.
+        ours = lambda e: "bb-agent-hook" in json.dumps(e)  # noqa: E731
+        events = {name: [e for e in entries if not ours(e)] if isinstance(entries, list) else entries
+                  for name, entries in cur[under[-1]].items()}
+    for name, ev, seconds in evs:
+        hook = _fill(layout.get("handler") or {}, {"{command}": f"{cmd} {ev}", "{seconds}": seconds})
+        entry = _fill((layout.get("entries") or {}).get(ev) or layout.get("entry") or ["{handler}"], {"{handler}": hook})
+        events[name] = (events[name] + entry) if isinstance(events.get(name), list) and isinstance(entry, list) else entry
     cur[under[-1]] = events
     return doc
 
 
 def pack_hooks(agent, home, cmd):
-    """A pack agent's hooks file, written in its shape under `home`: a
-    named shape's layout or the adapter's own. AerieOS's own, so it is
-    replaced whole at each start, but for a layout that keeps the rest of a
-    file a person's hooks are in too. The path it wrote, or ""."""
-    pack = pack_adapter(agent)
-    if not pack:
+    """An agent's hooks file, written in its shape: a named shape's layout
+    or the adapter's own. A pack's agent's is under `home`; a shipped
+    agent's under its own home (the folder its variable names, else its
+    folder under `home`). AerieOS's own, so it is replaced whole at each
+    start, but for a layout that keeps the rest of a file a person's hooks
+    are in too. The path it wrote, or "": an agent with no hooks file of
+    this kind (its hooks are in its settings, or a plugin's) has none."""
+    row = shipped_adapter(agent)
+    h = (row or pack_adapter(agent) or {}).get("hooks") or {}
+    if h.get("shape") in ("settings", "plugin"):
         return ""
-    h = pack.get("hooks") or {}
-    base = os.path.realpath(home)
+    base = os.path.realpath(_own_home(h, home) if row else home)
     path = os.path.realpath(os.path.join(base, h.get("file") or ""))
     if not h.get("file") or not path.startswith(base + os.sep):
         return ""
     layout = h.get("document") if isinstance(h.get("document"), dict) else DOCUMENTS.get(h.get("shape")) or DOCUMENTS["grouped"]
+    if h.get("keep") and not layout.get("keep"):
+        layout = {**layout, "keep": h["keep"]}
     was = None
     if layout.get("keep"):
         # A file that does not read is started again: nothing in it loads.
@@ -634,6 +646,9 @@ def agent_facts(agent):
         # Whether this account's kept model and effort are under keys of the
         # agent's own (its id before them), and not the space's bare two.
         ("AGENT_OWN_KEYS", "" if a.get("model_from") == "space" else "1"),
+        # Where its guards live: its settings, a hooks file (grouped, flat or
+        # its adapter's own layout), or a plugin of AerieOS's.
+        ("AGENT_HOOKS_SHAPE", str((a.get("hooks") or {}).get("shape") or "grouped")),
         # ...and how a first prompt is handed over: after a flag, after --, or not.
         ("AGENT_FIRST_HOW", str(((a.get("launch") or a).get("first_prompt") or {}).get("how") or ("after-dashdash" if row else "none"))),
         ("AGENT_FIRST_FLAG", str(((a.get("launch") or a).get("first_prompt") or {}).get("flag") or ""))))
@@ -817,6 +832,13 @@ def main(argv):
     if argv[:1] == ["--pack-hooks"] and len(argv) == 2:
         here = os.path.dirname(os.path.abspath(__file__))
         return 0 if pack_hooks(argv[1], os.environ.get("HOME", ""), f"{os.path.join(os.environ.get('BB_HOOKS_DIR') or here, 'bb-agent-hook')} {argv[1]}") else 1
+    if argv[:1] == ["--hooks-path"] and len(argv) == 2:
+        # Where a shipped agent's hooks file, or its plugin, is written.
+        h = (shipped_adapter(argv[1]) or {}).get("hooks") or {}
+        if not h.get("file"):
+            return 1
+        print(os.path.join(_own_home(h, os.environ.get("HOME", "")), h["file"]))
+        return 0
     if argv[:1] == ["--launch-lines"] and len(argv) == 4:
         got = launch_lines(*argv[1:])
         if got is None:

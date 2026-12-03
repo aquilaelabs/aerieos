@@ -135,7 +135,7 @@
         "signin": "A device login (0.164.0): a link, a one-time code under it, the program ending itself once the person has entered the code on OpenAI's page; who is signed in is the address its id token names, or that it is an API key.",
         "install": "Its vendor's installer as each release carries it, held to the sha256 GitHub states for it: it lays a package out under ~/.codex with links into it, which no step here could stand in for, and downloads that package by itself.",
         "models": "Read off Codex CLI 0.163.0's `codex debug models` on 22 Oct.",
-        "hooks": "Codex CLI 0.163.0's hooks, read on 22 Oct: Claude's names, a file of its own.",
+        "hooks": "Codex CLI 0.163.0's hooks, read on 22 Oct: Claude's names, a file of its own. Its hooks file is its own home's, which a person's hooks are in too: theirs are kept, and only AerieOS's own entries are replaced (keep others).",
         "launch": "Its effort is a config word. own_server: a session's Codex is its own, never a server another account's shares (the flag, where its help names it). hook_trust: it trusts a hook by its hash once a person has reviewed it; AerieOS's own are trusted for the launch by the hashes it reports (the script, handed its home and the folder), and only where it cannot say is its bypass flag used. The briefing is developer instructions, a JSON string TOML reads as its own, added to its own and never written into the tree. resume --last keeps to the working directory."
       },
       "id": "codex",
@@ -226,7 +226,11 @@
         },
         "log": {
           "from": "payload"
-        }
+        },
+        "home_env": "CODEX_HOME",
+        "home": ".codex",
+        "file": "hooks.json",
+        "keep": "others"
       },
       "launch": {
         "model_args": [
@@ -368,12 +372,11 @@
         },
         "log": {
           "from": "payload",
-          "else": {
-            "home_env": "COPILOT_HOME",
-            "home": ".copilot",
-            "file": "session-state/{session}/events.jsonl"
-          }
-        }
+          "else": "session-state/{session}/events.jsonl"
+        },
+        "home_env": "COPILOT_HOME",
+        "home": ".copilot",
+        "file": "hooks/builderbot.json"
       },
       "launch": {
         "model_args": [
@@ -405,7 +408,7 @@
         "row": "Grok Build: xAI's coding agent, checked against its user guide on 25 Oct (xai-org/grok-build, Apache-2.0). Its hooks are Claude's events (PreToolUse, UserPromptSubmit, Stop), its sign-in a device code into ~/.grok/auth.json, its sessions under ~/.grok/sessions.",
         "signin": "A device code: a link at one of its hosts, the code under it, the program ending itself once confirmed; who is signed in is the address a token of its session names, where one does.",
         "install": "The program itself, pinned: its vendor publishes one binary a platform at each version and states no digest for it, and its installer checks none, so the pin is the sha256 of the file as it was when the pin was made. Put where the installer keeps it (~/.grok/downloads) with the command a link to it.",
-        "hooks": "Grok Build's hooks, read in its user guide on 25 Oct: Claude's event names, a camel-cased payload. None for its permission prompt alone, so no asking. Its log is under a folder it names by its own encoding of the tree, so it is found by the conversation's id.",
+        "hooks": "Grok Build's hooks, read in its user guide on 25 Oct: Claude's event names, a camel-cased payload. None for its permission prompt alone, so no asking. Its log is under a folder it names by its own encoding of the tree, so it is found by the conversation's id. Its global hooks folder is always trusted (a project's own need the folder trusted first): a file of AerieOS's alone.",
         "launch": "Claude's hooks, which it would also read from ~/.claude/settings.json, are kept out (a session runs its own copy of the guards, once), and its updater is off: the node's copy is the one its page pinned. The briefing is appended to its own prompt (--rules)."
       },
       "id": "grok",
@@ -472,11 +475,12 @@
         },
         "log": {
           "from": "search",
-          "home_env": "GROK_HOME",
-          "home": ".grok",
           "under": "sessions",
           "file": "{session}/updates.jsonl"
-        }
+        },
+        "home_env": "GROK_HOME",
+        "home": ".grok",
+        "file": "hooks/builderbot.json"
       },
       "launch": {
         "env": {
@@ -542,7 +546,10 @@
         },
         "log": {
           "from": "own"
-        }
+        },
+        "home_env": "OPENCODE_CONFIG_DIR",
+        "home": ".config/opencode",
+        "file": "plugins/builderbot.js"
       },
       "launch": {
         "model_args": [
