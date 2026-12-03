@@ -42,7 +42,10 @@ STATE = Path("/config")
 WORKSPACE = Path("/workspace")
 write_json = None
 
-MANIFEST = ".release-files"
+# The list's places in a repository, read at a tag: .aerie/release-files,
+# then .release-files where it was before (lib/repofiles.py's, said here
+# because a tag is read through git, not from the tree).
+MANIFESTS = (".aerie/release-files", ".release-files")
 WAIT_S = int(os.environ.get("BB_RELEASEFILES_WAIT", str(3 * 3600)))
 GIVE_UP_S = 3 * 86400
 # How often a release past GIVE_UP_S whose row still stands is asked after.
@@ -82,9 +85,9 @@ def wanted(project, tag):
     HEAD when the tag is not here yet), @VER@ filled in; [] with no list."""
     root = WORKSPACE / project
     text = ""
-    for ref in (tag, "HEAD"):
-        import git as gitview                               # noqa: PLC0415
-        r = gitview.read_run(root, "show", f"{ref}:{MANIFEST}", timeout=20)
+    import git as gitview                               # noqa: PLC0415
+    for ref, at in ((ref, at) for ref in (tag, "HEAD") for at in MANIFESTS):
+        r = gitview.read_run(root, "show", f"{ref}:{at}", timeout=20)
         if r is None:
             return []
         if r.returncode == 0:

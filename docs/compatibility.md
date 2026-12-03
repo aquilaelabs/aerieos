@@ -232,14 +232,19 @@ Three rules follow from that and are held on their own:
 - **Who depends on it**: every repository AerieOS versions, builds or
   releases.
 - **Versioned by**: the conventions themselves: `VERSION`, the changelog's
-  headings, the tags' shapes, `.aerie/after-release`, the names of builds
-  in `dist/`, and the lines a test run prints.
+  headings, the tags' shapes, the names of builds in `dist/`, the lines a
+  test run prints, and the files under `.aerie/` (`version-stamp`,
+  `release-files`, `after-release`, `discord.yml`, and `release.json`, where
+  a repository asks for a release rule by name). The one list of them is
+  `scripts/lib/repofiles.py`; a place a file was read from before is still
+  read, after the one under `.aerie/`.
 - **Held by**: `scripts/dashboard/unit/test_version_read.py`,
   `scripts/dashboard/unit/test_changelog_prerelease.py`,
   `scripts/dashboard/unit/test_version_on_a_tag.py`,
   `scripts/dashboard/unit/test_version_follow.py`,
   `scripts/dashboard/unit/test_dev_builds.py`,
-  `scripts/dashboard/unit/test_testreg.py`.
+  `scripts/dashboard/unit/test_testreg.py`,
+  `scripts/dashboard/unit/test_repofiles.py`.
 
 ### The code map
 

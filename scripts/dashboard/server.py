@@ -685,7 +685,7 @@ def window_cost(name):
     """
     try:
         here = WORKSPACE / name
-        if not ((here / "tools" / "version-stamp").is_file()
+        if not (version.repofiles.find(here, "version-stamp")
                 and (here / "scripts" / "agent" / "builderbot-agent.py").is_file()):
             return {}
     except OSError:
@@ -13308,14 +13308,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _discord_text(self, req, name):
         """The layout a plan or an apply reads: the one a session sends from
-        its own tree, else the repository's deploy/discord.yml here."""
+        its own tree, else the repository's own here (discord.layout_at)."""
         if isinstance(req.get("text"), str) and req["text"].strip():
             return req["text"], ""
-        f = WORKSPACE / name / discord.LAYOUT
+        f = WORKSPACE / name / discord.layout_at(WORKSPACE / name)
         try:
             return f.read_text(encoding="utf-8"), ""
         except OSError:
-            return "", f"{registry.label(name) or name} has no {discord.LAYOUT} yet: Pull writes the server into it"
+            return "", f"{registry.label(name) or name} has no {discord.layout_at(WORKSPACE / name)} yet: Pull writes the server into it"
 
     def _get_discord(self):
         """GET /api/discord?project=: the space's Discord connection
@@ -13326,7 +13326,9 @@ class Handler(BaseHTTPRequestHandler):
             return None
         who = self._who()
         st = discord.status(repos.key_of(name))
-        st["layout"] = (WORKSPACE / name / discord.LAYOUT).is_file()
+        # The layout's file by the place this repository keeps it, and whether it has one yet.
+        st["file"] = discord.layout_at(WORKSPACE / name)
+        st["layout"] = (WORKSPACE / name / st["file"]).is_file()
         st["may"] = not (users.may(who, "settings", name) or projects.locked_out(name, users.whose(who)))
         return self._json(st)
 
@@ -13363,7 +13365,8 @@ class Handler(BaseHTTPRequestHandler):
                 return None
         key, by = repos.key_of(name), self._principal()
         if act == "status":
-            return self._json({**discord.status(key), "layout": (WORKSPACE / name / discord.LAYOUT).is_file()})
+            at = discord.layout_at(WORKSPACE / name)
+            return self._json({**discord.status(key), "file": at, "layout": (WORKSPACE / name / at).is_file()})
         if act == "connect":
             r = discord.connect(key, field(req, "token"), field(req, "guild"), by)
             if r.get("ok"):
@@ -13377,14 +13380,14 @@ class Handler(BaseHTTPRequestHandler):
         if act == "pull":
             r = discord.pull(key)
             if r.get("text") and not sess and req.get("write") is True:
-                f = WORKSPACE / name / discord.LAYOUT
+                f = WORKSPACE / name / discord.layout_at(WORKSPACE / name)
                 try:
                     f.parent.mkdir(parents=True, exist_ok=True)
                     f.write_text(r["text"], encoding="utf-8")
                 except OSError as e:
-                    return self._json({"error": f"{discord.LAYOUT} could not be written: {e.strerror or e}"}, 400)
+                    return self._json({"error": f"{discord.layout_at(WORKSPACE / name)} could not be written: {e.strerror or e}"}, 400)
                 db.audit(by, "discord-pull", key, {"repo": name})
-                r["wrote"] = discord.LAYOUT
+                r["wrote"] = discord.layout_at(WORKSPACE / name)
             connections.used("discord", key)
             return self._json(r, 200 if r.get("text") else 400)
         if act not in ("plan", "apply"):
@@ -16125,7 +16128,7 @@ def wire():
          # the catalog answers: a release carrying an older config/catalog-floor is
          # refused until the floor moves to it.
          catalog_made=lambda: str((catalogindex.index(settings.get("catalog_url") or None).get("index") or {}).get("generated") or ""),
-         rehearsed=lambda project, sha: forgeaccess.rehearsed(project, sha),   # imported below
+         rehearsed=lambda project, sha, workflow="release-rehearsal.yml": forgeaccess.rehearsed(project, sha, workflow),   # imported below
          owes=lambda project, wants: forgeaccess.owed(project, wants))
     # What each of a release's files is for, over its notes.
     give(forgerelease, files_setting=lambda p: (prefs.get(p).get("files_table", True), prefs.get(p).get("files") or []))

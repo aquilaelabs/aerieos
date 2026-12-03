@@ -488,6 +488,11 @@ class Made(unittest.TestCase):
             self.assertEqual(version.floor_behind("p"), "", "a tree that ships no floor")
             (tree / "config").mkdir()
             (tree / "config" / "catalog-floor").write_text("# the oldest taken\n2026-11-12T21:34:58Z\n")
+            # A file of that name holds a release to nothing: the
+            # repository says it ships a floor, and where (.aerie/release.json).
+            self.assertEqual(version.floor_behind("p"), "", "a file of the same name asks for nothing")
+            (tree / ".aerie").mkdir()
+            (tree / ".aerie" / "release.json").write_text('{"catalog_floor": "config/catalog-floor"}')
             said = version.floor_behind("p")
             self.assertEqual(said, "config/catalog-floor says 2026-11-12T21:34:58Z and the catalog's newest signed index was made at "
                                    "2026-11-20T08:00:00Z: move the floor to it, commit, then release")

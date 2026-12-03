@@ -40,7 +40,21 @@ sealing = None           # () -> whether an install key is loaded now
 audit = None             # (principal, verb, target, detail)
 API = "https://discord.com/api/v10"
 SEALED = "bbseal:"
-LAYOUT = "deploy/discord.yml"
+# The layout's file in the space's repository: .aerie/discord.yml, or
+# deploy/discord.yml where a repository kept it before (lib/repofiles.py).
+LAYOUT = ".aerie/discord.yml"
+
+
+def layout_at(root):
+    """Where the layout is in the repository at `root`, from its top: the
+    place that holds one, or LAYOUT where none does yet."""
+    import os
+    import sys
+    lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+    if lib not in sys.path:
+        sys.path.append(lib)        # after this folder's own modules, never before
+    import repofiles
+    return repofiles.rel(root, "discord")
 KEEP_PLANS = 10
 _lock = threading.Lock()
 

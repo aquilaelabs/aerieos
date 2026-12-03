@@ -152,14 +152,18 @@ class DevTag(unittest.TestCase):
         # release does: a dev build is a release an install upgrades
         # from, and one shipped at a state no snapshot was taken at.
         # A plan is judged in a tree of the commit, so the folder is one.
-        (d / version.UPGRADE_SNAPSHOTS / "0.1.0").mkdir(parents=True)
-        (d / version.UPGRADE_SNAPSHOTS / "0.1.0" / "manifest.json").write_text('{"state": 1}')
+        # ...which the repository says it does, with where (.aerie/release.json).
+        SNAPS = "scripts/dashboard/test/upgrade"
+        (d / ".aerie").mkdir(exist_ok=True)
+        (d / ".aerie" / "release.json").write_text('{"upgrade_snapshots": "%s"}' % SNAPS)
+        (d / SNAPS / "0.1.0").mkdir(parents=True)
+        (d / SNAPS / "0.1.0" / "manifest.json").write_text('{"state": 1}')
         git(d, "add", "-A")
         git(d, "commit", "-q", "-m", "an older release's snapshot")
         self.assertIn("1.2.3 has no /config snapshot", version.release_plan("app", dev=True).get("error", ""))
         for v in ("1.2.3", "1.3.0"):
-            (d / version.UPGRADE_SNAPSHOTS / v).mkdir()
-            (d / version.UPGRADE_SNAPSHOTS / v / "manifest.json").write_text('{"state": 1}')
+            (d / SNAPS / v).mkdir()
+            (d / SNAPS / v / "manifest.json").write_text('{"state": 1}')
         git(d, "add", "-A")
         git(d, "commit", "-q", "-m", "this one's")
         self.assertEqual(version.release_plan("app", dev=True).get("tag"), "v1.2.3-dev.4")

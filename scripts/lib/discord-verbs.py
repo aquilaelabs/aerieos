@@ -4,8 +4,10 @@ which holds the bot's token; a session never holds it.
 
   aerie discord [status]          the server connected and the last plans
   aerie discord pull              the server as it stands, written into
-                                  deploy/discord.yml here, uncommitted
-  aerie discord plan              what applying deploy/discord.yml would
+                                  the layout's file here, uncommitted
+                                  (.aerie/discord.yml, or deploy/discord.yml
+                                  where the repository keeps it there)
+  aerie discord plan              what applying the layout would
                                   change, each change a person allows marked
   aerie discord apply --why "..." the layout made so
 
@@ -23,10 +25,10 @@ from pathlib import Path
 
 import bbapi
 import waits
+import repofiles
 from say import die
 
 PROJECT = os.environ.get("BB_PROJECT", "")
-LAYOUT = "deploy/discord.yml"
 USAGE = """usage: aerie discord [status]
        aerie discord pull
        aerie discord plan
@@ -46,7 +48,14 @@ def root():
     return Path(top or os.getcwd())
 
 
+def layout_at():
+    """Where the layout is in this repository, from its top: the place that
+    holds one, or the one a new one is written to (repofiles)."""
+    return repofiles.rel(root(), "discord")
+
+
 def layout():
+    LAYOUT = layout_at()
     f = root() / LAYOUT
     try:
         return f.read_text(encoding="utf-8")
@@ -62,6 +71,7 @@ def cmd_status():
         print("no Discord server connected: a person connects one in the space's settings, under Discord")
         return
     print(f"connected to {r.get('guild_name') or r.get('guild')}" + (f", by {r['by']}" if r.get("by") else ""))
+    LAYOUT = layout_at()
     print(f"{LAYOUT}: {'here' if (root() / LAYOUT).is_file() else 'not here yet (aerie discord pull)'}")
     for p in (r.get("plans") or [])[:5]:
         print(f"  {'applied' if p.get('applied') else 'planned'} by {p.get('by') or '?'}: {p.get('said')}")
@@ -71,6 +81,7 @@ def cmd_pull():
     r = post({"action": "pull"})
     if r.get("error"):
         die(r["error"])
+    LAYOUT = layout_at()
     f = root() / LAYOUT
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(r["text"], encoding="utf-8")

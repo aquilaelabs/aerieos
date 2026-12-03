@@ -440,9 +440,17 @@ class Release(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tree, True)
         with mock.patch.object(version, "root", lambda _p: tree):
             self.assertEqual(version.no_upgrade_snapshot("p", "", "0.5.0"), "", "a tree that keeps none")
-            snaps = tree / version.UPGRADE_SNAPSHOTS
-            (snaps / "0.5.0").mkdir(parents=True)
+            snaps = tree / "kept" / "snapshots"
+            (snaps / "0.4.0").mkdir(parents=True)
+            # A folder is held to nothing by its name: the repository says
+            # it keeps them, and where (.aerie/release.json).
+            (tree / "scripts" / "dashboard" / "test" / "upgrade" / "0.4.0").mkdir(parents=True)
+            self.assertEqual(version.no_upgrade_snapshot("p", "", "0.5.0"), "", "a folder of the same name asks for nothing")
+            (tree / ".aerie").mkdir()
+            (tree / ".aerie" / "release.json").write_text('{"upgrade_snapshots": "kept/snapshots"}')
             self.assertIn("tools/upgrade-snapshot.py", version.no_upgrade_snapshot("p", "", "0.5.0"))
+            self.assertIn("kept/snapshots/0.5.0/", version.no_upgrade_snapshot("p", "", "0.5.0"))
+            (snaps / "0.5.0").mkdir()
             (snaps / "0.5.0" / "manifest.json").write_text("{}")
             self.assertEqual(version.no_upgrade_snapshot("p", "", "0.5.0"), "")
             self.assertIn("0.5.1", version.no_upgrade_snapshot("p", "", "0.5.1"))
@@ -455,8 +463,10 @@ class Release(unittest.TestCase):
         (tree / "scripts" / "dashboard" / "statemigrations").mkdir(parents=True)
         for n in (19, 20, 21):
             (tree / "scripts" / "dashboard" / "statemigrations" / f"{n:04d}_m.py").write_text("def run(ctx): pass\n")
-        snap = tree / version.UPGRADE_SNAPSHOTS / "0.9.0"
+        snap = tree / "scripts" / "dashboard" / "test" / "upgrade" / "0.9.0"
         snap.mkdir(parents=True)
+        (tree / ".aerie").mkdir()
+        (tree / ".aerie" / "release.json").write_text('{"upgrade_snapshots": "scripts/dashboard/test/upgrade"}')
         with mock.patch.object(version, "root", lambda _p: tree):
             (snap / "manifest.json").write_text('{"state": 19, "version": "0.9.0"}')
             said = version.no_upgrade_snapshot("p", "", "0.9.0")

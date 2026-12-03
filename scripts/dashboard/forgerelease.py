@@ -48,6 +48,18 @@ import urllib.request
 from pathlib import Path
 
 import changelog
+
+
+def release_files_at(root):
+    """Where the list of files a release must carry is in the repository at
+    `root`, from its top (.aerie/release-files, or .release-files where it
+    was before: lib/repofiles.py), or "" where it carries none."""
+    import sys
+    lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+    if lib not in sys.path:
+        sys.path.append(lib)        # after this folder's own modules, never before
+    import repofiles
+    return repofiles.rel(root, "release-files") if repofiles.find(root, "release-files") else ""
 import cilogs
 import forges
 import statefile
@@ -413,7 +425,7 @@ def publish(project, tag, version, sha, comp="", pre=False):
     which a person publishes, so nothing is published here ahead of it.
     `pre` marks it a pre-release, never the latest: its notes are its
     own changelog section, which notes finds by its version."""
-    if not comp and (WORKSPACE / project / ".release-files").is_file():
+    if not comp and release_files_at(WORKSPACE / project):
         return {"url": "", "made": False, "assets": [], "skipped": [], "forge": "CI",
                 "note": "CI makes this release as a draft: read it and publish it from the Artifacts view's Drafts"}
     try:

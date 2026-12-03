@@ -3,7 +3,8 @@
 // Two places, each where it lives (the connections rule): the space's
 // settings hold the connection, its bot's token given once and sealed,
 // never shown again, with Forget; the notebook's Discord view, in Ship,
-// builds the server out from the repository's deploy/discord.yml: Pull
+// builds the server out from the repository's layout file (.aerie/discord.yml,
+// or deploy/discord.yml where a repository keeps it; the answer's `file`): Pull
 // writes the server as it stands into the file, Plan says what applying it
 // would change (each change a person allows marked), Apply makes it so.
 // A person's Apply is every change; a session's waits on a person for what
@@ -13,6 +14,8 @@
 // the view comes on and again as the discord token moves.
 
 let rnDc = null;                  // the settings section's read, or null before it
+// The layout's file where a repository has none yet; the answer's `file` says where one is.
+const DC_FILE = ".aerie/discord.yml";
 
 function rnLoadDiscord(name){
   rnDc = null;
@@ -31,7 +34,7 @@ function rnDrawDiscord(){
   const d = rnDc;
   sect.hidden = !d || !!d.error;
   if (sect.hidden) return;
-  const lbl = `<label id="rnDcLabel">Server<span class="help" data-help="a Discord server this space builds out from its deploy/discord.yml: its bot's token, from the application's Bot page on Discord's developer portal, is kept sealed here and never shown again or handed to a session. A user account's token is refused" tabindex="0">?</span></label>`;
+  const lbl = `<label id="rnDcLabel">Server<span class="help" data-help="a Discord server this space builds out from the layout file in its repository (.aerie/discord.yml): its bot's token, from the application's Bot page on Discord's developer portal, is kept sealed here and never shown again or handed to a session. A user account's token is refused" tabindex="0">?</span></label>`;
   if (d.connected){
     drawHTML(box, `${lbl}<div class="row rnreach"><span class="grow"><b>${esc(d.guild_name || d.guild)}</b> <span class="dim">connected ${
       d.at ? esc(ago(d.at)) : ""}${d.by ? ` by ${esc(principalWords(d.by))}` : ""}</span></span>${d.may ? `<button type="button" class="caution" data-dcforget>Forget</button>` : ""}</div>
@@ -108,11 +111,11 @@ function nbDiscordDraw(nb){
   }
   viewGlance($("dcHint"), [], esc(d.guild_name || d.guild || ""));
   const plan = nb.dcPlan;
-  const planHtml = plan ? `<div class="field"><div class="lbl">${plan.applied ? "Applied" : "Applying deploy/discord.yml"}</div>${
+  const planHtml = plan ? `<div class="field"><div class="lbl">${plan.applied ? "Applied" : `Applying ${esc(d.file || DC_FILE)}`}</div>${
     (plan.rows || []).length ? `<div class="rows">${plan.rows.map(r => `<div class="row"><span class="grow">${esc(r.said)}</span>${
       r.asks ? `<span class="pill warn" title="a session's apply waits on a person for this">asks</span>` : ""}${r.left ? `<span class="pill">left</span>` : ""}</div>`).join("")}</div>`
       : `<div class="hint">${esc(plan.said || "nothing to change: the server is as the file says")}</div>`}</div>` : "";
-  const layoutHtml = d.layout ? "" : `<div class="field"><div class="hint">This repository has no <code>deploy/discord.yml</code> yet: Pull writes the server as it stands into it, to change and commit.</div></div>`;
+  const layoutHtml = d.layout ? "" : `<div class="field"><div class="hint">This repository has no <code>${esc(d.file || DC_FILE)}</code> yet: Pull writes the server as it stands into it, to change and commit.</div></div>`;
   const past = (d.plans || []).map(p => `<div class="row"><span class="grow">${esc(p.said || "")}</span><span class="dim">${
     p.applied ? "applied" : "planned"} by ${esc(principalWords(p.by || ""))} · ${esc(ago(p.at))}</span></div>`).join("");
   drawHTML($("dcList"), layoutHtml + planHtml + (past ? docSection("discord", "plans", "Last plans", String((d.plans || []).length), `<div class="rows">${past}</div>`) : ""));
@@ -123,13 +126,13 @@ async function nbDiscordAct(nb, act){
   const {$, project} = nb;
   const btn = $({pull: "dcPull", plan: "dcPlan", apply: "dcApply"}[act]);
   const word = {pull: "Pull", plan: "Plan", apply: "Apply"}[act];
-  if (act === "pull" && nb.dcData?.layout && !await askYes("Write the server as it stands over this repository's deploy/discord.yml? Your changes to it that are not committed are lost.", {verb: "Pull"})) return;
-  if (act === "apply" && !await askYes("Apply deploy/discord.yml to the server? Every change in the plan is made, removals and permissions included.", {verb: "Apply", danger: true})) return;
+  if (act === "pull" && nb.dcData?.layout && !await askYes(`Write the server as it stands over this repository's ${nb.dcData.file || DC_FILE}? Your changes to it that are not committed are lost.`, {verb: "Pull"})) return;
+  if (act === "apply" && !await askYes(`Apply ${nb.dcData?.file || DC_FILE} to the server? Every change in the plan is made, removals and permissions included.`, {verb: "Apply", danger: true})) return;
   busy(btn, {pull: "Pulling", plan: "Planning", apply: "Applying"}[act]);
   const j = await postJSON("/api/discord", {project, action: act, ...(act === "pull" ? {write: true} : {})});
   unbusy(btn, word);
   if (j.error){ notify(j.error, true); return; }
-  if (act === "pull") notify("deploy/discord.yml written: the server as it stands, uncommitted");
+  if (act === "pull") notify(`${j.wrote || nb.dcData?.file || DC_FILE} written: the server as it stands, uncommitted`);
   if (act === "plan") nb.dcPlan = {said: j.said, rows: (j.changes || []).map(c => ({said: c.said, asks: c.asks}))};
   if (act === "apply") nb.dcPlan = {applied: true, said: `${(j.done || []).length} made`,
                                     rows: [...(j.done || []).map(s => ({said: s})), ...(j.left || []).map(s => ({said: s, left: true}))]};

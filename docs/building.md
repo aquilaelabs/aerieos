@@ -588,7 +588,8 @@ owed (what the space's token may not read is said, not held against it):
 - where a workflow runs on pull requests, an outside contributor's runs
   wait for approval, under Settings, Actions, General.
 
-**The files a release carries.** `.release-files` at the tree's root lists
+**The files a release carries.** `.aerie/release-files` in the tree (or
+`.release-files` at its root, where a repository keeps it there) lists
 them, one a line with `@VER@` for the version. The controller checks each
 release it made against the list at its own tag as the runs the tag started
 on GitHub end (after three hours where they cannot be read): a release

@@ -296,9 +296,12 @@ if argv and argv[0] == "rehearse":
         raise SystemExit(0)
     if argv[1:]:
         fail(f"aerie version rehearse takes nothing more, not {argv[1]}")
-    wf = "release-rehearsal.yml"
-    if not (version.root(proj) / ".github/workflows" / wf).is_file():
-        fail(f"{proj} has no .github/workflows/{wf} to rehearse a release with")
+    # The workflow the repository says it rehearses with (.aerie/release.json),
+    # or the one of that name where it says none.
+    wf_at = version.release_rule(proj, "rehearsal") or ".github/workflows/release-rehearsal.yml"
+    wf = os.path.basename(wf_at)
+    if not (version.root(proj) / wf_at).is_file():
+        fail(f"{proj} has no {wf_at} to rehearse a release with")
     branch = version.branch_of(proj)
     if not branch:
         fail("HEAD is not on a branch: a rehearsal runs a pushed branch")

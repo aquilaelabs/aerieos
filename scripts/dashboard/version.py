@@ -101,6 +101,12 @@ if _here not in sys.path:
     sys.path.insert(0, _here)
 import agents  # noqa: E402
 import statefile  # noqa: E402
+# What a repository carries for AerieOS, the one list (lib/repofiles.py):
+# after this folder, never before it, since the two share a module's name.
+_lib = os.path.join(os.path.dirname(_here), "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
+import repofiles  # noqa: E402
 import time
 from vers import vkey  # noqa: E402
 from pathlib import Path
@@ -1365,17 +1371,23 @@ def _plan_in_tree(project, comp, dev, stable, label):
             **({"section": True} if ahead or (not dev and _owes_stable_section(project, comp, tgt)) else {})}
 
 
-# A tree that keeps a /config snapshot per release (AerieOS's own)
-# releases only a version it has one for: the upgrade suite starts every
-# later build on each release's snapshot, and a release without one is an
-# install nothing proves the next build can read.
-UPGRADE_SNAPSHOTS = "scripts/dashboard/test/upgrade"
+def release_rule(project, rule):
+    """The path this repository names for the release rule `rule` in its
+    .aerie/release.json, or "": a rule is held only where the repository
+    asks for it (repofiles.RULES), never for a folder's name alone."""
+    return repofiles.release_rules(root(project)).get(rule, "")
 
 
+# A tree that keeps a /config snapshot per release (the rule
+# upgrade_snapshots, naming the folder they are under) releases only a
+# version it has one for: the upgrade suite starts every later build on
+# each release's snapshot, and a release without one is an install nothing
+# proves the next build can read.
 def no_upgrade_snapshot(project, comp, tgt):
     """Why `tgt` may not be released for want of its snapshot, or ""."""
+    UPGRADE_SNAPSHOTS = release_rule(project, "upgrade_snapshots")
     d = root(project) / UPGRADE_SNAPSHOTS
-    if comp or not d.is_dir():
+    if comp or not UPGRADE_SNAPSHOTS or not d.is_dir():
         return ""
     mf = d / str(tgt) / "manifest.json"
     if not mf.is_file():
@@ -1397,22 +1409,21 @@ def no_upgrade_snapshot(project, comp, tgt):
     return ""
 
 
-# A tree that ships a catalog floor (AerieOS's own, config/catalog-floor:
-# the oldest signed catalog index an install that holds none takes)
+# A tree that ships a catalog floor (the rule catalog_floor, naming the
+# file: the oldest signed catalog index an install that holds none takes)
 # releases only with the floor at the newest index the catalog has signed:
 # the floor is moved by hand, and a release that carried an old one let a
 # fresh install take any index signed since. `catalog_made` is the server's
 # (catalogindex): () -> the `generated` of the signed index this controller
 # holds, read fresh where it can be, or "" where none is known.
-CATALOG_FLOOR = "config/catalog-floor"
 catalog_made = None
 
-# A tree that rehearses its releases cuts a pre-release only
-# from a commit a rehearsal passed on (step 6): the tag runs what the
-# rehearsal proves first, and a commit nobody rehearsed sent its paths to
-# the tag untried (6049's two deaths). `rehearsed` is the server's
-# (forgeaccess): (project, sha) -> True, False, or why it cannot be told.
-REHEARSAL = ".github/workflows/release-rehearsal.yml"
+# A tree that rehearses its releases (the rule rehearsal, naming the
+# workflow) cuts a pre-release only from a commit a rehearsal passed on:
+# the tag runs what the rehearsal proves first, and a commit nobody
+# rehearsed sent its paths to the tag untried. `rehearsed` is the server's
+# (forgeaccess): (project, sha, the workflow's file name) -> True, False,
+# or why it cannot be told.
 rehearsed = None
 
 
@@ -1475,14 +1486,15 @@ def host_owed(project, comp):
 def unrehearsed(project, comp, sha, section):
     """Why a pre-release may not be tagged on `sha` for want of a passed
     rehearsal of it, or "": nothing is said of a tree with no rehearsal."""
-    if comp or rehearsed is None or not (root(project) / REHEARSAL).is_file():
+    wf = release_rule(project, "rehearsal")
+    if comp or rehearsed is None or not wf or not (root(project) / wf).is_file():
         return ""
     if section:
         return ("the changelog has lines no section holds yet, so the release would tag a commit no rehearsal "
                 "ran on: aerie version rehearse writes the section, pushes it and rehearses that commit; "
                 "release once it is green")
     full = _git(project, "rev-parse", "HEAD") or ""
-    got = rehearsed(project, full)
+    got = rehearsed(project, full, os.path.basename(wf))
     if got is True:
         return ""
     if got is False:
@@ -1497,7 +1509,8 @@ def floor_behind(project, comp=""):
     ships no floor. A tree that ships one is not released while the
     catalog's newest signed index cannot be read: an old floor would go
     out unseen."""
-    if comp or catalog_made is None:
+    CATALOG_FLOOR = release_rule(project, "catalog_floor")
+    if comp or catalog_made is None or not CATALOG_FLOOR:
         return ""
     f = root(project) / CATALOG_FLOOR
     if not f.is_file():
@@ -1824,18 +1837,19 @@ def _cl_guard(project, where):
 #
 # Generic on purpose: this module serves every project and must not know what
 # an agent is. A repo declares its own stamps by carrying an executable
-# `tools/version-stamp`, run from the repo root with the new version and the
+# version-stamp (repofiles: .aerie/version-stamp, or tools/version-stamp
+# where it was before), run from the repo root with the new version and the
 # part that moved. Whatever it changes is committed with VERSION, so the bump
 # stays one commit. A repo without one is unaffected.
-STAMP_HOOK = "tools/version-stamp"
 
 
 def _stamp(project, value, part, env=None):
     """Run the repo's own stamp hook. ([paths it changed], "") or ([], why)."""
     r = root(project)
-    hook = r / STAMP_HOOK
-    if not (hook.is_file() and os.access(hook, os.X_OK)):
+    hook = repofiles.find(r, "version-stamp")
+    if not (hook and os.access(hook, os.X_OK)):
         return [], ""
+    STAMP_HOOK = repofiles.rel(r, "version-stamp")
     # status, not diff: a stamp may CREATE a file, and an untracked one is
     # invisible to `git diff`. That is how the first version of this committed
     # VERSION alone while the hook's own output sat in the worktree.
@@ -1945,7 +1959,7 @@ def _seal(project, where, ver_rel, value, msg, env=None, extra=(), comp=""):
     # of the hook is that these numbers travel together.
     for x in extra:
         if _git(project, "add", "--", x) is None:
-            note = (note + "; " if note else "") + f"{x} was changed by {STAMP_HOOK} but could not be staged"
+            note = (note + "; " if note else "") + f"{x} was changed by {repofiles.rel(root(project), 'version-stamp')} but could not be staged"
         else:
             paths.append(x)
     if cl_rel is not None:

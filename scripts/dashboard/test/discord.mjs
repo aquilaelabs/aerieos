@@ -1,6 +1,6 @@
 // A space's Discord server, against the harness's stand-in for
 // Discord's API (discord-stub.py): connected in the space's settings with a
-// bot's token that is never shown again, pulled into deploy/discord.yml,
+// bot's token that is never shown again, pulled into .aerie/discord.yml,
 // planned with each change a person allows marked, applied by a person,
 // and a session's apply under its Manage Discord dial, what asks always
 // waiting on a person.
@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const TOKEN = 'MTI' + 's'.repeat(60);
-const FILE = `${DIR}/ws/alpha/deploy/discord.yml`;
+const FILE = `${DIR}/ws/alpha/.aerie/discord.yml`;
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 1000 } });
 await page.goto(URL);
@@ -45,13 +45,13 @@ await section("Pull, Plan and Apply in the Discord view", async () => {
   const V = '.pane .nb .nbview[data-view="discord"]';
   // The server named on the view's own row, where a view with buttons alone keeps its words.
   await page.waitForFunction(v => /Shop community/.test(document.querySelector(`${v} > .nbhead .nbsaidslot`)?.textContent || ''), V, { timeout: 15000 });
-  ok(/no <code>deploy\/discord.yml<\/code> yet|no deploy\/discord.yml yet/.test(await page.$eval(`${V} #dcList`, e => e.innerHTML)),
+  ok(/no <code>\.aerie\/discord.yml<\/code> yet|no \.aerie\/discord.yml yet/.test(await page.$eval(`${V} #dcList`, e => e.innerHTML)),
      'the view names the server and says the repository has no layout yet');
   await page.click(`${V} #dcPull`);
   for (let i = 0; i < 50 && !existsSync(FILE); i++) await new Promise(r => setTimeout(r, 100));
   const text = existsSync(FILE) ? readFileSync(FILE, 'utf8') : '';
   ok(/name: Moderators/.test(text) && /name: rules/.test(text) && /name: general/.test(text),
-     `Pull writes the server as it stands into deploy/discord.yml, uncommitted (${text.slice(0, 80).replace(/\n/g, ' | ')})`);
+     `Pull writes the server as it stands into .aerie/discord.yml, uncommitted (${text.slice(0, 80).replace(/\n/g, ' | ')})`);
   // The layout changed by hand: a new role, and #general gone.
   writeFileSync(FILE, text.replace(/\n  - name: general\n    kind: text\n/, '\n').replace(/^roles:\n/m, 'roles:\n  - name: Regulars\n    color: "#3498db"\n')
     + 'automod:\n  - name: No invites\n    keywords: ["discord.gg/*"]\n');

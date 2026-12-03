@@ -30,9 +30,10 @@ until it is kicked there. The connection is on Controller settings'
 Connecting and forgetting are Space settings Write on the space, as is
 applying a layout; anybody who sees the space may read its Discord view.
 
-## The layout: deploy/discord.yml
+## The layout: .aerie/discord.yml
 
-The server as code, in the repository, committed like the rest of it:
+The server as code, in the repository, committed like the rest of it
+(a repository that keeps it at `deploy/discord.yml` is read there):
 
 ```yaml
 roles:
@@ -94,7 +95,7 @@ A field left out is its default: no topic, no overwrites, no permissions.
 The notebook's **Discord** view, in Ship, names the server and has three
 presses:
 
-- **Pull** writes the server as it stands into `deploy/discord.yml`,
+- **Pull** writes the server as it stands into the layout's file,
   uncommitted, so a server that exists already is adopted rather than
   rebuilt. Over a file already there it asks first.
 - **Plan** says what applying the file would change: each role, category,
@@ -119,7 +120,7 @@ A session reaches its own space's server with `aerie discord`, relayed by
 the controller:
 
 - `aerie discord` says the server connected and the last plans;
-- `aerie discord pull` writes the server into `deploy/discord.yml` in the
+- `aerie discord pull` writes the server into the layout's file in the
   session's tree;
 - `aerie discord plan` prints what applying the tree's file would change,
   each change a person allows marked `!`;

@@ -317,7 +317,14 @@ class Rehearsed(unittest.TestCase):
         self.commit_file(".github/workflows/release-rehearsal.yml", "name: release rehearsal\n", "the rehearsal")
         self.log("A new thing", "Added")
         asked = []
-        with mock.patch.object(version, "rehearsed", lambda project, sha: asked.append(sha) or False):
+        # A workflow by that name holds nothing by itself: the repository
+        # says it rehearses, and with which (.aerie/release.json).
+        with mock.patch.object(version, "rehearsed", lambda project, sha, wf="": asked.append(sha) or False):
+            self.assertEqual(version.unrehearsed("app", "", "abc1234", False), "")
+            self.assertEqual(asked, [])
+        (self.app / ".aerie").mkdir(exist_ok=True)
+        self.commit_file(".aerie/release.json", '{"rehearsal": ".github/workflows/release-rehearsal.yml"}\n', "it rehearses its releases")
+        with mock.patch.object(version, "rehearsed", lambda project, sha, wf="": asked.append(sha) or (wf != "release-rehearsal.yml" and "asked of another workflow") or False):
             # Lines no section holds: the release would tag a commit of its own, which nobody rehearsed.
             r = self.release(dev=True)
             self.assertIn("no section holds yet", r.get("error", ""), r)
@@ -327,15 +334,15 @@ class Rehearsed(unittest.TestCase):
             r = self.release(dev=True)
             self.assertIn(f"no release rehearsal has passed on {here[:7]}", r.get("error", ""), r)
             self.assertEqual(asked, [here])
-        with mock.patch.object(version, "rehearsed", lambda project, sha: "the host answered 502 to the rehearsal's runs"):
+        with mock.patch.object(version, "rehearsed", lambda project, sha, wf="": "the host answered 502 to the rehearsal's runs"):
             self.assertIn("could not be read (the host answered 502", self.release(dev=True).get("error", ""))
-        with mock.patch.object(version, "rehearsed", lambda project, sha: True):
+        with mock.patch.object(version, "rehearsed", lambda project, sha, wf="": True):
             r = self.release(dev=True)
         self.assertTrue(r.get("ok") and r.get("sha") == here[:7], r)
 
     def test_a_tree_with_no_rehearsal_is_not_asked(self):
         self.log("A new thing", "Added")
-        with mock.patch.object(version, "rehearsed", lambda project, sha: self.fail("asked")):
+        with mock.patch.object(version, "rehearsed", lambda project, sha, wf="": self.fail("asked")):
             self.assertTrue(self.release(dev=True).get("ok"))
 
 

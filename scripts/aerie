@@ -65,12 +65,20 @@ aerie version bump major|minor|patch    move the target, if the policy allows it
                    never moved or deleted from the dashboard.
                    A repo that carries its number somewhere else as well
                    (an agent's protocol number, a template's stamp) declares
-                   that by carrying an executable `tools/version-stamp`, run
+                   that by carrying an executable `.aerie/version-stamp`, run
                    from the repo root with the new version and the part that
                    moved. Whatever it changes is committed with VERSION, so
                    the bump is one commit or none: a hook that fails refuses
                    the bump rather than leaving the number moved and its twin
-                   behind. A repo without one is unaffected
+                   behind. A repo without one is unaffected. Everything a
+                   repository carries for AerieOS is under .aerie/ at its
+                   top: version-stamp, release-files (the files a release
+                   must carry), after-release, discord.yml, and release.json,
+                   where it asks to be held to a release rule by naming the
+                   path the rule reads (upgrade_snapshots, catalog_floor,
+                   rehearsal). The places some of these were read from
+                   before (tools/version-stamp, .release-files,
+                   deploy/discord.yml) are still read
 aerie version init X.Y.Z  give this space (or --for DIR) its first VERSION
 aerie version set X.Y.Z   straight to a later version in one commit, allowed
                    when the policy allows the largest part it moves; from a
@@ -680,9 +688,9 @@ aerie discord [status]
                    in and the last plans, read through the controller, which
                    holds the bot's token; a person connects it in the space's
                    settings
-aerie discord pull    the server as it stands, written into deploy/discord.yml
+aerie discord pull    the server as it stands, written into .aerie/discord.yml
                    in this repository, uncommitted, so a server is adopted
-aerie discord plan    what applying deploy/discord.yml would add, change and
+aerie discord plan    what applying that layout would add, change and
                    remove, each change that asks a person marked
 aerie discord apply --why "..."
                    the layout made so, under the space's *Agents may: Manage
