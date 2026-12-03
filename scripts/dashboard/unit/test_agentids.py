@@ -33,12 +33,18 @@ class Shipped(unittest.TestCase):
         self.assertIsNotNone(m, "bb-session's own list of the shipped agents")
         self.assertEqual(tuple(re.findall(r'"(\w+)"', m.group(1))), agentids.SHIPPED)
 
-    def test_bb_tty_passes_over_each_before_asking_for_a_pack_s_agent(self):
+    def test_bb_tty_asks_the_table_which_agent_a_prefix_names(self):
+        # It keeps no list of its own: a prefix is an agent's when the
+        # table's file or a pack's adapter says so (--agent-facts), and its
+        # own shell and ctr are all it passes over first.
         with open(os.path.join(HERE, "..", "bb-tty"), encoding="utf-8") as f:
             text = f.read()
         m = re.search(r'case "\$pa" in ([a-z|]+)\|\*\[!a-z0-9\]\*\) ;;', text)
-        self.assertIsNotNone(m, "the case that tells a pack's agent from the names that are not one")
-        self.assertEqual(m.group(1).split("|"), [*agentids.SHIPPED, "shell", "ctr"])
+        self.assertIsNotNone(m, "the case that passes over the names that are no agent's")
+        self.assertEqual(m.group(1).split("|"), ["shell", "ctr"])
+        self.assertIn('--agent-facts "$pa"', text)
+        for agent in agentids.SHIPPED:
+            self.assertNotRegex(text, rf'(?m)^\s*{agent}\)\s+agent_name=', agent)
 
 
 class Rows(unittest.TestCase):

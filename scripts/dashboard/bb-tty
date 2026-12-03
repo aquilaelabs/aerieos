@@ -380,23 +380,16 @@ siblings_of() {
         | { grep -vxF "$WORKSPACE/$1" || true; }   # sole project: no siblings
 }
 
-# agent_models AGENT, agent_efforts AGENT: the models and efforts an agent
-# other than Claude takes, one list each (agents.py MODELS and EFFORTS, held
-# to it by unit/test_agents.py): what Start may pass and what a launcher
-# reads back from a person's kept pick at exec.
+# agent_models AGENT, agent_efforts AGENT: the models and efforts the agent
+# this terminal is for takes, one list each, as its row or its pack's
+# adapter lists them (AGENT_MODELS and AGENT_EFFORTS, read below from
+# bb-agent-hook --agent-facts): what Start may pass and what a launcher
+# reads back from a person's kept pick at exec. None for any other name.
 agent_models() {
-    case "$1" in
-        codex) printf %s "gpt-6.1-sol gpt-6-sol gpt-6-astra gpt-6-luna gpt-5.6-sol gpt-5.6-terra gpt-5.6-luna gpt-5.5" ;;
-        copilot) printf %s "auto claude-sonnet-5.5 claude-opus-5.5 claude-haiku-5.5 gpt-6.1-sol gpt-6-sol gpt-5.6-sol gpt-5-mini gemini-4-argon gemini-3.8-flash grok-4.7" ;;
-        # A pack agent's, from its adapter.
-        "${PACK_AGENT:-//}") jq -r '(.models // []) | join(" ")' <<<"$PACK_ADAPTER" 2>/dev/null ;;
-    esac
+    [ "$1" != "${AGENT_ID:-//}" ] || printf %s "${AGENT_MODELS:-}"
 }
 agent_efforts() {
-    case "$1" in
-        codex) printf %s "low medium high xhigh max" ;;
-        copilot) printf %s "low medium high xhigh max" ;;
-    esac
+    [ "$1" != "${AGENT_ID:-//}" ] || printf %s "${AGENT_EFFORTS:-}"
 }
 
 # walls_around PROJECT HERE: every tree this session must not reach into.
@@ -1573,8 +1566,7 @@ start_mouse() {
     local b="$s"
     [[ "$s" =~ ^u_[0-9a-f]{8}~ ]] && b="${s#*~}"
     case "$b" in
-        claude-*|codex-*|copilot-*|grok-*) tmux set-option -t "$s" mouse on ;;
-        "${PACK_AGENT:-//}"-*) tmux set-option -t "$s" mouse on ;;
+        "${AGENT_ID:-//}"-*) tmux set-option -t "$s" mouse on ;;
         *)        tmux set-option -t "$s" mouse off ;;
     esac
 }
@@ -1639,23 +1631,14 @@ start() {
 agent_named() {
     agent="${target%%:*}"
     rest="${target#*:}"
-    agent_cmd=""
-    case "$agent" in
-        claude)  agent_name=Claude;  agent_product="Claude Code" ;;
-        codex)   agent_name=ChatGPT; agent_product="Codex CLI" ;;
-        copilot) agent_name=Copilot; agent_product="Copilot CLI" ;;
-        grok)    agent_name=Grok;    agent_product="Grok Build" ;;
-        # Any model: OpenCode, pointed at a node's router.
-        # Its program is opencode, as agents.py names it (the check
-        # looked for a command called open, which Linux has not and a Mac
-        # has for another reason).
-        open)    agent_name="Any model"; agent_product="OpenCode"; agent_cmd=opencode ;;
-        # A pack's, as its adapter names it.
-        *)       agent_name="$(jq -r '.name // empty' <<<"$PACK_ADAPTER")"
-                 agent_product="$(jq -r '.product // empty' <<<"$PACK_ADAPTER")"
-                 agent_cmd="$(jq -r '.command // empty' <<<"$PACK_ADAPTER")"
-                 [ -n "$agent_cmd" ] || bad "The ${agent} pack names no command for its agent." ;;
-    esac
+    # As its row or its pack's adapter names it (the facts read below). A
+    # shipped agent's program is named only where it is not its id: one's
+    # id is open and its program opencode (a check that looked for a
+    # command called open found none on Linux, and another's on a Mac).
+    agent_name="${AGENT_NAME:-$agent}" agent_product="${AGENT_PRODUCT:-}" agent_cmd="${AGENT_CMD:-}"
+    if [ -n "$PACK_AGENT" ]; then
+        [ -n "$agent_cmd" ] || bad "The ${agent} pack names no command for its agent."
+    fi
 }
 
 # agent_argument: the rest of the argument: the boot it was opened in, its
@@ -2369,16 +2352,24 @@ agent_session() {
 # A coding agent a vetted pack brings: its id is the
 # argument's prefix when this bundle's config/toolpacks.json carries its
 # adapter, which bb-agent-hook reads; the agents' branch below takes it.
-# The names passed over first are the shipped agents' ids, the one list of
-# which is agentids.SHIPPED (scripts/lib/agentids.py; unit/test_agentids.py
-# holds this line to it), and this script's own shell and ctr.
-PACK_AGENT="" PACK_ADAPTER=""
+# Which agent a prefix names is the table's to say, a shipped one's row
+# (agent-table.json) and a pack's adapter alike: bb-agent-hook --agent-facts
+# answers for either with what this script reads of it, and names no agent
+# for any other word. This script's own shell and ctr are passed over first.
+PACK_AGENT="" PACK_ADAPTER="" AGENT_ID="" AGENT_SHIPPED="" AGENT_NAME="" AGENT_PRODUCT="" AGENT_CMD="" AGENT_MODELS="" AGENT_EFFORTS=""
 case "$target" in
     [a-z]*:*)
         pa="${target%%:*}"
-        case "$pa" in claude|codex|copilot|grok|open|shell|ctr|*[!a-z0-9]*) ;; *)
-            if PACK_ADAPTER="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --pack-agent "$pa" 2>/dev/null)"; then
-                PACK_AGENT="$pa"
+        case "$pa" in shell|ctr|*[!a-z0-9]*) ;; *)
+            if facts="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --agent-facts "$pa" 2>/dev/null)"; then
+                eval "$facts"
+                if [ -z "$AGENT_SHIPPED" ]; then
+                    if PACK_ADAPTER="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --pack-agent "$pa" 2>/dev/null)"; then
+                        PACK_AGENT="$pa"
+                    else
+                        AGENT_ID=""
+                    fi
+                fi
             fi ;;
         esac ;;
 esac
@@ -2414,7 +2405,7 @@ case "$target" in
         start "$(sess "shell-${proj}-${num}")" "$dir" "${RUN[@]}"
         ;;
 
-    claude:*|codex:*|copilot:*|grok:*|open:*|"${PACK_AGENT:-//}":*)
+    "${AGENT_ID:-//}":*)
         # The coding agent this session runs: the argument's prefix,
         # by the agent table's ids (scripts/dashboard/agents.py), each with
         # what a person reads it as. Claude's is the path this branch has

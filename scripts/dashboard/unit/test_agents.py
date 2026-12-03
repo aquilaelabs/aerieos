@@ -399,15 +399,30 @@ class Copies(unittest.TestCase):
         for r in doc["agents"]:
             self.assertEqual(set(r) - known, {"//"}, r["id"])
 
-    def test_each_agent_s_models_are_bb_tty_s(self):
+    def test_bb_tty_is_handed_each_agent_s_models_from_its_row(self):
+        # The launcher keeps no list: bb-agent-hook --agent-facts says an
+        # agent's models and efforts from the table's file, as its shell reads them.
+        import importlib.machinery
+        import importlib.util
+        import shlex
+        path = os.path.join(HERE, "..", "bb-agent-hook")
+        spec = importlib.util.spec_from_loader("bb_agent_hook_facts", importlib.machinery.SourceFileLoader("bb_agent_hook_facts", path))
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        for a in agents.TABLE:
+            got = dict(line.split("=", 1) for line in hook.agent_facts(a.id).splitlines())
+            said = {k: shlex.split(v)[0] if shlex.split(v) else "" for k, v in got.items()}
+            self.assertEqual((said["AGENT_ID"], said["AGENT_SHIPPED"], said["AGENT_NAME"], said["AGENT_PRODUCT"]), (a.id, "1", a.name, a.product))
+            self.assertEqual(said["AGENT_CMD"], a.command if a.command != a.id else "", a.id)
+            self.assertEqual(tuple(said["AGENT_MODELS"].split()), a.models, a.id)
+            self.assertEqual(tuple(said["AGENT_EFFORTS"].split()), a.efforts, a.id)
+        self.assertEqual(hook.agent_facts("nosuch"), "")
         with open(os.path.join(HERE, "..", "bb-tty")) as f:
             tty = f.read()
-        for kind, key in (("MODELS", "models"), ("EFFORTS", "efforts")):
-            for ag, xs in getattr(agents, kind).items():
-                fn = "agent_" + key
-                body = tty[tty.index(fn + "() {"):tty.index("}", tty.index(fn + "() {"))]
-                m = re.search(ag + r'\) printf %s "([^"]*)"', body)
-                self.assertEqual(tuple(m.group(1).split()), xs, (ag, kind))
+        for xs in agents.MODELS.values():
+            for m in xs:
+                if len(m) > 6:
+                    self.assertNotIn(m, tty)
 
     def test_the_android_app_s_copy_is_the_live_rows(self):
         # The companion app finds and starts any live agent's session:
