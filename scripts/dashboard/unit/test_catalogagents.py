@@ -26,6 +26,11 @@ ROOT = Path(__file__).resolve().parents[3]
 ROWS = catalogagents.shipped()
 
 
+def plain(d):
+    """A row's words without its notes."""
+    return {k: plain(v) for k, v in d.items() if not k.startswith("//")} if isinstance(d, dict) else d
+
+
 def manifest(agent):
     return json.loads((ROOT / "packs" / "agents" / agent / "bbtool.json").read_text())
 
@@ -50,7 +55,6 @@ class Whole(unittest.TestCase):
             self.assertEqual(theirs["rev"], catalogagents.rev_of(r), r["id"])
             self.assertEqual(catalogagents.weaker(theirs, r), "", r["id"])
             # The words a launcher is written from are the row's own.
-            plain = lambda d: {k: plain(v) for k, v in d.items() if not k.startswith("//")} if isinstance(d, dict) else d  # noqa: E731
             self.assertEqual(theirs["launch"], plain(r["launch"]), r["id"])
             self.assertEqual(theirs["hooks"]["events"], r["hooks"]["events"], r["id"])
             for k in ("models", "efforts", "model_from", "state_from", "log", "mcp", "plugins"):

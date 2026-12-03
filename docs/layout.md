@@ -375,6 +375,7 @@ scripts/
   agent/aerieos_agent/        the node agent, stdlib only, shipped to nodes by the dashboard as one zip
     __init__.py                  what the agent is and how it runs, and AGENT_VERSION
     base.py                      the constants naming the node's paths and tools, the log, own_path and own_digest, a small file written or read whole (write_atomic, write_json, read_json), and env_or and run_out
+    agents.json                  the coding agents a release ships, as the agent reads them: each one's id, program, jobs, where its program is and how its sign-in is kept, written from the controller's tables by tools/packs-export.py and held to them by aerie lint, so the agent's code names none
     bundle.py                    the zip a node runs, built the same on the controller and the node, so the digests agree
     controller.py                the connection to the controller, verified by pin
     stores.py                    the node's stores, a store's path rules, and node.json
