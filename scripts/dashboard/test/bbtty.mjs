@@ -587,6 +587,8 @@ sleep 60
       const refused = shell(`u:${ownerUid}:codex:${proj}:b:${boot}`, { FAKE_CODEX_OUT: '1' });
       ok(/not signed in to ChatGPT/.test(refused) && /Library/.test(refused) && !alive(`codex-${proj}`),
          `signed out of ChatGPT, a Codex session is refused with where to sign in (${refused.trim().split('\n')[0]})`);
+      ok(/press Enter to try again/.test(refused) && !/ended before it started/.test(refused),
+         '...and a refusal said in words ends with what to do next, never as a terminal that failed at a line');
       shell(`u:${ownerUid}:codex:${proj}:b:${boot}`);
       await until(() => wrote(cxArgv, runOf('codex')));
       ok(alive(`codex-${proj}`) && alive(`claude-${proj}`),

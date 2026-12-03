@@ -48,8 +48,14 @@ trap 'BB_TTY_LINE=$LINENO' ERR
 bb_tty_ended() {
     local rc=$?
     [ "$rc" -eq 0 ] && return 0
-    printf '\r\nAerieOS: this terminal ended before it started (exit %s, bb-tty line %s).\r\nClose the tab, or press Enter to try again.\r\n' \
-        "$rc" "${BB_TTY_LINE:-?}" >&2
+    if [ -n "${BB_TTY_SAID:-}" ]; then
+        # Refused in words of its own (bad): nothing failed that a line
+        # number would explain, so only what to do next is said.
+        printf '\r\nClose the tab, or press Enter to try again.\r\n' >&2
+    else
+        printf '\r\nAerieOS: this terminal ended before it started (exit %s, bb-tty line %s).\r\nClose the tab, or press Enter to try again.\r\n' \
+            "$rc" "${BB_TTY_LINE:-?}" >&2
+    fi
     if [ -t 0 ]; then read -r -t 3600 _ || true; fi
 }
 trap bb_tty_ended EXIT
@@ -1127,6 +1133,7 @@ bad() {
     # each time; five tests in the dashboard suite spent it proving that a
     # refusal is a refusal.
     if [ -t 2 ]; then sleep 10; fi
+    BB_TTY_SAID=1
     exit 1
 }
 
