@@ -4584,7 +4584,7 @@ await section("who may rebuild it", async () => {
   // sent, so the page could not save it.
   const packsWas = await page.$eval('#rnGatePacks', e => e.value);
   await page.selectOption('#rnGatePacks', 'deny');
-  const packsSaid = await page.evaluate(() => rnSectChanges('claude').said.join(', '));
+  const packsSaid = await page.evaluate(() => rnSectChanges('agents').said.join(', '));
   await saveDialog(page);
   // Read as the setting, not as the record's absence: a project on a node
   // keeps its record even with every gate at its default.
