@@ -151,7 +151,7 @@ await section("a pack that brings a coding agent sits with the agents", async ()
   // Drawn and read in one turn of the page: its next read of the node would
   // take a row the fixture's node does not hold away again.
   const got = await page.evaluate(() => {
-    agentsAdopt([{ id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example' }]);
+    agentsAdopt({ ...state.agents_table, agents: [...state.agents_table.agents, { id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example', pack: true }] });
     // What it is is its kind, a coding agent; that it came as a pack is its pack.
     const row = { kind: 'agent', tier: 'vetted', name: 'kite', label: 'Kite', about: 'A coding agent from a pack.', installed: true,
                   version: '1.0', pack: { url: 'https://example.test/kite', commit: 'a'.repeat(40), tier: 'vetted' } };
@@ -166,7 +166,7 @@ await section("a pack that brings a coding agent sits with the agents", async ()
     // agent is: the card by what the flow says of itself, a
     // field for a code pasted back, the code itself for one typed on the
     // provider's page.
-    agentsAdopt([{ id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example', signin: true }]);
+    agentsAdopt({ ...state.agents_table, agents: [...state.agents_table.agents, { id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example', pack: true, signin: true }] });
     const text = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const was = state.signin;
     out.here = signin(row);
@@ -181,7 +181,7 @@ await section("a pack that brings a coding agent sits with the agents", async ()
     // Edit is for a pack a person added themselves, here as on the Library.
     out.edit = { catalog: /data-instact="edit"/.test(instActs(row, { install: true })), own: /data-instact="edit"/.test(instActs({ ...row, tier: 'sideloaded' }, { install: true })),
                  remove: /data-instact="remove"/.test(instActs(row, { install: true })) };
-    inst.rows.pop(); agentsAdopt([]); readMoved('installed'); drawPanes();
+    inst.rows.pop(); agentsAdopt(state.agents_table); readMoved('installed'); drawPanes();
     return out;
   });
   ok(!got.edit.catalog && got.edit.own && got.edit.remove,
