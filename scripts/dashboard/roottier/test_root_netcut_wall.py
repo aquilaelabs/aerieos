@@ -79,12 +79,18 @@ class Walled(unittest.TestCase):
         self.assertEqual(self.w.intact(), "")
 
     def test_the_account_s_own_home_is_a_scratch_one_for_the_step(self):
-        home = os.path.realpath(pwd.getpwuid(UID).pw_dir)
-        self.assertTrue(os.path.isdir(home) and home != "/", f"{NAME} has a home folder here ({home})")
+        # An account with a home folder: the image's own first, else any
+        # ordinary one this machine has.
+        who = next((pw for pw in [pwd.getpwuid(UID), *sorted(pwd.getpwall(), key=lambda p: p.pw_uid)]
+                    if pw.pw_uid and os.path.isdir(pw.pw_dir) and os.path.realpath(pw.pw_dir) not in ("/", "/nonexistent")
+                    and not pw.pw_shell.endswith(("nologin", "false"))), None) or pwd.getpwuid(UID)
+        home = os.path.realpath(who.pw_dir)
+        self.assertTrue(os.path.isdir(home) and home != "/", f"{who.pw_name} has a home folder here ({home})")
+        mine = self.w.folder(os.path.join("store", "homed"), (who.pw_uid, who.pw_gid))
         mark = f"bb-wall-scratch-{os.getpid()}"
-        r = subprocess.run([sys.executable, "-I", TOOL, "--own", os.path.realpath(self.mine), "--hide", home, "--", "sh", "-c",
+        r = subprocess.run([sys.executable, "-I", TOOL, "--own", os.path.realpath(mine), "--hide", home, "--", "sh", "-c",
                             f'ls -A "$HOME" | wc -l; echo x > "$HOME/{mark}" && echo wrote'], capture_output=True, text=True, timeout=120, check=False,
-                           env={"PATH": os.environ["PATH"], "SUDO_UID": str(UID)})
+                           env={"PATH": os.environ["PATH"], "SUDO_UID": str(who.pw_uid)})
         self.assertEqual((r.returncode, r.stdout.split()), (0, ["0", "wrote"]), r.stderr)
         self.assertFalse(os.path.lexists(os.path.join(home, mark)), "its scratch was its own, not the account's")
 

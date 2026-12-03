@@ -129,8 +129,13 @@ def _call(libc, name, *args):
 
 
 def _mount(libc, src, where, kind, flags, data=None):
-    _call(libc, "mount", ctypes.c_char_p(src.encode() if src else None), ctypes.c_char_p(where.encode()),
-          ctypes.c_char_p(kind.encode() if kind else None), ctypes.c_ulong(flags), ctypes.c_char_p(data.encode() if data else None))
+    """mount(2), its refusal naming where: a wall that could not be made
+    says which folder stopped it."""
+    if libc.mount(ctypes.c_char_p(src.encode() if src else None), ctypes.c_char_p(where.encode()),
+                  ctypes.c_char_p(kind.encode() if kind else None), ctypes.c_ulong(flags), ctypes.c_char_p(data.encode() if data else None)) != 0:
+        e = ctypes.get_errno()
+        what = "remount of" if flags & MS_REMOUNT else f"{kind or 'bind'} mount on"
+        raise OSError(e, f"{what} {where}: {os.strerror(e)}")
 
 
 _OWN_MOUNTS = []
