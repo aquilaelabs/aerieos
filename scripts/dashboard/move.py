@@ -517,7 +517,8 @@ def pieces():
 # time as it is made, each piece's seal over its number and whether it is the
 # last, so no piece can be dropped, repeated, moved or cut off unseen, and
 # neither end ever holds more than a piece. Format 1, the tar sealed whole in
-# memory, is still opened.
+# memory, is from before the oldest release anything updates from, and is
+# refused by its number.
 FORMAT = 2
 PIECE = 8 << 20
 

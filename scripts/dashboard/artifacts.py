@@ -44,6 +44,7 @@ import time
 import zipfile
 from pathlib import Path
 import refusals
+import statefile
 
 WORKSPACE = None
 WORKTREES = None          # <workspace>/.worktrees: each account's tree, by uid
@@ -430,6 +431,10 @@ def sweep_dev_builds(project, keep=DEV_KEEP):
     copy alone. Returns the names removed; `keep` 0 removes nothing."""
     root = dist_dir(WORKSPACE / project) if WORKSPACE else None
     if not keep or root is None or not root.is_dir():
+        return []
+    # The pins cannot be read: which builds a person kept is not known, so
+    # none is removed until the file is mended.
+    if PINS and statefile.bad(PINS):
         return []
     # A pinned one is kept, and is not one of the `keep` beside it.
     held = {Path(r).name for r in pins(project) if r.count("/") == 1}

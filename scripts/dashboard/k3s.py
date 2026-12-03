@@ -230,6 +230,11 @@ def _fresh(nid):
     with _lock:
         d = _load()
         rec = dict(d.get(str(nid)) or {})
+        # A secret that is kept and cannot be opened (its install key is
+        # not this one) is not a missing one: a new token in its place
+        # would cut the cluster it made off from its own record for good.
+        if rec.get("secret") and not _open(rec.get("secret")):
+            return None
         if not re.fullmatch(r"[a-z0-9]{6}", str(rec.get("token_id") or "")) or not _open(rec.get("secret")):
             rec["token_id"], rec["secret"] = _rand(6), _keep(_rand(16))
         if "traefik" not in rec:
@@ -242,7 +247,8 @@ def _fresh(nid):
 def deploy(nid, containers, devactions, devapp):
     if not (node_addr(nid) if node_addr else ""):
         return {"error": "this node has no address the controller knows, so the cluster's API could not be reached"}
-    _fresh(nid)
+    if _fresh(nid) is None:
+        return {"error": "this node's cluster token is kept sealed and cannot be opened with this install's key, so no new one is made in its place: put the install key this was sealed with back first"}
 
     def made():
         with _lock:

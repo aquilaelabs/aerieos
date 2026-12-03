@@ -739,20 +739,15 @@ session_token() {
     # session on one project in the same second were handed the same token,
     # byte for byte, and nothing it did said whose it was.
     DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 - "$py" "$1" "${account:-}" <<'PY' 2>/dev/null || true
-import importlib.util, json, os, sys
+import importlib.util, os, sys
 spec = importlib.util.spec_from_file_location("users", sys.argv[1])
 u = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(u)
 
 
-def write_json(path, data):
-    tmp = str(path) + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, path)
-
-
-u.configure(state=os.environ["DASHBOARD_STATE"], write_json=write_json)
+# The dashboard's own writer of a state file: a temporary of its own name,
+# and never over a file that could not be read.
+u.configure(state=os.environ["DASHBOARD_STATE"], write_json=u.statefile.write_json)
 print(u.mint_session(sys.argv[2], uid=sys.argv[3]))
 PY
 }

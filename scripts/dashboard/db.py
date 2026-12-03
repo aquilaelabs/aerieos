@@ -133,14 +133,21 @@ def _rows(sql, args=()):
 # ---------------------------------------------------------------------------
 # migrations
 
-def script(text):
+def script(text, version=None, name=""):
     """A numbered migration's SQL (statemigrations/NNNN_*.sql, run by
     stateversion in the one sequence): its statements in one
-    transaction, all or none."""
+    transaction, all or none. With its number it is recorded in
+    schema_migrations in that same transaction, as the first ten are, so
+    the database says by itself which schema it holds, whatever became of
+    the stamp beside it."""
     with _lock:
         try:
             for stmt in _statements(text):
                 _db.execute(stmt)
+            if version is not None:
+                _db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied INTEGER NOT NULL)")
+                _db.execute("INSERT OR REPLACE INTO schema_migrations (version, name, applied) VALUES (?, ?, ?)",
+                            (int(version), str(name), int(time.time())))
             _db.commit()
         except sqlite3.Error:
             _db.rollback()

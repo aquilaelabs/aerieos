@@ -223,6 +223,116 @@ def keep_unreadable(path, why=""):
     return kept
 
 
+# ---- never a save over a file that could not be read ----
+# A loader reads a file that is there and is not JSON as empty: no owners,
+# no second factors, numbering from 1. A save after that wrote the empty
+# view over what a person could still have mended, and for good. So the one
+# writer of JSON here refuses to replace such a file (Unreadable), keeps a
+# copy beside it the first time, and says which file: what the store holds
+# stops changing until it is mended or a copy is put back, and nothing is
+# lost. A file that is missing or empty is nothing to lose, and is written.
+class Unreadable(OSError):
+    """A state file that is there and cannot be read, which a save would
+    have written over with the empty view of it."""
+
+
+# What under the state holds only answers that can be asked again: a save
+# replaces one of these whatever it holds, since nothing in it is anybody's
+# to mend. Everything else is real state. A file by its name, and every
+# file under a folder named here.
+CACHES = frozenset((
+    "catalog-index.json", "catalog-toolchains.json", "catalog-agents.json", "imagecheck.json", "lastread.json", "tabs.json",
+    "bell-dismissed.json", "claude-plugins.json", "session-seen.json", "session-work.json", "toolchain-versions.json",
+    "toolchain-queue.json", "space-jobs-waiting.json", "checks.json", "csp-reports.json"))
+CACHE_DIRS = frozenset(("apps", "catalog-mirror", "ciwatch", "forge-access", "history", "gitrelay", "gitview", "snapshots"))
+
+# path -> what the file was on disk when it last read as JSON here, so a
+# store saved a hundred times is parsed for this once.
+_read_ok = {}
+
+
+def droppable(path):
+    """Whether a file is one of the kept answers a save may replace
+    whatever it holds (CACHES, CACHE_DIRS)."""
+    path = _p(path)
+    return os.path.basename(path) in CACHES or not CACHE_DIRS.isdisjoint(os.path.dirname(path).split(os.sep))
+
+
+def bad(path):
+    """Why a state file is there and is not JSON, or "": for a store whose
+    empty view would itself do harm (mounts taken down, builds pruned, a
+    second factor not asked), to hold that while the file cannot be read.
+    A missing or empty file is not a bad one."""
+    path = _p(path)
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ""
+    key = (st.st_ino, st.st_size, st.st_mtime_ns)
+    if not st.st_size or _read_ok.get(path) == key:
+        return ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if text.strip():
+            json.loads(text)
+    except (OSError, ValueError) as e:
+        return str(e)[:160]
+    if len(_read_ok) > 4096:
+        _read_ok.clear()
+    _read_ok[path] = key
+    return ""
+
+
+# The real stores found unreadable, at start or by a save that was refused:
+# {path: why}, which the Doctor says while each still cannot be read.
+_unread = {}
+
+
+def note_unreadable(path, why):
+    """A real store that cannot be read, remembered for the Doctor's line;
+    nothing for one of the kept answers."""
+    path = _p(path)
+    if not droppable(path):
+        _unread[path] = str(why)[:160]
+
+
+def doctor_lines():
+    """The Doctor's line while a store cannot be read: nothing is saved
+    over it, so what it holds does not change until it is mended, and only
+    a refused press said so before."""
+    for path in list(_unread):
+        if not bad(path):
+            _unread.pop(path, None)
+    if not _unread:
+        return []
+    names = sorted(os.path.basename(p) for p in _unread)
+    n = len(names)
+    return [{"level": "FAIL", "text": f"{n} state file{'s' if n != 1 else ''} cannot be read, and nothing is saved over {'them' if n != 1 else 'it'}",
+             "detail": f"{', '.join(names[:6])}{' and more' if n > 6 else ''}: what {'each' if n != 1 else 'it'} holds reads as empty until the file is mended "
+                       "or a copy is put back from /config/backups; a copy of each as it is now is kept beside it"}]
+
+
+def _held(path):
+    """Refuse to replace a real state file that cannot be read (Unreadable),
+    a copy of it kept beside it first."""
+    if droppable(path):
+        return
+    why = bad(path)
+    if why:
+        keep_unreadable(path, why)
+        note_unreadable(path, why)
+        raise Unreadable(f"{os.path.basename(path)} cannot be read, so nothing is saved over it: mend the file, or put back a copy of it from a backup")
+
+
+def _wrote(path):
+    try:
+        st = os.stat(path)
+        _read_ok[path] = (st.st_ino, st.st_size, st.st_mtime_ns)
+    except OSError:
+        _read_ok.pop(path, None)
+
+
 # ---- a state file read once while it stays the same file ----
 # The text of each state file read through here, kept by what the file is on
 # disk (its inode, size and times): on a /config served over the network each
@@ -355,7 +465,7 @@ def read_json(path, default=None):
         return default
 
 
-def write_json(path, obj, mode=0o644, sync=True):
+def write_json(path, obj, mode=0o644, sync=True, over=False):
     """Atomically replace `path` with `obj` as JSON. `mode` is the file's
     from the moment it is in place: a file of password hashes was 0644
     for the instant between the rename and the chmod that followed it.
@@ -363,9 +473,14 @@ def write_json(path, obj, mode=0o644, sync=True):
     session is editing which file, what a session last saw): still replaced
     whole, never half-written, but not waited onto the disk, which is tens
     of milliseconds a write and was paid on every edit a session made. A
-    power cut can cost such a store its last minutes and nothing else."""
+    power cut can cost such a store its last minutes and nothing else.
+    A file that is there and cannot be read is not replaced (Unreadable)
+    unless it is one of the kept answers (droppable) or the caller says the
+    write is the mending of it (`over`)."""
     path = _p(path)
     _not_landing(path)
+    if not over:
+        _held(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".",
                                prefix=os.path.basename(path) + ".",
@@ -381,6 +496,7 @@ def write_json(path, obj, mode=0o644, sync=True):
             _not_landing(path)
             os.replace(tmp, path)
         _forget(path)
+        _wrote(path)
         if sync:
             _sync_dir(path)
     except BaseException:

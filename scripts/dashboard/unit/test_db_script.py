@@ -26,6 +26,18 @@ class Script(unittest.TestCase):
             db.script("INSERT INTO kept (x) VALUES (2);\n\nINSERT INTO nowhere (x) VALUES (3);\n")
         self.assertEqual(db._rows("SELECT x FROM kept"), [{"x": 1}], "the half that ran is rolled back")
 
+    def test_one_run_by_its_number_is_recorded_in_the_database_itself(self):
+        db.script("CREATE TABLE kept (x INTEGER);\n", 45, "0045_kept.sql")
+        self.assertEqual(db._rows("SELECT version, name FROM schema_migrations WHERE version = 45"), [{"version": 45, "name": "0045_kept.sql"}])
+        # One that fails records nothing, and what it did is rolled back with it.
+        with self.assertRaises(sqlite3.Error):
+            db.script("INSERT INTO kept (x) VALUES (2);\n\nINSERT INTO nowhere (x) VALUES (3);\n", 46, "0046_broken.sql")
+        self.assertEqual(db._rows("SELECT version FROM schema_migrations WHERE version = 46"), [])
+        self.assertEqual(db._rows("SELECT x FROM kept"), [])
+        # Run again (a fresh install's schema files run under the stamp it has): one row.
+        db.script("CREATE TABLE IF NOT EXISTS kept (x INTEGER);\n", 45, "0045_kept.sql")
+        self.assertEqual(len(db._rows("SELECT version FROM schema_migrations WHERE version = 45")), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

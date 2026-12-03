@@ -17,6 +17,8 @@ import secrets
 import threading
 import time
 
+import statefile
+
 STATE = None
 write_json = None
 seal = unseal = sealing = None
@@ -170,7 +172,11 @@ def rows():
 
 def wanted():
     """The record for the own machine's hello, the passwords opened: what
-    the agent mounts and unmounts."""
+    the agent mounts and unmounts. None while the record is there and
+    cannot be read: read as no mounts it would have the agent take every
+    one down, so the agent is told nothing and keeps what it has."""
+    if statefile.bad(_path()):
+        return None
     out = []
     for m in _load()["mounts"]:
         r = {k: m.get(k) for k in ("id", "kind", "name", "source", "host", "path", "user", "ro", "on") if k in m}

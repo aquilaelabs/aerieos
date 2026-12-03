@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -89,6 +90,17 @@ class K3s(unittest.TestCase):
         self.assertTrue(kept["secret"].startswith(k3s.SEALED), "the secret is kept sealed")
         self.assertEqual(oct(os.stat(Path(self.d.name) / "k3s.json").st_mode & 0o777), "0o600")
         self.assertEqual(k3s._fresh("n1")["token_id"], rec["token_id"], "made once, kept after")
+
+    def test_a_token_that_is_kept_and_cannot_be_opened_is_never_made_again(self):
+        first = k3s._fresh("n1")
+        kept = json.loads((Path(self.d.name) / "k3s.json").read_text())["n1"]["secret"]
+        self.assertEqual(k3s._fresh("n1")["secret"], first["secret"], "made once and kept")
+        # Another install key: the seal does not open.
+        with unittest.mock.patch.object(k3s, "unseal", lambda b: (_ for _ in ()).throw(ValueError("not this key"))):
+            self.assertIsNone(k3s._fresh("n1"))
+            got = k3s.deploy("n1", None, None, None)
+            self.assertIn("cannot be opened with this install's key, so no new one is made in its place", got["error"])
+        self.assertEqual(json.loads((Path(self.d.name) / "k3s.json").read_text())["n1"]["secret"], kept, "the record is as it was")
 
     def test_nginx_on_the_node_keeps_the_front_door(self):
         self.nginx = True

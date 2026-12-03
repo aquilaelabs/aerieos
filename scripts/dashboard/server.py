@@ -670,10 +670,12 @@ def version_payload(name):
 
 
 def window_cost(name):
-    """What a MINOR bump of this project would cost the others, or {}.
+    """What a bump of this project that moves the compatibility window
+    would cost the others, or {}.
 
     Only one project can answer yes: the one whose checkout IS AerieOS,
-    because its minor is the compatibility window. What that window still
+    because its version is the compatibility window (its minor before 1.0,
+    its major from it: nodes.agent_window). What that window still
     holds, now the environment block is assembled per session and cannot be
     from another one, is a node's AGENT: bump the minor and every
     node running an agent from the old window holds its projects until that
@@ -702,7 +704,9 @@ def window_cost(name):
         return {}
     if not held:
         return {}
-    return {"window": nodes.agent_window(nodes.agent_file()["version"]), "projects": held}
+    # ...and which parts of the version move it: the minor too, before 1.0.
+    return {"window": nodes.agent_window(nodes.agent_file()["version"]), "projects": held,
+            "parts": list(nodes.window_moves(nodes.agent_file()["version"]))}
 
 
 def node_holds(reap=False):
@@ -6600,6 +6604,8 @@ SETUP_WINDOW_S = 15 * 60
 SETUP_SHUT_SAID = ("Setting up is open for 15 minutes after AerieOS starts, so nobody else on the network can claim "
                    "it first. Restart AerieOS (its container, or its machine) to open it again.")
 ACCOUNTS_UNREADABLE = "The accounts file in /config (users.json) is there and cannot be read, so nobody can sign in and no first account is offered over it. Put back a copy from /config/backups, or mend the file, then restart."
+FACTORS_UNREADABLE = ("The second factors' file in /config (two-factor.json) is there and cannot be read, so nobody is signed in on a password alone. "
+                      "Put back a copy from /config/backups, or mend the file.")
 SETUP_FINISHED = ".setup-finished"
 
 
@@ -7358,6 +7364,10 @@ class Handler(BaseHTTPRequestHandler):
                                     nxt=form.get("next", ["/"])[0][:2000])
         nxt = form.get("next", ["/"])[0]
         nxt = _local_next(nxt)
+        # The record of second factors cannot be read: which accounts have
+        # one is not known, so the password opens nothing for any of them.
+        if mfa.unreadable():
+            return self._login_page(FACTORS_UNREADABLE, name=form.get("username", [""])[0][:200], nxt=nxt)
         # A second factor where the account has one, unless this
         # browser was remembered for it; the password alone opens nothing.
         if mfa.enabled(u["uid"]) and not self._trusted_browser(u):
@@ -8602,6 +8612,15 @@ class Handler(BaseHTTPRequestHandler):
             # is one quiet line, not a traceback that aerie diag lists as a fault.
             print(f"[dashboard] {self.command} {self.path.partition('?')[0]}: the client left "
                   "before the answer was sent", flush=True)
+        except statefile.Unreadable as e:
+            # A store that cannot be read was not written over: the person's
+            # to mend, said in the writer's own sentence, and no fault of
+            # the handler's to trace.
+            print(f"[dashboard] {self.command} {self.path.partition('?')[0]}: {e}", flush=True)
+            try:
+                self._json({"error": str(e)}, 409)
+            except OSError:
+                pass                                    # client already left
         except Exception as e:                          # noqa: BLE001 (last resort)
             # Broad by definition: this is the one place a handler's bug is
             # turned into an answer. The log gets the traceback the answer
@@ -16214,7 +16233,7 @@ def wire():
     give(doctor,
          extra=lambda: [*clusters.doctor(), *tls.doctor_lines(settings.get),
                         *catalogindex.doctor_lines(settings.get("catalog_url") or None),
-                        *roothooks.doctor_lines()])
+                        *roothooks.doctor_lines(), *statefile.doctor_lines()])
     doctor.configure(run=run, wait_for_boot=lambda: (wait_for_boot(), wait_for_nodes()),
                      runner_named=lambda nid, slot: (
                          (nodes.node(nid) or {}).get("name") or "",
@@ -16389,12 +16408,14 @@ def main():
     # container that is the only page it serves. Nothing else is reachable
     # unauthenticated, which is the property the old refusal was protecting.
     # State files that are there and cannot be read: each is read as
-    # empty by its loader and written over by the next save, so a copy of
-    # each is kept beside it first and the log names them.
+    # empty by its loader, and no save writes over one (statefile.write_json
+    # refuses), so a copy of each is kept beside it, the log names them and
+    # the Doctor says which until they are mended.
     # The same keeper as a file that goes bad while this runs, so a
     # loader reading it next keeps no second copy.
     for _name, _why in statefile.unreadable(STATE):
         statefile.keep_unreadable(os.path.join(STATE, _name), _why)
+        statefile.note_unreadable(os.path.join(STATE, _name), _why)
     if users.unreadable():
         print(f"dashboard: {users.unreadable()}: nobody can sign in and no first account is offered "
               "until it is mended or put back from /config/backups", file=sys.stderr, flush=True)

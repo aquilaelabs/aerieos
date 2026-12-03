@@ -824,13 +824,25 @@ entrypoint and again in the dashboard:
 - **A state file that cannot be read**: every write of a state file is
   synced to the disk before its name points at it, so a power cut does not
   leave one cut short. One that is there and is not JSON all the same is
-  named in the log at start and a copy of it kept beside it
-  (`NAME.unreadable-TIME`), since its loader reads it as empty and the next
-  save would write that over it. The accounts file is held harder: while
-  `users.json` is there and cannot be read, nobody signs in, no first
-  account is offered, no move or saved configuration lands, and nothing is
-  written over it; mend it, or put back the copy under `/config/backups`,
-  and restart.
+  never written over: its loader reads it as empty, and a save of that
+  empty view would have replaced what could still be mended, so the save
+  is refused with the file's name, a copy of the file is kept beside it
+  (`NAME.unreadable-TIME`), the log names it at start and the Doctor says
+  which files until each is mended or put back from `/config/backups`.
+  What such a store holds stops changing meanwhile, and nothing is lost.
+  Only what is a kept answer (the catalog's index, a check's last result)
+  is replaced whatever it holds. Three stores are held harder, because
+  their empty view would do harm by itself. While `users.json` cannot be
+  read, nobody signs in, no first account is offered and no move or saved
+  configuration lands. While `two-factor.json` cannot be read, every
+  account is taken to have a second factor, so nobody signs in on a
+  password alone. While the record of other disks and shares cannot be
+  read, the machine keeps the mounts it has; and while the list of kept
+  builds cannot be read, no build is cleared from a space's `dist/`.
+- **A `/config` whose stamp is gone**: one that has been used and has lost
+  `state.json` is not told to start over. The refusal names the copy kept
+  before its last update (`/config/backups/before-VERSION`), or your own
+  backup, as what to put back.
 - **Two servers on one `/config`**: the server holds a lock on
   `/config/.server.lock` for its whole life, taken before the copy and the
   migrations. A second one started on the same folder waits half a minute

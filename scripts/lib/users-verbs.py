@@ -8,7 +8,6 @@ for; `passwd` and `add` take the account's name (and --role for add), with
 the password in BB_USERS_PW, read rather than passed. DASHBOARD_STATE says
 where the store is.
 """
-import json
 import os
 import sys
 
@@ -20,15 +19,9 @@ users = dash.load("users", dash.beside(py))
 
 # A real write, not a no-op: the signing key is made on first use and kept
 # in the store, and a token signed with a key that was never written is one
-# the dashboard cannot verify.
-def write_json(path, data):
-    tmp = str(path) + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, path)
-
-
-users.configure(state=os.environ["DASHBOARD_STATE"], write_json=write_json)
+# the dashboard cannot verify. The dashboard's own writer: a temporary of
+# its own name, synced, and never over a file that could not be read.
+users.configure(state=os.environ["DASHBOARD_STATE"], write_json=users.statefile.write_json)
 
 
 def stamp_if_fresh(fresh):

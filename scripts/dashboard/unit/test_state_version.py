@@ -177,7 +177,17 @@ class Gate(unittest.TestCase):
             self.assertTrue(why.endswith("with a new /config."), why)
         (self.state / "state.json").unlink()
         self.lived_in().close()
-        self.assertIn("install fresh", sv.refusal(self.state, "0.9.0"), "a lived-in /config from before the stamp is state 0")
+        # A lived-in /config whose stamp is gone is not told to start over:
+        # the stamp may only be lost, and the copies kept are named.
+        why = sv.refusal(self.state, "0.9.0")
+        self.assertNotIn("install fresh", why)
+        self.assertIn("its stamp (state.json) is missing", why)
+        self.assertIn(f"restore {self.state} from your own backup", why)
+        kept = self.state / sv.BACKUPS / "before-0.9.0-dev.7000"
+        kept.mkdir(parents=True)
+        self.assertIn(f"restore {kept} over {self.state} with the controller stopped", sv.refusal(self.state, "0.9.0"))
+        self.assertEqual(sv.refusal(self.state, "0.9.0").count(". "), 0, "one sentence")
+        shutil.rmtree(self.state / sv.BACKUPS)
         with mock.patch.object(sv, "SUPPORTED_FROM", 0):
             self.assertEqual(sv.refusal(self.state, "0.5.0"), "", "a build with no floor migrates from 0")
 
@@ -244,14 +254,14 @@ class Migrate(unittest.TestCase):
         # with /config's; a fresh /config runs the schema files and no .py.
         (self.mig / "0004_add_t.sql").write_text("CREATE TABLE t (x INTEGER);\n")
         (self.mig / "0005_m.py").write_text("def run(ctx):\n    ctx['ran'].append(5)\n")
-        ctx = {"ran": [], "sql": lambda text: ctx["ran"].append(text.split()[2])}
+        ctx = {"ran": [], "sql": lambda text, num, name: ctx["ran"].append((text.split()[2], num, name)[0])}
         with redirect_stdout(io.StringIO()):
             self.assertEqual(sv.migrate(self.state, ctx, "0.6.0"), [1, 2, 3, 4, 5])
         self.assertEqual(ctx["ran"], [1, 2, 3, "t", 5])
         self.assertEqual(sv.read(self.state), (5, "0.6.0"))
         fresh = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, fresh, True)
-        ctx2 = {"ran": [], "sql": lambda text: ctx2["ran"].append(text.split()[2])}
+        ctx2 = {"ran": [], "sql": lambda text, num, name: ctx2["ran"].append((text.split()[2], num, name)[0])}
         sv._COPY.pop("fresh", None)
         with redirect_stdout(io.StringIO()):
             sv.gate(fresh, "0.6.0")

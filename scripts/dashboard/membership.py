@@ -29,7 +29,6 @@ project-owners.json {"projects": {name: {owner: uid, invite_only: bool}}}
 and invites.json {"next": n, "projects": {name: [invite, ...]}}. Owners are
 kept by uid, so renaming an account does not orphan anything.
 """
-import json
 import threading
 import time
 from pathlib import Path
@@ -54,11 +53,9 @@ def _st():
 
 
 def _write(name, d):
-    w = write_json or users.write_json
-    if w:
-        w(_st() / name, d)
-    else:
-        (_st() / name).write_text(json.dumps(d))
+    # The one writer of a state file whoever configured this: replaced
+    # whole, and never over a file that could not be read.
+    (write_json or users.write_json or statefile.write_json)(_st() / name, d)
     statefile.forget(_st() / name)
 
 

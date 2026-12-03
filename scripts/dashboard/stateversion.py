@@ -196,6 +196,16 @@ def refusal(state, version=None):
                 f"known. Restore {FILE} from a copy under {Path(state) / BACKUPS}, or put back the "
                 f"build that wrote it.")
     cur = current()
+    if n is None and used(state) and SUPPORTED_FROM > 0:
+        # Used, and its stamp is gone: lost, or a /config from before one
+        # was kept. Which it is cannot be told, so nothing is said to be
+        # beyond saving: the copies kept here are named.
+        back = _newest_backup(state)
+        where = (f"restore {back} over {state} with the controller stopped (the copy kept before its last update)" if back
+                 else f"restore {state} from your own backup")
+        return (f"AerieOS {version} will not start: this /config has been used and its stamp ({FILE}) is missing, so "
+                f"which build wrote it is not known and nothing in it is changed: put {FILE} back from a backup of "
+                f"this /config, or {where}; a /config from before AerieOS kept a stamp is one nothing updates from.")
     if n is None:
         n = 0 if used(state) else cur
     if n > cur:
@@ -370,7 +380,7 @@ def migrate(state, ctx, version=None):
             continue
         try:
             if sql:
-                ctx["sql"](path.read_text(encoding="utf-8"))
+                ctx["sql"](path.read_text(encoding="utf-8"), num, path.name)
             else:
                 _load(path).run(ctx)
         except Exception as e:                                 # noqa: BLE001 (whatever a migration raises)

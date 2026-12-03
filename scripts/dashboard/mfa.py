@@ -80,8 +80,20 @@ def _update(uid, fn):
         return out
 
 
+def unreadable():
+    """Why the second factors' file is there and cannot be read, or "".
+    `load` answers nobody's for such a file, which would sign every account
+    in on its password alone; so while it cannot be read every account is
+    taken to have one (enabled), and the sign-in page says why nobody gets
+    past it."""
+    return statefile.bad(_file())
+
+
 def enabled(uid):
-    """Whether this account signs in with a second factor."""
+    """Whether this account signs in with a second factor: every account
+    does while the record of them cannot be read."""
+    if unreadable():
+        return True
     r = record(uid)
     return bool((r.get("totp") or {}).get("on") or r.get("passkeys"))
 

@@ -66,7 +66,16 @@ def post_hook(body, timeout=10):
 def write_json(p, d):
     """A store's file written beside itself and moved into place: what a
     hook hands the dashboard's modules (rules, roadmap, bugs, overlap, chat,
-    users) as their writer when it runs them on the controller."""
+    users) as their writer when it runs them on the controller. The
+    dashboard's own writer where a hook runs beside it, which it does on
+    the controller: a temporary of its own name, and never over a file
+    that could not be read."""
+    try:
+        import statefile
+    except ImportError:
+        statefile = None
+    if statefile is not None:
+        return statefile.write_json(p, d)
     tmp = f"{p}.new"
     with open(tmp, "w") as f:
         json.dump(d, f, indent=2)
