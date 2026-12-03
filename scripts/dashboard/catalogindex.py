@@ -193,6 +193,11 @@ def _pin(p, own=True):
     rev = p.get("install_rev")
     if isinstance(rev, int) and not isinstance(rev, bool) and 1 <= rev <= 9999:
         out["install_rev"] = rev
+    # ...and its adapter's rev (how its guards reach it and how it is
+    # launched), fetched the same way only when it is past the release's row.
+    rev = p.get("adapter_rev")
+    if isinstance(rev, int) and not isinstance(rev, bool) and 1 <= rev <= 9999:
+        out["adapter_rev"] = rev
     # Its name as a person reads it, where the entry says: a card shows
     # it before the pack is fetched, as it does once it is kept.
     if isinstance(p.get("label"), str) and p["label"].strip():

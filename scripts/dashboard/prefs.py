@@ -366,13 +366,26 @@ def regrant(key, members):
 # project to know it at a glance (a production one red). The rest of the
 # look is the person's alone, on their Profile.
 TERM_SCHEMES = ("default", "amber", "blue", "dashboard", "green", "light", "red")
-USER_CHOICES = {"model": MODELS, "effort": EFFORTS, "reply": ("minimal",),
-                "asks": ("more", "fewer", "rarely"),
-                # Each other agent's model and effort, this person's on this
-                # project, from that agent's own lists: what
-                # Start's step opens on next time.
-                **{f"{a}_{k}": tuple(getattr(agents, k.upper() + "S")[a])
-                   for a in agents.MODELS for k in ("model", "effort")}}
+def _user_choices():
+    return {"model": MODELS, "effort": EFFORTS, "reply": ("minimal",),
+            "asks": ("more", "fewer", "rarely"),
+            # Each other agent's model and effort, this person's on this
+            # project, from that agent's own lists: what
+            # Start's step opens on next time.
+            **{f"{a}_{k}": tuple(getattr(agents, k.upper() + "S").get(a, ()))
+               for a in agents.MODELS for k in ("model", "effort")}}
+
+
+USER_CHOICES = _user_choices()
+
+
+def retable():
+    """The lists read off the agents' table, read again: the table took the
+    vetted catalog's newer adapter for an agent, whose models may differ."""
+    global MODELS, EFFORTS
+    MODELS, EFFORTS = tuple(agents.SPACE_MODELS), tuple(agents.SPACE_EFFORTS)
+    USER_CHOICES.clear()
+    USER_CHOICES.update(_user_choices())
 USER_TEXT = {"git_name": 120, "git_email": 200}
 
 

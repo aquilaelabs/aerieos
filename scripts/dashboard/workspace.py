@@ -66,6 +66,10 @@ packs_json = None
 # its place (catalogrows.text), "" when there is none: the
 # bundle carries it beside config/toolchains.json, as CATALOG_ROWS.
 toolchains_json = None
+# ...and the same file with the catalog's newer coding agent adapters added
+# as its `agents` (catalogagents.text): (the shipped catalog's text, the
+# text so far) -> the text the bundle carries, "" for none.
+agents_json = None
 # ...and the packs made on the controller, each a git bundle carried as
 # config/toolpacks/NAME.bundle (toolpacks.hosted_files): [(arcname, path)].
 packs_files = None
@@ -454,6 +458,8 @@ def bundle():
     stamp.extend(int(p.stat().st_mtime_ns) for _, p in hosted)
     shipped = REPO / "config" / "toolchains.json"
     newer = toolchains_json(shipped.read_text()) if toolchains_json and shipped.is_file() else ""
+    if agents_json and shipped.is_file():
+        newer = agents_json(shipped.read_text(), newer)
     # The release's signatures over the tools root installs from this bundle
     # and over the list of every file it ships,
     # where the build made them: beside the agent's, in the file

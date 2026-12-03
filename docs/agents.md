@@ -57,6 +57,37 @@ launcher from them (`--agent-facts`, `--launch-lines`, `--signed-in`,
 `--resume-args`, `--first-run`) for a shipped agent and a pack's alike. A key
 that starts with `//` is a note for the file's reader.
 
+### Where an agent's adapter comes from
+
+A release carries every row, so an install with no network starts every
+agent as its release knew it. But most of a row is another program's facts
+(the option its model is picked with, the name of its hook before a tool,
+the models it offers, how its sign-in goes), and those move without asking
+AerieOS. So a row has a `rev`, each agent's official pack in the vetted
+catalog carries the same adapter in the same words, and the catalog's
+signed index says its rev beside the pack's pin (`adapter_rev`). Where
+that is higher than the release's row, the controller fetches the pack at
+the pinned commit under its sha256, holds its adapter to the one reading
+every adapter is held to (the same one a pack's own agent passes), and uses
+it in the row's place: Start offers its models, and every node's sessions
+are launched and guarded by it, since the nodes are handed it with the
+catalog's other newer rows. A changed flag or a new model is then a catalog
+commit and a maintainer's signature, and no install waits for a release.
+
+What the catalog may correct is the adapter: its hooks, its launch, its
+models and efforts, how it signs in and how it is told a command needs no
+asking. Who the agent is (its id, its program, its jobs) is the release's
+alone. A newer adapter that would hold the agent to less than the release's
+row is refused and the row stays: one whose hooks ride another way or
+another file, that names no hook for an event the row holds, whose sign-in
+would be kept in another file than the one nodes seal and watch, or that
+reads its models from somewhere else. So is one that says a word this
+AerieOS does not know, which is an adapter written in a later pack format:
+its entry keeps an older pin for this release, and that is the one read. A
+taken adapter is a line in the audit, by `catalog`, with the revs it moved
+between, and a refused one a line too. How an agent is installed travels
+the same way under a rev of its own, below.
+
 ## Starting a session
 
 A space's **Start agent** opens the chooser, in three bands under the

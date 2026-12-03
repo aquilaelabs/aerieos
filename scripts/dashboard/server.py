@@ -4276,6 +4276,9 @@ import catalogmirror                                             # noqa: E402
 import library                                                   # noqa: E402
 
 import catalogrows                                               # noqa: E402
+# ...and a shipped coding agent's adapter the same way: the catalog's newer
+# copy in its row's place, in the table and in the bundle's catalog file.
+import catalogagents                                             # noqa: E402
 import packformat                                                # noqa: E402
 # The Android system images on each node's store, behind the Emulator tab:
 # kept on the toolchain store without being toolchains (emulator.py).
@@ -4449,6 +4452,33 @@ def _catalog_rows_refresh(index):
             print(f"[dashboard] catalog rows: {name}: " + (why or "the catalog's newer recipe is in use"), flush=True)
         toolchains.refresh_packs()
     threading.Thread(target=run, name="catalog-rows", daemon=True).start()
+def _agents_retable():
+    """The agents' table with the catalog's kept adapters in their rows'
+    places, and the settings' lists of models that are read off it."""
+    agents.retable(catalogagents.newer())
+    prefs.retable()
+
+
+def _catalog_agents_refresh(index):
+    """Take a shipped coding agent's newer adapter from the vetted catalog,
+    off the request that read the index, as a toolchain's newer recipe is
+    taken: a model list, a flag or a hook's name is corrected by a catalog
+    commit, and the table and the bundle carry it from the next read on
+    (catalogagents.changed, wired below)."""
+    if not catalogagents.wanted(index):
+        return
+
+    def run():
+        try:
+            said = catalogagents.refresh(index, toolpacks.fetch_folder, toolpacks.validate)
+        except Exception as e:                                         # noqa: BLE001 (a catalog's adapter is never worth a page)
+            print(f"[dashboard] catalog agents: {type(e).__name__}: {e}", flush=True)
+            return
+        for name, why in said:
+            print(f"[dashboard] catalog agents: {name}: " + (why or "the catalog's newer adapter is in use"), flush=True)
+    threading.Thread(target=run, name="catalog-agents", daemon=True).start()
+
+
 def _catalog_apps_refresh(index):
     """Take a kept Docker app's newer definition from the vetted catalog,
     off the request that read the index, as a shipped toolchain's
@@ -13477,6 +13507,7 @@ class Handler(BaseHTTPRequestHandler):
         cat = catalogindex.index(settings.get("catalog_url") or None) if may_install or may_apps else {}
         if cat.get("index"):
             _catalog_rows_refresh(cat["index"])
+            _catalog_agents_refresh(cat["index"])
             _catalog_apps_refresh(cat["index"])
         # A newer install recipe the catalog pins for a coding agent is read
         # now, behind the page, so a press on Update finds it.
@@ -15401,6 +15432,10 @@ def wire():
                          workspace=WORKSPACE)
     catalogindex.configure(state=STATE, write_json=write_json)
     catalogrows.configure(state=STATE, write_json=write_json, audit=lambda *a: db.audit(*a))   # db is imported below
+    # A kept adapter is in the table from the start, and again whenever one
+    # is taken or dropped; what was derived from the table follows it.
+    catalogagents.configure(state=STATE, write_json=write_json, audit=lambda *a: db.audit(*a), changed=_agents_retable)
+    _agents_retable()
     toolpacks.configure(state=STATE, write_json=write_json,
                         unpack=lambda aid, dest: projects.unpack_archive(aid, dest))
     # The catalog's mirror: its index when the catalog does not
@@ -15509,7 +15544,8 @@ def wire():
     workspace.configure(workspace=WORKSPACE, state=STATE)
     give(workspace,
          packs_json=toolpacks.catalog_json,
-         toolchains_json=catalogrows.text)
+         toolchains_json=catalogrows.text,
+         agents_json=catalogagents.text)
     # The coding agents installed packs bring, beside the table's.
     give(agents, pack_source=toolpacks.offered_agents)
     give(workspace, packs_files=toolpacks.hosted_files)

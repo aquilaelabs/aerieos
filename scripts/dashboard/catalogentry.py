@@ -31,7 +31,7 @@ import toolpacks
 # An entry's keys in the order the index writes them: what it is, its
 # newest pin, what else it says, and its older pins last.
 ORDER = ("name", "kind", "agent", "url", "commit", "path", "sha256", "tier", "withdrawn", "about", "platforms", "format", "label", "maker",
-         "framework", "works_with", "held", "online", "install_rev", "shipped_rev", "topics", "added", "older")
+         "framework", "works_with", "held", "online", "install_rev", "adapter_rev", "shipped_rev", "topics", "added", "older")
 
 
 def said_at(url, commit, sha256, folder, kind="pack", official=False):
@@ -105,6 +105,9 @@ def said_at(url, commit, sha256, folder, kind="pack", official=False):
         rev = ((m.get("agent") or {}).get("install") or {}).get("rev")
         if rev:
             pin["install_rev"] = rev
+        # ...and its adapter's, where its pack says one (pack format 6).
+        if (m.get("agent") or {}).get("launch") and (m.get("agent") or {}).get("rev"):
+            pin["adapter_rev"] = m["agent"]["rev"]
         if catalogrows.rev_of(m.get("shipped")) > 1:
             pin["shipped_rev"] = catalogrows.rev_of(m["shipped"])
     # What it is in the one word of five (packformat.kind_of), beside the
