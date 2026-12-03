@@ -160,6 +160,7 @@ scripts/
   lib/doctor-probes.py           egl, project node, commit identity, session-capable node, signed-in account
   lib/lint-checks.py             aerie lint's own checks: runner label pinning, XML well-formedness, settings agreement
   lib/routegates.py              what each handler of the dashboard's API asks of its caller, read off its own checks: the names the route record carries, which a unit test holds to this and docs/api.md prints
+  lib/addresses.py               where an install asks the project for its releases, a release's files and the catalog: the site first and where each is kept behind it; the one list the agent's, the stick maker's and the installer's copies are held to
   lib/releasepub.py              config/aerieos-release.pub read one way, for the Enroll script, the build's signer and aerie lint: the key and its spare, or none and why
   lib/bundleparts.py             what a release ships in the bundle a node fetches, and the list of those files a release signs (R267 step 6): the parts, their files without Python's bytecode, and one line a file with its sha256; read by the controller's bundle and tools/sign-agent.py
   startup.d/*.sh                 startup hooks
@@ -528,6 +529,7 @@ docs/image.md                    AerieOS, the appliance image: what it is, the d
 docs/install.md                  setup, start to finish: the checklist with the decisions each step needs
 docs/architecture.md             the map: the seven parts, how they reach each other, where each is explained
 docs/api.md                      every /api/ route with its method, handler, first sentence and what it refuses on, written by tools/api-doc.py
+docs/compatibility.md            what stays the same from release to release: each surface, who depends on it, how it is versioned and the test that holds it; aerie lint holds every test it names to the tree
 docs/git-hosts.md                what an agent can do on a git host and the token permission each needs, written by tools/git-hosts-doc.py
 docs/how-it-works.md             the overview: what the image carries, its security model and hooks, and which doc explains each part
 docs/dashboard.md                the dashboard: signing in, the rail, Home, the bell, color schemes, the dock and its terminals

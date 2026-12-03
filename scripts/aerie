@@ -5154,6 +5154,12 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
         section "release signers (config/release-signers vs config/aerieos-release.pub, and the stick maker's copy)"
         python3 "$BB_LIB/lint-checks.py" releasesigners || rc=1
     fi
+    # What stays the same from release to release (docs/compatibility.md):
+    # every surface listed there still has the test that holds it.
+    if _lint_own_tree && [ -f docs/compatibility.md ] && grep -qF '"held": held' "$BB_LIB/lint-checks.py"; then
+        section "compatibility (docs/compatibility.md: every surface says who depends on it and names a test in the tree)"
+        python3 "$BB_LIB/lint-checks.py" held || rc=1
+    fi
     if [ -f tools/packs-export.py ] && grep -qF '"packs": packs' "$BB_LIB/lint-checks.py"; then
         section "packs (packs/ vs config/toolchains.json and agents.py)"
         python3 "$BB_LIB/lint-checks.py" packs || rc=1

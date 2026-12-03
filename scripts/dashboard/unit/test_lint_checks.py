@@ -66,7 +66,53 @@ class Verdicts(unittest.TestCase):
     def test_every_check_is_one_the_dispatcher_knows(self):
         self.assertEqual(set(checks.CHECKS), {"runner", "xml", "settings", "layout", "hosted", "pinned", "channels", "shipped",
                                               "formats", "packs", "unraid", "changelog", "dupes", "releasekey",
-                                              "releasesigners", "selectors", "forms", "cites", "treegit", "entrynames", "unsaid"})
+                                              "releasesigners", "selectors", "forms", "cites", "treegit", "entrynames", "unsaid", "held"})
+
+    def test_from_1_0_the_state_floor_does_not_rise_within_a_major(self):
+        os.makedirs(os.path.join(self.d, "scripts", "dashboard", "statemigrations"))
+        os.makedirs(os.path.join(self.d, "scripts", "dashboard", "migrations"))
+
+        def tree(version, floor):
+            self.put("VERSION", version + "\n")
+            self.put("scripts/dashboard/stateversion.py", f"SUPPORTED_FROM = {floor}\n")
+            self.git("add", "-A")
+            self.git("commit", "-qm", version, "--allow-empty")
+        tree("0.9.0", 44)
+        self.git("tag", "v0.9.0")
+        tree("0.10.0", 50)
+        self.assertEqual(self.run_check("shipped")[0], 0, "before 1.0 the floor may rise")
+        tree("1.0.0", 50)
+        self.git("tag", "v1.0.0")
+        tree("1.1.0", 50)
+        self.assertEqual(self.run_check("shipped")[0], 0)
+        tree("1.2.0", 51)
+        rc, said = self.run_check("shipped")
+        self.assertEqual(rc, 1)
+        self.assertIn("the state floor is 51 and v1.0.0 shipped 50: it does not rise within a major", said)
+        tree("2.0.0", 60)
+        self.assertEqual(self.run_check("shipped")[0], 0, "a major may raise it, before its own first release is tagged")
+
+    def test_a_surface_that_lost_its_test_fails_lint(self):
+        surface = ("# What stays the same\n\n## Stored\n\n### The state\n\n- **Who depends on it**: every install.\n"
+                   "- **Versioned by**: a number.\n- **Held by**: `unit/test_state.py`,\n  and the `shipped` check.\n")
+        self.put("docs/compatibility.md", surface)
+        os.makedirs(os.path.join(self.d, "unit"))
+        self.put("unit/test_state.py", "x = 1\n")
+        rc, said = self.run_check("held")
+        self.assertEqual((rc, "1 surfaces" in said), (0, True), said)
+        os.unlink(os.path.join(self.d, "unit", "test_state.py"))
+        rc, said = self.run_check("held")
+        self.assertEqual(rc, 1)
+        self.assertIn("[FAIL] docs/compatibility.md: The state: unit/test_state.py is not in the tree, so nothing holds it", said)
+        # One that names no test, and one that does not say who depends on it.
+        self.put("docs/compatibility.md", surface.replace("`unit/test_state.py`,\n  and the `shipped` check.", "the `shipped` check.")
+                 + "\n### Another\n\n- **Versioned by**: a rule.\n- **Held by**: `docs/compatibility.md`.\n")
+        rc, said = self.run_check("held")
+        self.assertEqual(rc, 1)
+        self.assertIn("The state: its Held by names no file of the tree", said)
+        self.assertIn("Another: says no Who depends on it", said)
+        os.unlink(os.path.join(self.d, "docs", "compatibility.md"))
+        self.assertEqual(self.run_check("held")[0], 1, "and the page itself gone")
 
     def test_a_field_written_outside_formField_only_ever_gets_rarer(self):
         # A form is formBox and formField; the fields page code writes

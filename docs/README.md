@@ -66,6 +66,7 @@ dashboard's rail.
 - [reference.md](reference.md): every setting in the environment, every `aerie` command, the apps to install, and signing Android releases
 - [aerie-command.md](aerie-command.md): the `aerie` verbs with more behind them: the test harness, the code map, capture, sound and documents
 - [privacy.md](privacy.md): what an install keeps about the people who use it, what it contacts, and how to remove it; nothing goes to AerieOS's authors
+- [compatibility.md](compatibility.md): what stays the same from one release to the next: what an install stores, the protocols between machines and apps, the command line, a release's files and the catalog, each with the test that holds it
 - [security.md](security.md): the threat model: who is trusted for what, what each store protects and does not, what an unlock gives up, and the line each hardening step closes
 
 ## Working on AerieOS

@@ -382,6 +382,21 @@ def shipped():
         if now != then:
             bad.append(f"{path} shipped in {tag} and has changed: a shipped migration is never edited; "
                        "put the change in a new one")
+    # From 1.0 the state floor does not rise within a major: any 1.x updates
+    # to any later 1.x in one step, and a backup made by any 1.x opens in
+    # any later one. Held against the floor the major's first release
+    # shipped; before that release is tagged there is nothing to hold.
+    try:
+        major = int(pathlib.Path("VERSION").read_text().strip().split(".")[0])
+    except (OSError, ValueError):
+        major = 0
+    if major >= 1:
+        first = f"v{major}.0.0"
+        then = git("show", f"{first}:scripts/dashboard/stateversion.py")
+        m = re.search(r"^SUPPORTED_FROM = (\d+)$", then.stdout.decode(errors="replace"), re.M) if then.returncode == 0 else None
+        if m and _state_floor() > int(m.group(1)):
+            bad.append(f"the state floor is {_state_floor()} and {first} shipped {m.group(1)}: it does not rise within a major, "
+                       f"so every {major}.x still updates to this build in one step; it moves at {major + 1}.0.0")
     # A patch carries no migration: migrations number in one sequence
     # across releases, and a 0.6.2 taking the next number would collide with
     # the one the 0.7.0 branch already holds. The branch's line is aerie version
@@ -890,7 +905,46 @@ def unsaid():
     return 1 if bad else 0
 
 
-CHECKS = {"runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
+def held():
+    """docs/compatibility.md lists what stays the same from release to
+    release, each surface with who depends on it, how it is versioned and
+    the test that holds it. Every surface on the page says all three, and
+    every file its Held by names is in the tree: a surface whose test was
+    deleted or renamed fails here, where it is seen, and not at the release
+    that broke somebody."""
+    page = os.path.join("docs", "compatibility.md")
+    try:
+        with open(page, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        print(f"  [FAIL] {page} is not there: it is the list of what a release may not change")
+        return 1
+    bad, surfaces, files = [], 0, 0
+    for part in re.split(r"(?m)^### ", text)[1:]:
+        name, _, body = part.partition("\n")
+        body = re.split(r"(?m)^## ", body)[0]
+        surfaces += 1
+        said = {m.group(1): m.group(2) for m in re.finditer(r"(?ms)^- \*\*(Who depends on it|Versioned by|Held by)\*\*:(.*?)(?=^- \*\*|\Z)", body)}
+        for want in ("Who depends on it", "Versioned by", "Held by"):
+            if not (said.get(want) or "").strip():
+                bad.append(f"{name.strip()}: says no {want}")
+        named = [t for t in re.findall(r"`([^`\s]+)`", said.get("Held by") or "") if "/" in t]
+        if "Held by" in said and not named:
+            bad.append(f"{name.strip()}: its Held by names no file of the tree")
+        for rel in named:
+            files += 1
+            if not os.path.isfile(rel):
+                bad.append(f"{name.strip()}: {rel} is not in the tree, so nothing holds it")
+    if not surfaces:
+        bad.append("the page lists no surface (a ### heading each)")
+    for ln in bad:
+        print(f"  [FAIL] {page}: {ln}")
+    if not bad:
+        print(f"  [ok]   {page}: {surfaces} surfaces, each with who depends on it, how it is versioned and a test that is in the tree ({files} files named)")
+    return 1 if bad else 0
+
+
+CHECKS = {"held": held, "runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
           "channels": channels, "shipped": shipped, "formats": formats, "packs": packs, "unraid": unraid,
           "changelog": changelog, "dupes": dupes, "releasekey": releasekey, "releasesigners": releasesigners}
 

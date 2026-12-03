@@ -252,14 +252,20 @@ repository cannot open them.
 ## What a release upgrades from
 
 Each release says how far back it reaches, in two numbers.
+[compatibility.md](compatibility.md) lists everything else a release keeps
+the same, and what a patch, a minor and a major release may each change.
 
 - **The state floor** is the oldest `/config` it reads (`SUPPORTED_FROM` in
   `scripts/dashboard/stateversion.py`). An install updates from the
   released dev build 0.9.0-dev.6645 and anything later; nothing older
   updates: such a `/config` is refused at start, and the way on is a fresh
-  install.
-- **The agent's window** is the minor of `AGENT_VERSION`. A node whose agent is
-  from another window takes nothing but its own update, and its spaces'
+  install. From 1.0 the floor does not rise within a major: any 1.x updates
+  to any later 1.x in one step, and `aerie lint` holds the floor to the one
+  the major's first release shipped.
+- **The agent's window** is the minor of `AGENT_VERSION` before 1.0 and
+  its major from 1.0 on, so no 1.x release ends a node's sessions. A node
+  whose agent is from another window takes nothing but its own update, and
+  its spaces'
   sessions wait until it has it. The controller keeps what an older agent
   needs to take that update, and sends it no other job until it has.
 
