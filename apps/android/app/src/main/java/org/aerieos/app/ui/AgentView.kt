@@ -83,8 +83,13 @@ fun sessionWord(row: JSONObject) = if (row.obj("claude").str("state") == "workin
  *  no node (id "") has no sign-in of a node's to ask about. */
 fun signedAs(status: JSONObject?, agent: String, node: String): JSONObject? {
     if (node.isBlank()) return JSONObject()
-    val rec = if (agent == "claude") status?.obj("claude_auth")?.obj("nodes")
-              else status?.obj("agent_auth")?.obj(agent)?.obj("nodes")
+    // One nobody signs in to (it runs through the space's model router) is
+    // never the one that is not signed in.
+    if (Agents.byId(agent)?.signsIn == false) return JSONObject()
+    // Every agent's is under agent_auth by its id; the table's first also
+    // where it always was, for a controller from before it was listed there.
+    val rec = status?.obj("agent_auth")?.optJSONObject(agent)?.obj("nodes")
+              ?: if (agent == Agents.FIRST?.id) status?.obj("claude_auth")?.obj("nodes") else null
     return rec?.optJSONObject(node)
 }
 
@@ -202,14 +207,14 @@ fun AgentView(api: Api, project: String, status: JSONObject?, reloadStatus: () -
                     else {
                         if (dead.isNotBlank()) Text(dead, color = Warn, modifier = Modifier.padding(vertical = 4.dp))
                         val offered = Agents.offered(n.strs("agents"), p.obj("prefs").strs("agents_off"),
-                                                     p.obj("prefs").str("agent_default").ifBlank { "claude" })
+                                                     p.obj("prefs").str("agent_default").ifBlank { Agents.FIRST?.id ?: "" })
                         val at = if (several) n.str("id") else ""
                         // The boot of the machine it starts on, as the page's bootFor reads it:
                         // bb-tty starts a session only for the boot it is running now.
                         val boot = (if (several) n.str("boot") else "").ifBlank { p.str("session_boot") }.ifBlank { status?.str("boot") ?: "" }
                         for (a in offered) {
                             val run = mine.firstOrNull { (x, s) -> x.id == a.id && (n.str("id").isBlank() || s.str("node_id") == n.str("id")) }?.second
-                            val last = if (a.id == "claude") p.optJSONObject("last_claude") else p.obj("last_agents").optJSONObject(a.id)
+                            val last = p.obj("last_agents").optJSONObject(a.id) ?: if (a.id == Agents.FIRST?.id) p.optJSONObject("last_claude") else null
                             AgentRow(a, run, signed = signedAs(status, a.id, n.str("id")), nodeName = n.str("name"),
                                      last = last, dead = dead.isNotBlank(),
                                      onOpen = { openTerm(Agents.termArg(a.id, project, node = at, boot = boot), "${a.name}: $label") },
@@ -260,9 +265,9 @@ private fun AgentRow(a: Agent, run: JSONObject?, signed: JSONObject?, nodeName: 
             when {
                 run != null -> {
                     Button(onClick = onOpen) { Text("Open") }
-                    // Restart is Claude's, as on the page: it resumes the same
+                    // Restart is the first agent's here: it resumes the same
                     // conversation, which is how a session sees what changed.
-                    if (a.id == "claude") OutlinedButton(onClick = onRestart) { Text("Restart") }
+                    if (a.id == Agents.FIRST?.id) OutlinedButton(onClick = onRestart) { Text("Restart") }
                     OutlinedButton(onClick = onEnd) { Text("End", color = Bad) }
                 }
                 signed == null -> Dim("its sign-in is made on its page under Installed in the dashboard, for that node")

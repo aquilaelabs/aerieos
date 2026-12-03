@@ -1,52 +1,41 @@
-// The coding agents a session may run, as the app reads them: the
-// live rows of the dashboard's table (scripts/dashboard/agents.py, whose
-// page copy is page-agents.js), and the names their sessions and terminals
-// go by. A session used to be Claude's by construction, so the app found
-// yours only as prefix + claude-PROJECT; a ChatGPT or Copilot session had
-// no pill, no Say box and no note. Every place that asks "is mine running"
-// asks here now, by the agent-neutral rule names.py's running_session
-// keeps: any live agent's, Claude's first.
+// The coding agents a session may run, as the app reads them: the rows the
+// controller sends with its status (agents_table: the dashboard's own table,
+// scripts/dashboard/agents.py page_rows, the shipped agents and the ones
+// packs bring), and the names their sessions and terminals go by. The app
+// keeps no list of its own: an agent a pack brought, or a model the vetted
+// catalog corrected, is here as soon as the controller says it. Every place
+// that asks "is mine running" asks here, by the agent-neutral rule
+// names.py's running_session keeps: any live agent's, the table's first first.
 //
 // Plain Kotlin with no Android in it, so the unit tests read it as it is.
 package org.aerieos.app
 
 /** One coding agent: its table key, the name a person reads, the program,
- *  and the models and efforts Start's step offers for it. Claude's are the
- *  project settings' own (prefs.MODELS, prefs.EFFORTS) and are saved as
- *  `model` and `effort`; another agent's ride its terminal argument and are
- *  saved as `ID_model` and `ID_effort`. */
+ *  the models and efforts Start's step offers for it, the /api/prefs keys
+ *  this account's kept model and effort are under, and whether a pick rides
+ *  its terminal's argument (an agent whose pick is the space's own is read
+ *  by its launcher instead), and whether an account signs in to it at all
+ *  (one that runs through the space's model router signs in to nobody). */
 data class Agent(val id: String, val name: String, val product: String,
-                 val models: List<String> = emptyList(), val efforts: List<String> = emptyList()) {
-    /** The /api/prefs keys its model and effort are kept under. */
-    val modelKey get() = if (id == "claude") "model" else "${id}_model"
-    val effortKey get() = if (id == "claude") "effort" else "${id}_effort"
-}
+                 val models: List<String> = emptyList(), val efforts: List<String> = emptyList(),
+                 val modelKey: String = "${id}_model", val effortKey: String = "${id}_effort",
+                 val rides: Boolean = true, val signsIn: Boolean = true)
 
 object Agents {
-    private val EFFORTS = listOf("low", "medium", "high", "xhigh", "max")
+    /** The live agents as the controller last said them, its table's first
+     *  first; empty until a status has been read. */
+    @Volatile var LIVE: List<Agent> = emptyList()
+        private set
 
-    /** Live and wired end to end, Claude first. agents.py's MODELS and
-     *  EFFORTS for the others, read off the same table the page copies. */
-    val LIVE = listOf(
-        Agent("claude", "Claude", "Claude Code",
-              listOf("opus", "sonnet", "haiku", "fable"), EFFORTS),
-        Agent("codex", "ChatGPT", "Codex CLI",
-              listOf("gpt-6.1-sol", "gpt-6-sol", "gpt-6-astra", "gpt-6-luna", "gpt-5.6-sol",
-                     "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5"), EFFORTS),
-        Agent("copilot", "Copilot", "Copilot CLI",
-              listOf("auto", "claude-sonnet-5.5", "claude-opus-5.5", "claude-haiku-5.5", "gpt-6.1-sol",
-                     "gpt-6-sol", "gpt-5.6-sol", "gpt-5-mini", "gemini-4-argon", "gemini-3.8-flash",
-                     "grok-4.7"), EFFORTS),
-        // Grok Build: its own default model until a list is
-        // read off it, as agents.py has none for it yet.
-        Agent("grok", "Grok", "Grok Build", emptyList(), emptyList()),
-        // Any model: OpenCode through a node's router; its models are
-        // the router's, read per project, so none are listed here.
-        Agent("open", "Any model", "OpenCode", emptyList(), emptyList()),
-    )
+    /** The controller's rows taken as the table: nothing is kept of an
+     *  earlier one. A status that carries none leaves what is here. */
+    fun adopt(rows: List<Agent>) {
+        if (rows.isNotEmpty()) LIVE = rows
+    }
 
     fun byId(id: String?): Agent? = LIVE.firstOrNull { it.id == id }
-    val CLAUDE get() = LIVE[0]
+    /** The one a name or an argument that names no agent is read as. */
+    val FIRST: Agent? get() = LIVE.firstOrNull()
 
     /** What tmux will call a session asked for under this name: it rewrites
      *  `.` and `:` to `_` and says nothing (names.tmux_name). */
@@ -54,7 +43,7 @@ object Agents {
 
     /** The session an agent's conversation on a project runs in, before the
      *  account prefix (agents.session_name): `codex-PROJECT`. */
-    fun sessionName(agentId: String, project: String) = tmuxName("${(byId(agentId) ?: CLAUDE).id}-$project")
+    fun sessionName(agentId: String, project: String) = tmuxName("${(byId(agentId) ?: FIRST)?.id ?: agentId}-$project")
 
     /** (agent, stem) for a session name with its account prefix off, or
      *  null for a shell or anything else (agents.of_session). A second
@@ -70,7 +59,7 @@ object Agents {
     fun ofName(name: String): Pair<Agent, String>? = ofSession(name.replace(Regex("^u_[0-9a-f]{8}~"), ""))
 
     /** This account's session names on a project, one per live agent,
-     *  Claude's first: what a look for "mine" has to try. */
+     *  the table's first first: what a look for "mine" has to try. */
     fun ownNames(prefix: String, project: String): List<Pair<Agent, String>> =
         LIVE.map { it to prefix + sessionName(it.id, project) }
 
@@ -83,25 +72,27 @@ object Agents {
     /** The terminal argument that opens (and so starts) an agent's session
      *  on a project, as the page's launchClaude and launchAgent build it:
      *  `codex:PROJECT`, then `:r:ID` to resume a conversation, `:m:` and
-     *  `:e:` for another agent's model and effort (bb-tty holds them to its
-     *  own lists; Claude's are saved to the project instead), `:n:NODE`
+     *  `:e:` for a model and effort that ride it (bb-tty holds them to the
+     *  agent's own lists; an agent whose pick is the space's has it read by
+     *  its launcher instead), `:n:NODE`
      *  where the project runs on several nodes, and last `:b:BOOT`, the boot
      *  of the machine it is opened for (the page's bootFor): bb-tty starts a
      *  session only for an argument carrying the boot it is running now, so
      *  a tab reconnecting after a restart never starts one by itself. */
     fun termArg(agentId: String, project: String, resume: String = "", model: String = "",
                 effort: String = "", node: String = "", boot: String = ""): String {
-        val a = byId(agentId) ?: CLAUDE
-        val me = if (a.id == "claude") "" else
+        val a = byId(agentId) ?: FIRST
+        val me = if (a?.rides == false) "" else
             (if (model.isNotBlank()) ":m:$model" else "") + (if (effort.isNotBlank()) ":e:$effort" else "")
-        return "${a.id}:$project" + (if (resume.isNotBlank()) ":r:$resume" else "") + me +
+        return "${a?.id ?: agentId}:$project" + (if (resume.isNotBlank()) ":r:$resume" else "") + me +
             (if (node.isNotBlank()) ":n:$node" else "") + (if (boot.isNotBlank()) ":b:$boot" else "")
     }
 
     /** The agents a project's Start offers on one node, its default first:
-     *  Claude always, another where the node has it installed (`installed`,
-     *  the node row's `agents`) and the project has not switched it off. */
+     *  the ones the node has installed (`installed`, the node row's
+     *  `agents`), and the table's first whether it is or not, whose line
+     *  then says what is missing; none the project has switched off. */
     fun offered(installed: List<String>, off: List<String>, first: String): List<Agent> =
-        LIVE.filter { (it.id == "claude" || it.id in installed) && it.id !in off }
+        LIVE.filter { (it.id == FIRST?.id || it.id in installed) && it.id !in off }
             .sortedBy { if (it.id == first) 0 else 1 }
 }

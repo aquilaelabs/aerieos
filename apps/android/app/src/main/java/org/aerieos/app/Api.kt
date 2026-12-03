@@ -76,7 +76,9 @@ class Api(val base: String, private val user: String, private val password: Stri
     }
 
     // ---- the surface, one function per path the app uses -------------------
-    suspend fun status() = get("/api/status")
+    // The agents a session may run ride the status (agents_table): taken as
+    // the app's table at every read, so it keeps none of its own.
+    suspend fun status() = get("/api/status").also { Agents.adopt(agentRows(it)) }
     suspend fun meta() = get("/api/meta")
     suspend fun phone() = get("/api/phone")
     // Held by the dashboard until this account's asks, lease or grants move,
@@ -311,6 +313,17 @@ class Api(val base: String, private val user: String, private val password: Stri
         }
     }
 }
+
+/** The status's agents as the app's table: each row's id, names, models
+ *  and efforts, the keys its kept pick is under (`kept`), and whether a pick
+ *  rides its terminal's argument (not an agent whose pick is the space's own). */
+fun agentRows(status: JSONObject?): List<Agent> =
+    (status?.optJSONObject("agents_table")?.arr("agents") ?: emptyList()).filter { it.str("id").isNotBlank() }.map { r ->
+        val kept = r.strs("kept")
+        Agent(r.str("id"), r.str("name", r.str("id")), r.str("product"), r.strs("models"), r.strs("efforts"),
+              modelKey = kept.getOrNull(0) ?: "${r.str("id")}_model", effortKey = kept.getOrNull(1) ?: "${r.str("id")}_effort",
+              rides = r.str("model_from", "list") != "space", signsIn = r.bool("signin", true))
+    }
 
 // JSON helpers: every field read with a default, because the dashboard
 // moves and a missing key is a blank on screen, never a crash.

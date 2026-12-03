@@ -3620,7 +3620,7 @@ def uptime():
 # field listed there bumps all three together: the app, the file, this; a
 # field is removed only in the release after a released app stopped
 # reading it, with a changelog line.
-APP_API = 9
+APP_API = 10
 # How long the app's live connection is held before an empty answer:
 # under the app's 60 s read timeout, and long enough to cost little.
 PHONE_WAIT_S = 45

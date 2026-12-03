@@ -131,7 +131,7 @@ fun ProjectScreen(store: Store, name: String) {
                  modifier = Modifier.weight(1f))
             if (session != null) {
                 val (a, s) = session
-                Pill((if (a.id == "claude") "" else "${a.name} ") + sessionWord(s), if (sessionWord(s) == "working") Warn else Ok)
+                Pill((if (a.id == org.aerieos.app.Agents.FIRST?.id) "" else "${a.name} ") + sessionWord(s), if (sessionWord(s) == "working") Warn else Ok)
             }
             if (row != null && row.bool("locked")) { Spacer(Modifier.width(6.dp)); Pill(if (row.bool("locked_admin")) "locked by admin" else "locked", Warn) }
             if (row != null && row.bool("archived")) { Spacer(Modifier.width(6.dp)); Pill("archived", Dim) }
@@ -487,8 +487,8 @@ private fun Settings(api: org.aerieos.app.Api, project: String, status: org.json
     val me = status?.arr("projects")?.firstOrNull { it.str("name") == project }
     val prefs = me?.obj("prefs")
     val yours = me?.obj("yours")
-    // The agents this project offers, Claude first: their own picks each.
-    val agents = org.aerieos.app.Agents.LIVE.filter { it.id == "claude" || it.id !in (prefs?.strs("agents_off") ?: emptyList()) }
+    // The agents this project offers, the table's first first: their own picks each.
+    val agents = org.aerieos.app.Agents.LIVE.filter { it.id !in (prefs?.strs("agents_off") ?: emptyList()) }
     val keys = agents.flatMap { listOf(it.modelKey, it.effortKey) }
     val picks = remember(yours?.toString()) { androidx.compose.runtime.mutableStateMapOf<String, String>().apply {
         for (k in keys) put(k, yours?.str(k) ?: "") } }
@@ -499,7 +499,7 @@ private fun Settings(api: org.aerieos.app.Api, project: String, status: org.json
     // Your own Claude session running here, which is what the server's
     // restart ends (not session_at, which names the node and is there
     // whether or not anything runs).
-    val live = ownSessions(status, project).any { it.first.id == "claude" }
+    val live = ownSessions(status, project).any { !it.first.rides }
     val runs = yours != null && (picks["model"] != yours.str("model") || picks["effort"] != yours.str("effort"))
     val changed = yours != null && (keys.any { picks[it] != yours.str(it) } || (prefs != null && tone != prefs.str("color")))
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp)) {
@@ -526,15 +526,15 @@ private fun Settings(api: org.aerieos.app.Api, project: String, status: org.json
             Dim(if (tone.isBlank()) "none" else tone)
             for (a in agents) {
                 Spacer(Modifier.height(10.dp))
-                Text(if (a.id == "claude") "Model" else "${a.name}'s model", fontWeight = FontWeight.SemiBold)
+                Text(if (!a.rides) "Model" else "${a.name}'s model", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (v in listOf("") + a.models)
                         FilterChip(selected = picks[a.modelKey] == v, onClick = { picks[a.modelKey] = v },
-                                   label = { Text(MODELS.firstOrNull { it.first == v && a.id == "claude" }?.second
+                                   label = { Text(MODELS.firstOrNull { it.first == v && !a.rides }?.second
                                                   ?: v.ifBlank { "${a.name}'s default" }) })
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(if (a.id == "claude") "Effort" else "${a.name}'s effort", fontWeight = FontWeight.SemiBold)
+                Text(if (!a.rides) "Effort" else "${a.name}'s effort", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (v in listOf("") + a.efforts)
                         FilterChip(selected = picks[a.effortKey] == v, onClick = { picks[a.effortKey] = v },

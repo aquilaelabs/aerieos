@@ -65,7 +65,7 @@ android {
         targetSdk = 36
         versionCode = bbCode
         versionName = bbVersion
-        buildConfigField("int", "TARGET_API", "9")
+        buildConfigField("int", "TARGET_API", "10")
     }
     // A release has no signing config here, so Gradle writes it unsigned:
     // AerieOS signs it with the project's own sideload key, on the

@@ -493,7 +493,7 @@ fun LogRow(api: Api, row: JSONObject, showProject: Boolean) {
              overflow = TextOverflow.Ellipsis)
         // Which agent it was with, named where it is not Claude.
         val with = org.aerieos.app.Agents.byId(row.str("agent"))
-        Dim(listOf(if (showProject) project else "", if (with != null && with.id != "claude") with.name else "",
+        Dim(listOf(if (showProject) project else "", if (with != null && with.id != org.aerieos.app.Agents.FIRST?.id) with.name else "",
                    whenAt(row.optLong("at")), sized(row.optLong("bytes")) + " as written")
                 .filter { it.isNotBlank() }.joinToString(" · "))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -524,7 +524,7 @@ fun LogRow(api: Api, row: JSONObject, showProject: Boolean) {
                 scope.launch {
                     said = try {
                         val uri = fetched(context, api, api.transcriptPath(project, id), "logs",
-                                          "${row.str("agent").ifBlank { "claude" }}-$project-${id.take(8)}.txt")
+                                          "${row.str("agent").ifBlank { org.aerieos.app.Agents.FIRST?.id ?: "agent" }}-$project-${id.take(8)}.txt")
                         context.startActivity(android.content.Intent.createChooser(
                             android.content.Intent(android.content.Intent.ACTION_SEND)
                                 .setType("text/plain")

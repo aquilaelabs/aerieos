@@ -251,7 +251,7 @@ fun HomeScreen(store: Store, onAdmin: (Boolean) -> Unit, onWaiting: (Int) -> Uni
                 val own = sessionOf(p.str("name"))
                 if (own != null) {
                     val (a, row) = own
-                    Pill((if (a.id == "claude") "" else "${a.name} ") + sessionWord(row),
+                    Pill((if (a.id == org.aerieos.app.Agents.FIRST?.id) "" else "${a.name} ") + sessionWord(row),
                          if (sessionWord(row) == "working") Warn else Ok)
                 }
                 // A real lock now, no longer the archive flag.
