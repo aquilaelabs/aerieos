@@ -623,6 +623,63 @@ def pack_hooks(agent, home, cmd):
     return path
 
 
+def signed_in(agent):
+    """Whether this account is signed in to the agent on this machine, as
+    its row says how that is known (launch.signed_in), refused positively
+    only: its own status verb's word that it is not, or neither a token in
+    the environment nor what its sign-in keeps. An agent whose models are
+    the space's router's signs in to nobody and needs the router; a pack's
+    agent is asked by the variable or the file its adapter names, and one
+    that names neither signs in to nobody."""
+    env, home = os.environ, os.environ.get("HOME", "")
+    row = shipped_adapter(agent)
+    if row is None:
+        s = (pack_adapter(agent) or {}).get("signin") or {}
+        se, sf = str(s.get("env") or ""), str(s.get("file") or "")
+        if not se and not sf:
+            return True
+        return bool(se and env.get(se)) or bool(sf and _has(os.path.join(home, sf)))
+    if row.get("model_from") == "router":
+        return bool(env.get("BB_ROUTER_URL"))
+    c = (row.get("launch") or {}).get("signed_in") or {}
+    if c.get("status"):
+        try:
+            got = subprocess.run([str(w) for w in c["status"]], capture_output=True, text=True, timeout=30, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return True
+        if c.get("out_squeezed"):
+            return str(c["out_squeezed"]) not in "".join(got.stdout.split())
+        if c.get("out_starts"):
+            return not any(line.lower().startswith(str(c["out_starts"]).lower()) for line in (got.stdout + got.stderr).splitlines())
+        return True
+    if any(env.get(str(k)) for k in c.get("env") or []):
+        return True
+    path = os.path.join(_own_home(row.get("hooks") or {}, home), str(c.get("file") or "")) if c.get("file") else ""
+    if not path:
+        return True
+    if not c.get("field"):
+        return _has(path)
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if c.get("comments"):
+            text = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("//"))
+        cur = json.loads(text)
+    except (OSError, ValueError):
+        return False
+    for key in c["field"]:
+        cur = cur.get(key) if isinstance(cur, dict) else None
+    return cur not in (None, "", False)
+
+
+def _has(path):
+    """Whether a file is there with something in it."""
+    try:
+        return os.path.getsize(path) > 0
+    except OSError:
+        return False
+
+
 def agent_facts(agent):
     """What bb-tty reads of an agent before it starts one, as assignments
     its shell takes, each value quoted here: whether it is a shipped agent
@@ -649,9 +706,21 @@ def agent_facts(agent):
         # Where its guards live: its settings, a hooks file (grouped, flat or
         # its adapter's own layout), or a plugin of AerieOS's.
         ("AGENT_HOOKS_SHAPE", str((a.get("hooks") or {}).get("shape") or "grouped")),
+        ("AGENT_MODEL_FROM", str(a.get("model_from") or "list")),
+        # How bb-tty hands the briefing's file over before the launcher is
+        # written: as a flag's file on the command (flag-file, a shipped
+        # agent's), in a folder its environment names (dir-env), or by its
+        # path in BB_AGENT_BRIEFING for the launcher's own lines.
+        ("AGENT_BRIEF_HOW", str(((a.get("launch") or {}).get("briefing") or {}).get("how") or "") if row else ""),
+        ("AGENT_BRIEF_FLAG", str(((a.get("launch") or {}).get("briefing") or {}).get("flag") or "") if row else ""),
+        ("AGENT_BRIEF_ENV", str(((a.get("launch") or {}).get("briefing") or {}).get("env") or "") if row else ""),
+        ("AGENT_BRIEF_FILE", str(((a.get("launch") or {}).get("briefing") or {}).get("file") or "") if row else ""),
+        # The file its sign-in is kept in, under the account's home.
+        ("AGENT_KEPT_FILE", str((((a.get("signin") or {}).get("flow") or {}).get("kept")) or "") if row else ""),
         # ...and how a first prompt is handed over: after a flag, after --, or not.
         ("AGENT_FIRST_HOW", str(((a.get("launch") or a).get("first_prompt") or {}).get("how") or ("after-dashdash" if row else "none"))),
-        ("AGENT_FIRST_FLAG", str(((a.get("launch") or a).get("first_prompt") or {}).get("flag") or ""))))
+        ("AGENT_FIRST_FLAG", str(((a.get("launch") or a).get("first_prompt") or {}).get("flag") or "")))) \
+        + "AGENT_BASE=(" + " ".join(q(str(w)) for w in [cmd or str(agent), *(((a.get("launch") or {}).get("base") or []) if row else [])]) + ")\n"
 
 
 _BARE = re.compile(r"[A-Za-z0-9=._/:-]+")
@@ -739,7 +808,7 @@ def launch_lines(agent, cache, tdir):
     if fixed:
         out.append("export " + " ".join(f"{k}={q(str(v))}" for k, v in fixed))
     b, bf = L.get("briefing") if isinstance(L.get("briefing"), dict) else {}, env.get("BB_AGENT_BRIEFING", "")
-    if b and bf:
+    if b.get("how") in ("arg-json", "flag-text") and bf:
         # Read from its file at exec, so a respawn hands over what it says then.
         out.append(f"bf={q(bf)}")
         if b.get("how") == "arg-json":
@@ -747,9 +816,10 @@ def launch_lines(agent, cache, tdir):
             out.append(f'if [ -s "$bf" ]; then extra+=({args}); fi')
         elif b.get("how") == "flag-text" and b.get("flag"):
             out.append(f'if [ -s "$bf" ]; then extra+=({b["flag"]} "$(cat "$bf")"); fi')
-    for k in L.get("pass_env") or []:
-        if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", str(k)) and env.get(k):
-            out.append(f"export {k}={q(env[k])}")
+    if b.get("how") == "dir-env" and re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", str(b.get("env") or "")) and env.get(b["env"]):
+        # The folder it reads its instructions file from, which bb-tty made
+        # for this start and named in the environment.
+        out.append(f"export {b['env']}={q(env[b['env']])}")
     return "".join(line + "\n" for line in out)
 
 
@@ -832,6 +902,8 @@ def main(argv):
     if argv[:1] == ["--pack-hooks"] and len(argv) == 2:
         here = os.path.dirname(os.path.abspath(__file__))
         return 0 if pack_hooks(argv[1], os.environ.get("HOME", ""), f"{os.path.join(os.environ.get('BB_HOOKS_DIR') or here, 'bb-agent-hook')} {argv[1]}") else 1
+    if argv[:1] == ["--signed-in"] and len(argv) == 2:
+        return 0 if signed_in(argv[1]) else 1
     if argv[:1] == ["--hooks-path"] and len(argv) == 2:
         # Where a shipped agent's hooks file, or its plugin, is written.
         h = (shipped_adapter(argv[1]) or {}).get("hooks") or {}

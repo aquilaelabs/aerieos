@@ -1661,41 +1661,12 @@ agent_reattach() {
 # gets the benefit of the doubt, because a wrong refusal here is worse
 # than a confusing message.
 logged_in() {
-    case "$agent" in
-        claude)
-            [ "$(claude auth status --json 2>/dev/null \
-                 | tr -d ' ' | sed -n 's/.*"loggedIn":\([a-z]*\).*/\1/p')" != false ] ;;
-        # Codex CLI 0.163.0 says "Not logged in" and exits 1; refused
-        # on those words, not on the exit alone.
-        codex)
-            local said
-            said="$(codex login status 2>&1)" || true
-            ! grep -qi '^not logged in' <<<"$said" ;;
-        # Copilot CLI 1.0.102 has no status verb: a token in the
-        # environment, or the login its config remembers. Since
-        # 1.0.103 that config opens with // lines, which jq refuses,
-        # so they are left out of what it reads.
-        copilot)
-            [ -n "${COPILOT_GITHUB_TOKEN:-}${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] \
-                || grep -v '^[[:space:]]*//' "${COPILOT_HOME:-$HOME/.copilot}/config.json" 2>/dev/null \
-                    | jq -e '.lastLoggedInUser.login // empty' >/dev/null 2>&1 ;;
-        # Grok Build has no status verb either: its session token in
-        # ~/.grok/auth.json, or an API key in the environment.
-        grok)
-            [ -n "${XAI_API_KEY:-}" ] || [ -s "${GROK_HOME:-$HOME/.grok}/auth.json" ] ;;
-        # Any model signs in to nobody: its keys are the router's,
-        # handed over below once a router allows this project.
-        open) [ -n "${BB_ROUTER_URL:-}" ] ;;
-        # A pack agent's: the variable its adapter names, or its
-        # file under the home; one that names neither signs in to
-        # nobody.
-        *)
-            local se sf
-            se="$(jq -r '.signin.env // empty' <<<"$PACK_ADAPTER")"
-            sf="$(jq -r '.signin.file // empty' <<<"$PACK_ADAPTER")"
-            if [ -z "$se$sf" ]; then return 0; fi
-            { [ -n "$se" ] && [ -n "${!se:-}" ]; } || { [ -n "$sf" ] && [ -s "$HOME/$sf" ]; } ;;
-    esac
+    # As the agent's row, or its pack's adapter, says it is known: its own
+    # status verb's word, a token in the environment, or what its sign-in
+    # keeps (bb-agent-hook --signed-in). One whose models are the space's
+    # router's signs in to nobody: its keys are the router's, handed over
+    # below once a router allows this space.
+    BB_ROUTER_URL="${BB_ROUTER_URL:-}" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --signed-in "$agent"
 }
 
 # agent_router: for Any model, the router's address, this project's own key and
@@ -1706,7 +1677,7 @@ agent_router() {
     # offers: asked of the controller as this account, before
     # the sign-in check reads it; none means no router allows the
     # project, said the way a missing sign-in is.
-    if [ "$agent" = open ]; then
+    if [ "${AGENT_MODEL_FROM:-}" = router ]; then
         rk="$(BB_PROJECT="$proj" aerie router-key 2>/dev/null || true)"
         BB_ROUTER_URL="$(jq -r '.url // empty' <<<"$rk" 2>/dev/null || true)"
         BB_ROUTER_KEY="$(jq -r '.key // empty' <<<"$rk" 2>/dev/null || true)"
@@ -1758,9 +1729,10 @@ agent_signin() {
     if ! logged_in; then
         # Sealed here and not open: the home's file links into the
         # tmpfs, which holds nothing until a person opens a terminal.
-        case "$agent" in claude) tf="$HOME/.claude/.credentials.json" ;; codex|grok) tf="$HOME/.$agent/auth.json" ;; *) tf="" ;; esac
-        if [ "$agent" = open ]; then
-            bad "No model router allows ${proj}, so there is nothing for Any model to run on."
+        tf=""
+        [ -z "${AGENT_KEPT_FILE:-}" ] || tf="$HOME/$AGENT_KEPT_FILE"
+        if [ "${AGENT_MODEL_FROM:-}" = router ]; then
+            bad "No model router allows ${proj}, so there is nothing for ${agent_name} to run on."
         fi
         if on_node && [ -n "$tf" ] && [ -L "$tf" ] && [ ! -e "$tf" ]; then
             bad "This account's ${agent_name} sign-in is kept sealed on ${BB_NODE:-this node}, and it opens" \
@@ -1788,18 +1760,17 @@ agent_lock() {
 # agent_base_command: the agent's own command line, before what this
 # session adds to it.
 agent_base_command() {
-    case "$agent" in
-        claude)  cmd=(claude --remote-control "$proj") ;;
-        # Its own alternate screen off, so tmux keeps what scrolled by.
-        codex)   cmd=(codex --no-alt-screen) ;;
-        # Its own updater off: the copy on the node is the one its
-        # Agents page installed (agentcode.py).
-        copilot) cmd=(copilot --no-auto-update) ;;
-        # Its updater off in the launcher's environment, as Copilot's.
-        grok)    cmd=(grok) ;;
-        open)    cmd=(opencode) ;;
-        *)       cmd=("$agent_cmd") ;;
-    esac
+    # Its program and the words its row gives it (its own alternate screen
+    # or updater off, a name for the session); a pack's agent's is its
+    # command. A word that stands for the space is filled in here, and
+    # where it is remembered: the session is named again below as the
+    # dashboard shows the space.
+    local i
+    cmd=("${AGENT_BASE[@]}")
+    AGENT_NAME_AT=""
+    for i in "${!cmd[@]}"; do
+        if [ "${cmd[$i]}" = "{project}" ]; then cmd[i]="$proj"; AGENT_NAME_AT="$i"; fi
+    done
 }
 
 # agent_resume_id: a conversation named in the argument checked, and
@@ -1881,7 +1852,7 @@ agent_briefing() {
     # folder: the name is what the Claude app lists the session under,
     # as "builderbot (P3)".
     shown="$(printf '%s' "$pre" | jq -r 'if (.name // "") == "" then "" elif (.id // "") != "" then "\(.name) (\(.id))" else .name end' 2>/dev/null || true)"
-    [ -n "$shown" ] && [ "$agent" = claude ] && cmd[2]="$shown"
+    [ -n "$shown" ] && [ -n "${AGENT_NAME_AT:-}" ] && cmd[AGENT_NAME_AT]="$shown"
     # The block goes in a file, so the kernel's argv ceiling is not the
     # limit; what bounds it is what a session should be asked to read,
     # since every conversation pays for all of it. Each part keeps to a
@@ -1909,19 +1880,20 @@ agent_briefing() {
             # them, read from the file by the launcher at exec; Copilot
             # CLI from a folder of its own named in its environment
             # (COPILOT_CUSTOM_INSTRUCTIONS_DIRS), as AGENTS.md there.
-            case "$agent" in
-                claude) prompt=(--append-system-prompt-file "$pref") ;;
-                codex|grok) export BB_AGENT_BRIEFING="$pref" ;;
-                # OpenCode reads it as one of its instructions files,
-                # named in the config written for this session.
-                open) export BB_AGENT_BRIEFING="$pref" ;;
-                copilot)
-                    idir="$(cache_project_dir "$proj")/copilot-instructions"
-                    if ( umask 077; mkdir -p "$idir" ) && cp -f "$pref" "$idir/AGENTS.md" 2>/dev/null; then
-                        export COPILOT_CUSTOM_INSTRUCTIONS_DIRS="$idir"
+            case "${AGENT_BRIEF_HOW:-}" in
+                # A file after its flag, on its command.
+                flag-file) prompt=("$AGENT_BRIEF_FLAG" "$pref") ;;
+                # A folder of its own named in its environment, the
+                # briefing a file there by the name it reads.
+                dir-env)
+                    idir="$(cache_project_dir "$proj")/${agent}-instructions"
+                    if ( umask 077; mkdir -p "$idir" ) && cp -f "$pref" "$idir/$AGENT_BRIEF_FILE" 2>/dev/null; then
+                        export "$AGENT_BRIEF_ENV=$idir"
                     fi ;;
-                # A pack agent's, its way (bb-agent-hook --pack-launch).
-                *) [ -z "$PACK_AGENT" ] || export BB_AGENT_BRIEFING="$pref" ;;
+                # Every other way is its launcher's (developer instructions,
+                # words after a flag, a file its config names, a pack
+                # agent's own way): handed the file's path.
+                *) export BB_AGENT_BRIEFING="$pref" ;;
             esac
         else
             echo "WARNING: could not write this session's briefing to ${pref};" >&2
@@ -2246,7 +2218,7 @@ agent_session() {
 # (agent-table.json) and a pack's adapter alike: bb-agent-hook --agent-facts
 # answers for either with what this script reads of it, and names no agent
 # for any other word. This script's own shell and ctr are passed over first.
-PACK_AGENT="" PACK_ADAPTER="" AGENT_ID="" AGENT_SHIPPED="" AGENT_NAME="" AGENT_PRODUCT="" AGENT_CMD="" AGENT_MODELS="" AGENT_EFFORTS=""
+PACK_AGENT="" AGENT_ID="" AGENT_SHIPPED="" AGENT_NAME="" AGENT_PRODUCT="" AGENT_CMD="" AGENT_MODELS="" AGENT_EFFORTS="" AGENT_BASE=()
 case "$target" in
     [a-z]*:*)
         pa="${target%%:*}"
@@ -2254,7 +2226,7 @@ case "$target" in
             if facts="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --agent-facts "$pa" 2>/dev/null)"; then
                 eval "$facts"
                 if [ -z "$AGENT_SHIPPED" ]; then
-                    if PACK_ADAPTER="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --pack-agent "$pa" 2>/dev/null)"; then
+                    if python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --pack-agent "$pa" >/dev/null 2>&1; then
                         PACK_AGENT="$pa"
                     else
                         AGENT_ID=""
