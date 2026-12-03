@@ -777,7 +777,7 @@ def _agent_default(rec):
     not switch off, Claude's when it names none (or one it switched off)."""
     a = agents.get(rec.get("agent_default"))
     off = _agents_off(rec)
-    return a.id if a and a.live and a.id not in off else "claude"
+    return a.id if a and a.live and a.id not in off else agents.default().id
 
 
 # A person's sessions of one agent on one project at once, unless
@@ -796,7 +796,7 @@ def _agents_off(rec):
     """The coding agents switched off for a project, as stored: ids of the
     agent table's other than Claude's, which a project always runs."""
     got = rec.get("agents_off") if isinstance(rec.get("agents_off"), list) else []
-    ids = [a.id for a in agents.rows() if a.id != "claude"]
+    ids = [a.id for a in agents.rows() if a.id != agents.default().id]
     return [i for i in ids if i in {str(x) for x in got}]
 
 
@@ -1095,12 +1095,12 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 cur["nodes"] = [cur["node"]] + cur["nodes"]
         if agents_off is not None:
             got = agents_off if isinstance(agents_off, list) else [x for x in str(agents_off).split(",") if x]
-            bad = [x for x in got if x not in {a.id for a in agents.rows() if a.id != "claude"}]
+            bad = [x for x in got if x not in {a.id for a in agents.rows() if a.id != agents.default().id}]
             if bad:
                 return {"error": f"agents_off names coding agents other than Claude's, not {', '.join(map(str, bad))}"}
             cur["agents_off"] = _agents_off({"agents_off": got})
         if agent_default is not None:
-            a = agents.get(str(agent_default or "claude"))
+            a = agents.get(str(agent_default or agents.default().id))
             if not a or not a.live:
                 return {"error": f"agent_default is one of {', '.join(x.id for x in agents.live())}, not {agent_default}"}
             if a.id in cur["agents_off"]:
@@ -1116,7 +1116,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             cur["agent_slots"] = n
         # An agent switched off is no longer the one Start opens.
         if cur.get("agent_default") in cur["agents_off"]:
-            cur["agent_default"] = "claude"
+            cur["agent_default"] = agents.default().id
         for key, val in (("tc_off", tc_off), ("packs_on", packs_on)):
             if val is not None:
                 got = val if isinstance(val, list) else str(val).split(",")
@@ -1317,7 +1317,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
         # what somebody chose, and a project left alone leaves no trace to read
         # past when its directory is renamed or deleted.
         if (cur["node"] or cur["hosts"] or cur["hosts_off"] or cur["reads"] or cur["sees"] or cur["reaches"]
-                or cur["tc_off"] or cur["packs_on"] or cur["agents_off"] or cur["agent_default"] != "claude"
+                or cur["tc_off"] or cur["packs_on"] or cur["agents_off"] or cur["agent_default"] != agents.default().id
                 or cur["agent_slots"] != AGENT_SLOTS
                 or cur["log_from"] or cur["diag"]
                 or not cur["build_local"]
@@ -1389,7 +1389,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("dev_keep", None)
             if cur["build_local"]:
                 rec.pop("build_local", None)
-            if cur["agent_default"] == "claude":
+            if cur["agent_default"] == agents.default().id:
                 rec.pop("agent_default", None)
             if cur["agent_slots"] == AGENT_SLOTS:
                 rec.pop("agent_slots", None)

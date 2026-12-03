@@ -86,7 +86,7 @@ def verb(kind, req, me, uid, project):
     # Which coding agent's session spoke: its hooks say so,
     # Claude's when they do not.
     ag = agents.get(req.get("agent")) if isinstance(req, dict) else None
-    agent = ag.id if ag and ag.live else "claude"
+    agent = ag.id if ag and ag.live else agents.default().id
     # ...and which of its slots on the project, the first when the
     # hook does not say, as a session from before slots does not.
     slot = req.get("slot") if isinstance(req, dict) else 1
@@ -169,7 +169,7 @@ def verb(kind, req, me, uid, project):
         # said. No node to count on, or no limit, and every turn goes.
         # Another agent's session says working and waiting by its turns,
         # which is all it has to say it with.
-        if agent_state is not None and agent != "claude":
+        if agent_state is not None and (agents.get(agent) or agents.default()).state_from != "title":
             agent_state(project, uid, agent, "working" if kind == "turn" else "waiting", slot)
         # ...and which conversation it is in, with every prompt: one
         # resumed or begun since the last is the one it is in now.

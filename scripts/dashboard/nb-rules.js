@@ -181,7 +181,7 @@ function nbRulesView({$, nb, project}){
             <span class="btitle rlNameRO">${esc(r.name || "(unnamed)")}</span>
             <span class="rlkind ${cond(r) ? "cond" : ""}">${
               cond(r) ? "on its triggers" : "every session"}</span>${
-              r.by === "claude" ? `<span class="pill">a session's</span>` : ""}${
+              r.by === AGENT_SESSION_WORD ? `<span class="pill">a session's</span>` : ""}${
               (r.overlaps || []).length ? `<span class="pill warn">shares ground with a global rule</span>` : ""}
           </summary>
           <div class="body">${nb.ruleEditing.has(i) ? formBox({fields: [

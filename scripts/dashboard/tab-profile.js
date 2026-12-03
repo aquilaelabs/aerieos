@@ -194,7 +194,7 @@ function profileAgentsSection(){
   const rows = profile?.agent_signins || [];
   const on = rows.filter(r => agentOn(r.agent, r.node)).length;
   const lg = state?.signin || {};
-  const flow = lg.running ? rows.find(r => r.node === lg.node && r.agent === (lg.agent || "claude")) : null;
+  const flow = lg.running ? rows.find(r => r.node === lg.node && r.agent === agentOr(lg.agent).id) : null;
   const body = !rows.length
     ? `<div class="empty">No node your spaces work on has a coding agent with a sign-in of its own yet: the Library installs one on a node.</div>`
     : tblWrap(PF_AGENT_COLS, rows.map(r => {
@@ -512,7 +512,7 @@ async function openConversation(project, id){
   const j = await getJSON(`/api/transcript?project=${encodeURIComponent(project)}&id=${encodeURIComponent(id)}&as=turns&tz=${encodeURIComponent(tz)}`);
   if (j.error){ drawHTML(body, `<div class="notice bad">${esc(j.error)}</div>`); return; }
   // The agent the conversation is with: Claude, or the one it names.
-  const WHO = {you: "You", claude: j.agent_name || "Claude", system: "System"};
+  const WHO = {you: "You", [AGENT_SESSION_WORD]: j.agent_name || agentFirst()?.name || "", system: "System"};
   drawHTML(body, (j.turns || []).map(t => `<div class="cvturn ${esc(t.who)}">
       <div class="cvwho">${esc(WHO[t.who] || t.who)}${t.at ? ` · ${esc(t.at)}` : ""}</div>
       ${t.text ? `<div class="cvtext">${esc(t.text)}</div>` : ""}

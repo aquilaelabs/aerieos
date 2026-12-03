@@ -43,7 +43,7 @@ function wireProjectRows(root){
   root.querySelectorAll("[data-c]").forEach(b => b.onclick = e => openClaude(b.dataset.c, e));
   root.querySelectorAll("[data-s]").forEach(b => b.onclick = () => newShell(b.dataset.s));
   // Install opens the Library on the node at that agent's card, where it is installed.
-  root.querySelectorAll("[data-tcinst]").forEach(b => b.onclick = () => openLibraryOn(b.dataset.tcinst, b.dataset.agent || "claude"));
+  root.querySelectorAll("[data-tcinst]").forEach(b => b.onclick = () => openLibraryOn(b.dataset.tcinst, agentOr(b.dataset.agent).id));
   // The chain is the remote, whichever state the project is in: linking one
   // that has no remote, and for one that has, its Settings view's Repository
   // section, where its credentials and the way off it are

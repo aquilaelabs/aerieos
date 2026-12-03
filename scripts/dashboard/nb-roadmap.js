@@ -270,7 +270,7 @@ function nbRmStepRow(nb, r, idx, live){
   // names that agent.
   const tags = idx >= 0 ? (st.target ? `<span class="tag ver" title="this step is meant to ship in ${esc(st.target)}">for ${esc(st.target)}</span>` : "")
     : (r.target ? `<span class="tag ver" title="meant to ship in ${esc(r.target)}">for ${esc(r.target)}</span>` : "")
-    + (r.by === "claude" ? `<span class="tag who" title="${esc(agentAsker(r))} put this here">${esc(agentAsker(r).toLowerCase())}</span>` : "");
+    + (r.by === AGENT_SESSION_WORD ? `<span class="tag who" title="${esc(agentAsker(r))} put this here">${esc(agentAsker(r).toLowerCase())}</span>` : "");
   // In reorder mode the row's three controls are replaced rather than joined:
   // five buttons and a number do not fit a phone, and moving things about is
   // not something anybody does at the same time as sending them.
@@ -918,7 +918,7 @@ function nbRmDrawClash($, nb){
   // "you" in the log means a person, and the person reading this is one, but
   // not the one who made that write, or the words would have matched. So it
   // is named as the other window rather than as them.
-  const who = nb.clash.by === "claude" ? "a session" : "another window";
+  const who = nb.clash.by === AGENT_SESSION_WORD ? "a session" : "another window";
   const when = nb.clash.at ? " " + ago(nb.clash.at) : "";
   const theirs = String(nb.clash.current ?? "");
   const mine = op.action === "remove" ? "" : String(op.text || "");

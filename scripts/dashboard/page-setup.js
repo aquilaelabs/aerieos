@@ -128,7 +128,7 @@ function drawSetup(){
          <div class="fgrid setfields">${formField("setName", "Your name", `<input id="setName" type="text" autocomplete="name" placeholder="Ada Lovelace">`)}${
            formField("setEmail", "Your email", `<input id="setEmail" type="email" autocomplete="email" placeholder="ada@example.com">`)}</div>`,
       s.git ? "" : `<button type="button" class="primary" data-setgit disabled>Save</button>`)}
-    ${card(next++, "Claude Code on your node", !!s.claude, false, s.claude
+    ${card(next++, `${agentFirst()?.product || "A coding agent"} on your node`, !!s.claude, false, s.claude
       ? `<p>${esc(s.claude)} on ${nodeName}. A space's Start agent signs you in there the first time.</p>`
       : s.node
       ? `<p>What a Claude session on ${nodeName} runs. It installs as a job on the node, a minute or two.</p>`
@@ -235,9 +235,9 @@ function wireSetup(el, s){
   const cl = el.querySelector("[data-setclaude]");
   if (cl) cl.onclick = async () => {
     busy(cl, "Starting");
-    const j = await postJSON("/api/agents", {action: "install", agent: "claude", node: s.node.id});
+    const j = await postJSON("/api/agents", {action: "install", agent: agentFirst()?.id, node: s.node.id});
     if (j.error){ unbusy(cl, "Install"); return notify(j.error, true); }
-    notifyJob(j.job, `installing Claude Code on ${s.node.name}`);
+    notifyJob(j.job, `installing ${agentFirst()?.product || "the coding agent"} on ${s.node.name}`);
     // It turns to done when the node's census reports the version.
     busy(cl, "Installing");
   };

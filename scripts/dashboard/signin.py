@@ -124,11 +124,11 @@ class NodeFlow:
     the card does not know or care which of the two it is talking to.
     """
 
-    def __init__(self, nodes, node_id, job_id, name="", uid="", agent="claude"):
+    def __init__(self, nodes, node_id, job_id, name="", uid="", agent=""):
         self._nodes, self.node, self.job = nodes, node_id, job_id
         self.node_name = name
         self.uid = str(uid or "")          # whose sign-in it is: theirs to type into
-        self.agent = agent if flow_of(agent) else "claude"
+        self.agent = agent if flow_of(agent) else agents.default().id
         self.sent = False
 
     def _log(self):
@@ -186,7 +186,7 @@ class NodeFlow:
                 "on": self.node_name, "job": self.job, "error": why}
 
 
-def start_on_node(nodes, node_id, uid, name="", token="", agent="claude"):
+def start_on_node(nodes, node_id, uid, name="", token="", agent=""):
     """Begin a flow on a node for account `uid`: it replaces that account's
     own, if one was running, and waits a moment for the URL, so the button
     that is already waiting gets the link in its own answer."""
@@ -199,7 +199,7 @@ def start_on_node(nodes, node_id, uid, name="", token="", agent="claude"):
     # aerie login --flow speaks to the controller with. Without one the flow
     # ended and nobody was told, and the next check signed the node out
     # again as stale (16 Sep).
-    a = agents.get(agent) or agents.get("claude")
+    a = agents.get(agent) or agents.default()
     r = nodes.job_add("user:signin", {"node": node_id}, a.login_job,
                       {"uid": str(uid), "timeout": 900, "token": str(token or ""), "agent": a.id})
     if r.get("error"):
@@ -231,7 +231,7 @@ def resume():
         if not uid or not j["node"]:
             continue
         n = nodes.node(j["node"]) or {}
-        f = NodeFlow(nodes, j["node"], j["id"], n.get("name") or "", uid=uid, agent=str(j["spec"].get("agent") or "claude"))
+        f = NodeFlow(nodes, j["node"], j["id"], n.get("name") or "", uid=uid, agent=str(j["spec"].get("agent") or agents.default().id))
         with _lock:
             # The newest of an account's, as a new sign-in replaces its own.
             _flows[uid] = f
@@ -272,12 +272,12 @@ def running(uid):
 
 # ---- the row's verbs, one call each from the dashboard -------------------------
 
-def cannot(n, agent="claude"):
+def cannot(n, agent=""):
     """Why a sign-in or a sign-out cannot run on this node now, or "". A
     node that runs SESSIONS, which is the same test session_target makes:
     the agent is installed for the session account and the login lands in
     a home a session reads, and a node with no session half has neither."""
-    a = agents.get(agent) or agents.get("claude")
+    a = agents.get(agent) or agents.default()
     if not n or n.get("kind") != "agent":
         return f"which node? A {a.name} sign-in is made on one node, from its row on the Installed page"
     if n.get("state") != "online":
@@ -289,7 +289,7 @@ def cannot(n, agent="claude"):
     return ""
 
 
-def verb(action, node_id, uid, agent="claude"):
+def verb(action, node_id, uid, agent=""):
     """Start a sign-in for account `uid` to `agent` on the node named, or
     stop the one that is running, once server.py has said this person may
     and that the node is theirs to see. (payload, status)."""
@@ -303,7 +303,7 @@ def verb(action, node_id, uid, agent="claude"):
     return start_on_node(nodes, n["id"], uid, n["name"], token=tok, agent=agent) | {"signin": state(uid)}, 200
 
 
-def sign_out(node_id, uid, agent="claude"):
+def sign_out(node_id, uid, agent=""):
     """Sign account `uid` out of a coding agent on one node: `claude auth
     logout` there for Claude, `codex logout` for Codex, in that account's
     home, as a job. The credential is that machine's, so that machine is the
@@ -313,7 +313,7 @@ def sign_out(node_id, uid, agent="claude"):
     why = cannot(n, agent)
     if why:
         return {"error": why}, 400
-    a = agents.get(agent) or agents.get("claude")
+    a = agents.get(agent) or agents.default()
     r = nodes.job_add("user:signin", {"node": n["id"]}, a.logout_job,
                       {"uid": str(uid), "timeout": 120, "agent": a.id})
     if r.get("error"):

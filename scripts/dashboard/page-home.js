@@ -200,7 +200,7 @@ function homeStartHtml(){
   const steps = [
     canNodes ? ["Your first node", !!s.node, `<button type="button" data-hstart="node">Nodes page</button>`] : null,
     ["Your name and email", s.git, `<button type="button" data-hstart="git">Profile</button>`],
-    canNodes ? ["Claude Code on your node", !!s.claude, `<button type="button" data-hstart="claude"${s.node ? "" : " disabled"}>Library</button>`] : null,
+    canNodes ? [`${agentFirst()?.product || "A coding agent"} on your node`, !!s.claude, `<button type="button" data-hstart="agent"${s.node ? "" : " disabled"}>Library</button>`] : null,
     ["A first space", s.project, `<button type="button" data-hstart="project">New space</button>`],
     // What a move from an old system leaves for after it lands.
     state?.held?.held ? ["Start this machine: nothing runs until then", false, `<button type="button" data-hstart="machine">This controller</button>`] : null,
@@ -275,7 +275,7 @@ function renderHomeInto(i){
     const k = b.dataset.hstart, s = setupSteps();
     if (k === "node") railGo("machines");
     else if (k === "git") openProfileTab();
-    else if (k === "claude" && s.node) openNodeClaude(s.node.id);
+    else if (k === "agent" && s.node) openNodeClaude(s.node.id);
     else if (k === "project") openNewProject();
     else if (k === "machine") openMachineTab();
     else if (k === "ownnode") openDockerOn(ownMachine()?.id || "");

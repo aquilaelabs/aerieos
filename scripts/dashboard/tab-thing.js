@@ -45,7 +45,7 @@ const THING_SECTS = {
     ["about", "What it is", r => instAboutLines(r)],
     ["signin", "Your sign-in", r => {
       const n = (nodesList || []).find(x => x.id === instNode), a = agentById(r.agent);
-      return n && (r.installed || r.agent === "claude") && a?.provider ? signinBlock(n, r.agent) : "";
+      return n && (r.installed || r.agent === agentFirst()?.id) && a?.provider ? signinBlock(n, r.agent) : "";
     }],
     ["yours", "Yours", r => { const a = agentById(r.agent); return r.installed && a ? agExtras(a) : ""; }],
   ],

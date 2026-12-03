@@ -54,7 +54,7 @@ function convRows(project, rows, theirs = false, editing = ""){
           r.shared ? ` <span class="pill">visible to every session</span>` : ""}</div>
         ${r.first ? `<div class="dim first">${esc(r.first)}</div>` : ""}
         ${r.note ? `<div class="sub cvnote">${esc(r.note)}</div>` : ""}</div>
-      <div class="acts actbar">${theirs ? "" : `<button type="button" data-cvresume="${esc(r.id)}" data-cvat="${esc(String(r.at))}" data-cvagent="${esc(r.agent || "claude")}">Resume</button>`}<button type="button" data-cvread="${esc(r.id)}">Read</button>${
+      <div class="acts actbar">${theirs ? "" : `<button type="button" data-cvresume="${esc(r.id)}" data-cvat="${esc(String(r.at))}" data-cvagent="${esc(agentOr(r.agent).id)}">Resume</button>`}<button type="button" data-cvread="${esc(r.id)}">Read</button>${
         theirs ? "" : `<button type="button" data-cvedit="${esc(r.id)}" title="its label, its note, and whether a copy is kept">Edit</button>`}<a class="btn" href="/api/transcript?project=${encodeURIComponent(project)}&id=${encodeURIComponent(r.id)}&tz=${encodeURIComponent(tz)}" download>Download</a>${
         theirs ? "" : actMore([
           `<button type="button" data-cvshare="${esc(r.id)}" data-on="${r.shared ? "" : "1"}">${r.shared ? "Make private" : "Make visible"}</button>`,

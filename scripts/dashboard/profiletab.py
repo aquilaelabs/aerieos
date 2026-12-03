@@ -71,7 +71,9 @@ def agent_signins(uid, scope):
                         "provider": a.provider or "", "version": here,
                         "email": (had or {}).get("email", ""), "plan": (had or {}).get("plan", ""),
                         "cannot": signin_cannot(n, a.id) if signin_cannot else ""})
-    out.sort(key=lambda r: (r["node_name"].lower(), r["agent"] != "claude", r["agent_name"].lower()))
+    # A node's rows in the table's order of agents, its first first.
+    order = {a.id: i for i, a in enumerate(agent_rows() if agent_rows else ())}
+    out.sort(key=lambda r: (r["node_name"].lower(), order.get(r["agent"], len(order)), r["agent_name"].lower()))
     return out
 
 

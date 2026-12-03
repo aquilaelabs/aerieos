@@ -137,7 +137,7 @@ function consoleBar(t){
   if (mayShell() || !isClaude(t)) return "";
   const s = sessionOf(t.arg);
   // By the name of the agent the session is: a Gemini tab's said Claude.
-  const who = agentOfSession(tmuxBase(s))?.agent.name || "Claude";
+  const who = agentOfSession(tmuxBase(s))?.agent.name || agentFirst()?.name || "";
   return `<div class="consbar" data-sess="${esc(s)}">
     <input class="consin" placeholder="message ${esc(who)}, then Enter" data-ph-short="message"
       aria-label="message ${esc(who)}" autocomplete="off" spellcheck="false">

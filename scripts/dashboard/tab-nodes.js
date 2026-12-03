@@ -45,7 +45,7 @@ const nodesUpdating = {};
 
 // `nid`, when given, is the node to show, and `what` the part of it the
 // caller is about: "agent" for the head bar where Update agent is, or a
-// section's id ("claude"), opened. A bell row about a node goes straight
+// section's id, opened. A bell row about a node goes straight
 // to that node's control, not to whichever node the tab was on.
 let nodesReveal = null;
 function openNodesTab(nid, what){

@@ -114,7 +114,7 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
        `Finish lands on Home, where Getting started keeps what is left ${where} (${card ? card.count + ': ' + card.rows.join('; ') : 'all four done'})`);
     if (card){
       // The coding agent's step sends a person where agents are managed.
-      const step = await page.$eval('.doc.on .hstart', c => c.querySelector('[data-hstart="claude"]')?.textContent || '');
+      const step = await page.$eval('.doc.on .hstart', c => c.querySelector('[data-hstart="agent"]')?.textContent || '');
       ok(step === '' || step === 'Library', `...its coding agent step opens the Library, where agents are installed (${step || 'done'})`);
       await page.click('.doc.on .hstart [data-hstart="hide"]');
       await page.waitForFunction(() => !document.querySelector('.doc.on .hstart'), null, { timeout: 10000 });

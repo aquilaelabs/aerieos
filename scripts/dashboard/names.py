@@ -31,7 +31,7 @@ def claude_session(project):
     """The tmux session a project's Claude conversation runs in, before the
     account prefix a node puts in front of it: the agent table's name for
     it."""
-    return agents.session_name("claude", project)
+    return agents.session_name("", project)
 
 
 def agent_session(agent_id, project, slot=1):

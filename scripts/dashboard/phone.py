@@ -31,6 +31,7 @@ one that can disconnect it, and the only one asked when a session wants to
 touch it: a request from a session goes to the owner's bell and Phone page and
 nobody else's. Everybody else sees the connection and cannot drive it.
 """
+import agents
 import hashlib
 import json
 import ipaddress
@@ -853,7 +854,7 @@ def requests_ended(uid, admin=False):
         return [_req_public(r) for r in sorted(ended, key=lambda r: -int(r.get("ended") or r["at"]))]
 
 
-def ask(why, argv, nid, node_name, project, by="claude", asker="", asker_uid=""):
+def ask(why, argv, nid, node_name, project, by=agents.SESSION_WORD, asker="", asker_uid=""):
     """A session asking to reach the phone on its project's node. The
     request goes to whoever connected that phone, the asker when it is
     their own. `asker` names the account whose session asks, for the row.
@@ -1061,7 +1062,7 @@ def _owner_ask(kind, why, hint, project, cmd, to_uid, to_name, asker_name="", ex
         cmd = cmd()
         if isinstance(cmd, dict):
             return cmd
-    return _queue(kind, why, cmd, "", "", project, "claude", to_uid, to_name, asker_name,
+    return _queue(kind, why, cmd, "", "", project, agents.SESSION_WORD, to_uid, to_name, asker_name,
                   extra=extra() if callable(extra) else extra)
 
 
@@ -1076,12 +1077,12 @@ def ask_push(project, cwd, args, findings, asker_uid="", asker_name="", asker_ad
     why = pushscan.summary(findings)
     to = asker_uid or "admins"
     to_name = f"{asker_name or 'you'} (your own account)" if asker_uid else "the administrators"
-    return _queue("push", why, ["git", "push", *[str(a) for a in args]], "", "", project, "claude", to, to_name,
+    return _queue("push", why, ["git", "push", *[str(a) for a in args]], "", "", project, agents.SESSION_WORD, to, to_name,
                   asker_name, extra={"cwd": str(cwd), "args": [str(a) for a in args],
                                      "findings": findings, "detail": pushscan.block(findings)})
 
 
-def ask_root(why, argv, nid, node_name, project, sandbox, by="claude",
+def ask_root(why, argv, nid, node_name, project, sandbox, by=agents.SESSION_WORD,
              asker_uid="", asker_name="", asker_admin=False, locked=""):
     """A session asking for ONE command as root on its project's node.
     Not sudo, which would be every command from then on
@@ -1307,7 +1308,7 @@ def ask_rebuild(why, project, instance, name, asker_uid="", asker_name="",
            else ["devapp", "remove", name] if remove
            else ["devapp", "env", "set", name] if env is not None
            else ["devapp", "rebuild", name])
-    return _queue("rebuild", why, cmd, node, "", project, "claude", to, to_name, asker_name,
+    return _queue("rebuild", why, cmd, node, "", project, agents.SESSION_WORD, to, to_name, asker_name,
                   extra={"instance": str(instance or ""), "create": bool(create), "remove": bool(remove),
                          "env": None if env is None else str(env),
                          "target": str(target or ""), "ctl": str(ctl or ""),
@@ -1341,7 +1342,7 @@ def ask_container(why, name, compose, env, nid, node_name, project, for_project=
                          "under 64kB and an env file under 16kB"}
     where = node_name or nid or "the default node"
     return _queue("container", why, ["container", "create", name, "on", where],
-                  nid, node_name, project, "claude", "admins", "the administrators",
+                  nid, node_name, project, agents.SESSION_WORD, "admins", "the administrators",
                   asker_name,
                   extra={"name": name, "compose": compose, "env": str(env or ""),
                          "for": str(for_project or "")})
@@ -1393,7 +1394,7 @@ def ask_vm(why, project, req, asker_name=""):
     if keep.get("autostart") is True and action == "new":
         shown.append("--autostart")
     return _queue("vm", why, [a for a in shown if a], str(req.get("node") or ""), str(req.get("node") or ""), project,
-                  "claude", "admins", "the administrators", asker_name, extra={"vm": keep})
+                  agents.SESSION_WORD, "admins", "the administrators", asker_name, extra={"vm": keep})
 
 
 def ask_pack(why, project, held, asker_name=""):
@@ -1412,7 +1413,7 @@ def ask_pack(why, project, held, asker_name=""):
     keep = {k: held.get(k) for k in ("name", "url", "commit", "sha256", "path", "tier", "format", "framework", "toolchain") if k in held}
     return _queue("pack", why, ["tool", "install", str(held.get("name") or "")],
                   str(held.get("node") or ""), str(held.get("node_name") or ""), project,
-                  "claude", "admins", "the administrators", asker_name, extra={"pack": keep})
+                  agents.SESSION_WORD, "admins", "the administrators", asker_name, extra={"pack": keep})
 
 
 def ask_schedule(why, project, held, to_uid, to_name, asker_name=""):
@@ -1432,7 +1433,7 @@ def ask_schedule(why, project, held, to_uid, to_name, asker_name=""):
     cmd = ["schedule", "add", str(held.get("name") or ""), f'"{held.get("cron") or ""}"', "--", str(does.get("action") or ""),
            *[str(x) for x in held.get("args") or []]]
     return _queue("schedule", why, cmd, str(held.get("node") or ""), str(held.get("node_name") or ""), project,
-                  "claude", to_uid, to_name, asker_name, extra={"sched": dict(held)})
+                  agents.SESSION_WORD, to_uid, to_name, asker_name, extra={"sched": dict(held)})
 
 
 def _find(rid):

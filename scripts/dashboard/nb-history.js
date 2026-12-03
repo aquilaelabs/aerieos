@@ -53,9 +53,9 @@ function nbHistoryView({$, nb, project}){
   };
   // Who did it, in one word or name: a person is "you" when it is this
   // account and their name when it is another's, and a session is
-  // "claude", with its account's name when that is not this one's. "you ·
+  // the session's word, with its account's name when that is not this one's. "you ·
   // stencil" said a person twice.
-  const whoSays = e => e.by === "claude"
+  const whoSays = e => e.by === AGENT_SESSION_WORD
     ? `${agentAsker(e).toLowerCase()}${e.who && e.who !== state?.me ? ` · ${e.who}` : ""}`
     : e.who && e.who !== state?.me ? e.who : (e.by || "");
   const idLink = id => `<a href="#" class="hid" data-hid="${esc(id)}" title="open ${esc(id)}">${esc(id)}</a>`;

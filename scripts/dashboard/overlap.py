@@ -131,7 +131,8 @@ def key(uid, agent="", slot=1):
     always was. A slot past the first adds its number after a #:
     one person's two Claude sessions are two sessions too."""
     agent = str(agent or "")
-    k = str(uid) if agent in ("", "claude") else f"{uid}/{agent}"
+    import agents
+    k = str(uid) if agent in ("", agents.default().id) else f"{uid}/{agent}"
     return k + (f"#{slot}" if str(slot).isdigit() and int(slot) > 1 else "")
 
 
@@ -150,7 +151,7 @@ def said(k, names=None):
         if here not in sys.path:
             sys.path.insert(0, here)
         import agents
-        a = agents.get(agent or "claude")
+        a = agents.get(agent) or agents.default()
         product = a.product if a else product
     except ImportError:
         pass

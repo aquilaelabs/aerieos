@@ -11,7 +11,9 @@ the latest for the page.
 import agentcode
 import agents
 
-JOB = agents.get("claude").update_job      # "claude-update", from the agent table
+# The table's first agent, which this module is about, and its update job.
+FIRST = agents.default().id
+JOB = agents.default().update_job
 
 
 def _agent_nodes():
@@ -23,9 +25,9 @@ def _agent_nodes():
 def rows():
     out = {}
     for n in _agent_nodes():
-        out[n["id"]] = {"name": n["name"], "installed": agentcode.installed(n, "claude"),
-                        "behind": agentcode.behind(n, "claude"),
-                        "updating": agentcode.updating(n["id"], "claude"), "live": bool(n.get("live"))}
+        out[n["id"]] = {"name": n["name"], "installed": agentcode.installed(n, FIRST),
+                        "behind": agentcode.behind(n, FIRST),
+                        "updating": agentcode.updating(n["id"], FIRST), "live": bool(n.get("live"))}
     return out
 
 
@@ -33,8 +35,8 @@ def payload():
     """What the Nodes page reads: the version an install brings now (the
     one its recipe pins, else the latest known), when the latest was asked,
     and each agent node's own version against it."""
-    cur = agentcode.latest("claude")
-    return {"latest": agentcode.offered("claude"), "checked": cur["at"], "error": cur["error"],
+    cur = agentcode.latest(FIRST)
+    return {"latest": agentcode.offered(FIRST), "checked": cur["at"], "error": cur["error"],
             "checking": cur["checking"], "nodes": rows()}
 
 
@@ -50,7 +52,7 @@ def holds(reap=False):
     sessions every second on it; agentcode.remove ends them itself."""
     out = {}
     for n in _agent_nodes():
-        if agentcode.updating(n["id"], "claude"):
+        if agentcode.updating(n["id"], FIRST):
             out[n["id"]] = (f"Claude Code is updating on {n['name']}: its Claude sessions were ended for "
                             "it, and start again from the space rows when it is done")
         elif missing(n) and not reap:
@@ -67,4 +69,4 @@ def missing(n):
     """True when a node runs a session account and has measured no Claude
     Code for it: a session there has nothing to run."""
     se = (n.get("reported") or {}).get("session") or {}
-    return bool(se.get("up")) and not agentcode.installed(n, "claude")
+    return bool(se.get("up")) and not agentcode.installed(n, FIRST)

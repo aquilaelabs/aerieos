@@ -1087,7 +1087,7 @@ def attention(project_nodes):
                  if r["status"] == "update" and name in labels and name not in running and name not in pack_agents()]
         if tools:
             # (sessions and projects: Claude's there, as a reader from before reads them)
-            live = agent_running(n["id"], project_nodes, "claude")
+            live = agent_running(n["id"], project_nodes, agents.default().id)
             out.append({"kind": "toolchain", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out
@@ -1131,7 +1131,7 @@ def agent_attention(project_nodes):
                     tools.append({"name": name, "label": packed[name], "from": r["installed"], "to": r["latest"],
                                   "sessions": len(ends), "projects": sorted(set(ends))})
         if tools:
-            live = agent_running(n["id"], project_nodes, "claude")
+            live = agent_running(n["id"], project_nodes, agents.default().id)
             out.append({"kind": "agents", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out

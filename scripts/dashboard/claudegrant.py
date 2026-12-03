@@ -46,25 +46,26 @@ MARK = ".bb-grant.json"
 MAX_NODES = 64
 
 
-def _path(home, agent="claude"):
-    """Claude's record where it always was; another agent's beside it, in
+def _path(home, agent=""):
+    """The table's first agent's record where it always was (and the one a
+    caller that names no agent means); another agent's beside it, in
     the account's own .claude. Not under .config: on the controller that is
     one of the box's shared dotfiles (BB_SHARED_DOTFILES), so every account
     read and wrote one file, and a node's report that a second account had
     no Codex login took the first one's away."""
-    if agent == "claude":
+    if agent in ("", agents.default().id):
         return Path(home) / ".claude" / MARK
     return Path(home) / ".claude" / f".bb-grant-{agent}.json"
 
 
-def sealed_on(tokseal, uid, agent="claude"):
+def sealed_on(tokseal, uid, agent=""):
     """Whether a node's census (its reported tokseal) holds this account's
     sealed sign-in to `agent`. Such a seal is a sign-in there, which the
     next terminal opens again, whatever a check that could not see it
     said; only a sign-out takes it away."""
     sealed = (tokseal or {}).get("sealed") if isinstance(tokseal, dict) else None
     mine = sealed.get(str(uid or "")) if isinstance(sealed, dict) else None
-    return bool(uid) and isinstance(mine, dict) and isinstance(mine.get(agent), dict)
+    return bool(uid) and isinstance(mine, dict) and isinstance(mine.get(agent or agents.default().id), dict)
 
 
 def rev(home):
@@ -80,7 +81,7 @@ def rev(home):
         return 0
 
 
-def _read(home, agent="claude"):
+def _read(home, agent=""):
     try:
         d = json.loads(_path(home, agent).read_text())
         return d if isinstance(d, dict) else {}
@@ -88,7 +89,7 @@ def _read(home, agent="claude"):
         return {}
 
 
-def _write(home, d, agent="claude"):
+def _write(home, d, agent=""):
     p = _path(home, agent)
     p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".new")
@@ -97,7 +98,7 @@ def _write(home, d, agent="claude"):
     os.replace(tmp, p)
 
 
-def nodes_of(home, agent="claude"):
+def nodes_of(home, agent=""):
     """{node id: {email, plan, at}}: every node that reports this account
     signed in, which is what the node rows and the project rows draw."""
     if not home:
@@ -113,13 +114,13 @@ def nodes_of(home, agent="claude"):
             if isinstance(v, dict) and v.get("email")}
 
 
-def on(home, node_id, agent="claude"):
+def on(home, node_id, agent=""):
     """What this account is signed in as on one node: {email, plan, at}, or
     {} when that node reports no login of theirs."""
     return nodes_of(home, agent).get(str(node_id or ""), {})
 
 
-def report(home, node_id, email, plan="", signed_in=True, agent="claude"):
+def report(home, node_id, email, plan="", signed_in=True, agent=""):
     """A node saying what this account is signed in as there, or that it is
     not. {ok, plan} or {error}. An empty plan leaves a stored one be, and
     the answer carries what is stored: the plan is asked of Claude Code only

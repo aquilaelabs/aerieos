@@ -2575,10 +2575,9 @@ def _c_session(c, out):
             # closed. Said in aerie diag; no gate reads it since the synced
             # copy is the node's own directory.
             "writable": None if "writable" not in se else bool(se.get("writable")),
-            "claude": str(se.get("claude") or "")[:40],
-            # ...and each other coding agent's version as it printed it,
-            # under the agent table's census key.
-            **{a.reported: str(se.get(a.reported) or "")[:40] for a in agents.installable() if a.id != "claude"},
+            # Each coding agent's version as it printed it, under the agent
+            # table's census key.
+            **{a.reported: str(se.get(a.reported) or "")[:40] for a in agents.installable()},
             "bundle": str(se.get("bundle") or "")[:80],
             # The agent's own sentence for a half that is down (no session
             # account, no bb-tty in the bundle), which the row's dead button
