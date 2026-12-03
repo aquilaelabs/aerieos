@@ -2811,6 +2811,13 @@ function dmMatch(r){
 // Which space's group the chips narrow the list to, for the page's life
 // ("" is All, "none" the containers of no space): a view, never saved.
 let dmChip = "";
+// ...and the one chip that is no space's: the containers with an update
+// due, as the Library's Updates chip narrows to what has one. Its key is
+// one no space's folder can have.
+const DM_UPDATES = "~updates";
+// Whether an instance has an update due: a newer image for one of its
+// containers, or a newer nginx for the machine's own.
+const dmDue = d => !!((d.images_behind || []).length || d.nginx_to);
 
 // The space a row's owner is in: a container belongs to a
 // repository, and a space of several holds all their containers in
@@ -2842,8 +2849,9 @@ function dmOwnerSaid(o){
 // `on` is the node these are on, {id, name}, where a space's containers are
 // drawn a node at a time (the notebook's Docker view): its card is marked
 // with the node, and its heading says which when a name is given. `only`
-// narrows to one group: a chip's space, "none", or a repository's own
-// containers by its name (the notebook's).
+// narrows to one group: a chip's space, "none", the ones with an update due
+// (DM_UPDATES), or a repository's own containers by its name (the
+// notebook's).
 function dmGroupsHtml(ins, cs, job, blind, only = "", on = null){
   // A space's heading wears its own color when it has one; `null` is
   // the No space heading, which wears none.
@@ -2851,7 +2859,7 @@ function dmGroupsHtml(ins, cs, job, blind, only = "", on = null){
     tone ? ` data-style="--gc:${tone}"` : ""}><b>${esc(t)}</b>${
     sub ? `<span class="dim">${esc(sub)}</span>` : ""}</div>`;
   const byName = (a, b) => a.localeCompare(b, undefined, {sensitivity: "base"});
-  const kept = r => !only || (only === "none" ? !r.owner : dmKeyOf(r) === only || r.owner === only);
+  const kept = r => !only || (only === DM_UPDATES ? dmDue(r) : only === "none" ? !r.owner : dmKeyOf(r) === only || r.owner === only);
   ins = ins.filter(kept); cs = cs.filter(kept);
   // A deleted repository's containers keep its name until it is restored
   // from the trash, or they are moved or given to another space (8 Oct).
@@ -2890,8 +2898,10 @@ function dmGroupsHtml(ins, cs, job, blind, only = "", on = null){
     + (loose ? card(head("No space", "no session sees these", null) + group("")) : "");
 }
 
-// The groups the chips offer: each space with containers here, by its
-// name, with how many, and "No space" for the loose ones.
+// The groups the chips offer: Updates first where any container has one
+// due (first after All, as on the Library), then each space with
+// containers here, by its name, with how many, and "No space" for the
+// loose ones.
 function dmChipGroups(ins, cs){
   const all = [...ins, ...cs];
   const byName = (a, b) => a.localeCompare(b, undefined, {sensitivity: "base"});
@@ -2901,8 +2911,12 @@ function dmChipGroups(ins, cs){
   const groups = keys.map(k => ({key: k, label: label(k), count: all.filter(r => dmKeyOf(r) === k).length}))
     .sort((a, b) => byName(a.label, b.label));
   const loose = all.filter(r => !r.owner).length;
-  return loose ? [...groups, {key: "none", label: "No space", count: loose}] : groups;
+  const due = ins.filter(dmDue).length;
+  return [...(due ? [{key: DM_UPDATES, label: "Updates", count: due}] : []), ...groups,
+          ...(loose ? [{key: "none", label: "No space", count: loose}] : [])];
 }
+// The chips that are a space's (or no space's): what the tiles count.
+const dmSpaceChips = chips => chips.filter(g => g.key !== "none" && g.key !== DM_UPDATES);
 
 // A container AerieOS did not start: what the daemon says about it,
 // started, stopped and restarted by name, and put under a project on its row.
@@ -3400,14 +3414,15 @@ function renderDockerInto(i){
   // answered, so nothing is counted.
   const allIns = dockerList.instances || [], allCs = dockerList.containers || [];
   const running = allIns.filter(d => d.running).length;
-  const behind = allIns.filter(d => (d.images_behind || []).length || d.nginx_to).length;
+  const behind = allIns.filter(dmDue).length;
   const notOurs = allCs.filter(c => !c.ours).length;
   const tiles = blind || !(allIns.length || allCs.length) ? "" : dmHead({running, all: allIns.length, behind,
-    checked: !!dockerList?.images_at, images_at: dockerList?.images_at || 0, projects: chips.filter(g => g.key !== "none").length, notOurs});
+    checked: !!dockerList?.images_at, images_at: dockerList?.images_at || 0, projects: dmSpaceChips(chips).length, notOurs});
   const html = `<div class="doctab dmtab${slow || dockerList?.stale ? " dmstale" : ""}">${picker}${tiles}${
     // The page's own boxes under the tiles and the chips, never between
     // them: what every page has comes first.
-    chipBar(chips, dmChip, "data-dmchip")}${status}${askRows}${dmOldApps()}${note
+    // All counts the whole list, which Updates narrows and adds nothing to.
+    chipBar(chips, dmChip, "data-dmchip", allIns.length + allCs.length)}${status}${askRows}${dmOldApps()}${note
       ? `<div class="field"><div class="notice warn dmnote">${esc(note)}</div></div>` : srcLine}${
     // Blind, the list is what is on record here rather than what is on the
     // daemon, and "nothing on this daemon yet" would be a claim about a

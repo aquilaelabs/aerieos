@@ -3590,6 +3590,33 @@ await section("a registry image that moved", async () => {
      'Check for updates finds a registry image the registry has moved: the row says which, with Update');
   ok(!(await page.$('.dmtab .row[data-inst^="ep.silon|"] [data-dm="update"]')),
      '...and a container built from code is not offered it: Rebuild is what moves that');
+  // The chips gain Updates, first after All as on the Library, with how
+  // many have one due; pressed, the list is those and no others, and All
+  // still counts the whole list.
+  const UPD = '.dmtab .chips .chip[data-dmchip="~updates"]';
+  await page.waitForSelector(UPD, { timeout: 10000 });
+  const chipsNow = await page.$$eval('.dmtab .chips .chip', cs => cs.map(c => [c.dataset.dmchip, c.textContent.replace(/\s+/g, ' ').trim()]));
+  const whole = await page.evaluate(() => (dockerList.instances || []).length + (dockerList.containers || []).length);
+  const due = await page.evaluate(() => (dockerList.instances || []).filter(d => (d.images_behind || []).length || d.nginx_to).length);
+  ok(chipsNow[0][0] === '' && chipsNow[1][0] === '~updates' && chipsNow[1][1] === `Updates${due}` && chipsNow[0][1] === `All${whole}` && due >= 1,
+     `with an update due the chips offer Updates first after All, with how many, and All still counts every container (${chipsNow.slice(0, 3).map(c => c[1]).join(' | ')})`);
+  const tile = await page.$eval('.dmtab', t => [...t.querySelectorAll('.pgline, .tiles')].map(e => e.textContent.replace(/\s+/g, ' ')).join(' '));
+  ok(new RegExp(`${due}\\s*updates? due`).test(tile), `...the same count the page's line says is due (${(tile.match(/\d+\s*updates? due/) || [''])[0]})`);
+  await page.click(UPD);
+  await page.waitForFunction(() => document.querySelector('.dmtab .chip.on')?.dataset.dmchip === '~updates', null, { timeout: 5000 });
+  await faded(page);
+  const narrowed = await page.evaluate(() => ({
+    rows: [...document.querySelectorAll('.dmtab .row[data-inst]')].filter(r => !r.closest('.fghost')).map(r => r.dataset.inst),
+    others: [...document.querySelectorAll('.dmtab .row[data-ctr], .dmtab .dmother')].filter(r => !r.closest('.fghost')).length,
+    withUpdate: [...document.querySelectorAll('.dmtab .row[data-inst]')].filter(r => !r.closest('.fghost') && r.querySelector('[data-dm="update"]')).length }));
+  ok(narrowed.rows.includes('radarr|main') && narrowed.rows.length === due && narrowed.withUpdate === due && narrowed.others === 0,
+     `Updates narrows the list to the containers with one due, each with its Update, and nothing else (${JSON.stringify(narrowed)})`);
+  await page.click('.dmtab .chips .chip[data-dmchip=""]');
+  await page.waitForFunction(() => document.querySelector('.dmtab .chip.on')?.dataset.dmchip === '', null, { timeout: 5000 });
+  // Back on Updates for the update itself: the last one installed takes the chip with it, and the list is whole again.
+  await page.click(UPD);
+  await page.waitForFunction(() => document.querySelector('.dmtab .chip.on')?.dataset.dmchip === '~updates', null, { timeout: 5000 });
+  await faded(page);
   await page.evaluate(() => refresh());
   await page.click('#bBell');
   await page.waitForSelector('#bellPanel [data-bdocker]', { timeout: 15000 });
@@ -3604,6 +3631,12 @@ await section("a registry image that moved", async () => {
   const updlg = page.dialogs.slice(asked).join(' | ');
   ok(/^To lscr\.io\/linuxserver\/radarr:latest/.test(updlg) && /It is down while its newer image is pulled and it is started again\./.test(updlg),
      `Update opens the dialog every update opens, saying what is pulled and that it is down meanwhile (${updlg.slice(0, 160)})`);
+  if (due === 1){
+    const after = await page.evaluate(() => ({ chip: !!document.querySelector('.dmtab .chips .chip[data-dmchip="~updates"]'),
+      on: document.querySelector('.dmtab .chip.on')?.dataset.dmchip ?? null, groups: document.querySelectorAll('.dmtab .dmgroup').length }));
+    ok(!after.chip && (after.on === '' || after.on === null) && after.groups >= 1,
+       `the last update installed takes the Updates chip with it, and the list is whole again (${JSON.stringify(after)})`);
+  }
   const said = dockerLog().slice(before);
   ok(/compose .*pull --ignore-buildable/.test(said) && /compose .* up -d/.test(said),
      `Update pulls the registry images and starts it again, and the row stops saying it is behind (${said.split('\n').filter(l => /pull|up -d/.test(l)).length} lines)`);

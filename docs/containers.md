@@ -35,7 +35,8 @@ devapp new`, under the space's **Run its container** setting.
 containers run of how many are here, how many have an update due, how many
 spaces they belong to, and how many on the daemon nobody here started; a
 row of chips narrows the list to one space (All puts it back, and nothing
-is saved). A container's row is its name and a state pill with a dot of its
+is saved), and while any container has an update due an **Updates** chip,
+first after All, narrows it to those. A container's row is its name and a state pill with a dot of its
 color, a facts grid (image, ports, containers, what it was built from, its
 compose file), its notices, its settings with one Apply, then its action
 bar. A published port is a link to where it answers, and a port nginx

@@ -1123,6 +1123,8 @@ Applies to: scripts/dashboard/page-docs.js, scripts/dashboard/tab-*.js, scripts/
 
 **A long list is narrowed by chips, not by a second list (R216).** Where a list is grouped (containers and VMs by space, jobs by node, toolchains by kind) a row of `.chip` buttons under the bar narrows it: All first with the whole count, then one chip per group with its count in a small pill, the one in force wearing `.on` in the accent. One chip at a time; All puts everything back; a chip for an empty group is not drawn. Chips are a view, never a setting: nothing is saved, and the list is whole again on the next open. Where a list is narrowed more than one way (a state and a release, R109), every group shares one band (`.lfilter`), side by side and wrapping group by group where the width runs out, never a row per group; a group scrolls sideways on a phone rather than wrapping into a block. Containers and VMs are grouped by the space their repository is in, never by the repository (the operator, 24 Nov): a space of several repositories is one group and one chip, each row naming its repository beside the space.
 
+ A list whose rows can have an update due also offers **Updates** as a chip in that same row, first after All (after Installed on the Library), with how many have one; pressed it shows those alone, All still counts the whole list, and the chip is not drawn while none is due, so the last update installed takes it away and the list is whole again. The Library and the Containers page do; it is a state every row can be in, never a second row of chips (the operator, 3 Dec).
+
 ### pages-of-settings
 
 Applies to: settings, profile, roles, users
