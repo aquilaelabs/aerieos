@@ -14,7 +14,9 @@
         "install": "Its vendor's installer, held to its sha256 and run from the file: it has no version in its address, so the day its vendor edits it an install is refused until the pin moves. It is handed no version: the one asked for is read from the versions folder it leaves (fresh).",
         "model_from": "Its models and efforts are the space's own dialog's, kept as each account's for the space and read by the launcher when a session starts, so none rides the terminal's argument.",
         "state_from": "Working and waiting are read from the title its program sets on its pane (a spinner before the task), and asking from its permission hook; every other agent's are what its hooks last said.",
-        "hooks": "Its hooks are written into its settings (shape settings: groups with a matcher, the steps themselves in the file). Checked as each release's hooks were read."
+        "hooks": "Its hooks are written into its settings (shape settings: groups with a matcher, the steps themselves in the file). Checked as each release's hooks were read.",
+        "launch": "Its model and effort are the space's own (model_from space): read at exec from the account's kept pick, held to its lists, each after its flag. A respawn resumes the newest conversation kept for the tree.",
+        "models": "The families the space's own dialog offers (prefs.py reads its choices from here)."
       },
       "id": "claude",
       "name": "Claude",
@@ -96,14 +98,45 @@
         "log": {
           "from": "payload"
         }
-      }
+      },
+      "launch": {
+        "model_args": [
+          "--model",
+          "{model}"
+        ],
+        "effort_args": [
+          "--effort",
+          "{effort}"
+        ],
+        "respawn": {
+          "newest": "",
+          "flag": "--resume"
+        },
+        "first_prompt": {
+          "how": "after-dashdash"
+        }
+      },
+      "models": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "fable"
+      ],
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
     },
     {
       "//": {
         "signin": "A device login (0.164.0): a link, a one-time code under it, the program ending itself once the person has entered the code on OpenAI's page; who is signed in is the address its id token names, or that it is an API key.",
         "install": "Its vendor's installer as each release carries it, held to the sha256 GitHub states for it: it lays a package out under ~/.codex with links into it, which no step here could stand in for, and downloads that package by itself.",
         "models": "Read off Codex CLI 0.163.0's `codex debug models` on 22 Oct.",
-        "hooks": "Codex CLI 0.163.0's hooks, read on 22 Oct: Claude's names, a file of its own."
+        "hooks": "Codex CLI 0.163.0's hooks, read on 22 Oct: Claude's names, a file of its own.",
+        "launch": "Its effort is a config word. own_server: a session's Codex is its own, never a server another account's shares (the flag, where its help names it). hook_trust: it trusts a hook by its hash once a person has reviewed it; AerieOS's own are trusted for the launch by the hashes it reports (the script, handed its home and the folder), and only where it cannot say is its bypass flag used. The briefing is developer instructions, a JSON string TOML reads as its own, added to its own and never written into the tree. resume --last keeps to the working directory."
       },
       "id": "codex",
       "name": "ChatGPT",
@@ -194,6 +227,38 @@
         "log": {
           "from": "payload"
         }
+      },
+      "launch": {
+        "model_args": [
+          "-m",
+          "{model}"
+        ],
+        "effort_args": [
+          "-c",
+          "model_reasoning_effort=\"{effort}\""
+        ],
+        "briefing": {
+          "how": "arg-json",
+          "args": [
+            "-c",
+            "developer_instructions={json}"
+          ]
+        },
+        "respawn": [
+          "resume",
+          "--last"
+        ],
+        "first_prompt": {
+          "how": "after-dashdash"
+        },
+        "own_server": "--no-daemon",
+        "hook_trust": {
+          "script": "bb-codex-trust",
+          "home_env": "CODEX_HOME",
+          "home": ".codex",
+          "arg": "-c",
+          "bypass": "--dangerously-bypass-hook-trust"
+        }
       }
     },
     {
@@ -202,7 +267,8 @@
         "signin": "A device login (1.0.102). With no keyring on the machine it asks, once GitHub has the code, whether to keep its token in its config file: answered yes, the file being the account's own. It has no sign-out of its own outside a session, so the logins its config remembers are forgotten from it, and the token with them where it was kept there.",
         "install": "The program itself, pinned: its release's tarball for each platform, held to the sha256 GitHub states and unpacked into ~/.local/bin, which is all its vendor's installer does with it.",
         "models": "Read off Copilot CLI 1.0.102's `copilot help config` on 22 Oct.",
-        "hooks": "Copilot CLI 1.0.102's hooks, read on 22 Oct: camel-cased, a tool's arguments as JSON text, a decision on stdout before a tool (shape flat). It has no hook after a summary, so no recall. Its log is where its payload says, else under its own home."
+        "hooks": "Copilot CLI 1.0.102's hooks, read on 22 Oct: camel-cased, a tool's arguments as JSON text, a decision on stdout before a tool (shape flat). It has no hook after a summary, so no recall. Its log is where its payload says, else under its own home.",
+        "launch": "COPILOT_CUSTOM_INSTRUCTIONS_DIRS is the folder it reads an AGENTS.md from, which is how it takes the briefing. Its --continue is its newest conversation anywhere, which with two slots on a space is either's: a respawn resumes the newest its Stop hook kept for the tree, by its id. A first prompt goes after -i, which keeps the session open after it."
       },
       "id": "copilot",
       "name": "Copilot",
@@ -308,6 +374,30 @@
             "file": "session-state/{session}/events.jsonl"
           }
         }
+      },
+      "launch": {
+        "model_args": [
+          "--model",
+          "{model}"
+        ],
+        "effort_args": [
+          "--reasoning-effort",
+          "{effort}"
+        ],
+        "pass_env": [
+          "COPILOT_CUSTOM_INSTRUCTIONS_DIRS"
+        ],
+        "respawn": {
+          "newest": "copilot",
+          "flag": "--resume",
+          "else": [
+            "--continue"
+          ]
+        },
+        "first_prompt": {
+          "how": "flag",
+          "flag": "-i"
+        }
       }
     },
     {
@@ -315,7 +405,8 @@
         "row": "Grok Build: xAI's coding agent, checked against its user guide on 25 Oct (xai-org/grok-build, Apache-2.0). Its hooks are Claude's events (PreToolUse, UserPromptSubmit, Stop), its sign-in a device code into ~/.grok/auth.json, its sessions under ~/.grok/sessions.",
         "signin": "A device code: a link at one of its hosts, the code under it, the program ending itself once confirmed; who is signed in is the address a token of its session names, where one does.",
         "install": "The program itself, pinned: its vendor publishes one binary a platform at each version and states no digest for it, and its installer checks none, so the pin is the sha256 of the file as it was when the pin was made. Put where the installer keeps it (~/.grok/downloads) with the command a link to it.",
-        "hooks": "Grok Build's hooks, read in its user guide on 25 Oct: Claude's event names, a camel-cased payload. None for its permission prompt alone, so no asking. Its log is under a folder it names by its own encoding of the tree, so it is found by the conversation's id."
+        "hooks": "Grok Build's hooks, read in its user guide on 25 Oct: Claude's event names, a camel-cased payload. None for its permission prompt alone, so no asking. Its log is under a folder it names by its own encoding of the tree, so it is found by the conversation's id.",
+        "launch": "Claude's hooks, which it would also read from ~/.claude/settings.json, are kept out (a session runs its own copy of the guards, once), and its updater is off: the node's copy is the one its page pinned. The briefing is appended to its own prompt (--rules)."
       },
       "id": "grok",
       "name": "Grok",
@@ -386,6 +477,22 @@
           "under": "sessions",
           "file": "{session}/updates.jsonl"
         }
+      },
+      "launch": {
+        "env": {
+          "GROK_CLAUDE_HOOKS_ENABLED": "0",
+          "GROK_DISABLE_AUTOUPDATER": "1"
+        },
+        "briefing": {
+          "how": "flag-text",
+          "flag": "--rules"
+        },
+        "respawn": [
+          "-c"
+        ],
+        "first_prompt": {
+          "how": "after-dashdash"
+        }
       }
     },
     {
@@ -393,7 +500,8 @@
         "row": "Any model: OpenCode, the open agent, pointed at a node's model router (router.py) rather than signed in to anybody: its keys are the router's, handed to a session at its start with the models the router offers; its briefing an instructions file in its config, its guards and its state a plugin of AerieOS's (bb-tty writes it) calling bb-agent-hook as the others' hooks do, its conversations exported by that plugin at each turn's end. Checked against OpenCode 1.x's docs on 28 Oct.",
         "install": "Its vendor's installer as its repository has it at each release's tag, held to its sha256. It picks the build for the machine (one for a processor without AVX2, which a platform's name cannot say), puts the program in ~/.opencode/bin whatever it is told (read off the script on 11 Nov), and is asked not to write the account's shell files; the old place goes with a removal.",
         "model_from": "Its models are the ones the space's model router offers, read per space.",
-        "hooks": "A plugin of AerieOS's in OpenCode (bb-tty writes it) raises these and hands a tool by its name and its arguments; it keeps its own export of a conversation, so nothing is copied."
+        "hooks": "A plugin of AerieOS's in OpenCode (bb-tty writes it) raises these and hands a tool by its name and its arguments; it keeps its own export of a conversation, so nothing is copied.",
+        "launch": "Its model is one the space's router lists, named under the router's provider in its config; the router's key and its config ride the environment (model_from router)."
       },
       "id": "open",
       "name": "Any model",
@@ -434,6 +542,26 @@
         },
         "log": {
           "from": "own"
+        }
+      },
+      "launch": {
+        "model_args": [
+          "--model",
+          "builderbot/{model}"
+        ],
+        "env_from": {
+          "BB_ROUTER_KEY": "{router_key}",
+          "OPENCODE_CONFIG": "{dir}/opencode.json",
+          "BB_TRANSCRIPT_DIR": "{tdir}/{id}"
+        },
+        "env": {
+          "OPENCODE_DISABLE_AUTOUPDATE": "1"
+        },
+        "respawn": [
+          "--continue"
+        ],
+        "first_prompt": {
+          "how": "after-dashdash"
         }
       }
     }

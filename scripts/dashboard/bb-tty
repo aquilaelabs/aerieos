@@ -832,9 +832,9 @@ PY
             "$account" "$proj" '.users[$u][$n].model // empty' "$PREFS_FILE"
         printf '  e="$(jq -r --arg u %q --arg n %q %q %q 2>/dev/null)"\n' \
             "$account" "$proj" '.users[$u][$n].effort // empty' "$PREFS_FILE"
-        # Another agent's are its own keys, read at exec
-        # as Claude's are, so a respawn picks up a change for every agent.
-        if [ "$ag" != claude ]; then
+        # An agent whose kept pick is under keys of its own: those, read at
+        # exec as the space's are, so a respawn picks up a change for every agent.
+        if [ -n "${AGENT_OWN_KEYS:-}" ]; then
             printf '  am="$(jq -r --arg u %q --arg n %q %q %q 2>/dev/null)"\n' \
                 "$account" "$proj" ".users[\$u][\$n].${ag}_model // empty" "$PREFS_FILE"
             printf '  ae="$(jq -r --arg u %q --arg n %q %q %q 2>/dev/null)"\n' \
@@ -844,87 +844,25 @@ PY
         printf '  s="$(BB_PROJECT=%q aerie settings --json 2>/dev/null)"\n' "$proj"
         printf '  m="$(jq -r %q <<<"$s" 2>/dev/null)"\n' '.model // empty'
         printf '  e="$(jq -r %q <<<"$s" 2>/dev/null)"\n' '.effort // empty'
-        if [ "$ag" != claude ]; then
+        if [ -n "${AGENT_OWN_KEYS:-}" ]; then
             printf '  am="$(jq -r %q <<<"$s" 2>/dev/null)"\n' ".${ag}_model // empty"
             printf '  ae="$(jq -r %q <<<"$s" 2>/dev/null)"\n' ".${ag}_effort // empty"
         fi
         printf 'fi\n'
-        if [ "$ag" = claude ]; then
-            printf 'case "$m" in opus|sonnet|haiku|fable) extra+=(--model "$m") ;; esac\n'
-            printf 'case "$e" in low|medium|high|xhigh|max) extra+=(--effort "$e") ;; esac\n'
-        fi
-        # Another agent's model and effort: as picked at Start when this
-        # session was (bb-tty has held each to the agent's own list), else
-        # the person's kept pick read above; each checked against the
-        # agent's list again here, since the file is read at exec.
-        if [ "$ag" != claude ] && [ "$ag" != open ]; then
+        # The agent's own lines, written from its row's launch data
+        # (bb-agent-hook --launch-lines) or, a pack's agent, from its
+        # adapter (--pack-launch): its model and effort after its flags,
+        # held to its lists, what its environment carries, its server and
+        # its hooks' trust, the briefing its way from its file.
+        if [ -n "${PACK_AGENT:-}" ] && [ "$ag" = "$PACK_AGENT" ]; then
             [ -z "${LAUNCH_MODEL:-}" ] || printf 'am=%q\n' "$LAUNCH_MODEL"
             [ -z "${LAUNCH_EFFORT:-}" ] || printf 'ae=%q\n' "$LAUNCH_EFFORT"
             printf 'case " %s " in *" ${am:-} "*) ;; *) am="" ;; esac\n' "$(agent_models "$ag")"
             printf 'case " %s " in *" ${ae:-} "*) ;; *) ae="" ;; esac\n' "$(agent_efforts "$ag")"
-        fi
-        # Any model's: the model as the router lists it, held to the
-        # list handed over at this session's start, and OpenCode's config
-        # beside this file (opencode_config wrote it), with the router's
-        # key in the environment the config reads it from and the plugin's
-        # export folder for the conversations.
-        if [ "$ag" = open ]; then
-            [ -z "${LAUNCH_MODEL:-}" ] || printf 'am=%q\n' "$LAUNCH_MODEL"
-            printf 'case " %s " in *" ${am:-} "*) ;; *) am="" ;; esac\n' "$(jq -r '[.[].id] | join(" ")' <<<"${BB_ROUTER_MODELS:-[]}" 2>/dev/null || true)"
-            printf '[ -z "${am:-}" ] || extra+=(--model "builderbot/$am")\n'
-            printf 'export BB_ROUTER_KEY=%q OPENCODE_CONFIG=%q BB_TRANSCRIPT_DIR=%q\n' "${BB_ROUTER_KEY:-}" "$dir/opencode.json" "$tdir/open"
-            printf 'export OPENCODE_DISABLE_AUTOUPDATE=1\n'
-        fi
-        # A pack agent's own lines, quoted by bb-agent-hook
-        # from its adapter: its environment words, the briefing its way from
-        # its file, the model after its flag, its resume on a respawn.
-        if [ -n "${PACK_AGENT:-}" ] && [ "$ag" = "$PACK_AGENT" ]; then
             printf 'bf=%q\n' "${BB_AGENT_BRIEFING:-}"
             python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --pack-launch "$ag" || return 1
-        fi
-        if [ "$ag" = codex ]; then
-            printf '[ -z "${am:-}" ] || extra+=(-m "$am")\n'
-            printf '[ -z "${ae:-}" ] || extra+=(-c "model_reasoning_effort=\\"$ae\\"")\n'
-        elif [ "$ag" = copilot ]; then
-            printf '[ -z "${am:-}" ] || extra+=(--model "$am")\n'
-            printf '[ -z "${ae:-}" ] || extra+=(--reasoning-effort "$ae")\n'
-        fi
-        # Codex trusts a hook by its hash, after a person reviews it.
-        # AerieOS's own are its guards: trusted for this launch by the
-        # hashes this Codex reports for them (bb-codex-trust), and only where
-        # it cannot say, run under the bypass flag, which it then warns of.
-        # Embedded, said so (--no-daemon): a session's Codex is its
-        # own, never a server another account's shares, and the -c arguments
-        # need it, which Codex otherwise warns of too.
-        if [ "$ag" = codex ]; then
-            printf 'ch="$(codex --help 2>/dev/null)"\n'
-            printf 'case "$ch" in *--no-daemon*) extra+=(--no-daemon) ;; esac\n'
-            printf 'if ht="$(python3 %q "${CODEX_HOME:-$HOME/.codex}" "$PWD" 2>/dev/null)" && [ -n "$ht" ]; then extra+=(-c "$ht")\n' "$(lasting_dir)/bb-codex-trust"
-            printf 'else case "$ch" in *--dangerously-bypass-hook-trust*) extra+=(--dangerously-bypass-hook-trust) ;; esac; fi\n'
-        fi
-        # Codex CLI's briefing, read from its file at exec as a TOML string
-        # (jq writes the JSON string, which TOML reads as its own), handed
-        # over as developer instructions: added to Codex's own, never in
-        # place of them, and never written into the project's tree.
-        if [ "$ag" = codex ] && [ -n "${BB_AGENT_BRIEFING:-}" ]; then
-            printf 'bf=%q\n' "$BB_AGENT_BRIEFING"
-            printf 'if [ -s "$bf" ]; then extra+=(-c "developer_instructions=$(jq -Rs . < "$bf")"); fi\n'
-        fi
-        # Grok Build's, appended to its own prompt (--rules), read from its
-        # file at exec as Codex's is. Claude's hooks, which it would also
-        # read from ~/.claude/settings.json, kept out (a session runs its own
-        # copy of the guards, once), and its updater off: the node's copy is
-        # the one its Agents page pinned.
-        if [ "$ag" = grok ]; then
-            printf 'export GROK_CLAUDE_HOOKS_ENABLED=0 GROK_DISABLE_AUTOUPDATER=1\n'
-            if [ -n "${BB_AGENT_BRIEFING:-}" ]; then
-                printf 'bf=%q\n' "$BB_AGENT_BRIEFING"
-                printf 'if [ -s "$bf" ]; then extra+=(--rules "$(cat "$bf")"); fi\n'
-            fi
-        fi
-        # Copilot CLI's, the folder it reads an AGENTS.md from.
-        if [ "$ag" = copilot ] && [ -n "${COPILOT_CUSTOM_INSTRUCTIONS_DIRS:-}" ]; then
-            printf 'export COPILOT_CUSTOM_INSTRUCTIONS_DIRS=%q\n' "$COPILOT_CUSTOM_INSTRUCTIONS_DIRS"
+        else
+            BB_LASTING_DIR="$(lasting_dir)" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --launch-lines "$ag" "$dir" "$tdir" || return 1
         fi
         # A new project's brief, handed over once: bb-tty took it as this
         # session was made and left it beside this file, and the first exec
@@ -941,44 +879,21 @@ PY
         # conversation in this folder (resume --last keeps to the working
         # directory), Copilot CLI's newest in this tree (below), Grok Build's
         # newest in its folder (-c).
-        if [ "$base_resumes" -eq 0 ]; then
-            case "$ag" in
-                claude)
-                    printf 'if [ "${1:-}" = --respawn ]; then\n'
-                    printf '  n="$(ls -1t %q/*.jsonl 2>/dev/null | head -1)"\n' "$tdir"
-                    printf '  if [ -n "$n" ]; then n="${n##*/}"; extra+=(--resume "${n%%.jsonl}"); fi\n'
-                    printf 'fi\n' ;;
-                codex)   printf 'if [ "${1:-}" = --respawn ]; then extra+=(resume --last); fi\n' ;;
-                # Copilot's --continue is its newest anywhere, which with
-                # two slots on a project is either's: the newest its
-                # Stop hook kept for this tree instead, by its id.
-                copilot)
-                    printf 'if [ "${1:-}" = --respawn ]; then\n'
-                    printf '  n="$(ls -1t %q/copilot/*.jsonl 2>/dev/null | head -1)"\n' "$tdir"
-                    printf '  if [ -n "$n" ]; then n="${n##*/}"; extra+=(--resume "${n%%.jsonl}"); else extra+=(--continue); fi\n'
-                    printf 'fi\n' ;;
-                grok)    printf 'if [ "${1:-}" = --respawn ]; then extra+=(-c); fi\n' ;;
-                open)    printf 'if [ "${1:-}" = --respawn ]; then extra+=(--continue); fi\n' ;;
-            esac
+        # (A pack's agent says its own in its lines above.)
+        if [ "$base_resumes" -eq 0 ] && [ -z "${PACK_AGENT:-}" ]; then
+            python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --launch-respawn "$ag" "$tdir" || return 1
         fi
         printf 'exec'
         printf ' %q' "$@"
-        # A first prompt in each agent's way: after `--` for Claude Code
-        # and Codex CLI (a brief can open with a dash), -i for Copilot CLI,
-        # which keeps the session open after it.
-        if [ "$ag" = copilot ]; then
-            printf ' "${extra[@]}" ${first:+-i} ${first:+"$first"}\n'
-        elif [ -n "${PACK_AGENT:-}" ] && [ "$ag" = "$PACK_AGENT" ]; then
-            # A pack agent's first prompt its way: after its flag, after
-            # --, or not handed over.
-            case "$(jq -r '.first_prompt.how // "none"' <<<"$PACK_ADAPTER")" in
-                flag) printf ' "${extra[@]}" ${first:+%q} ${first:+"$first"}\n' "$(jq -r '.first_prompt.flag // empty' <<<"$PACK_ADAPTER")" ;;
-                after-dashdash) printf ' "${extra[@]}" ${first:+--} ${first:+"$first"}\n' ;;
-                *) printf ' "${extra[@]}"\n' ;;
-            esac
-        else
-            printf ' "${extra[@]}" ${first:+--} ${first:+"$first"}\n'
-        fi
+        # A first prompt in each agent's way, as its row or its pack's
+        # adapter says: after its flag (one keeps the session open after
+        # it that way), after `--` (a brief can open with a dash), or not
+        # handed over.
+        case "${AGENT_FIRST_HOW:-after-dashdash}" in
+            flag) printf ' "${extra[@]}" ${first:+%q} ${first:+"$first"}\n' "${AGENT_FIRST_FLAG:-}" ;;
+            after-dashdash) printf ' "${extra[@]}" ${first:+--} ${first:+"$first"}\n' ;;
+            *) printf ' "${extra[@]}"\n' ;;
+        esac
     } > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
     chmod +x "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
     mv -f "$tmp" "$out" 2>/dev/null || { rm -f "$tmp"; return 1; }

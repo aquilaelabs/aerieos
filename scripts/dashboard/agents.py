@@ -58,6 +58,7 @@ class Agent:
     signin: dict = field(default=None, compare=False, hash=False)  # how it signs in, as a pack's manifest says its own (agent.signin), None for none
     notes: dict = field(default=None, compare=False, hash=False)  # where its maker's notes for a version are (packformat.notes_refused), None for none
     hooks: dict = field(default=None, compare=False, hash=False)  # how AerieOS's guards reach it, in the words a pack's agent says its own (bb-agent-hook reads them from the table's file): its events' names, its payload's shape, its hooks file's shape, and where its conversation's log is
+    launch: dict = field(default=None, compare=False, hash=False)  # how its launcher's lines are written (bb-agent-hook --launch-lines): model_args and effort_args, env, pass_env, steps, briefing, respawn, first_prompt
     models: tuple = ()      # the models Start offers for it, () where they are read elsewhere (the space's router, the space's own dialog)
     efforts: tuple = ()     # ...and the reasoning efforts
     model_from: str = "list"  # where Start's models are read (MODEL_FROM below)
@@ -565,8 +566,8 @@ def page_rows():
 # Each agent's own models and reasoning efforts, what Start's model and
 # effort step offers for it and the only words bb-tty passes on (a table
 # lookup, never a word from the URL): its row's `models` and `efforts`, by
-# its id, for the rows that list any. bb-tty carries the same lists, held
-# to these by unit/test_agents.py.
+# its id, for the rows that list any of their own. bb-tty is handed them
+# with the agent's other facts (bb-agent-hook --agent-facts).
 # Where the models Start offers for an agent are read: its own `models`
 # (list); the space's model router (router); or the space's own dialog
 # (space), whose pick is each account's kept one for the space under the
@@ -581,8 +582,12 @@ def kept_keys(agent):
     return ("model", "effort") if agent.model_from == "space" else (f"{agent.id}_model", f"{agent.id}_effort")
 
 
-MODELS = {a.id: a.models for a in TABLE if a.models}
-EFFORTS = {a.id: a.efforts for a in TABLE if a.efforts}
+MODELS = {a.id: a.models for a in TABLE if a.models and a.model_from == "list"}
+EFFORTS = {a.id: a.efforts for a in TABLE if a.efforts and a.model_from == "list"}
+# ...and the ones the space's own dialog offers: the agent's whose pick is
+# the space's (model_from space), kept under the bare keys.
+SPACE_MODELS = next((a.models for a in TABLE if a.model_from == "space"), ())
+SPACE_EFFORTS = next((a.efforts for a in TABLE if a.model_from == "space"), ())
 def page_table():
     """What the page is sent of the agents, with the page and with each
     status read: the rows (page_rows) and the word a record stores for a

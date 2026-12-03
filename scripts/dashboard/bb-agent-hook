@@ -10,6 +10,9 @@
     bb-agent-hook --pack-agent AGENT             a pack agent's adapter, as JSON
     bb-agent-hook --pack-hooks AGENT             its hooks file written in its shape
     bb-agent-hook --pack-launch AGENT            its launcher's lines, for bb-tty
+    bb-agent-hook --launch-lines AGENT CACHE TDIR   a shipped agent's own lines of its
+                                                 launcher, from its row's launch data
+    bb-agent-hook --launch-respawn AGENT TDIR    ...and its lines for a respawn
     bb-agent-hook --allow AGENT                  what its session's start does so it need
                                                  not ask about the aerie verbs the controller
                                                  decides (agents.allow_plan), as JSON
@@ -627,7 +630,133 @@ def agent_facts(agent):
         ("AGENT_ID", str(agent)), ("AGENT_SHIPPED", "1" if row else ""),
         ("AGENT_NAME", str(a.get("name") or agent)), ("AGENT_PRODUCT", str(a.get("product") or "")),
         ("AGENT_CMD", cmd if cmd != agent or pack else ""),
-        ("AGENT_MODELS", words(a.get("models"))), ("AGENT_EFFORTS", words(a.get("efforts")))))
+        ("AGENT_MODELS", words(a.get("models"))), ("AGENT_EFFORTS", words(a.get("efforts"))),
+        # Whether this account's kept model and effort are under keys of the
+        # agent's own (its id before them), and not the space's bare two.
+        ("AGENT_OWN_KEYS", "" if a.get("model_from") == "space" else "1"),
+        # ...and how a first prompt is handed over: after a flag, after --, or not.
+        ("AGENT_FIRST_HOW", str(((a.get("launch") or a).get("first_prompt") or {}).get("how") or ("after-dashdash" if row else "none"))),
+        ("AGENT_FIRST_FLAG", str(((a.get("launch") or a).get("first_prompt") or {}).get("flag") or ""))))
+
+
+_BARE = re.compile(r"[A-Za-z0-9=._/:-]+")
+
+
+def _arg_words(template, var):
+    """A launcher's argument words from a row's template: a word with a
+    placeholder ({model}, {effort}) is written in double quotes with the
+    launcher's variable in its place, any other as it stands."""
+    out = []
+    for w in template or []:
+        w = str(w)
+        if re.search(r"\{(?:model|effort)\}", w):
+            out.append('"' + re.sub(r"\{(?:model|effort)\}", "$" + var, w.replace("\\", "\\\\").replace('"', '\\"')) + '"')
+        else:
+            out.append(w if _BARE.fullmatch(w) else shlex.quote(w))
+    return " ".join(out)
+
+
+def launch_lines(agent, cache, tdir):
+    """A shipped agent's own lines of the launcher bb-tty writes, from its
+    row's launch data: its model and effort after its flags (the space's
+    pick read at exec, or the one Start handed over held to its list, or
+    one the space's router lists), what its environment carries, its
+    server and its hooks' trust, and the briefing its way. What Start
+    handed over and where things are come in the environment, as bb-tty
+    has them. None for an agent that is not a shipped one."""
+    row = shipped_adapter(agent)
+    if row is None:
+        return None
+    q, env, L = shlex.quote, os.environ, row.get("launch") or {}
+    words = lambda xs: " ".join(str(x) for x in xs or [])  # noqa: E731
+    out = []
+    model, effort, source = L.get("model_args"), L.get("effort_args"), row.get("model_from") or "list"
+    if source == "space":
+        # The account's kept pick for the space (m and e, read above), held to its lists.
+        if model:
+            out.append(f'case "$m" in {"|".join(row.get("models") or [])}) extra+=({_arg_words(model, "m")}) ;; esac')
+        if effort:
+            out.append(f'case "$e" in {"|".join(row.get("efforts") or [])}) extra+=({_arg_words(effort, "e")}) ;; esac')
+    elif source == "router":
+        # One the space's router lists, as it was handed over at this session's start.
+        if env.get("LAUNCH_MODEL"):
+            out.append(f"am={q(env['LAUNCH_MODEL'])}")
+        try:
+            listed = [str(m.get("id")) for m in json.loads(env.get("BB_ROUTER_MODELS") or "[]") if isinstance(m, dict) and m.get("id")]
+        except ValueError:
+            listed = []
+        out.append(f'case " {words(listed)} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
+        if model:
+            out.append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')
+    else:
+        # As picked at Start when this session was, else the person's kept
+        # pick read above; each held to the agent's own list again here,
+        # since the file is read at exec.
+        if env.get("LAUNCH_MODEL"):
+            out.append(f"am={q(env['LAUNCH_MODEL'])}")
+        if env.get("LAUNCH_EFFORT"):
+            out.append(f"ae={q(env['LAUNCH_EFFORT'])}")
+        out.append(f'case " {words(row.get("models"))} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
+        out.append(f'case " {words(row.get("efforts"))} " in *" ${{ae:-}} "*) ;; *) ae="" ;; esac')
+        if model:
+            out.append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')
+        if effort:
+            out.append(f'[ -z "${{ae:-}}" ] || extra+=({_arg_words(effort, "ae")})')
+    # What its environment carries from this start: the router's key, its
+    # own config beside this file, where its conversations are kept.
+    at = {"{router_key}": env.get("BB_ROUTER_KEY", ""), "{dir}": cache, "{tdir}": tdir, "{id}": agent}
+    fill = lambda v: re.sub(r"\{[a-z_]+\}", lambda m: at.get(m.group(0), ""), str(v))  # noqa: E731
+    named = [(k, v) for k, v in (L.get("env_from") or {}).items() if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k)]
+    if named:
+        out.append("export " + " ".join(f"{k}={q(fill(v))}" for k, v in named))
+    cmd = str(row.get("command") or agent)
+    trust = L.get("hook_trust") if isinstance(L.get("hook_trust"), dict) else None
+    if L.get("own_server") or trust:
+        out.append(f'ch="$({cmd} --help 2>/dev/null)"')
+    if L.get("own_server"):
+        out.append(f'case "$ch" in *{L["own_server"]}*) extra+=({L["own_server"]}) ;; esac')
+    if trust:
+        script = q(os.path.join(env.get("BB_LASTING_DIR", ""), str(trust.get("script") or "")))
+        out.append(f'if ht="$(python3 {script} "${{{trust.get("home_env")}:-$HOME/{trust.get("home")}}}" "$PWD" 2>/dev/null)" && [ -n "$ht" ]; '
+                   f'then extra+=({trust.get("arg")} "$ht")')
+        out.append(f'else case "$ch" in *{trust.get("bypass")}*) extra+=({trust.get("bypass")}) ;; esac; fi')
+    fixed = [(k, v) for k, v in (L.get("env") or {}).items() if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k)]
+    if fixed:
+        out.append("export " + " ".join(f"{k}={q(str(v))}" for k, v in fixed))
+    b, bf = L.get("briefing") if isinstance(L.get("briefing"), dict) else {}, env.get("BB_AGENT_BRIEFING", "")
+    if b and bf:
+        # Read from its file at exec, so a respawn hands over what it says then.
+        out.append(f"bf={q(bf)}")
+        if b.get("how") == "arg-json":
+            args = " ".join('"' + str(w).replace("{json}", '$(jq -Rs . < "$bf")') + '"' if "{json}" in str(w) else str(w) for w in b.get("args") or [])
+            out.append(f'if [ -s "$bf" ]; then extra+=({args}); fi')
+        elif b.get("how") == "flag-text" and b.get("flag"):
+            out.append(f'if [ -s "$bf" ]; then extra+=({b["flag"]} "$(cat "$bf")"); fi')
+    for k in L.get("pass_env") or []:
+        if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", str(k)) and env.get(k):
+            out.append(f"export {k}={q(env[k])}")
+    return "".join(line + "\n" for line in out)
+
+
+def launch_respawn(agent, tdir):
+    """A shipped agent's lines for a respawn, which goes on with the
+    conversation it was in: the words its row gives, or the newest
+    conversation kept for the tree (in the folder itself, or the agent's
+    under it), by its id after the row's flag. None for no shipped agent."""
+    row = shipped_adapter(agent)
+    if row is None:
+        return None
+    r = (row.get("launch") or {}).get("respawn")
+    if isinstance(r, list) and r:
+        return f'if [ "${{1:-}}" = --respawn ]; then extra+=({" ".join(shlex.quote(str(w)) for w in r)}); fi\n'
+    if isinstance(r, dict) and r.get("flag"):
+        where = shlex.quote(tdir) + (f"/{r['newest']}" if r.get("newest") else "")
+        other = f'; else extra+=({" ".join(shlex.quote(str(w)) for w in r["else"])})' if r.get("else") else ""
+        return ('if [ "${1:-}" = --respawn ]; then\n'
+                f'  n="$(ls -1t {where}/*.jsonl 2>/dev/null | head -1)"\n'
+                f'  if [ -n "$n" ]; then n="${{n##*/}}"; extra+=({r["flag"]} "${{n%.jsonl}}"){other}; fi\n'
+                'fi\n')
+    return ""
 
 
 def pack_launch(agent):
@@ -688,6 +817,18 @@ def main(argv):
     if argv[:1] == ["--pack-hooks"] and len(argv) == 2:
         here = os.path.dirname(os.path.abspath(__file__))
         return 0 if pack_hooks(argv[1], os.environ.get("HOME", ""), f"{os.path.join(os.environ.get('BB_HOOKS_DIR') or here, 'bb-agent-hook')} {argv[1]}") else 1
+    if argv[:1] == ["--launch-lines"] and len(argv) == 4:
+        got = launch_lines(*argv[1:])
+        if got is None:
+            return 1
+        sys.stdout.write(got)
+        return 0
+    if argv[:1] == ["--launch-respawn"] and len(argv) == 3:
+        got = launch_respawn(*argv[1:])
+        if got is None:
+            return 1
+        sys.stdout.write(got)
+        return 0
     if argv[:1] == ["--pack-launch"] and len(argv) == 2:
         got = pack_launch(argv[1])
         if not got:

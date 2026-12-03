@@ -42,8 +42,10 @@ write_json = None
 FILE = None
 # The canonical tables. roadmap.py and bugs.py carry copies for their own
 # switching; a value stored here must satisfy theirs, so keep them equal.
-MODELS = ("opus", "sonnet", "haiku", "fable")
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# The space's own models and efforts are the agent's whose pick is the
+# space's, as its row lists them (agents.SPACE_MODELS, SPACE_EFFORTS).
+MODELS = tuple(agents.SPACE_MODELS)
+EFFORTS = tuple(agents.SPACE_EFFORTS)
 # How much the operator wants to be in the loop on what a session ENTERS
 # into each notebook tab (roadmap #27): auto lands it, ask holds it for
 # approval, deny refuses it. Creation only; see pending.py. Kept here
