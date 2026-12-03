@@ -137,9 +137,18 @@ await section("The vetted catalog", async () => {
     state.catalog_index = { made: '2026-10-29T00:00:00Z', read: Math.floor(Date.now() / 1000) - 7200 };
     state.catalog_mirror = { packs: 3, repos: 2, generated: '2026-10-28T00:00:00Z' };
     const some = read();
+    // One read under the install's test key: said in the section, and on its line in the list before it is opened.
+    const head = () => SETTING_GROUPS.find(g => g.key === 'catalog').heading({ settings: { catalog_url: { value: 'http://192.0.2.1/c/' } } });
+    const plain = [!!d.querySelector('[data-catalogtest]'), head()];
+    state.catalog_index = { ...state.catalog_index, test: true };
+    read();
+    const test = [d.querySelector('[data-catalogtest]')?.textContent || '', head()];
     [state.catalog_index, state.catalog_mirror] = keep;
-    return { none, some };
+    return { none, some, plain, test };
   });
+  ok(lines.plain[0] === false && /^another catalog/.test(lines.plain[1]) && /test catalog, signed with this install's test key and not the maintainers'/.test(lines.test[0])
+     && /^a test catalog, under this install's test key/.test(lines.test[1]),
+     `an index read under the install's test key is said in the section and on its line in the list, and no other is (${lines.plain[1]} | ${lines.test[1]})`);
   ok(lines.none[0] === 'No index has been read yet.' && /No mirror imported/.test(lines.none[1]) && lines.none[2] === 'applies at once'
      && /^The index in use was made 2026-10-29T00:00:00Z, read 2 ?h/.test(lines.some[0]) && /3 entries from 2 repositories, made 2026-10-28/.test(lines.some[1])
      && /a mirror made 2026-10-28T00:00:00Z answers/.test(lines.some[2]),
