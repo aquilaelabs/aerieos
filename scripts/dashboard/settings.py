@@ -43,6 +43,7 @@ write_json = None
 seal = None               # bytes -> bytes, signing.seal
 unseal = None             # bytes -> bytes, or raises signing.Locked
 sealing = None            # () -> whether an install key is loaded now
+released = None           # () -> whether this build carries a release's signature (workspace.release_signed)
 SEALED = "bbseal:"        # a sealed value's prefix, its blob after it in base64
 # What reset() forgets beside the state it moves aside: the runner tokens,
 # which are root's, behind the helper (runners.reset), set by server.py.
@@ -97,6 +98,12 @@ KEYS = {
     "trusted_proxies": {"default": "", "kind": "text", "shape": "line", "applied": "now"},
     # The vetted catalog's address: where index.json and index.sig are read from.
     "catalog_url": {"default": "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/", "kind": "text", "shape": "url", "applied": "now"},
+    # A test catalog's public key, for proving a catalog branch on a dev
+    # instance before the maintainers sign it for everyone: an index under
+    # this key is read beside one under theirs. A dev option, taken only
+    # in debug mode and only by a build from a branch: a release's build
+    # refuses it here and reads no index under it (server.catalog_test_keys).
+    "catalog_test_key": {"default": "", "kind": "text", "shape": "key", "applied": "now"},
     # Whether a pack a person added themselves (sideloaded) may offer the
     # coding agent it brings: off, since an agent's
     # adapter decides what runs in every session of it and nobody vetted
@@ -183,7 +190,7 @@ DEBUG_KEYS = ("debug_mode", "offer_unvetted")
 # ...and what only those allow, put back at a start without them: the dev
 # release channel (dev updates for a controller
 # in debug mode alone).
-DEBUG_ONLY = ("release_token",)
+DEBUG_ONLY = ("release_token", "catalog_test_key")
 
 
 def debug_available():
@@ -246,7 +253,8 @@ HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{
 SECRET_MAX = 8000
 SHAPE_WORDS = {"host": "a hostname like bb.example.com", "url": "an address like https://example.com/catalog/",
                "port": "a port from 1 to 65535", "word": "one of the choices the page offers",
-               "email": "an email address like you@example.com", "line": "one line"}
+               "email": "an email address like you@example.com", "line": "one line",
+               "key": "a public key as 64 characters of 0-9 and a-f"}
 
 
 def _parse(key, raw):
@@ -286,6 +294,9 @@ def _parse(key, raw):
             return v if WORD_RE.match(v) else None
         if shape == "email":
             return v if len(v) <= 254 and EMAIL_RE.match(v) else None
+        if shape == "key":
+            v = v.lower()
+            return v if re.fullmatch(r"[0-9a-f]{64}", v) else None
         return v if len(v) <= 300 and v.isprintable() else None
     if kind == "choice":
         if isinstance(raw, bool) or raw is None:
@@ -403,6 +414,11 @@ def set_many(changes):
             return {"error": "debug mode is on while the controller is started with DEBUG_MODE=1, and off otherwise"}
         if key == "release_token" and str(raw or "").strip() and not debug_available():
             return {"error": "a token for unpublished builds is taken only on a controller in debug mode"}
+        if key == "catalog_test_key" and str(raw or "").strip():
+            if not debug_available():
+                return {"error": "a test catalog's key is taken only on a controller in debug mode"}
+            if released and released():
+                return {"error": "a test catalog's key is never taken by a released build: it reads the maintainers' catalog alone"}
         v = _parse(key, raw)
         if v is None:
             kind = KEYS[key]["kind"]

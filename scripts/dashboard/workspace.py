@@ -435,6 +435,14 @@ def _signed(part):
     return "", ""
 
 
+def release_signed():
+    """Whether this build is a release's: it carries the release's signature
+    over the list of the bundle's files, which a release's build writes and
+    a build from a branch does not. What only a build from a branch may do
+    (read a test catalog) asks here."""
+    return bool(_signed("bundle")[1])
+
+
 def _bundle_sig():
     """The bundle's bundle.sig as text, or "": {"digest", "sig"} from the
     part of scripts/agent/agent.sig that signs the list of the bundle's

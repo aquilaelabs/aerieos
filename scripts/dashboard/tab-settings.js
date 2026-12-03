@@ -889,7 +889,11 @@ const SETTING_GROUPS = [
    fields: [{key: "catalog_url", label: "Address", type: "text", wide: true, placeholder: "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/",
      hint: "where the Library reads the catalog's index.json and index.sig, checked against the maintainers' key this install ships"},
     {key: "sideload_agents", label: "Offer coding agents from packs added here", type: "bool",
-     hint: "A pack you added yourself may bring a coding agent. Off, its program installs and its agent is not offered: an agent's adapter decides what runs in every session of it, and nobody vetted this one. On, for trying an agent of your own before you submit it to the catalog."}]},
+     hint: "A pack you added yourself may bring a coding agent. Off, its program installs and its agent is not offered: an agent's adapter decides what runs in every session of it, and nobody vetted this one. On, for trying an agent of your own before you submit it to the catalog."},
+    // A dev option: for proving a catalog branch here before it is signed
+    // for everyone. A release's build refuses it.
+    {key: "catalog_test_key", label: "Test catalog key", type: "text", wide: true, dev: true, when: () => !!state?.catalog_test_ok, placeholder: "64 characters of 0-9 and a-f",
+     hint: "the public key of a test catalog: an index signed with it is read beside the maintainers', on a build from a branch only, and said as a test catalog wherever it is in use"}]},
   {key: "apps", title: "Apps", off: "apps", intro: appsIntro, status: appsStatus,
    heading: s => `${["apps_android", ...(s?.settings?.offer_unvetted?.value ? ["apps_vscode", "apps_companion"] : [])]
      .filter(k => s?.settings?.[k]?.value).length} offered`,
@@ -1092,9 +1096,11 @@ function catalogIntro(){
   // When the index in use was made: an address that keeps answering an
   // old one shows here, where nothing else would say it.
   const made = i ? `The index in use was made ${esc(i.made || "at an unknown time")}${i.read ? `, read ${esc(ago(i.read))}` : ""}.` : "No index has been read yet.";
+  // One under the test key, never the maintainers': said, in the warning's voice.
+  const test = i?.test ? `<div class="sub warn" data-catalogtest>This is a test catalog, signed with this install's test key and not the maintainers'.</div>` : "";
   return `<div class="sub">The Library lists the packs and apps AerieOS's maintainers reviewed, from the signed index at this address${
     helpIcon("Another address can only mirror the same files: index.json and index.sig are checked against the maintainers' key this install ships, so no other catalog passes as vetted. A controller that cannot reach the address imports a mirror instead: tools/catalog-mirror.py makes one on a machine with the network, and the Library installs from it with nothing fetched.")}</div>
-    <div class="sub" data-catalogmade>${made}</div>
+    <div class="sub" data-catalogmade>${made}</div>${test}
     <div class="field">${m
       ? `<div class="row stack2"><div class="grow"><span class="name">Mirror</span> <span class="sub">${m.packs} entr${m.packs === 1 ? "y" : "ies"} from ${m.repos} repositor${m.repos === 1 ? "y" : "ies"}, made ${esc(m.generated || "at an unknown time")}, imported ${esc(ago(m.imported_at))}</span></div>
           <button type="button" data-mirrorforget>Forget</button></div>`

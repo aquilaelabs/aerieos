@@ -4452,6 +4452,18 @@ def _catalog_rows_refresh(index):
             print(f"[dashboard] catalog rows: {name}: " + (why or "the catalog's newer recipe is in use"), flush=True)
         toolchains.refresh_packs()
     threading.Thread(target=run, name="catalog-rows", daemon=True).start()
+def catalog_test_keys():
+    """The test catalog key this build may hold, as a list of its bytes: the
+    one Controller settings names, on a build from a branch with dev
+    features on. A release's build (workspace.release_signed) holds none
+    whatever its settings say, so nothing but the maintainers' key is ever
+    trusted there."""
+    if workspace.release_signed() or not settings.get("offer_unvetted"):
+        return []
+    k = str(settings.get("catalog_test_key") or "")
+    return [bytes.fromhex(k)] if re.fullmatch(r"[0-9a-f]{64}", k) else []
+
+
 def _agents_retable():
     """The agents' table with the catalog's kept adapters in their rows'
     places, and the settings' lists of models that are read off it."""
@@ -5943,6 +5955,9 @@ def _snapshot(who):
         "catalog_mirror": catalogmirror.held() if users.is_admin(who) else None,
         # When the catalog's index in use was made and read, said beside it.
         "catalog_index": catalogindex.said(settings.get("catalog_url") or None) if users.is_admin(who) else None,
+        # Whether this build may be told a test catalog's key at all: a
+        # build from a branch, never a release's (the dev field is drawn by it).
+        "catalog_test_ok": bool(users.is_admin(who)) and not workspace.release_signed(),
         # The coding agents a session may run, the shipped and the ones
         # installed packs bring: the page's whole table, sent with the page
         # and again here, where a pack added or gone since changes it.
@@ -15431,6 +15446,8 @@ def wire():
                          project_nodes=lambda: {p: (pr.get("node") or "") for p, pr in prefs.all_projects().items()},
                          workspace=WORKSPACE)
     catalogindex.configure(state=STATE, write_json=write_json)
+    give(catalogindex, test_keys=catalog_test_keys)
+    give(settings, released=workspace.release_signed)
     catalogrows.configure(state=STATE, write_json=write_json, audit=lambda *a: db.audit(*a))   # db is imported below
     # A kept adapter is in the table from the start, and again whenever one
     # is taken or dropped; what was derived from the table follows it.
