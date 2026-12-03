@@ -589,6 +589,16 @@ sleep 60
          `signed out of ChatGPT, a Codex session is refused with where to sign in (${refused.trim().split('\n')[0]})`);
       ok(/press Enter to try again/.test(refused) && !/ended before it started/.test(refused),
          '...and a refusal said in words ends with what to do next, never as a terminal that failed at a line');
+      // No agent starts without its guards: where its hooks file cannot be
+      // written (here a folder stands where the file goes), the session is
+      // refused, a shipped agent's as a pack's always was.
+      const hooksAt = join(HOMEDIR, '.codex', 'hooks.json');
+      rmSync(hooksAt, { recursive: true, force: true });
+      mkdirSync(join(hooksAt, 'in-the-way'), { recursive: true });
+      const unguarded = shell(`u:${ownerUid}:codex:${proj}:b:${boot}`);
+      ok(/Could not write Codex CLI's hooks/.test(unguarded) && /does not start/.test(unguarded) && !alive(`codex-${proj}`),
+         `...and with its hooks file unwritable it does not start, and says why (${unguarded.trim().split('\n')[0]})`);
+      rmSync(hooksAt, { recursive: true, force: true });
       shell(`u:${ownerUid}:codex:${proj}:b:${boot}`);
       await until(() => wrote(cxArgv, runOf('codex')));
       ok(alive(`codex-${proj}`) && alive(`claude-${proj}`),

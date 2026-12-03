@@ -2008,31 +2008,22 @@ agent_guards() {
             echo "WARNING: could not write OpenCode's config; this session starts with no router and no briefing." >&2
         fi
     fi
-    if [ -n "$PACK_AGENT" ]; then
-        # A pack agent's guards are its hooks or nothing: it does not
-        # start without them.
-        BB_HOOKS_DIR="$(lasting_dir)" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --pack-hooks "$agent" \
+    # An agent's guards are its hooks or nothing: whichever agent it is, it
+    # does not start without them.
+    if [ "${AGENT_HOOKS_SHAPE:-}" != settings ]; then
+        agent_hooks "$agent" \
             || bad "Could not write ${agent_product}'s hooks, so it would run without AerieOS's guards: it does not start."
-    elif [ "${AGENT_HOOKS_SHAPE:-}" != settings ]; then
-        # Its guards are its own hooks, holding the same ones.
-        if ! agent_hooks "$agent"; then
-            echo "WARNING: could not write ${agent_product}'s hooks; this session is held by" >&2
-            echo "its view and bb's own checks alone, not by AerieOS's guards." >&2
-        fi
     fi
     # What it need not ask about, in its own words (its manifest's
     # allow): options on its command line, or a rules file under its
     # home. Those of the agent whose hooks are in its settings ride there, below.
     [ "${AGENT_HOOKS_SHAPE:-}" = settings ] || agent_allow "$agent"
-    if [ -n "$PACK_AGENT" ] || [ "${AGENT_HOOKS_SHAPE:-}" != settings ]; then
-        :
-    elif scope="$(claude_scope "$proj" "$dir")"; then
+    if [ "${AGENT_HOOKS_SHAPE:-}" = settings ]; then
+        # Its guards and what confines it to its own folders are settings
+        # written for this session and named on its command.
+        scope="$(claude_scope "$proj" "$dir")" \
+            || bad "Could not write ${agent_product}'s settings for '${proj}', so it would run without AerieOS's guards and outside its own folders: it does not start."
         cmd+=(--settings "$scope")
-    else
-        # Say so rather than starting an unconfined session that looks
-        # identical to a confined one.
-        echo "WARNING: could not build the space scope for '${proj}'." >&2
-        echo "This session is NOT restricted to its own directory." >&2
     fi
 }
 
