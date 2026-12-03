@@ -1097,10 +1097,19 @@ a misspelt key is seen and not lost. A key that starts with `x-` is the
 maker's own: it is never read, never named, and no later format will give
 it a meaning, so notes for your own tools can live in a manifest for good.
 
+**What a release may do.** A patch release of AerieOS (1.0.x) moves
+neither number. A minor release (1.x) may add keys an older AerieOS passes
+over and may bring a new pack format, and it still reads every older one.
+A key stops being read only at a major release (2.0), and only one that
+was marked as going first. The catalog serves the stable releases of the
+two newest minor lines and the newest dev build, so an install has the
+whole life of the next minor line to upgrade before the catalog stops
+promising it anything.
+
 **Retiring a key.** A key is marked as going in this page, by **Look**
 (Marked as going, with what to write in its place) and by the catalog's
-check for at least one AerieOS release before any release stops reading
-it, and it is read as ever meanwhile. A manifest already in the catalog is
+check for at least one minor release before the major release that stops
+reading it, and it is read as ever meanwhile. A manifest already in the catalog is
 not touched for it: its entry keeps the pin of the manifest as it was for
 every release that still reads it
 ([An entry's older pins](#an-entrys-older-pins)), and moves when its maker

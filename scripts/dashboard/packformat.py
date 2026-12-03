@@ -134,9 +134,9 @@ def unread(doc):
 # with no full stop}, a key at the top of a manifest or one inside it as a
 # dotted path (agent.model_flag).
 # One is marked here, in docs/tool-packs.md (Retiring a key) and so by the
-# catalog's check, for at least one release before any release stops
-# reading it, and a manifest that says one is taken whole meanwhile. None
-# is going today.
+# catalog's check, for at least one minor release before the major release
+# that stops reading it, and a manifest that says one is taken whole
+# meanwhile. None is going today.
 DEPRECATED: dict = {}
 
 
