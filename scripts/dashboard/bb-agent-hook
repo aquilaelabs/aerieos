@@ -594,11 +594,10 @@ def pack_hooks(agent, home, cmd):
     start, but for a layout that keeps the rest of a file a person's hooks
     are in too. The path it wrote, or "": an agent with no hooks file of
     this kind (its hooks are in its settings, or a plugin's) has none."""
-    row = shipped_adapter(agent)
-    h = (row or pack_adapter(agent) or {}).get("hooks") or {}
+    h = (adapter(agent) or {}).get("hooks") or {}
     if h.get("shape") in ("settings", "plugin"):
         return ""
-    base = os.path.realpath(_own_home(h, home) if row else home)
+    base = os.path.realpath(_own_home(h, home))
     path = os.path.realpath(os.path.join(base, h.get("file") or ""))
     if not h.get("file") or not path.startswith(base + os.sep):
         return ""
@@ -624,23 +623,24 @@ def pack_hooks(agent, home, cmd):
 
 def signed_in(agent):
     """Whether this account is signed in to the agent on this machine, as
-    its row says how that is known (launch.signed_in), refused positively
-    only: its own status verb's word that it is not, or neither a token in
-    the environment nor what its sign-in keeps. An agent whose models are
-    the space's router's signs in to nobody and needs the router; a pack's
-    agent is asked by the variable or the file its adapter names, and one
-    that names neither signs in to nobody."""
+    its adapter says how that is known (launch.signed_in), refused
+    positively only: its own status verb's word that it is not, or neither
+    a token in the environment nor what its sign-in keeps. An agent whose
+    models are the space's router's signs in to nobody and needs the
+    router; one that says nothing of it signs in to nobody. A pack written
+    before a pack could say `launch` names a variable or a file beside its
+    sign-in, read as the same words."""
     env, home = os.environ, os.environ.get("HOME", "")
-    row = shipped_adapter(agent)
-    if row is None:
-        s = (pack_adapter(agent) or {}).get("signin") or {}
-        se, sf = str(s.get("env") or ""), str(s.get("file") or "")
-        if not se and not sf:
-            return True
-        return bool(se and env.get(se)) or bool(sf and _has(os.path.join(home, sf)))
+    got = _launch(agent)
+    if got is None:
+        return True
+    row, L, _shipped, older = got
     if row.get("model_from") == "router":
         return bool(env.get("BB_ROUTER_URL"))
-    c = (row.get("launch") or {}).get("signed_in") or {}
+    c = L.get("signed_in") or {}
+    if older:
+        s = row.get("signin") or {}
+        c = {"env": [s["env"]] if s.get("env") else [], "file": str(s.get("file") or "")}
     if c.get("status"):
         try:
             got = subprocess.run([str(w) for w in c["status"]], capture_output=True, text=True, timeout=30, check=False)
@@ -655,7 +655,8 @@ def signed_in(agent):
         return True
     path = os.path.join(_own_home(row.get("hooks") or {}, home), str(c.get("file") or "")) if c.get("file") else ""
     if not path:
-        return True
+        # Nothing said of it, or a variable alone that is not set.
+        return not c.get("env")
     if not c.get("field"):
         return _has(path)
     try:
@@ -686,8 +687,8 @@ def first_run(agent, tree):
     of a TOML config, or a list in a JSON one. Added, never replacing what
     is there. The file it wrote the answer into, "" when there was nothing
     to add, or None where it could not."""
-    row = shipped_adapter(agent) or {}
-    t = (row.get("launch") or {}).get("trust") or {}
+    row, L = (_launch(agent) or ({}, {}))[:2]
+    t = L.get("trust") or {}
     if t.get("how") not in ("toml-table", "json-list") or not t.get("file"):
         return ""
     path = os.path.join(_own_home(row.get("hooks") or {}, os.environ.get("HOME", "")), str(t["file"]))
@@ -734,8 +735,8 @@ def resume_args(agent, sid, kept):
     says: a file under its own home found by a name or kept at a path, a
     session that is resumed only where it ran, or one its own program is
     asked for and brought in by."""
-    row = shipped_adapter(agent) or {}
-    r = (row.get("launch") or {}).get("resume") or {}
+    row, L = (_launch(agent) or ({}, {}))[:2]
+    r = L.get("resume") or {}
     st = r.get("store") if isinstance(r.get("store"), dict) else {}
     name, product, cmd = str(row.get("name") or agent), str(row.get("product") or agent), str(row.get("command") or agent)
     if not SID.fullmatch(str(sid or "")) or not r.get("args"):
@@ -1038,7 +1039,7 @@ def main(argv):
         return 0 if signed_in(argv[1]) else 1
     if argv[:1] == ["--hooks-path"] and len(argv) == 2:
         # Where a shipped agent's hooks file, or its plugin, is written.
-        h = (shipped_adapter(argv[1]) or {}).get("hooks") or {}
+        h = (adapter(argv[1]) or {}).get("hooks") or {}
         if not h.get("file"):
             return 1
         print(os.path.join(_own_home(h, os.environ.get("HOME", "")), h["file"]))

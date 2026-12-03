@@ -1755,7 +1755,8 @@ agent_base_command() {
 # its command.
 agent_resume_id() {
     local rtd rf
-    if [ -n "$resume" ] && [ -n "$PACK_AGENT" ]; then
+    if [ -n "$resume" ] && [ -z "${AGENT_RESUME_FLAG:-}" ]; then
+        # Its adapter names no way to pick one (launch.resume).
         bad "${agent_name} resumes its newest conversation when its session comes back, not one picked by its id."
     fi
     if [ -n "$resume" ] && [ -z "${AGENT_RESUME_OWN:-}" ]; then
