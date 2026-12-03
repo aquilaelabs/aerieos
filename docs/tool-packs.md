@@ -1436,6 +1436,13 @@ followed by a script inside the pack. These may appear in the words:
 So `aerie tool hexkit dump "a b" '$(id)'` runs `{dir}/bin/hexkit` with
 exactly the arguments `dump`, `a b` and `$(id)`. Nothing is expanded.
 
+A pack names at least one verb, with one exception from pack format 6: a
+toolchain somebody packs (a manifest that says `"kind": "toolchain"`: a
+compiler, an SDK) may name none. Its programs are on a session's `PATH`
+from its `layout.bin`, which is all a compiler needs, and it adds no
+command under `aerie tool`. An earlier AerieOS refuses a pack with no verb,
+so such a manifest says `"format": 6`.
+
 The install marks executable every file a verb, an install step or
 `verify` runs by its path, the layout's `tool`, and the files in its `bin`
 directories. A file committed without its executable bit, as a forge's web

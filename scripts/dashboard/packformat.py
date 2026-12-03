@@ -105,7 +105,8 @@ FORMATS = {
        "its program, how a model and an effort are picked, what its environment carries, how it takes the briefing, how a "
        "conversation goes on or is resumed by its id, how it is known an account is signed in, how its trust-this-folder "
        "question is answered), with what stands beside that (efforts, model_from, state_from, log, page, mcp, plugins) and "
-       "where its hooks file lives (hooks.home_env, home, keep, log)",
+       "where its hooks file lives (hooks.home_env, home, keep, log); and a toolchain somebody packs (kind toolchain) that "
+       "names no verb, its programs on a session's PATH being all it adds",
 }
 
 

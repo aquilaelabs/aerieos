@@ -1130,7 +1130,14 @@ def validate(m, shipped=(), official=False):
     if keep:
         out["system"] = keep
     verbs = m.get("verbs") or {}
-    if not isinstance(verbs, dict) or (not verbs and not stands_in):
+    # A toolchain somebody packs (a compiler, an SDK) is its programs on a
+    # session's PATH and need add no command to aerie tool: one that says
+    # kind toolchain may name no verb, from pack format 6 (an earlier
+    # AerieOS refuses a pack with none, so the manifest says that number).
+    bare = out["kind"] == "toolchain" and not stands_in and isinstance(verbs, dict) and not verbs
+    if bare and fmt < LAUNCH_FORMAT:
+        errors.append(f'a toolchain that names no verb is pack format {LAUNCH_FORMAT}\'s: the manifest says "format": {LAUNCH_FORMAT}, or names a command a session calls')
+    elif not isinstance(verbs, dict) or (not verbs and not stands_in and not bare):
         errors.append("verbs names at least one command a session calls, each {about, usage, run}")
         verbs = {}
     out["verbs"] = {}
