@@ -54,7 +54,60 @@ class Runner(unittest.TestCase):
     def test_its_modules_are_found_where_it_looks(self):
         self.assertEqual(runner.TIER, TIER)
         mods = sorted(f for f in os.listdir(TIER) if f.startswith("test_") and f.endswith(".py"))
-        self.assertEqual(mods, ["test_root_boot_paths.py", "test_root_deploy_key.py", "test_root_file_work.py", "test_root_materialize.py", "test_root_own_dir.py", "test_root_session.py", "test_root_startup_hooks.py", "test_root_sync.py"])
+        self.assertEqual(mods, ["test_root_boot_paths.py", "test_root_deploy_key.py", "test_root_file_work.py", "test_root_materialize.py", "test_root_netcut_wall.py", "test_root_own_dir.py", "test_root_session.py", "test_root_startup_hooks.py", "test_root_sync.py"])
+
+    def test_a_module_that_needs_namespaces_is_left_out_by_name_and_fails_the_whole_tier(self):
+        import types  # noqa: PLC0415
+        plain, needy, odd = types.SimpleNamespace(), types.SimpleNamespace(NEEDS="namespaces"), types.SimpleNamespace(NEEDS="a moon")
+        yes, no = {"namespaces": (lambda: True, "words")}, {"namespaces": (lambda: False, "root to make namespaces")}
+        self.assertEqual([runner.lacking(plain, no), runner.lacking(needy, yes), runner.lacking(needy, no)], ["", "", "root to make namespaces"])
+        self.assertIn("does not know", runner.lacking(odd, yes))
+        self.assertEqual(runner.modules(["test_root_sync.Some.test_x", "test_root_sync", "test_root_own_dir"]), ["test_root_own_dir", "test_root_sync"])
+        self.assertIn("test_root_netcut_wall", runner.modules([]))
+        # The module whose subject is made of them says so, the throwaway
+        # container is started with the right and with --whole (both forms),
+        # and the helper is laid beside the tier's copy.
+        self.assertIn('NEEDS = "namespaces"', read("scripts", "dashboard", "roottier", "test_root_netcut_wall.py"))
+        sh = read("tools", "root-tier.sh")
+        self.assertEqual(sh.count('"${may[@]}"'), 2)
+        self.assertEqual(sh.count("roottier.py --whole"), 2)
+        self.assertIn("--cap-add SYS_ADMIN", sh)
+        self.assertIn("/src/nodes/bb-netcut", sh)
+
+    def test_the_runner_runs_the_rest_names_what_it_left_out_and_fails_only_the_whole_tier(self):
+        import contextlib  # noqa: PLC0415
+        import io  # noqa: PLC0415
+        import sys  # noqa: PLC0415
+        import tempfile  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        body = "import unittest\n{needs}\nclass T(unittest.TestCase):\n    def test_it(self):\n        self.assertTrue({ok})\n"
+        for name, needs, ok in (("test_tierprobe_plain", "", "True"), ("test_tierprobe_needy", 'NEEDS = "namespaces"', "False")):
+            with open(os.path.join(d, name + ".py"), "w") as f:
+                f.write(body.format(needs=needs, ok=ok))
+        got = {}
+        for can in (False, True):
+            for argv in ([], ["--whole"]):
+                for m in ("test_tierprobe_plain", "test_tierprobe_needy"):
+                    sys.modules.pop(m, None)
+                out, err = io.StringIO(), io.StringIO()
+                with mock.patch.object(runner, "TIER", d), mock.patch.object(runner, "refusal", lambda *a: ""), \
+                        mock.patch.dict(runner.HAS, {"namespaces": (lambda can=can: can, "root to make namespaces")}), \
+                        mock.patch.object(sys, "path", list(sys.path)), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    got[(can, bool(argv))] = (runner.main(argv), out.getvalue() + err.getvalue())
+        # Left out and said, the rest holding: fine in a container that may
+        # not, a failure of the whole tier.
+        self.assertEqual(got[(False, False)][0], 0, got[(False, False)][1])
+        self.assertIn("not run here: test_tierprobe_needy needs root to make namespaces", got[(False, False)][1])
+        self.assertIn("1 ran as root: every one holds; 1 left out, which the throwaway container runs: test_tierprobe_needy", got[(False, False)][1])
+        self.assertEqual(got[(False, True)][0], 1)
+        self.assertIn("NOT every one holds; 1 left out, which fails the whole tier", got[(False, True)][1])
+        # Where root may, the module runs: its own failure is the tier's.
+        for whole in (False, True):
+            self.assertEqual(got[(True, whole)][0], 1)
+            self.assertIn("2 ran as root: NOT every one holds", got[(True, whole)][1])
+            self.assertNotIn("left out", got[(True, whole)][1])
 
     def test_no_module_skips_itself(self):
         # As root in a container everything a test needs is there, so one

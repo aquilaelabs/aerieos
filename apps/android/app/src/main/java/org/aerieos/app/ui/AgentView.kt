@@ -83,8 +83,8 @@ fun sessionWord(row: JSONObject) = if (row.obj("claude").str("state") == "workin
  *  no node (id "") has no sign-in of a node's to ask about. */
 fun signedAs(status: JSONObject?, agent: String, node: String): JSONObject? {
     if (node.isBlank()) return JSONObject()
-    // One nobody signs in to (it runs through the space's model router) is
-    // never the one that is not signed in.
+    // One the dashboard keeps no sign-in for (it signs in in its own
+    // terminal, or to nobody) is never the one that is not signed in.
     if (Agents.byId(agent)?.signsIn == false) return JSONObject()
     // Every agent's is under agent_auth by its id; the table's first also
     // where it always was, for a controller from before it was listed there.

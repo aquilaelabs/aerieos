@@ -36,8 +36,8 @@ A WALLED VIEW (--own DIR). A step of somebody's pack runs as the account
 that owns the whole toolchain store, so a cut of the network alone leaves
 it free to write another tool's files there, or to read what else that
 account keeps. With --own it is given a view of the machine of its own:
-every mount read-only, DIR alone (the pack's own folder, the caller's,
-named by its real path and held by descriptor) writable, each --hide DIR
+every mount read-only, DIR alone (the pack's own folder, one the caller
+may write, named by its real path and held by descriptor) writable, each --hide DIR
 (the account's home, AerieOS's state, the workspace: the caller says
 which) covered by an empty folder, /tmp, /var/tmp and /dev/shm fresh and
 its own, and a process space of its own in which it sees and can signal
@@ -161,6 +161,21 @@ def mounts():
     return out
 
 
+def writes(who, path):
+    """Whether the account a step runs as may write and enter `path`: asked
+    in a child that becomes that account, with no group but its own."""
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.setgroups([])
+            os.setgid(who.pw_gid)
+            os.setuid(who.pw_uid)
+            os._exit(0 if os.access(path, os.W_OK | os.X_OK) else 1)
+        except BaseException:                                   # noqa: BLE001 (a child that must never return)
+            os._exit(1)
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
+
+
 def wall(libc, who, own, hide):
     """The view a walled step runs in, made in this process's own mount
     namespace: every mount read-only, each folder of `hide` covered by an
@@ -169,9 +184,6 @@ def wall(libc, who, own, hide):
     with a sentence, where it cannot be made."""
     flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
     fd = os.open(own, flags)
-    st = os.fstat(fd)
-    if st.st_uid != who.pw_uid:
-        raise ValueError(f"{own} is not a folder of the caller's own")
     store = os.path.dirname(own)
     sfd = os.open(store, flags)
     own_mounts(libc)
@@ -199,9 +211,9 @@ def wall(libc, who, own, hide):
         else:
             _mount(libc, "tmpfs", path, "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0755,size=1m")
             covered.append(path)
-    for path in FRESH:
-        if os.path.isdir(path) and not os.path.islink(path):
-            _mount(libc, "tmpfs", path, "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777,size=2g")
+    fresh = [os.path.realpath(p) for p in FRESH if os.path.isdir(p) and not os.path.islink(p)]
+    for path in fresh:
+        _mount(libc, "tmpfs", path, "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777,size=2g")
 
     def same(path, held):
         try:
@@ -209,11 +221,12 @@ def wall(libc, who, own, hide):
             return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
         except OSError:
             return False
-    # The store, read-only, where a cover took it out of sight: its place
-    # made again inside the cover, which is this process's own, and the
-    # store bound there from its descriptor.
+    # The store, read-only, where a cover took it out of sight (a hidden
+    # folder's, or a scratch folder's): its place made again inside the
+    # cover, which is this process's own, and the store bound there from
+    # its descriptor.
     if not same(store, sfd):
-        if not any(store == h or store.startswith(h + "/") for h in hide):
+        if not any(store == h or store.startswith(h + "/") for h in [*hide, *fresh]):
             raise ValueError(f"{store} is not where it was")
         os.makedirs(own, mode=0o755, exist_ok=True)
         _mount(libc, f"/proc/self/fd/{sfd}", store, None, MS_BIND | MS_REC)
@@ -224,8 +237,13 @@ def wall(libc, who, own, hide):
     # The pack's own folder, writable over the store, from its descriptor.
     _mount(libc, f"/proc/self/fd/{fd}", own, None, MS_BIND)
     _mount(libc, None, own, None, MS_BIND | MS_REMOUNT | MS_NOSUID | MS_NODEV)
-    if not same(own, fd) or not os.access(own, os.W_OK):
+    if not same(own, fd):
         raise ValueError(f"{own} is not the folder that was asked for")
+    # ...which the step, as it will run, may write: asked as the caller's
+    # account with no group but its own, since whose a file is says nothing
+    # on a share that gives every file one owner.
+    if not writes(who, own):
+        raise ValueError(f"{own} is not a folder the caller may write")
     os.close(fd)
     os.close(sfd)
 

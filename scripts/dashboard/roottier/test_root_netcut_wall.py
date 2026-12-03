@@ -4,32 +4,25 @@ place it writes, another tool's folder in the same store is read-only to
 it, the account's home and what else is hidden are empty, it sees no
 process but its own, the docker group is gone and /run is covered, and the
 network is cut unless its entry keeps it. A wall that cannot be made runs
-nothing. Needs a machine where root may make mount and process namespaces:
-skipped, and said, in a container that may not."""
-import ctypes
+nothing."""
 import os
+import pwd
 import subprocess
 import sys
 import unittest
 
 import world
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-TOOL = os.path.abspath(os.path.join(HERE, "..", "..", "..", "nodes", "bb-netcut"))
+TOOL = os.path.join(world.ROOT, "nodes", "bb-netcut")
 NAME, UID, GID = world.account()
 WHO = (UID, GID)
 
 
-def may_wall():
-    """Whether root here may make the namespaces a wall is made of."""
-    pid = os.fork()
-    if pid == 0:
-        libc = ctypes.CDLL(None, use_errno=True)
-        os._exit(0 if libc.unshare(0x00020000 | 0x20000000) == 0 else 1)
-    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
+# What the runner reads (scripts/lib/roottier.py): this module's subject is
+# made of namespaces, so it runs where root may make them.
+NEEDS = "namespaces"
 
 
-@unittest.skipUnless(os.geteuid() == 0 and may_wall(), "root may make no mount or process namespace here (a container without that right)")
 class Walled(unittest.TestCase):
     def setUp(self):
         self.w = world.World(self)
@@ -84,16 +77,14 @@ class Walled(unittest.TestCase):
         self.assertEqual(self.w.intact(), "")
 
     def test_the_account_s_own_home_is_a_scratch_one_for_the_step(self):
-        import pwd
         home = os.path.realpath(pwd.getpwuid(UID).pw_dir)
-        if not os.path.isdir(home) or home == "/":
-            self.skipTest("the account here has no home folder")
-        before = sorted(os.listdir(home))
+        self.assertTrue(os.path.isdir(home) and home != "/", f"{NAME} has a home folder here ({home})")
+        mark = f"bb-wall-scratch-{os.getpid()}"
         r = subprocess.run([sys.executable, "-I", TOOL, "--own", os.path.realpath(self.mine), "--hide", home, "--", "sh", "-c",
-                            'ls -A "$HOME" | wc -l; echo x > "$HOME/scratch" && echo wrote'], capture_output=True, text=True, timeout=120, check=False,
+                            f'ls -A "$HOME" | wc -l; echo x > "$HOME/{mark}" && echo wrote'], capture_output=True, text=True, timeout=120, check=False,
                            env={"PATH": os.environ["PATH"], "SUDO_UID": str(UID)})
         self.assertEqual((r.returncode, r.stdout.split()), (0, ["0", "wrote"]), r.stderr)
-        self.assertEqual(sorted(os.listdir(home)), before, "its scratch was its own, not the account's")
+        self.assertFalse(os.path.lexists(os.path.join(home, mark)), "its scratch was its own, not the account's")
 
     def test_an_entry_that_keeps_the_network_keeps_it_inside_the_wall(self):
         other = os.path.realpath(self.other)
@@ -117,7 +108,17 @@ class Walled(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(mine, "made")))
         self.assertTrue(os.path.isdir(inner))
 
-    def test_a_folder_that_is_not_the_callers_or_not_real_runs_nothing(self):
+    def test_a_store_whose_files_are_all_one_owner_s_is_walled_by_what_the_step_may_write(self):
+        # A share that gives every file one owner (a squashed export): the
+        # pack's folder is not the account's by name, and is its to write.
+        _, other, ogid = world.account(NAME)
+        shared = self.w.folder(os.path.join("store", "shared"), (other, ogid), 0o777)
+        beside = self.w.folder(os.path.join("store", "beside"), (other, ogid), 0o777)
+        r = self.run_step(f'echo made > made && echo wrote; echo x > "{os.path.realpath(beside)}/p" 2>/dev/null || echo refused', own=shared)
+        self.assertEqual((r.returncode, r.stdout.split()), (0, ["wrote", "refused"]), r.stderr)
+        self.assertEqual(os.stat(os.path.join(shared, "made")).st_uid, UID)
+
+    def test_a_folder_the_caller_may_not_write_or_not_real_runs_nothing(self):
         roots = self.w.folder(os.path.join("store", "roots"))
         link = os.path.join(self.store, "link")
         os.symlink(self.mine, link)

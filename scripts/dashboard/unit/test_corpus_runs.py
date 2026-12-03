@@ -54,7 +54,7 @@ class Runs(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         rows, formats = [], set()
-        for n, name, m in kept():
+        for n, _name, m in kept():
             clean = toolpacks.validate(m)[0] if m.get("tier") != "official" else None
             if clean and clean.get("pack_agent"):
                 rows.append({"name": clean["name"], "agent": clean["pack_agent"]})
@@ -81,7 +81,7 @@ class Runs(unittest.TestCase):
 
     def test_an_official_agent_s_whole_adapter_is_one_the_catalog_s_copy_can_be(self):
         found = 0
-        for n, name, m in kept():
+        for _n, name, m in kept():
             if m.get("tier") != "official" or not isinstance(m.get("agent"), dict) or not m["agent"].get("launch"):
                 continue
             clean, errors = toolpacks.validate(m, official=True)

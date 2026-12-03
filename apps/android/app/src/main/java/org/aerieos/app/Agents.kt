@@ -14,8 +14,9 @@ package org.aerieos.app
  *  the models and efforts Start's step offers for it, the /api/prefs keys
  *  this account's kept model and effort are under, and whether a pick rides
  *  its terminal's argument (an agent whose pick is the space's own is read
- *  by its launcher instead), and whether an account signs in to it at all
- *  (one that runs through the space's model router signs in to nobody). */
+ *  by its launcher instead), and whether its sign-in is one the dashboard
+ *  makes and keeps a record of (another signs in in its own terminal, or
+ *  to nobody, and is never said to be not signed in). */
 data class Agent(val id: String, val name: String, val product: String,
                  val models: List<String> = emptyList(), val efforts: List<String> = emptyList(),
                  val modelKey: String = "${id}_model", val effortKey: String = "${id}_effort",

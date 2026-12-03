@@ -424,25 +424,33 @@ class Copies(unittest.TestCase):
                 if len(m) > 6:
                     self.assertNotIn(m, tty)
 
-    def test_the_android_app_s_copy_is_the_live_rows(self):
-        # The companion app finds and starts any live agent's session:
-        # its table (apps/android/.../Agents.kt) is the live rows, Claude first,
-        # with each other agent's own models.
-        path = os.path.join(HERE, "..", "..", "..", "apps", "android", "app", "src", "main", "java",
-                            "org", "aerieos", "app", "Agents.kt")
-        with open(path) as f:
-            kt = f.read()
-        body = kt[kt.index("val LIVE = listOf("):kt.index("\n    )\n", kt.index("val LIVE = listOf("))]
-        # An agent with no list of its own (Grok's, for now) is emptyList() twice.
-        rows = re.findall(r'Agent\("(\w+)", "([^"]+)", "([^"]+)",\s*(?:listOf\((.*?)\)|emptyList\(\)),\s*(?:EFFORTS|emptyList\(\))\)',
-                          body, re.S)
-        self.assertEqual([r[:3] for r in rows], [(a.id, a.name, a.product) for a in agents.live()])
-        for aid, _, _, models in rows:
-            if aid in agents.MODELS:
-                self.assertEqual(tuple(re.findall(r'"([^"]+)"', models)), agents.MODELS[aid], aid)
-        efforts = re.search(r"EFFORTS = listOf\((.*?)\)", kt).group(1)
-        for aid, xs in agents.EFFORTS.items():
-            self.assertEqual(tuple(re.findall(r'"([^"]+)"', efforts)), xs, aid)
+    def test_the_android_app_keeps_no_copy_and_reads_what_a_row_carries(self):
+        # The companion app finds and starts any agent's session from the
+        # rows the status sends (agents_table): it names no agent of its
+        # own, and every field it reads of a row is one a row carries, as
+        # the type the app's pinned surface says.
+        app = os.path.join(HERE, "..", "..", "..", "apps", "android")
+        main = os.path.join(app, "app", "src", "main", "java", "org", "aerieos", "app")
+        src = {}
+        for d, _dirs, files in os.walk(main):
+            for f in files:
+                if f.endswith(".kt"):
+                    with open(os.path.join(d, f)) as fh:
+                        src[f] = fh.read()
+        self.assertNotIn("listOf(", src["Agents.kt"][src["Agents.kt"].index("var LIVE"):src["Agents.kt"].index("fun adopt")])
+        for a in agents.live():
+            for f, text in src.items():
+                self.assertNotIn(f'Agent("{a.id}"', text, f)
+        reader = src["Api.kt"][src["Api.kt"].index("fun agentRows("):src["Api.kt"].index("// JSON helpers")]
+        read = set(re.findall(r'\.(?:str|strs|bool)\("(\w+)"', reader))
+        self.assertEqual(read, {"id", "name", "product", "models", "efforts", "kept", "model_from", "signin"})
+        with open(os.path.join(app, "api-surface.json")) as fh:
+            types = json.load(fh)["types"]["/api/status"]
+        kinds = {str: "string", bool: "boolean", list: "array"}
+        for row in agents.page_rows():
+            self.assertLessEqual(read, set(row), row["id"])
+            for k in read:
+                self.assertEqual(types[f"agents_table.agents[].{k}"], kinds[type(row[k])], (row["id"], k))
 
     def test_the_vscode_extension_s_copy_is_the_live_rows(self):
         # Its session terminal opens any live agent's session.
