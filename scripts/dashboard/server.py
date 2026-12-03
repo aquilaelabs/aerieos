@@ -13591,6 +13591,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"node": nid, "name": tc.get("name") or (n or {}).get("name") or "", "live": bool(tc.get("live", (n or {}).get("live"))),
                            "rows": rows, **look, **({"host_only": True} if host else {}),
                            "job": tc.get("job") or {"running": False}, "catalog_error": cat.get("error", ""),
+                           # An index read under this install's test key: said over the packs to whoever reads the Library.
+                           **({"catalog_test": True} if (cat.get("index") or {}).get("test") else {}),
                            # With no app kept and no index read, the Apps say so in a line.
                            "apps_note": library.apps_note(napps, cat.get("index")) if may_apps else "",
                            # Whether this node runs Docker, for an app's card.

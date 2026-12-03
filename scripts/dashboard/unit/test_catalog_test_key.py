@@ -57,11 +57,14 @@ class TestKey(unittest.TestCase):
         self.assertEqual(got.get("error", ""), "")
         self.assertTrue(got["index"]["test"])
         self.assertTrue(catalogindex.said(BASE)["test"], "said as a test catalog where the catalog's state is said")
+        lines = [x["text"] for x in catalogindex.doctor_lines(BASE)]
+        self.assertTrue(any("test catalog" in x and "not the maintainers'" in x for x in lines), lines)
         # The key let go of: what was taken under it is no index of this install's any more.
         self.held = []
         self.assertIsNone(catalogindex.known(BASE))
         self.assertIsNone(catalogindex._kept(BASE))
         self.assertIsNone(catalogindex.said(BASE))
+        self.assertFalse(any("test catalog" in x["text"] for x in catalogindex.doctor_lines(BASE)))
 
     def test_a_key_that_is_no_key_is_none(self):
         for bad in ([b"short"], ["a" * 64], [None]):

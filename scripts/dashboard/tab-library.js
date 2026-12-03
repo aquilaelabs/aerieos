@@ -477,7 +477,8 @@ function libPackNote(may){
   const submit = lib.catalog_repo && may.packs
     ? `<div class="hint">Made a pack worth sharing? <a href="${esc(lib.catalog_repo)}" target="_blank" rel="noopener">Submit it to the vetted catalog ↗</a>: a pull request there, reviewed and signed by the maintainers.</div>` : "";
   const past = lib.catalog_past ? `<div class="hint warn">The catalog lists ${lib.catalog_past.toLocaleString()} more than this AerieOS reads; a newer AerieOS reads them all.</div>` : "";
-  return (lib.catalog_error ? `<div class="hint warn">${esc(lib.catalog_error)}</div>` : "") + past + submit;
+  const test = lib.catalog_test ? `<div class="hint warn" data-libtest>This is a test catalog, signed with this install's test key and not the maintainers': nobody reviewed what it offers.</div>` : "";
+  return (lib.catalog_error ? `<div class="hint warn">${esc(lib.catalog_error)}</div>` : "") + test + past + submit;
 }
 
 // A hosting-only node: its Library offers the

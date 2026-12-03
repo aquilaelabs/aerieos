@@ -183,6 +183,12 @@ def doctor_lines(url=None, now=None):
                     "detail": "the Library offers what the last index that held listed, or nothing where none was kept; "
                               "Check under Controller settings asks again"})
     idx = known(url)
+    # One read under a test key is nobody's review: said for the install,
+    # so no page has to be opened to learn the Library is offering it.
+    if idx and idx.get("test"):
+        out.append({"level": "warn", "text": "the catalog in use is a test catalog, signed with this install's test key and not the maintainers'",
+                    "detail": "what the Library offers from it was reviewed by nobody; clearing Test catalog key under Controller settings, "
+                              "Vetted catalog, reads the maintainers' again"})
     if not _fresh_keys() or not idx or not int(idx.get("fetched_at") or 0):
         return out
     until = int(idx.get("fresh_until") or ((made(idx) or 0) + FRESH_GRACE_S))

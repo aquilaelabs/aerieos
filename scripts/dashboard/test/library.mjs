@@ -62,9 +62,12 @@ ok(await page.evaluate(async () => {
   const gone = !document.querySelector(pack);
   lib = {...lib, catalog_error: 'no index'}; readMoved('library'); drawPanes(); await drawn(() => document.querySelector(pack + ' .hint'));
   const said = /no index/.test(document.querySelector(pack)?.textContent || '');
+  // ...and an index read under the install's test key is said there too.
+  lib = {...lib, catalog_error: '', catalog_test: true}; readMoved('library'); drawPanes(); await drawn(() => document.querySelector(pack + ' [data-libtest]'));
+  const test = /test catalog, signed with this install's test key and not the maintainers'/.test(document.querySelector(pack + ' [data-libtest]')?.textContent || '');
   lib = keep; readMoved('library'); drawPanes();
-  return gone && said;
-}), 'with no tool pack the Tool packs shelf is not drawn, and the catalog\'s trouble is still said where it would be');
+  return gone && said && test;
+}), 'with no tool pack the Tool packs shelf is not drawn, and the catalog\'s trouble is still said where it would be, a test catalog in use included');
 const shape = ALL.map(r => [r.kind, r.tier, typeof r.label, typeof r.about, typeof r.installed, typeof r.verb]);
 ok(shape.length > 0 && shape.every(([k, t, l, a, i, v]) => KINDS.includes(k)
    && ['official', 'verified', 'vetted', 'sideloaded'].includes(t) && l === 'string' && a === 'string' && i === 'boolean' && v === 'string'),

@@ -883,7 +883,8 @@ const SETTING_GROUPS = [
   // The vetted catalog: where its signed index is read, and a mirror
   // of it imported for a controller that cannot reach it (step 6).
   {key: "catalog", title: "Vetted catalog", intro: catalogIntro, status: catalogStatus,
-   heading: s => `${/aquilaelabs\/(aerieos|builderbot)-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
+   heading: s => `${s?.catalog_index?.test ? "a test catalog, under this install's test key"
+     : /aquilaelabs\/(aerieos|builderbot)-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
    // An address is as long as an address is: the whole row, so it reads
    // whole and the form's buttons end where its one field does.
    fields: [{key: "catalog_url", label: "Address", type: "text", wide: true, placeholder: "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/",
