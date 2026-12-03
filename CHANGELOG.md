@@ -12,6 +12,7 @@
 - A compiler or SDK somebody packs as a toolchain need add no command under aerie tool: its programs on a session's PATH are enough (pack format 6). (f65f0de)
 - A shipped coding agent's models, options and hooks are corrected by the vetted catalog between releases: where the catalog's copy of an agent's adapter is newer than the release's and holds the agent to no less, Start and every node use it, and the agent's page on Installed says so. (5b9491a)
 - What stays the same from one release to the next is written down and held by lint (docs/compatibility.md): what an install stores, the protocols between machines and apps, the command line, a release's files and the catalog, with what a patch, a minor and a major release may each change. From 1.0 no minor release ends a node's sessions (the agent's compatibility window becomes the major), and an install updates from any release of a major to any later one in one step. (9dcc002)
+- The Containers page's chips offer Updates while any container has one due, first after All with how many: pressed, the list is the containers with an update and no others, as the Library's Updates chip does. (a9de299)
 
 ### Changed
 
