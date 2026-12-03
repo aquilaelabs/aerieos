@@ -19,12 +19,17 @@
 - Updating a coding agent that came as a pack ends its sessions on the machine first, as updating one AerieOS ships does, and a pack whose catalog pin moved is one Software update in the place of a separate Manifest update. (bcc3b91)
 - Update on a container's row, on nginx's own page and on the Scanners' opens the same dialog, saying what is pulled and what is down meanwhile. (fb82914)
 - Home's tiles stand in even rows at every width, never five across and one left over, and Reduce motion sits beside Dark, Light and System in the gear's menu. (86a5c3a)
+- Start, Resume, Restart and End work the same way for every coding agent, by the same presses, and a new space's first-session dialog names the agent it starts. (6ab39cd)
+- The coding agents AerieOS ships are rows of data, one file: a model list, a flag or a hook's name is corrected there, and the page, the server, the session's guard and its launcher name no agent. (a58fc51)
 
 ### Fixed
 
 - A space's Git view and the version on its Artifacts view were each read twice every time they opened, the second as soon as the first had landed, which on a large repository doubled the wait (3fef5b0)
 - A coding agent that comes as a catalog pack, such as Gemini, was counted among the toolchain updates on the bell; it is a coding agent there and on every page, and the bell counts each agent's own sessions an update ends. (b57394a)
 - A restart no longer forgets when the toolchains' versions were last checked on an install that keeps a pack or has taken a newer row from the catalog. (ade9038)
+- A coding agent the page does not sign in (Any model, or a pack's agent that signs in in its own terminal) could not be started on a node: Start said it was not signed in there and offered a sign-in that did not exist. (6ab39cd)
+- A node's line of coding agents left out one whose program is not called by its id, so Any model was never listed where it was installed. (6ab39cd)
+- aerie tidy in a ChatGPT, Copilot, Grok or Any model session found nothing a tool call had left running in the background: it knew only one agent's program. (40aef67)
 
 ## 0.9.0-dev.6752: 2026-12-01
 
