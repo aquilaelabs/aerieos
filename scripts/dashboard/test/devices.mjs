@@ -333,4 +333,34 @@ await section("the apps this controller offers, from its release", async () => {
      `without dev features only the Android app is offered, and the companion is not served (${(plain.apps || []).map(x => x.name)}; ${hidden.status})`);
 });
 
+// ---- the bell's asks, answered from a PC's notification ---------------------------------
+// What waits on the PC's person and nothing more: a root ask from a user's
+// session goes to the administrators, so an administrator's PC lists it and
+// answers it, a user's PC sees none, and an editor's token answers none.
+await section("the bell's asks, answered from a PC's notification", async () => {
+  // A root ask is about a machine: alpha bound to the harness's sandbox node for it.
+  const sandbox = ((await (await fetch(`${base}/api/v1/nodes`, { headers: ADMIN })).json()).nodes || []).find(n => n.name === 'sandbox');
+  await admin('/api/prefs', { project: 'alpha', node: sandbox?.id || '' });
+  aerie(['users', 'add', 'dv.admin', '--role', 'admin'], { input: 'dvadminpass1\ndvadminpass1\n', env });
+  const pc = await signin('dv.admin', 'dvadminpass1', 'ADMIN-PC');
+  const mine = await signin('dv.rw', people['dv.rw'], 'USER-PC');
+  const stok = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'dv.rw'], { encoding: 'utf8', env }).trim();
+  const asked = await fetch(`${base}/api/phone`, { method: 'POST', headers: asSession(stok),
+    body: JSON.stringify({ action: 'ask', kind: 'root', why: 'from the companion test', cmd: ['true'] }) }).then(r => r.json());
+  const listed = await dev(pc.token, 'asks', {});
+  const theirs = await dev(mine.token, 'asks', {});
+  ok(asked.id && listed.status === 200 && (listed.asks || []).some(x => x.id === asked.id && x.kind === 'root' && /companion test/.test(x.why))
+     && theirs.status === 200 && !(theirs.asks || []).some(x => x.id === asked.id),
+     `an administrator's PC lists the root ask a session made, and a user's PC does not (${listed.status} ${(listed.asks || []).length} ${(theirs.asks || []).length})`);
+  const refused = await dev(mine.token, 'ask', { id: asked.id, allow: true });
+  const denied = await dev(pc.token, 'ask', { id: asked.id, allow: false });
+  const outcome = await fetch(`${base}/api/phone`, { method: 'POST', headers: asSession(stok),
+    body: JSON.stringify({ action: 'outcome', id: asked.id }) }).then(r => r.json());
+  ok(refused.status === 400 && denied.status === 200 && denied.ok && outcome.state === 'denied',
+     `a user's PC cannot allow it, and the administrator's denies it from the door (${refused.status} ${denied.status} ${outcome.state})`);
+  const ed = await dev('', 'signin', { username: 'dv.rw', password: people['dv.rw'], name: 'AN-EDITOR', kind: 'editor' });
+  ok((await dev(ed.token, 'asks', {})).status === 403, "an editor's token answers none of the bell's asks");
+  await admin('/api/prefs', { project: 'alpha', node: '' });
+});
+
 done();

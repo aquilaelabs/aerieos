@@ -187,6 +187,16 @@ def configure_pc(mod):
     globals()["PC"] = mod
 
 
+ASKS = None             # phone.py: the bell's asks a person answers (requests_open, decide)
+ADMIN = None            # (account) -> whether it is an administrator (users.is_admin)
+
+
+def configure_asks(mod, is_admin):
+    """phone.py and who is an administrator, for the asks and ask verbs: the
+    bell's asks that wait on a PC's person, answered from its notification."""
+    globals().update(ASKS=mod, ADMIN=is_admin)
+
+
 def configure_apps(mod):
     """apps.py, for the apps verb and app-file: how a device's app keeps
     itself current."""
@@ -212,6 +222,20 @@ def verb(name, auth, req):
         return {"work": PC.work(auth["device"], wait)}, 200
     if name == "pc-result" and PC:
         return PC.result(auth["device"], req.get("id"), req)
+    if name in ("asks", "ask") and ASKS:
+        # The bell's asks that wait on this person (root, a rebuild, a
+        # container, a signing, a release...), and the answer to one, from a
+        # PC's notification, with no more right than the person has on the
+        # bell. A phone answers on the dashboard's own routes; an editor's
+        # token answers none.
+        if auth.get("kind") != "pc":
+            return {"error": "only a PC's companion answers the bell's asks through this door"}, 403
+        acct = auth["account"]
+        uid, admin = acct.get("uid", ""), bool(ADMIN and ADMIN(acct))
+        if name == "asks":
+            return {"asks": ASKS.requests_open(uid, admin)}, 200
+        r = ASKS.decide(req.get("id"), bool(req.get("allow")), uid, acct.get("name", ""), admin)
+        return r, (400 if r.get("error") else 200)
     if name == "unlock":
         # The key its person keeps, held by the app: their store
         # opened for their window, as a passkey would.

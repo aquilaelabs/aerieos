@@ -99,6 +99,25 @@ const COMPANION = {
     await admin('/api/prefs', { project: 'alpha', pc: 'deny' });
     return r;
   },
+  // The bell's asks as an administrator's PC has them: a root ask a session
+  // made, listed and then denied through the door.
+  'POST /api/v1/device/asks': async () => {
+    aerie(['users', 'add', 'pin.admin', '--role', 'admin'], { input: 'pinadminpass1\npinadminpass1\n', env });
+    const pc = await dev('signin', { username: 'pin.admin', password: 'pinadminpass1', name: 'PIN-ADMIN-PC', kind: 'pc' });
+    globalThis.pinAdminToken = pc.json?.token || '';
+    // A root ask is about a machine: alpha bound to the harness's sandbox node for it.
+    const sandbox = ((await (await fetch(`${base}/api/v1/nodes`, { headers: ADMIN })).json()).nodes || []).find(n => n.name === 'sandbox');
+    await admin('/api/prefs', { project: 'alpha', node: sandbox?.id || '' });
+    const asked = await (await fetch(`${base}/api/phone`, { method: 'POST', headers: asSession(stok),
+      body: JSON.stringify({ action: 'ask', kind: 'root', why: 'the pin', cmd: ['true'] }) })).json();
+    globalThis.pinRootAsk = asked.id;
+    return dev('asks', {}, { headers: { Authorization: `Bearer ${globalThis.pinAdminToken}` } });
+  },
+  'POST /api/v1/device/ask': async () => {
+    const r = await dev('ask', { id: globalThis.pinRootAsk || 0, allow: false }, { headers: { Authorization: `Bearer ${globalThis.pinAdminToken}` } });
+    await admin('/api/prefs', { project: 'alpha', node: '' });
+    return r;
+  },
 };
 
 // ---- the extension, through its own client (apps/vscode/lib/client.js) ---------------------

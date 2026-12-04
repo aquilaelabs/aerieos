@@ -28,8 +28,12 @@ public sealed class Tray : IDisposable
         window.State = s => _icon.Text = s.Length > 63 ? s[..63] : s;
     }
 
-    /// <summary>One of Windows' notifications.</summary>
-    void Tell(string title, string text) => _icon.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.Info);
+    /// <summary>One of Windows' notifications, or the tray's balloon where
+    /// Windows will not show one.</summary>
+    void Tell(string title, string text)
+    {
+        if (!Toasts.Show(title, text)) _icon.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.Info);
+    }
 
     public void Dispose()
     {

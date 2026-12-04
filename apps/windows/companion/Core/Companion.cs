@@ -22,6 +22,8 @@ public sealed class CompanionCore
     public List<string> LentLog { get; } = new();
     public JsonObject UpdateSaid { get; private set; } = new();
     public event Action<string>? Said;
+    /// <summary>A bell ask that waits on this person, raised once each.</summary>
+    public event Action<JsonObject>? Asked;
 
     readonly Lender _lender = new();
     readonly CancellationTokenSource _stop = new();
@@ -41,6 +43,7 @@ public sealed class CompanionCore
     {
         Sync.Start();
         Spawn("updates", Updates);
+        Spawn("asks", Asks);
         if (Lend.Count > 0) Spawn("lending", Lending);
         foreach (var name in Picked.Keys) Spawn($"poll-{name}", () => Poll(name));
     }
@@ -117,6 +120,29 @@ public sealed class CompanionCore
         }
         outp["id"] = (string?)req["id"];
         Door.Door.Call("pc-result", outp, 120);
+    }
+
+    /// <summary>The bell's asks that wait on this person, looked at every
+    /// fifteen seconds, each new one raised once. A controller without the
+    /// verb, or a person with nothing to answer, raises none.</summary>
+    void Asks()
+    {
+        var seen = new HashSet<long>();
+        while (!_stop.IsCancellationRequested)
+        {
+            var (st, r) = Door.Door.Call("asks", new JsonObject());
+            if (st == 200)
+                foreach (var a in (r["asks"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+                    if ((long?)a["id"] is long id && seen.Add(id)) Asked?.Invoke((JsonObject)a.DeepClone());
+            _stop.Token.WaitHandle.WaitOne(st == 200 ? 15_000 : 120_000);
+        }
+    }
+
+    /// <summary>The person's answer to a bell ask: "" when it was taken, else why not.</summary>
+    public string Answer(long id, bool allow)
+    {
+        var (st, r) = Door.Door.Call("ask", new JsonObject { ["id"] = id, ["allow"] = allow });
+        return st == 200 ? "" : (string?)r["error"] ?? $"the controller answered {st}";
     }
 
     void Updates()

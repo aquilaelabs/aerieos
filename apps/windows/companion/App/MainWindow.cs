@@ -164,7 +164,9 @@ public sealed class MainWindow : Window
         Task.Run(ReadMine);
         if (s.Picked.Count == 0) return;
         _core = new CompanionCore((string?)c["url"] ?? s.Url, (string?)c["token"] ?? "", s.Picked, Settings.DataDir(), s.Pin, s.Lend) { Asker = Ask };
-        _core.Start();
+        var core = _core;
+        core.Asked += a => Dispatcher.Invoke(() => BellAsk(core, a));
+        core.Start();
     }
 
     /// <summary>The person's spaces, each with its access, lock and archive.</summary>
@@ -345,6 +347,26 @@ public sealed class MainWindow : Window
         _core = null;
         Creds.Forget();
         SignInPanel();
+    }
+
+    /// <summary>A bell ask that waits on this person, put to them in a
+    /// notification they answer from with Allow or Deny; where Windows shows
+    /// none, in the window.</summary>
+    void BellAsk(CompanionCore core, JsonObject a)
+    {
+        var id = (long?)a["id"] ?? 0;
+        var where = (string?)a["project"] is { Length: > 0 } p ? p : (string?)a["node_name"] ?? "";
+        var title = $"{(string?)a["kind"] ?? "an ask"}{(where.Length > 0 ? $" in {where}" : "")}: needs your answer";
+        var why = (string?)a["why"] is { Length: > 0 } w ? w : "No reason was given.";
+        void Answer(bool allow) => Task.Run(() =>
+        {
+            var said = core.Answer(id, allow);
+            Dispatcher.Invoke(() => Tell(said.Length == 0 ? (allow ? "Allowed" : "Denied") : "Not answered", said.Length == 0 ? title.Replace(": needs your answer", "") : said));
+        });
+        if (Toasts.Show(title, why, [("Allow", $"allow:{id}"), ("Deny", $"deny:{id}")], arg => Answer(arg.StartsWith("allow:", StringComparison.Ordinal))))
+            return;
+        Bring();
+        Answer(MessageBox.Show(this, $"{title}\n\n{why}\n\nAllow it?", "AerieOS", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
     }
 
     /// <summary>A session's ask to use this PC, put to the person at it.</summary>

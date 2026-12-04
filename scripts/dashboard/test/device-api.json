@@ -51,7 +51,12 @@
          "reads": {"work": "array", "work[].id": "string", "work[].project": "string", "work[].verb": "string",
                    "work[].mode": "string", "work[].args": "object", "work[].why": "string"}},
         {"method": "POST", "path": "/api/v1/device/pc-result", "sends": {"id": "string", "ok": "boolean", "text": "string", "picture?": "string"},
-         "reads": {}}
+         "reads": {}},
+        {"method": "POST", "path": "/api/v1/device/asks", "sends": {},
+         "reads": {"asks": "array", "asks[].id": "number", "asks[].kind": "string", "asks[].why": "string",
+                   "asks[].project": "string|null", "asks[].node_name": "string|null", "asks[].left": "number"}},
+        {"method": "POST", "path": "/api/v1/device/ask", "sends": {"id": "number", "allow": "boolean"},
+         "reads": {"ok?": "boolean", "error?": "string"}}
       ]
     },
     "vscode": {

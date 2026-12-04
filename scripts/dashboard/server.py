@@ -16523,6 +16523,7 @@ def wire():
                      notify_fn=lambda uid, text, level: notices.act(uid, {"action": "add", "text": text,
                                                                           "level": level, "kind": "said"}))
     devices.configure_pc(pcwork)
+    devices.configure_asks(phone, users.is_admin)
 
 
 def main():
