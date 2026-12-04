@@ -2119,7 +2119,8 @@ button:has(> svg:only-child),a.btn:has(> svg:only-child){display:inline-flex;ali
 .tbl .td.lead{white-space:normal;overflow-wrap:break-word}
 .tbl .td{font:var(--f-data);color:var(--dim)}
 .tbl .td.lead{font:var(--f-ui);font-weight:600;color:var(--ink)}
-.tbl .td.act{overflow:visible;display:flex;justify-content:flex-end}
+/* Its buttons spaced as a row's .acts are: Restart and Scale stood touching. */
+.tbl .td.act{overflow:visible;display:flex;justify-content:flex-end;gap:6px}
 .tbl .td .pill{margin:0}
 @media(max-width:900px){
   .tbl .thead{display:none}

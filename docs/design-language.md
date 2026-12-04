@@ -1111,6 +1111,8 @@ Applies to: scripts/dashboard/page-docs.js, scripts/dashboard/tab-*.js, scripts/
 
 **A State column is a pill of a word or two, and the sentence is under the line.** A cell never wears the notice's class (`.sub.warn`, `.sub.bad`, `.sub.note`): as a notice it carries the bar and the padding of a line of its own, which on a phone stands jammed against the column's name. The state's words go in a `.pill` of its level (a mount: mounted, read-only, not mounted, stale, will change), and what is longer (what happened, what to do) is the notice under the row, which says neither the row's name nor the state again. `test/uniform.mjs` fails a notice found inside a table's cell.
 
+**A row's buttons in a table stand 6px apart, as a row's .acts do.** The buttons column (`.td.act`) is a flex line with that gap for every table, so two buttons in one row's last cell (Restart and Scale, Logs and Shell) never touch.
+
 ### charts
 
 Applies to: scripts/dashboard/page-docs.js, scripts/dashboard/tab-*.js, scripts/dashboard/nb-*.js, scripts/dashboard/index.html; chart, charts, sparkline, spark, crosshair, hourchart, sparksvg, trend
