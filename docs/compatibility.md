@@ -450,3 +450,16 @@ Three rules follow from that and are held on their own:
   rename leaves as it is, so they are permanent.
 - **Held by**: `scripts/dashboard/unit/test_product_names.py`,
   `scripts/dashboard/unit/test_catalogindex.py`.
+
+### Short tags
+
+- **Who depends on it**: what reads a token, a cookie, a header, a pack or
+  a mark already made: every install, node, app and catalog pack.
+- **Versioned by**: nothing: they are short tags, not the product's name,
+  and fixed for good. The token prefixes `bbe_`, `bbn_`, `bbd_` and `bbs_`;
+  the `bb_session` cookie and the `X-BB-` headers; a pack's `bbtool.json`
+  and an app's `bbapp.json`; the marks `BBSEAL2`, `BBMOVE1`, `BBBACKUP1`
+  and `BB-MIRROR-1`; the node's `bb` and `bbu-` accounts; and the `.bb-`
+  marker files. A rename of the product touches none of them.
+- **Held by**: `scripts/dashboard/unit/test_session_token_ends.py`,
+  `scripts/dashboard/unit/test_packformat.py`.
