@@ -398,16 +398,9 @@ def signed_list(tag, name):
     somebody the tag may not have, or does not name the file, and when this
     tool names no signer at all: every release's copy of it carries them."""
     keys = signers()
-    if not keys:
-        die("this tool names no release signer, so the release's signature cannot be checked: not written")
-    if not tag:
-        die(f"{name} does not name its release, so its signature cannot be checked: use the release's own file name")
-    may = tag_namespaces(tag)
-    if not may:
-        die(f"{tag} is not a release's tag (vX.Y.Z, or vX.Y.Z-dev.N for a pre-release), so who may sign it cannot be told: not written")
-    if SIG_DEV not in may and not any(k.split(None, 1)[0] == SIG_RELEASE for k in keys):
-        die(f"{tag} is a stable release and no stable signer is named yet: this tool names only the key dev builds are "
-            "signed with, and a stable release is signed by its own key's holder; not written")
+    may_why = may_be_signed(tag, name, keys)
+    if may_why:
+        die(may_why)
     tool = shutil.which("ssh-keygen")
     if not tool:
         die("ssh-keygen is not here to check the release's signature: install OpenSSH (on Windows: Settings, Optional features, OpenSSH Client)")
@@ -421,31 +414,64 @@ def signed_list(tag, name):
         except OSError as e:
             die(f"the {tag} release carries no signed list of its files (SHA256SUMS and SHA256SUMS.sig: {e}): it was made "
                 "before releases were signed, or its key's holder has not signed it yet; not written")
-        with open(os.path.join(d, "signers"), "w", encoding="utf-8") as f:
+        listed, who, why = judged(tag, name, keys, sums, sig, tool)
+    if why:
+        die(why)
+    return listed, who
+
+
+def may_be_signed(tag, name, keys):
+    """Why release `tag`'s list cannot be checked here before anything is
+    fetched (no signer named, no tag, a tag of no release's shape, a stable
+    tag with no stable signer), or "". One of the cases both makers pass
+    (tools/stick-cases.json)."""
+    if not keys:
+        return "this tool names no release signer, so the release's signature cannot be checked: not written"
+    if not tag:
+        return f"{name} does not name its release, so its signature cannot be checked: use the release's own file name"
+    may = tag_namespaces(tag)
+    if not may:
+        return f"{tag} is not a release's tag (vX.Y.Z, or vX.Y.Z-dev.N for a pre-release), so who may sign it cannot be told: not written"
+    if SIG_DEV not in may and not any(k.split(None, 1)[0] == SIG_RELEASE for k in keys):
+        return (f"{tag} is a stable release and no stable signer is named yet: this tool names only the key dev builds are "
+                "signed with, and a stable release is signed by its own key's holder; not written")
+    return ""
+
+
+def judged(tag, name, keys, sums, sig, tool="ssh-keygen"):
+    """({file: sha256}, who signed it, why not or "") for a list at `sums`
+    and its signature at `sig`: signed by one of `keys` in a namespace the
+    tag may have, and naming `name`. The rule both makers follow, held by
+    the cases they share (tools/stick-cases.json)."""
+    import tempfile
+    may = tag_namespaces(tag)
+    with tempfile.TemporaryDirectory() as d:
+        allowed = os.path.join(d, "signers")
+        with open(allowed, "w", encoding="utf-8") as f:
             f.write("\n".join(keys) + "\n")
         # Each signer is asked for in the one namespace it is named for.
         ns = ""
         for want in (SIG_RELEASE, SIG_DEV):
             with open(sums, "rb") as fh:
-                r = subprocess.run([tool, "-Y", "verify", "-f", os.path.join(d, "signers"), "-I", want, "-n", want, "-s", sig],
+                r = subprocess.run([tool, "-Y", "verify", "-f", allowed, "-I", want, "-n", want, "-s", sig],
                                    stdin=fh, capture_output=True, text=True, check=False)
             if r.returncode == 0:
                 ns = want
                 break
-        if not ns:
-            die(f"{tag}'s list of files is signed by no key this tool names: not written")
-        if ns not in may:
-            die(f"{tag} is a stable release and its list is signed by the key dev builds are signed with: "
-                "a stable release takes its own key's signature alone; not written")
-        listed = {}
-        with open(sums, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                parts = line.split()
-                if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0].lower()):
-                    listed[parts[1].lstrip("*")] = parts[0].lower()
+    if not ns:
+        return {}, "", f"{tag}'s list of files is signed by no key this tool names: not written"
+    if ns not in may:
+        return {}, "", (f"{tag} is a stable release and its list is signed by the key dev builds are signed with: "
+                        "a stable release takes its own key's signature alone; not written")
+    listed = {}
+    with open(sums, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0].lower()):
+                listed[parts[1].lstrip("*")] = parts[0].lower()
     if name not in listed:
-        die(f"{name} is not in the list of files {tag} signed: not written")
-    return listed, SIGNED_BY[ns]
+        return {}, "", f"{name} is not in the list of files {tag} signed: not written"
+    return listed, SIGNED_BY[ns], ""
 
 
 def signed(tag, path, got=None):
@@ -845,7 +871,12 @@ def fits_why(image, size):
     """Why a stick of `size` bytes cannot take `image`, or "": said
     before anything is erased, where a write onto a stick too small failed
     part way and read as a failing stick."""
-    need = image_needs(image)
+    return need_why(image_needs(image), size)
+
+
+def need_why(need, size):
+    """Why a stick of `size` bytes cannot take an image that needs `need`, or
+    "". One of the cases both makers pass (tools/stick-cases.json)."""
     if need and size and size < need:
         return (f"this stick holds {size / GB:.1f} GB and the image needs {need / GB:.1f} GB: "
                 f"use a stick of {-(-need // (1 << 30)) + 1} GB or more (16 GB is the usual size)")
@@ -954,11 +985,21 @@ def pick(dev):
     d = next((r for r in rows if r["id"].lower() == norm.lower()), None)
     if not d:
         die(f"{dev} is not a disk here (list says which are)")
-    if d["system"]:
-        die(f"{d['id']} is the system disk: never")
-    if not d["removable"]:
-        die(f"{d['id']} is not a removable disk (a stick, a card): the tool writes only those")
+    why = disk_why(d)
+    if why:
+        die(why)
     return d
+
+
+def disk_why(d):
+    """Why the disk `d` (a row of disks()) is not one this tool writes, or "":
+    never the system disk, and only a removable one. One of the cases both
+    makers pass (tools/stick-cases.json)."""
+    if d["system"]:
+        return f"{d['id']} is the system disk: never"
+    if not d["removable"]:
+        return f"{d['id']} is not a removable disk (a stick, a card): the tool writes only those"
+    return ""
 
 
 def cmd_write(a):

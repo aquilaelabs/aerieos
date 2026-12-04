@@ -1,0 +1,46 @@
+{
+  "_": [
+    "The cases both USB stick makers pass: tools/aerieos-stick.py (the Mac and Linux maker, and the one under",
+    "the Windows window) and the Windows maker in .NET. A case is added here once, for both, and each maker's",
+    "own tests run every one: unit/test_stick_cases.py for the Python one. A case's `why` is a regular",
+    "expression the maker's refusal must match, or empty where it must go ahead.",
+    "before: what is refused before anything is fetched (the tag, and the signers the maker carries; keys are",
+    "named dev and release, each in the namespace it is named for).",
+    "signed: a release's list of files, signed in the test with the key named (other is a key no maker names,",
+    "none an empty signature), naming the files listed; file is the one the maker writes.",
+    "disk: the disk picked, never the system disk and only a removable one.",
+    "fits: a stick of `size` bytes for an image that needs `need`."
+  ],
+  "before": [
+    {"case": "a dev build with the dev signer", "tag": "v0.9.0-dev.7", "signers": ["dev"], "why": ""},
+    {"case": "no signer named at all", "tag": "v0.9.0-dev.7", "signers": [], "why": "names no release signer"},
+    {"case": "no tag in the file's name", "tag": "", "signers": ["dev"], "why": "does not name its release"},
+    {"case": "a tag of no release's shape", "tag": "latest", "signers": ["dev"], "why": "is not a release's tag"},
+    {"case": "a stable tag with only the dev signer named", "tag": "v0.9.0", "signers": ["dev"], "why": "no stable signer is named yet"},
+    {"case": "a stable tag with the release signer named", "tag": "v0.9.0", "signers": ["dev", "release"], "why": ""}
+  ],
+  "signed": [
+    {"case": "a dev build signed by the dev key", "tag": "v0.9.0-dev.7", "signers": ["dev"], "sign_with": "dev",
+     "listed": ["aerieos-os-0.9.0-dev.7.stick.raw.xz"], "file": "aerieos-os-0.9.0-dev.7.stick.raw.xz", "why": ""},
+    {"case": "a dev build signed by the release key", "tag": "v0.9.0-dev.7", "signers": ["dev", "release"], "sign_with": "release",
+     "listed": ["aerieos-os-0.9.0-dev.7.stick.raw.xz"], "file": "aerieos-os-0.9.0-dev.7.stick.raw.xz", "why": ""},
+    {"case": "signed by a key the maker does not name", "tag": "v0.9.0-dev.7", "signers": ["dev"], "sign_with": "other",
+     "listed": ["aerieos-os-0.9.0-dev.7.stick.raw.xz"], "file": "aerieos-os-0.9.0-dev.7.stick.raw.xz", "why": "signed by no key this tool names"},
+    {"case": "a stable release signed by the dev key", "tag": "v0.9.0", "signers": ["dev", "release"], "sign_with": "dev",
+     "listed": ["aerieos-os-0.9.0.stick.raw.xz"], "file": "aerieos-os-0.9.0.stick.raw.xz", "why": "takes its own key's signature alone"},
+    {"case": "a stable release signed by the release key", "tag": "v0.9.0", "signers": ["dev", "release"], "sign_with": "release",
+     "listed": ["aerieos-os-0.9.0.stick.raw.xz"], "file": "aerieos-os-0.9.0.stick.raw.xz", "why": ""},
+    {"case": "a list that does not name the file", "tag": "v0.9.0-dev.7", "signers": ["dev"], "sign_with": "dev",
+     "listed": ["aerieos-companion-0.9.0-dev.7.exe"], "file": "aerieos-os-0.9.0-dev.7.stick.raw.xz", "why": "is not in the list of files"}
+  ],
+  "disk": [
+    {"case": "a removable stick", "system": false, "removable": true, "why": ""},
+    {"case": "the system disk", "system": true, "removable": false, "why": "is the system disk: never"},
+    {"case": "a fixed disk that is not the system's", "system": false, "removable": false, "why": "is not a removable disk"}
+  ],
+  "fits": [
+    {"case": "a 16 GB stick for an 8 GB image", "need": 8589934592, "size": 16008609792, "why": ""},
+    {"case": "an 8 GB stick for a 9 GB image", "need": 9663676416, "size": 8004304896, "why": "use a stick of 10 GB or more"},
+    {"case": "an image that says no size", "need": 0, "size": 4000000000, "why": ""}
+  ]
+}
