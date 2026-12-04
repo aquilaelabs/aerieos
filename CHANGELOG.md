@@ -69,6 +69,7 @@
 - On a phone, a press that opens an installed thing's page at one section (Sign in from Start, a card's Configure) left that section folded. (e4a5e7e)
 - In the phone app, Any model was said to be not signed in on a node and could not be started: nobody signs in to it. (df2f3a3)
 - The phone app's color schemes had drifted from the dashboard's themes: they are the same twelve again, both halves. (8b37760)
+- Removing the shares feature from a node now sees a share served over NFS alone and leaves its daemons running for it, where it took them away from under the share. (a520bd4)
 
 ## 0.9.0-dev.6752: 2026-12-01
 
