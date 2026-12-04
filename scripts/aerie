@@ -1556,8 +1556,8 @@ cmd_emu() {
             real="$(readlink -f "$avdm")"
             if [ -n "${ANDROID_HOME:-}" ] \
                && [ "$(dirname "$(dirname "$(dirname "$(dirname "$real")")")")" != "$(readlink -f "$ANDROID_HOME")" ]; then
-                product_found "${XDG_CACHE_HOME:-$HOME/.cache}" '{slug}'
-                shim="$REPLY/avd-sdk"
+                product_found "${XDG_CACHE_HOME:-$HOME/.cache}" '{slug}/avd-sdk'
+                shim="$REPLY"
                 mkdir -p "$shim/cmdline-tools/latest/bin" \
                     && cp -f "$real" "$shim/cmdline-tools/latest/bin/avdmanager" \
                     && ln -sfn "$(dirname "$(dirname "$real")")/lib" "$shim/cmdline-tools/latest/lib" \

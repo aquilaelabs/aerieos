@@ -34,6 +34,8 @@ def scope_dir(project, *parts):
     home = os.environ.get("HOME", "")
     base = os.environ.get("XDG_CACHE_HOME") or (home and os.path.join(home, ".cache")) \
         or _own_dir(f"/tmp/bb-scope-{os.getuid()}")
-    # Under the slug this home's cache folder has (today's on a new one).
-    return os.path.join(product.found(base, "{slug}"), "u", os.environ.get("AERIE_ACCOUNT_UID") or "_none",
+    # Under the slug this home keeps the accounts' folders by (today's on a
+    # new one), found by u/ itself: another of AerieOS's folders may be under
+    # today's slug in the same cache already.
+    return os.path.join(product.found(base, "{slug}/u"), os.environ.get("AERIE_ACCOUNT_UID") or "_none",
                         "project", project, *parts)

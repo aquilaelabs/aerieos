@@ -36,7 +36,7 @@ const HOME = (() => {
     slugs = [said('SLUG'), ...said('EARLIER_SLUGS').split(' ')].filter(Boolean);
   } catch { }
   if (!slugs.length) return join(base, 'browser');
-  return join(slugs.map(s => join(base, s)).find(p => existsSync(p)) || join(base, slugs[0]), 'browser');
+  return slugs.map(s => join(base, s, 'browser')).find(p => existsSync(p)) || join(base, slugs[0], 'browser');
 })();
 const CHROME = process.env.AERIE_BROWSER_CHROME || '';
 const FIREFOX = process.env.AERIE_BROWSER_FIREFOX || '';

@@ -275,8 +275,8 @@ PY
 # The home volume instead: container-local, survives a restart, and
 # regenerated on every boot and every install anyway.
 sdk_env_file() {
-    product_found "${BUILDER_HOME:-$HOME}/.cache" '{slug}'
-    printf '%s/machine/sdk-env.sh' "$REPLY"
+    product_found "${BUILDER_HOME:-$HOME}/.cache" '{slug}/machine'
+    printf '%s/sdk-env.sh' "$REPLY"
 }
 
 sdk_write_env() {

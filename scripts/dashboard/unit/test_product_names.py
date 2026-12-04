@@ -100,6 +100,33 @@ class AKeptLine(unittest.TestCase):
         self.assertEqual(product.SAY, product.COMMAND, "the lines a person greps for start with the command they typed")
 
 
+class AHomeWithBoth(unittest.TestCase):
+    """A home keeps the accounts' folders under the slug it first had, and
+    another of AerieOS's folders may already be under today's (the sign-in
+    flow's): the scope folder is found by what it holds."""
+
+    def test_the_scope_folder_is_where_the_accounts_folders_are(self):
+        if not product.EARLIER_SLUGS:
+            self.skipTest("the table holds no earlier slug")
+        with tempfile.TemporaryDirectory() as home:
+            cache = os.path.join(home, ".cache")
+            os.makedirs(os.path.join(cache, product.SLUG, "signin"))
+            os.makedirs(os.path.join(cache, product.EARLIER_SLUGS[0], "u", "u_1", "project", "p"))
+            env = {"HOME": home, "PATH": os.environ["PATH"], "AERIE_ACCOUNT_UID": "u_1"}
+            want = os.path.join(cache, product.EARLIER_SLUGS[0], "u", "u_1", "project", "p")
+            got = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import scopedir; print(scopedir.scope_dir('p'))", LIB],
+                                 capture_output=True, text=True, env=env, check=True).stdout.strip()
+            self.assertEqual(got, want, "python")
+            got = subprocess.run(["bash", "-c", '. "$1/common.sh"; bb_scope_dir p; printf %s "$_bb_scope"', "sh", LIB],
+                                 capture_output=True, text=True, env=env, check=False).stdout
+            self.assertEqual(got, want, "the shell")
+        with tempfile.TemporaryDirectory() as home:
+            env = {"HOME": home, "PATH": os.environ["PATH"], "AERIE_ACCOUNT_UID": "u_1"}
+            got = subprocess.run(["bash", "-c", '. "$1/common.sh"; bb_scope_dir p; printf %s "$_bb_scope"', "sh", LIB],
+                                 capture_output=True, text=True, env=env, check=False).stdout
+            self.assertEqual(got, os.path.join(home, ".cache", product.SLUG, "u", "u_1", "project", "p"), "a new home gets today's")
+
+
 class AVariable(unittest.TestCase):
     def test_today_s_prefix_wins_and_an_earlier_one_still_answers(self):
         first, *rest = (product.PREFIX, *product.EARLIER_PREFIXES)

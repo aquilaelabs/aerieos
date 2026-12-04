@@ -79,9 +79,11 @@ bb_scope_dir() {
         base="/tmp/bb-scope-${UID:-$(id -u)}"
         bb_own_dir "$base" || { warn "$base is not this user's own folder (a link, a file, or another user's): remove it"; base="/nonexistent/bb-scope-refused"; }
     fi
-    # Under the slug this home's cache folder has (today's on a new one).
-    product_found "$base" '{slug}'
-    _bb_scope="$REPLY/u/${who:-_none}/project/$1"
+    # Under the slug this home keeps the accounts' folders by (today's on a
+    # new one): found by u/ itself, since another of AerieOS's folders may be
+    # under today's slug in the same cache already.
+    product_found "$base" '{slug}/u'
+    _bb_scope="$REPLY/${who:-_none}/project/$1"
 }
 
 # bb_own_dir DIR - DIR as a folder only this user writes, for what is kept

@@ -48,7 +48,7 @@ except ImportError:                          # older: the zstd indexes are skipp
     zstd = None
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = product.found(Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"), "{slug}") / "sysdeps-index"
+CACHE = product.found(Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"), "{slug}/sysdeps-index")
 MAX_AGE = 7 * 86400
 
 UBU = "http://archive.ubuntu.com/ubuntu/dists/{}/{}/binary-amd64/Packages.gz"

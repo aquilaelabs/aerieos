@@ -54,6 +54,7 @@ import termios
 import time
 
 import dash
+import product
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The terminal the program draws on: wide, so a link is one row of it.
@@ -174,7 +175,7 @@ def sign_in(agent, a):
         os.makedirs(os.path.dirname(kept), mode=0o700, exist_ok=True)
     # A folder of its own to start in, empty and the account's: a program
     # that asks about the folder it is in is asked about this one.
-    where = os.path.join(home, ".cache", "aerieos", "signin")
+    where = str(product.found(os.path.join(home, ".cache"), "{slug}/signin"))
     os.makedirs(where, mode=0o700, exist_ok=True)
     master, slave = os.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
