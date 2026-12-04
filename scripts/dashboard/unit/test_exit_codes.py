@@ -36,8 +36,8 @@ class TheCodes(unittest.TestCase):
     def test_held_prints_its_line_and_ends_with_its_code(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as e:
-            say.held("held for approval as R7")
-        self.assertEqual((e.exception.code, out.getvalue()), (say.EXIT_HELD, "held for approval as R7\n"))
+            say.held("held for approval as the next item")
+        self.assertEqual((e.exception.code, out.getvalue()), (say.EXIT_HELD, "held for approval as the next item\n"))
 
     def test_a_no_and_silence_end_a_wait_each_with_its_own(self):
         err = io.StringIO()
