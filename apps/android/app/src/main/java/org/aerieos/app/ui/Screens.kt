@@ -265,6 +265,7 @@ fun HomeScreen(store: Store, onAdmin: (Boolean) -> Unit, onWaiting: (Int) -> Uni
             if (p.int("pending") > 0) bits += "${p.int("pending")} waiting for approval"
             Spacer(Modifier.height(2.dp))
             Dim(bits.joinToString(" · ").ifBlank { "nothing waiting" })
+            GlanceLine(api, p.str("name"))
             val task = sessionOf(p.str("name"))?.second?.obj("claude")?.str("task") ?: ""
             if (task.isNotBlank()) Text(task, color = Dim, style = MaterialTheme.typography.bodySmall,
                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -453,6 +454,24 @@ suspend fun answer(api: Api, id: Int, allow: Boolean, session: Boolean = false):
     api.decide(id, allow, session)
     if (session) "allowed for this session: the rest run without asking" else if (allow) "allowed: the node is running it" else "denied"
 } catch (e: Exception) { e.message ?: e.toString() }
+
+// A space at a glance, beside what its row says: when its tests last ran and
+// how many, and its newest release, each read when the row is first drawn.
+@Composable
+fun GlanceLine(api: Api, project: String) {
+    val (g, _) = load("glance-$project") {
+        Pair(runCatching { api.tests(project) }.getOrNull(), runCatching { api.version(project) }.getOrNull())
+    }
+    val (t, v) = g.value ?: return
+    val bits = mutableListOf<String>()
+    val last = t?.arr("runs")?.lastOrNull()
+    if (t?.optJSONObject("running") != null) bits += "tests running now"
+    else if (last != null)
+        bits += "tests ${ago(last.optLong("at"))}: ${last.int("n")} in ${maxOf(1, Math.round(last.optDouble("wall", 0.0) / 60.0))} min"
+    val tag = v?.str("tag") ?: ""
+    if (tag.isNotBlank()) bits += "newest release $tag"
+    if (bits.isNotEmpty()) Dim(bits.joinToString(" · "))
+}
 
 @Composable
 fun PendingBlock(api: Api, project: String, onChanged: () -> Unit, label: String = "") {

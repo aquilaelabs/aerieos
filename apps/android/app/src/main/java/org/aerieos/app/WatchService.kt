@@ -38,6 +38,7 @@ object Watch {
     const val ID_TURN_BASE = 5000
     const val ID_ASK_BASE = 1000
     const val ID_ONGOING_BASE = 20000
+    const val ID_PENDING_BASE = 90000
     // In the background, no oftener than this: an inexact alarm is batched
     // by the system anyway, and a phone in a pocket is not a dashboard tab.
     const val BACKGROUND_MIN_S = 60L
@@ -97,18 +98,36 @@ object Watch {
         mem.ongoing = up
 
         val st = api.status()
-        // Changes a session has waiting, per project: one note naming them all.
+        // Changes a session has waiting, a note for each space naming them,
+        // with Approve and Deny for exactly the ones it names: one that
+        // arrives after the note is shown is never answered from it unseen.
         val waiting = st.arr("projects").filter { it.int("pending") > 0 }
         val pendKey = waiting.joinToString(",") { "${it.str("name")}:${it.int("pending")}" }
         if (pendKey != mem.lastPending) {
-            if (waiting.isEmpty()) nm.cancel(base + ID_PENDING)
-            else nm.notify(base + ID_PENDING, NotificationCompat.Builder(context, App.CH_NOTE)
-                .setSmallIcon(R.drawable.ic_stat_bb)
-                .setContentTitle(from + "Waiting for your approval")
-                .setContentText(waiting.joinToString("; ") { "${it.int("pending")} in ${it.str("label").ifBlank { it.str("name") }}" })
-                .setContentIntent(openApp(context, "approvals"))
-                .setAutoCancel(true)
-                .build())
+            nm.cancel(base + ID_PENDING)          // the one note for them all, from before
+            val now = waiting.map { it.str("name") }.toSet()
+            for (gone in mem.lastPending.split(",").map { it.substringBeforeLast(":") }.filter { it.isNotBlank() && it !in now })
+                nm.cancel(base + pendingId(gone))
+            for (w in waiting) {
+                val name = w.str("name")
+                val label = w.str("label").ifBlank { name }
+                val rows = runCatching { api.pending(name).arr("pending").filter { !it.bool("settled") } }.getOrDefault(emptyList())
+                val ids = rows.map { it.str("id") }
+                val lines = rows.take(5).joinToString("\n") { "${it.str("kind")}: ${it.str("summary")}" } +
+                    (if (rows.size > 5) "\nand ${rows.size - 5} more" else "")
+                val b = NotificationCompat.Builder(context, App.CH_NOTE)
+                    .setSmallIcon(R.drawable.ic_stat_bb)
+                    .setContentTitle(from + "${w.int("pending")} waiting for your approval in $label")
+                    .setContentText(lines.substringBefore("\n"))
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(lines))
+                    .setContentIntent(openApp(context, "approvals"))
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                    .setAutoCancel(true)
+                if (ids.isNotEmpty())
+                    b.addAction(NotificationCompat.Action.Builder(0, "Deny", PendingReceiver.intent(context, p, name, false, ids)).build())
+                     .addAction(NotificationCompat.Action.Builder(0, "Approve", PendingReceiver.intent(context, p, name, true, ids)).build())
+                nm.notify(base + pendingId(name), b.build())
+            }
             mem.lastPending = pendKey
         }
         // An invitation to a project, or a project offered to this account:
@@ -231,6 +250,8 @@ object Watch {
     fun slotBase(p: Pairing) = p.slot * 1_000_000
 
     fun ongoingId(key: String) = ID_ONGOING_BASE + (key.hashCode() and 0xffff)
+
+    fun pendingId(project: String) = ID_PENDING_BASE + (project.hashCode() and 0xfff)
 
     private fun ongoingNote(context: Context, key: String, title: String, text: String,
                             end: PendingIntent): Notification =
@@ -452,6 +473,49 @@ class DecideReceiver : BroadcastReceiver() {
                 putExtra("id", id); putExtra("allow", allow); putExtra("session", session); putExtra("pairing", p.id)
             }
             return PendingIntent.getBroadcast(context, (Watch.slotBase(p) + id) * 3 + (if (session) 2 else if (allow) 1 else 0), i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+    }
+}
+
+// Approve or Deny pressed on a space's note of held changes: the changes it
+// named, answered in one POST, the note cleared and the answer said.
+class PendingReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val project = intent.getStringExtra("project") ?: return
+        val allow = intent.getBooleanExtra("allow", false)
+        val ids = intent.getStringArrayExtra("ids")?.toList() ?: return
+        val store = Store(context)
+        val p = store.pairing(intent.getStringExtra("pairing") ?: "") ?: return
+        val id = Watch.slotBase(p) + Watch.pendingId(project)
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.cancel(id)
+        val api = store.api(p)
+        val pending = goAsync()
+        Thread {
+            val said = try {
+                runBlocking { api.pendingAct(project, allow, ids) }
+                (if (allow) "Approved" else "Denied") + " in $project"
+            } catch (e: Exception) {
+                "Could not answer: ${e.message}"
+            }
+            nm.notify(id, NotificationCompat.Builder(context, App.CH_NOTE)
+                .setSmallIcon(R.drawable.ic_stat_bb)
+                .setContentTitle(said)
+                .setContentIntent(Watch.openApp(context, "approvals"))
+                .setAutoCancel(true)
+                .setTimeoutAfter(20_000)
+                .build())
+            pending.finish()
+        }.start()
+    }
+
+    companion object {
+        fun intent(context: Context, p: Pairing, project: String, allow: Boolean, ids: List<String>): PendingIntent {
+            val i = Intent(context, PendingReceiver::class.java).apply {
+                putExtra("project", project); putExtra("allow", allow); putExtra("ids", ids.toTypedArray()); putExtra("pairing", p.id)
+            }
+            return PendingIntent.getBroadcast(context, (Watch.slotBase(p) + Watch.pendingId(project)) * 2 + (if (allow) 1 else 0), i,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
     }

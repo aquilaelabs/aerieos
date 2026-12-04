@@ -127,7 +127,9 @@ private fun deadWhy(p: JSONObject, running: Boolean): String = when {
     else -> ""
 }
 
-private fun ago(at: Long): String {
+// How long ago a moment in seconds was, said as a person says it (the Spaces
+// row's last test run reads it too).
+internal fun ago(at: Long): String {
     val d = maxOf(0L, System.currentTimeMillis() / 1000 - at)
     return when {
         d < 90 -> "just now"
