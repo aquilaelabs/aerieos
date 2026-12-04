@@ -838,7 +838,9 @@ guest_foot() {
     if [ -n "${AERIE_HOME:-}" ]; then printf '%s' "$AERIE_HOME"; return; fi
     product_found "$HOME" '.{slug}'; printf '%s' "$REPLY"
 }
-product_found "$HOME/.config/systemd/user" '{slug}-agent.service'
+# Read at load whatever the shape: a machine's first boot runs this from a
+# system unit, which sets no HOME, and a managed shape never reads the name.
+product_found "${HOME:-/nonexistent}/.config/systemd/user" '{slug}-agent.service'
 GUEST_UNIT_NAME="${REPLY##*/}"
 
 guest_unit() { printf '%s' "$HOME/.config/systemd/user/$GUEST_UNIT_NAME"; }
