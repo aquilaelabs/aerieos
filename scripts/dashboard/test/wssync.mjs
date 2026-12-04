@@ -34,7 +34,7 @@ symlinkSync('src/b.py', `${CTL}/b-link`);
 for (let i = 0; i < 1500; i++) write(`${CTL}/many/d${i % 30}/f${i}.txt`, `file ${i}\n`);
 const copyStart = Date.now();
 
-const RUN = `${DIR}/wssync-agent/builderbot-agent`;
+const RUN = `${DIR}/wssync-agent/aerieos-agent`;
 mkdirSync(`${DIR}/wssync-agent`, { recursive: true });
 writeFileSync(RUN, agentZip());
 const agents = [];

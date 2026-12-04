@@ -725,9 +725,9 @@ await section("the configuration plane on the row", async () => {
   // mounts and address away, which is a confusing way to fail four tests
   // further down.
   const CENSUS = { cpu: 4, mem_mb: 8192, os: 'linux x86_64 Ubuntu', system: 'linux', arch: 'x86_64',
-              sandbox: true, administers: true, stores: { data: { path: '/var/lib/builderbot/data', free_mb: 5000, total_mb: 9000 },
-                                       toolchains: { path: '/var/lib/builderbot/toolchains', free_mb: 40000, total_mb: 90000 },
-                                       artifacts: { path: '/var/lib/builderbot/artifacts', free_mb: 30000, total_mb: 90000 } },
+              sandbox: true, administers: true, stores: { data: { path: '/var/lib/aerieos/data', free_mb: 5000, total_mb: 9000 },
+                                       toolchains: { path: '/var/lib/aerieos/toolchains', free_mb: 40000, total_mb: 90000 },
+                                       artifacts: { path: '/var/lib/aerieos/artifacts', free_mb: 30000, total_mb: 90000 } },
               toolchains: { flutter: '3.24.0', node: 'v22.1.0' },
               // What `aerie toolchains versions` says on the node: the controller's
               // own generator, run there. The toolchains dict above is a
@@ -1037,7 +1037,7 @@ await section("the configuration plane on the row", async () => {
   // A runner the census reports under the record's slot is that record's
   // row rather than a second one.
   await runnerCensus({ runners: [{ slot: GH, installed: true, active: false, busy: false,
-                                   name: '', labels: ['builderbot', 'shed'] }] });
+                                   name: '', labels: ['aerieos', 'shed'] }] });
   // A node's draft dropped as a save drops it: once the page's own read of
   // the list is in, so the draft is made from the list as of now (every
   // call below does the same).
@@ -1051,7 +1051,7 @@ await section("the configuration plane on the row", async () => {
      'a runner that is registered but not listening says so, rather than reading as installed, on the one row');
   await runnerCensus({ runners: [{ slot: GH, installed: true, active: true, busy: true,
                                    name: 'shed', url: 'https://github.com/example-org',
-                                   labels: ['builderbot', 'shed'] }] });
+                                   labels: ['aerieos', 'shed'] }] });
   await page.evaluate(async id => { await loadNodes(); delete nodesConf[id]; readMoved('nodes'); drawPanes(); }, minted.id);
   await page.waitForFunction(sel => document.querySelector(sel + ' .ndrunbusy'), RUN, { timeout: 10000 });
   ok(await page.$eval(RUN, r => /running a job/.test(r.querySelector('.ndrunstate').textContent)
@@ -1115,7 +1115,7 @@ await section("the configuration plane on the row", async () => {
   // the only place that answer existed.
   await runnerCensus({ runners: [{ slot: GH, installed: true, active: true, busy: false,
                                    name: 'shed', url: 'https://github.com/example-org',
-                                   labels: ['builderbot', 'shed'] }] });
+                                   labels: ['aerieos', 'shed'] }] });
   // "shed" is not the condition: the card has carried the name since the
   // install press above, on whichever poll landed since, and refresh asked
   // while the fifteen-second poll is out returns at once and re-polls after
@@ -1243,7 +1243,7 @@ await section("the configuration plane on the row", async () => {
   // question, answered no here.
   {
     disk['/srv/full'] = { exists: true, dir: true, files: true };
-    disk['/var/lib/builderbot/artifacts'] = { exists: true, dir: true, files: true };
+    disk['/var/lib/aerieos/artifacts'] = { exists: true, dir: true, files: true };
     const asked = [];
     page.answers.push(q => { asked.push(q.text); return 0; }, q => { asked.push(q.text); return /^Bring /.test(q.text) ? 1 : 0; });
     await page.fill(`${ROW} [data-k="store:artifacts"]`, '/srv/full');
@@ -1252,14 +1252,14 @@ await section("the configuration plane on the row", async () => {
                                minted.id, { timeout: 15000 });
     const after = (await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id).config.desired;
     ok(asked.length === 2 && /already has files in it/.test(asked[0]) && /\/srv\/full\/shed/.test(asked[0])
-       && /Bring the artifacts data across from \/var\/lib\/builderbot\/artifacts/.test(asked[1])
+       && /Bring the artifacts data across from \/var\/lib\/aerieos\/artifacts/.test(asked[1])
        && after.stores.artifacts === '/srv/full/shed' && after.keep.includes('artifacts'),
        `a folder holding files gets one named for the node, the setting is that, and declining the copy starts it empty (${JSON.stringify(after.keep)}; ${asked.length} asked)`);
     // A folder that already is a store is adopted as it is: a
     // toolchain share holding this node's own folder, the marker in it,
     // keeps the setting as typed, nests nothing and asks no bring-across.
     disk['/srv/sdk'] = { exists: true, dir: true, files: true, mine: true };
-    disk['/var/lib/builderbot/toolchains'] = { exists: true, dir: true, files: true };
+    disk['/var/lib/aerieos/toolchains'] = { exists: true, dir: true, files: true };
     const adopt = [];
     page.answers.push(q => { adopt.push(q.text); return 0; });
     await page.fill(`${ROW} [data-k="store:toolchains"]`, '/srv/sdk');
@@ -1318,19 +1318,19 @@ await section("the configuration plane on the row", async () => {
     await page.evaluate(async id => { await loadNodes(); const c = nodesConf[id]; if (c){ c.draft = null; c.dirty = false; } readMoved('nodes'); drawPanes(); }, minted.id);
     // A system folder is refused before anything is asked or saved.
     page.dialogs.length = 0;
-    await page.fill(`${ROW} [data-k="store:data"]`, '/etc/builderbot');
+    await page.fill(`${ROW} [data-k="store:data"]`, '/etc/aerieos');
     await page.click(`${ROW} [data-nsave]`);
     // Refused in a notice naming the folder, once the node has said what is
     // there (the server waits twenty seconds for that): the press asks and
     // saves nothing after it.
     await page.waitForFunction(() => [...document.querySelectorAll('#toast .tst .tmsg')]
-      .some(m => m.textContent.includes('/etc/builderbot')), null, { timeout: 30000 }).catch(() => {});
+      .some(m => m.textContent.includes('/etc/aerieos')), null, { timeout: 30000 }).catch(() => {});
     const still = (await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id).config.desired;
-    ok(page.dialogs.length === 0 && still.stores.data !== '/etc/builderbot',
+    ok(page.dialogs.length === 0 && still.stores.data !== '/etc/aerieos',
        `a store pointed into a system folder is refused, nothing asked and nothing saved (${still.stores.data || 'unset'})`);
     // ...and a folder of its own under /var/log is a place for one.
     const ok1 = await napi('/api/v1/nodes', { action: 'config', id: minted.id,
-      config: { ...after, stores: { ...after.stores, data: '/var/log/builderbot' } } });
+      config: { ...after, stores: { ...after.stores, data: '/var/log/aerieos' } } });
     const bare = await napi('/api/v1/nodes', { action: 'config', id: minted.id,
       config: { ...after, stores: { ...after.stores, data: '/var/log' } } });
     const mnt = await napi('/api/v1/nodes', { action: 'config', id: minted.id,
@@ -2070,7 +2070,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     const tok4 = (run4.match(/--token '(bbe_[^']+)'/) || [])[1];
     const said4 = await page.evaluate(() => document.getElementById('ndTitle').textContent);
     ok(new RegExp(`--machine '${MACHINE}'`).test(run4) && !/DOORSECRET|WGCONF/.test(script4) && tok4 && /^enroll-shed-n_[0-9a-f]+\.sh: run it on the machine$/.test(said4)
-       && /--toolchains '\/var\/lib\/builderbot\/toolchains'/.test(run4) && /--data '\/var\/lib\/builderbot\/data'/.test(run4),
+       && /--toolchains '\/var\/lib\/aerieos\/toolchains'/.test(run4) && /--data '\/var\/lib\/aerieos\/data'/.test(run4),
        `Enroll script downloads the node's script at once, bound to the machine it reported, its stores where they are and no secret in it (${said4}; ${run4.replace(/bbe_[^']+/, 'bbe_…').slice(0, 160)})`);
     await page.click('#ndBody #ndTokDone');
     // The system the script was built for is the one the row's census
@@ -3360,7 +3360,7 @@ await section("Enroll node asks its questions and answers with one script", asyn
   ok(!await page.$eval('#ndBody #ndEnWgRow', r => r.hidden), '...and asks for the router\'s config once WireGuard is picked');
   // A name, not an address: nothing resolves names through the tunnel.
   const before = await rows();
-  await fillHeld(page, '#ndBody #ndEnCtl', 'http://builderbot.lan:7680');
+  await fillHeld(page, '#ndBody #ndEnCtl', 'http://aerieos.lan:7680');
   await page.setInputFiles('#ndBody #ndEnWg', { name: 'cloudbox.conf', mimeType: 'text/plain', buffer: Buffer.from(WG) });
   await page.waitForFunction(w => document.querySelector('#ndBody #ndEnWgText')?.value === w, WG, { timeout: 5000 });
   ok(true, 'a chosen config file lands in the box beside it, to read or change before it is sent');
@@ -3368,7 +3368,7 @@ await section("Enroll node asks its questions and answers with one script", asyn
   await page.waitForFunction(() => document.querySelector('#ndBody #ndEnGo') && !document.querySelector('#ndBody #ndEnGo').disabled
     && document.querySelector('#ndBody #ndEnName')?.value === 'cloudbox', null, { timeout: 15000 });
   ok(await rows() === before && await page.$eval('#ndBody #ndEnReach', s => s.value) === 'wireguard'
-     && await page.$eval('#ndBody #ndEnCtl', i => i.value) === 'http://builderbot.lan:7680',
+     && await page.$eval('#ndBody #ndEnCtl', i => i.value) === 'http://aerieos.lan:7680',
      'a controller named rather than addressed is refused, no pending row made, and the answers are still there');
   await fillHeld(page, '#ndBody #ndEnCtl', 'http://192.168.1.16:7680');
   // Pasted this time, into the box the refusal kept filled.
@@ -4218,7 +4218,7 @@ await section("Claude Code on a node", async () => {
   const mint = await napi('/api/v1/nodes', { action: 'enroll', name: 'clbox' });
   const shipped = (await napi('/api/v1/nodes')).agent || {};
   const census = { cpu: 2, mem_mb: 4096, os: 'linux x86_64 Ubuntu', system: 'linux', arch: 'x86_64', sandbox: true,
-                   stores: { data: { path: '/var/lib/builderbot/data', free_mb: 5000, total_mb: 9000 } },
+                   stores: { data: { path: '/var/lib/aerieos/data', free_mb: 5000, total_mb: 9000 } },
                    session: { up: true, term: true, user: 'bb', workspace: true, writable: true,
                               boot: '77.1', up_s: 900, claude: '1.0.0 (Claude Code)' } };
   // The enrollment token enrolls and nothing else: the exchange hands the

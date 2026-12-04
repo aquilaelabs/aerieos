@@ -31,12 +31,12 @@ for (const d of [join(ws, 'alpha'), join(ws, 'beta'), join(ws, 'alpha-two'),
                  join(tr, slug(join(ws, '.worktrees', 'alpha', me))),
                  join(tr, slug(join(ws, '.worktrees', 'alpha-two', me))),
                  join(ws, '.claude', other, 'projects'),
-                 join(myHome, '.cache', 'builderbot', 'u', me, 'project', 'alpha'),
-                 join(myHome, '.cache', 'builderbot', 'u', me, 'project', 'beta'),
-                 join(myHome, '.cache', 'builderbot', 'u', me, 'account'),
+                 join(myHome, '.cache', 'aerieos', 'u', me, 'project', 'alpha'),
+                 join(myHome, '.cache', 'aerieos', 'u', me, 'project', 'beta'),
+                 join(myHome, '.cache', 'aerieos', 'u', me, 'account'),
                  join(users, other, '.claude'),
-                 join(homeRoot, '.cache', 'builderbot', 'machine'),
-                 join(homeRoot, '.cache', 'builderbot', 'u', me, 'project', 'gamma'),
+                 join(homeRoot, '.cache', 'aerieos', 'machine'),
+                 join(homeRoot, '.cache', 'aerieos', 'u', me, 'project', 'gamma'),
                  join(homeRoot, '.claude'), join(homeRoot, '.ssh'), join(homeRoot, '.gradle'),
                  join(homeRoot, '.config', 'gh'), join(homeRoot, '.local', 'share', 'keyrings'),
                  join(data, 'emu', 'alpha'), join(data, 'emu', 'beta'), join(data, 'ci-logs', 'alpha'), join(data, 'ci-logs', 'beta'),
@@ -82,7 +82,7 @@ const plan = (over = {}) => {
   return run('plan', ...Object.entries(a).flatMap(([k, v]) => [`--${k}`, v]));
 };
 
-const myCache = join(myHome, '.cache', 'builderbot'), rootCache = join(homeRoot, '.cache', 'builderbot');
+const myCache = join(myHome, '.cache', 'aerieos'), rootCache = join(homeRoot, '.cache', 'aerieos');
 // The GPU display's socket: where the machine has /tmp/.X11-unix, it
 // is staged before /tmp becomes the session's own and bound back into it.
 // Made here when the box has none, since the plan reads the machine.
@@ -359,7 +359,7 @@ await section("everything a cover would hide is bound aside before the first cov
 // session is given, and what is not the system's own is out.
 await section("The rest of the machine", async () => {
   const M = join(DIR, 'viewmachine');
-  const mws = join(M, 'workspace'), mhome = join(M, 'home', 'builder'), mstate = join(M, 'var', 'lib', 'builderbot');
+  const mws = join(M, 'workspace'), mhome = join(M, 'home', 'builder'), mstate = join(M, 'var', 'lib', 'aerieos');
   const share = join(M, 'mnt', 'bbdata'), mstore = join(share, 'toolchains', 'linux-x86_64');
   const mdata = join(share, 'data'), mart = join(share, 'artifacts');
   for (const d of [join(mws, 'alpha'), join(mws, 'beta'), join(mhome, 'users', me), join(mhome, '.local', 'bin'),
@@ -507,7 +507,7 @@ await section("The shape a real node has", async () => {
   mkdirSync(join(rootCache, 'u', linked, 'project', 'alpha'), { recursive: true });
   const r = plan({ account: linked, home: linkedHome, cwd: join(ws, 'alpha') });
   const st = r.code === 0 ? JSON.parse(r.out) : [];
-  const covers = st.filter(x => x[0] === 'tmpfs' && x[1].endsWith('/.cache/builderbot'));
+  const covers = st.filter(x => x[0] === 'tmpfs' && x[1].endsWith('/.cache/aerieos'));
   const binds = st.filter(x => x[0] === 'bind' && x[2].startsWith(rootCache + '/')).map(x => x[2].slice(rootCache.length + 1));
   ok(r.code === 0 && covers.length === 1 && covers[0][1] === rootCache
      && binds.includes(`u/${linked}/project/alpha`) && binds.includes('machine')
@@ -515,7 +515,7 @@ await section("The shape a real node has", async () => {
      `an account whose .cache links to the base home's gets that one folder covered once, keeping this space's and the machine's (${covers.length} cover, kept ${binds.join(', ')})`);
   const planted = 'u_3333abcd', plantedHome = join(users, planted);
   mkdirSync(join(plantedHome, '.cache'), { recursive: true });
-  symlinkSync(rootCache, join(plantedHome, '.cache', 'builderbot'));
+  symlinkSync(rootCache, join(plantedHome, '.cache', 'aerieos'));
   const refused = plan({ account: planted, home: plantedHome, cwd: join(ws, 'alpha') });
   ok(refused.code === 2 && /is not a directory, so the view could not leave other spaces out/.test(refused.out),
      `...and a cache that is itself a link is refused, never left untrimmed with other spaces' tokens in it (${refused.out.trim().slice(0, 60)})`);

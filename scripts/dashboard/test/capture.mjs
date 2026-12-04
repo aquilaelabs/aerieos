@@ -271,12 +271,12 @@ exit 0
 // refuses to run twice.
 await section("The sources refuse in their own words when the node lacks what they need", async () => {
   const home = `${S}/avdhome`;
-  mkdirSync(`${home}/builderbot-36.avd`, { recursive: true });
+  mkdirSync(`${home}/aerieos-36.avd`, { recursive: true });
   mkdirSync(`${home}/running`, { recursive: true });
-  writeFileSync(`${home}/builderbot-36.ini`, `path=${home}/builderbot-36.avd\n`);
-  writeFileSync(`${home}/builderbot-36.avd/config.ini`, 'image.sysdir.1=x\n');
-  writeFileSync(`${home}/builderbot-36.avd/multiinstance.lock`, '');
-  writeFileSync(`${home}/running/pid_4242.ini`, 'avd.name=builderbot-36\nport.adb=5555\n');
+  writeFileSync(`${home}/aerieos-36.ini`, `path=${home}/aerieos-36.avd\n`);
+  writeFileSync(`${home}/aerieos-36.avd/config.ini`, 'image.sysdir.1=x\n');
+  writeFileSync(`${home}/aerieos-36.avd/multiinstance.lock`, '');
+  writeFileSync(`${home}/running/pid_4242.ini`, 'avd.name=aerieos-36\nport.adb=5555\n');
   const bin = `${S}/emubin`;
   mkdirSync(bin, { recursive: true });
   writeFileSync(`${bin}/adb`, '#!/bin/sh\n[ "$1" = devices ] && echo "List of devices attached"; exit 0\n', { mode: 0o755 });
@@ -285,18 +285,18 @@ await section("The sources refuse in their own words when the node lacks what th
   // (one gone stale under the session answered for it, and start said that).
   mkdirSync(`${S}/emusdk/system-images`, { recursive: true });
   const emu = (...a) => spawnSync('bash', [`${REPO}/scripts/aerie`, 'emu', ...a], { encoding: 'utf8',
-    env: { ...process.env, ANDROID_AVD_HOME: home, ANDROID_AVD_NAME: 'builderbot-36', PATH: `${bin}:${process.env.PATH}`,
+    env: { ...process.env, ANDROID_AVD_HOME: home, ANDROID_AVD_NAME: 'aerieos-36', PATH: `${bin}:${process.env.PATH}`,
            ANDROID_HOME: `${S}/emusdk`, AERIE_ROLE: 'node', HOME: `${S}/emuhome` } });
-  const holder = spawn('flock', [`${home}/builderbot-36.avd/multiinstance.lock`, 'sleep', '600'], { detached: true, stdio: 'ignore' });
+  const holder = spawn('flock', [`${home}/aerieos-36.avd/multiinstance.lock`, 'sleep', '600'], { detached: true, stdio: 'ignore' });
   // The lock as aerie emu asks after it: taken when a try for it is refused.
-  const free = () => spawnSync('flock', ['-n', `${home}/builderbot-36.avd/multiinstance.lock`, 'true']).status === 0;
+  const free = () => spawnSync('flock', ['-n', `${home}/aerieos-36.avd/multiinstance.lock`, 'true']).status === 0;
   await until(() => !free(), 10000);
   const t0 = Date.now();
   const st = emu('status'), start = emu('start'), stop = emu('stop');
   // Its whole group: flock's sleep holds the lock too.
   try { process.kill(-holder.pid, 'SIGTERM'); } catch {}
   console.log(`[emu held] three calls took ${Date.now() - t0} ms`);
-  ok(/builderbot-36 is running in another of your sessions on this node/.test(st.stdout) && !/no emulator is running/.test(st.stdout),
+  ok(/aerieos-36 is running in another of your sessions on this node/.test(st.stdout) && !/no emulator is running/.test(st.stdout),
      `aerie emu status names an emulator another session holds (${st.stdout.trim().split('\n').pop().slice(0, 80)})`);
   ok(start.status !== 0 && /running in another of your sessions/.test(start.stderr) && !/emulator ran/.test(start.stderr),
      `...bb emu start refuses at once, starting nothing (${start.stderr.trim().split('\n').pop().slice(0, 80)})`);

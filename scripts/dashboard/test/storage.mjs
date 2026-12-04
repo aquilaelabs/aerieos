@@ -18,14 +18,14 @@ const shipped = (await api('/api/v1/nodes')).agent || {};
 const WALK = { at: Math.floor(Date.now() / 1000) - 600, took_s: 4,
   filesystems: [{ path: '/', source: '/dev/vda2', type: 'ext4', ro: false, total_mb: 128000, used_mb: 96000, free_mb: 32000, also: [] },
                 { path: '/mnt/share', source: 'nas:/export', type: 'nfs', ro: false, total_mb: 50000000, used_mb: 38000000, free_mb: 12000000, also: [] }],
-  stores: { cache: { path: '/var/lib/builderbot/cache', fs: '/', used_mb: 4200 }, artifacts: { path: '/var/lib/builderbot/artifacts', fs: '/', used_mb: 900 } },
+  stores: { cache: { path: '/var/lib/aerieos/cache', fs: '/', used_mb: 4200 }, artifacts: { path: '/var/lib/aerieos/artifacts', fs: '/', used_mb: 900 } },
   projects: { alpha: { workspace: 300, cache: 4000, builds: 2100 }, beta: { cache: 200, artifacts: 900 } },
   workspace: { path: '/workspace', fs: '/' }, homes: { path: '/home/bb', mb: 2500, fs: '/' },
   docker: { kinds: [{ kind: 'Images', count: 3, mb: 1500, reclaimable_mb: 400 }, { kind: 'Build Cache', count: 9, mb: 700, reclaimable_mb: 650 }],
             root: '/var/lib/docker', fs: '/' }, slow: [],
   // Each project's phones: one idle, one running.
-  phones: [{ project: 'alpha', uid: '', name: 'builderbot-36', mb: 4096, running: false },
-           { project: 'alpha', uid: '', name: 'builderbot-35', mb: 2048, running: true }] };
+  phones: [{ project: 'alpha', uid: '', name: 'aerieos-36', mb: 4096, running: false },
+           { project: 'alpha', uid: '', name: 'aerieos-35', mb: 2048, running: true }] };
 const en = await (await fetch(base + '/api/v1/agent/enroll', { method: 'POST',
   headers: { Authorization: 'Bearer ' + minted.token, 'Content-Type': 'application/json' },
   body: JSON.stringify({ census: { cpu: 4, mem_mb: 8192, system: 'linux', arch: 'x86_64', storage: WALK },
@@ -99,7 +99,7 @@ await section("The page measures, and each thing is freed on the page that manag
              buttons: document.querySelectorAll('.storagetab [data-stavd], .storagetab [data-stclear], .storagetab [data-stdprune]').length,
              link: /Emulator page/.test(s?.textContent || '') };
   });
-  ok(seen.rows.length === 2 && /builderbot-36/.test(seen.rows[0]) && /running/.test(seen.rows[1]) && seen.buttons === 0 && seen.link,
+  ok(seen.rows.length === 2 && /aerieos-36/.test(seen.rows[0]) && /running/.test(seen.rows[1]) && seen.buttons === 0 && seen.link,
      `Storage lists each phone, largest first, with no button of its own and the way to the Emulator page (${JSON.stringify(seen)})`);
   await page.evaluate(id => { emuNode = id; openEmulator(); }, minted.id);
   await page.waitForSelector('.emutab details[data-sect="emulator:phones"] .emphone', { timeout: 15000 });
@@ -112,10 +112,10 @@ await section("The page measures, and each thing is freed on the page that manag
   await page.click('.emutab [data-emuphone="alpha"]');
   const avd = await until(async () => ((await api('/api/v1/jobs?active=1')).jobs || [])
     .find(x => x.type === 'avd-remove' && x.node === minted.id), 10000, 250);
-  ok(avd && avd.spec?.name === 'builderbot-36' && avd.spec?.project === 'alpha',
+  ok(avd && avd.spec?.name === 'aerieos-36' && avd.spec?.project === 'alpha',
      `Remove asks, then queues the phone's removal on that node (${JSON.stringify(avd?.spec || null)})`);
   if (avd) await api('/api/v1/jobs', { action: 'cancel', id: avd.id });
-  const refused = await api('/api/emulator', { action: 'phone-remove', node: minted.id, project: 'alpha', uid: '', name: 'builderbot-35' });
+  const refused = await api('/api/emulator', { action: 'phone-remove', node: minted.id, project: 'alpha', uid: '', name: 'aerieos-35' });
   ok(/running/.test(refused.error || ''), `a running phone is refused by the server too (${refused.error})`);
 });
 // The Machines header is drawn from the node list on every page of the

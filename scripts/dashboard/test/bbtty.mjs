@@ -973,7 +973,7 @@ sleep 60
       ok(a && b && a !== b && whose(a) === ownerUid && whose(b) === other,
          `two accounts with a session on one space keep their own token, each naming its account (${
            whose(a) || 'none'} vs ${whose(b) || 'none'})`);
-      ok(!existsSync(join(HOMEDIR, '.cache', 'builderbot', 'project', proj, 'token')),
+      ok(!existsSync(join(found(join(HOMEDIR, '.cache'), '{slug}'), 'project', proj, 'token')),
          '...and nothing is left in the shared folder they used to share');
     }
 

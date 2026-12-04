@@ -1161,6 +1161,11 @@ const named = key => (new RegExp(`^PRODUCT_${key}="([^"]*)"`, 'm').exec(NAMES) |
 export const SAY = '[' + named('SAY') + ']';
 // The word in paths, packages and file names (the table's slug).
 export const SLUG = named('SLUG');
+// The slugs before it, newest first, and the word formats made under the
+// first name are labeled with (a catalog's signature words), which a rename
+// never moves.
+export const EARLIER_SLUGS = named('EARLIER_SLUGS').split(' ').filter(Boolean);
+export const ORIGIN = named('ORIGIN');
 // An environment for a program from a release before the variables' prefix
 // moved (an older agent): every AERIE_ name set under each name it had
 // before as well, as the table says them.

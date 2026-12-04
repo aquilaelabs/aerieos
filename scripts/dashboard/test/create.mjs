@@ -393,7 +393,7 @@ await section("The brief is a task for the first session, not standing instructi
   ok(readFileSync(`${DIR}/ws/zeta/${SLUG.toUpperCase()}-BRIEF.md`, 'utf8').includes('A widget frobnicator')
      && !existsSync(`${DIR}/ws/zeta/CLAUDE.md`) && !existsSync(`${DIR}/ws/zeta/CLAUDE.local.md`),
      `the brief typed is kept as ${SLUG.toUpperCase()}-BRIEF.md, and no CLAUDE.md is written`);
-  ok(!/BUILDERBOT-BRIEF/.test(tracked) && !/BUILDERBOT-BRIEF/.test(st),
+  ok(!/-BRIEF\.md/.test(tracked) && !/-BRIEF\.md/.test(st),
      `...kept out of git, so the first commit does not take it (${JSON.stringify(st.trim())})`);
   ok(await page.evaluate(() => state.projects.find(p => p.name === 'zeta')?.brief === true),
      '...and the space row says a brief is waiting');

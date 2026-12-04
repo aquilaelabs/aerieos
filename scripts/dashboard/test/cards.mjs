@@ -776,7 +776,7 @@ ns = importlib.util.module_from_spec(spec); spec.loader.exec_module(ns)
 mi = """
 26 25 0:24 /development/projects /workspace rw - fuse.shfs x rw
 27 25 0:24 /development/SDK /sdk rw - fuse.shfs x rw
-28 25 0:25 /appdata/BuilderBot /config rw - xfs x rw
+28 25 0:25 /appdata/AerieOS /config rw - xfs x rw
 29 25 0:26 / /reports ro - xfs x ro
 """
 print(json.dumps(sorted(ns.siblings_of(mi, '/workspace'))))
@@ -2943,8 +2943,8 @@ await section("the logs, in the gear menu", async () => {
   const LD = `${DIR}/state/logs`;
   execFileSync('mkdir', ['-p', LD]);
   const old = Date.now() / 1000 - 90 * 86400;
-  for (const [n, age] of [['builderbot.log', 0], ['builderbot.log.1', 0],
-                          ['builderbot.log.9', 90], ['docker.log', 0],
+  for (const [n, age] of [[`${SLUG}.log`, 0], [`${SLUG}.log.1`, 0],
+                          [`${SLUG}.log.9`, 90], ['docker.log', 0],
                           ['not-ours.log.4', 90]]){
     writeFileSync(`${LD}/${n}`, 'x'.repeat(64));
     if (age) utimesSync(`${LD}/${n}`, old, old);
@@ -2954,11 +2954,11 @@ await section("the logs, in the gear menu", async () => {
      'the log policy defaults to thirty days, and rides on the status poll');
 
   const set = await api('/api/logs', { action: 'days', days: 30 });
-  ok(set.body.removed >= 1 && !existsSync(`${LD}/builderbot.log.9`),
+  ok(set.body.removed >= 1 && !existsSync(`${LD}/${SLUG}.log.9`),
      'a generation past the policy is pruned when the policy is applied');
   ok(existsSync(`${LD}/not-ours.log.4`),
      '...and a file this container did not write is left alone, however old');
-  ok(existsSync(`${LD}/builderbot.log`),
+  ok(existsSync(`${LD}/${SLUG}.log`),
      '...as is the live one, which this session is still writing to');
 
   // Through the button, because that is the whole point of it: lowering the
@@ -3015,8 +3015,8 @@ await section("the logs, in the gear menu", async () => {
      'a policy that is not a number is refused rather than defaulted');
 
   const cleared = await api('/api/logs', { action: 'clear' });
-  ok(cleared.body.removed === 1 && !existsSync(`${LD}/builderbot.log.1`)
-     && existsSync(`${LD}/builderbot.log`) && existsSync(`${LD}/not-ours.log.4`),
+  ok(cleared.body.removed === 1 && !existsSync(`${LD}/${SLUG}.log.1`)
+     && existsSync(`${LD}/${SLUG}.log`) && existsSync(`${LD}/not-ours.log.4`),
      'Clear takes the kept generations and nothing else');
 
   // Downloads are links, because a browser saves a link and this is megabytes
@@ -3026,7 +3026,7 @@ await section("the logs, in the gear menu", async () => {
     return { status: r.status, cd: r.headers.get('content-disposition'),
              body: await r.text() };
   });
-  ok(dl.status === 200 && /===== builderbot\.log =====/.test(dl.body)
+  ok(dl.status === 200 && new RegExp(`===== ${SLUG}\\.log =====`).test(dl.body)
      && /===== docker\.log =====/.test(dl.body),
      'the session download is every stream of this boot in one file');
   ok((dl.cd || '').includes(`attachment; filename="${SLUG}-session.log"`),

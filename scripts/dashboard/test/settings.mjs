@@ -6,7 +6,7 @@
 // identity landing in the repo's own config through /api/prefs and coming out
 // of aerie settings, and bb_setting (the boot scripts' read) run as bash
 // against the same file.
-import { launch, newPage, ok, skip, done, ready, saveDialog, sectSave, rnSect, splitPick, refreshUntil, openFold, URL, DIR, unfold, until, settled, OWNER, section, pageCall } from './lib.mjs';
+import { launch, newPage, ok, skip, done, ready, saveDialog, sectSave, rnSect, splitPick, refreshUntil, openFold, URL, DIR, unfold, until, settled, OWNER, section, pageCall, ORIGIN } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -156,7 +156,7 @@ await section("The vetted catalog", async () => {
   const dir = `${DIR}/mirror-src/catalog-mirror`;
   mkdirSync(`${dir}/repos`, { recursive: true });
   writeFileSync(`${dir}/index.json`, JSON.stringify({ version: 1, generated: '2026-10-29T00:00:00Z', packs: [] }));
-  writeFileSync(`${dir}/index.sig`, 'builderbot-catalog-ed25519-signature ' + '00'.repeat(64) + '\n');
+  writeFileSync(`${dir}/index.sig`, `${ORIGIN}-catalog-ed25519-signature ` + '00'.repeat(64) + '\n');
   const arc = `${DIR}/mirror.tar.gz`;
   execFileSync('tar', ['-czf', arc, '-C', `${DIR}/mirror-src`, 'catalog-mirror']);
   await page.setInputFiles(`${G} #mirrorFile`, arc);

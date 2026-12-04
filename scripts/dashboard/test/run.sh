@@ -999,7 +999,7 @@ mkdir -p "$TMUX_TMPDIR"
 # is whatever init.defaultBranch says: nothing on a node, so master; `main`
 # in AerieOS's own image, whose ~/.gitconfig sets it. The relayed-push
 # refusals in agent.mjs read the policy on that branch, and went green on the
-# node and red inside builderbot-dev with nothing in the diff to explain it
+# node and red inside a dev instance with nothing in the diff to explain it
 # (15 Sep). Pinned here, so a run says the same thing on every machine.
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$S/gitconfig"
 printf '[init]\n\tdefaultBranch = master\n' > "$GIT_CONFIG_GLOBAL"
@@ -1505,7 +1505,7 @@ case "$1" in
   # whether records from the last one are cleared when a new one is plugged in.
   info)
     [ -f "$ST/info.fail" ] && { echo "cannot connect to the daemon"; exit 1; }
-    lbl='["builderbot.sandbox=1"]'
+    lbl='["aerieos.sandbox=1"]'
     [ -f "$ST/unlabeled" ] && lbl='["com.example.other=1"]'
     uid="STUBDAEMON1"
     [ -f "$ST/uid" ] && uid="$(cat "$ST/uid")"

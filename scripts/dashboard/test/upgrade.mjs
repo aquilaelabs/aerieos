@@ -26,11 +26,12 @@
 // prefs.py, tls.py and whatever a release's /config is read by. Its own controller
 // per case, on its own port and scratch directories, beside the harness's
 // world and never in it.
-import { launch, ok, done, DIR, sleep, patience } from './lib.mjs';
+import { launch, ok, done, DIR, sleep, patience, found } from './lib.mjs';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, rmSync, openSync, cpSync } from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { basename } from 'node:path';
 
 const DASH = fileURLToPath(new URL('..', import.meta.url));
 const SNAPS = fileURLToPath(new URL('./upgrade', import.meta.url));
@@ -103,11 +104,11 @@ const listing = w => execFileSync('find', [`${w}/config`, '-mindepth', '1', '!',
 // empty files a store's lock is held on (NAME.lock), which any read makes.
 // The database by what it holds, not its bytes: a copy of one is the same
 // rows in a file laid out anew.
-const contents = (w, ...out) => execFileSync('bash', ['-c',
-  `cd "$1/config" && find . -mindepth 1 -type f ! -name 'builderbot.db*' ! -name '*.lock' ${['.server.lock', '.server.pid', ...out].map(n => `! -path './${n}' ! -path './${n}/*'`).join(' ')} -print0 | sort -z | xargs -0 sha256sum`, '-', w]).toString()
+const contents = (w, ...out) => { const db = basename(found(`${w}/config`, '{slug}.db')); return execFileSync('bash', ['-c',
+  `cd "$1/config" && find . -mindepth 1 -type f ! -name '${db}*' ! -name '*.lock' ${['.server.lock', '.server.pid', ...out].map(n => `! -path './${n}' ! -path './${n}/*'`).join(' ')} -print0 | sort -z | xargs -0 sha256sum`, '-', w]).toString()
   + execFileSync('python3', ['-c', `import hashlib, sqlite3, sys
 c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
-print(hashlib.sha256("\\n".join(c.iterdump()).encode()).hexdigest(), " builderbot.db")`, `${w}/config/builderbot.db`]).toString();
+print(hashlib.sha256("\\n".join(c.iterdump()).encode()).hexdigest(), " ${db}")`, `${w}/config/${db}`]).toString(); };
 // The lines of one listing that are not in the other, either way.
 const differs = (a, b) => { const A = new Set(a.split('\n')), B = new Set(b.split('\n'));
   return [...a.split('\n').filter(l => !B.has(l)).map(l => '-' + l.slice(64)), ...b.split('\n').filter(l => !A.has(l)).map(l => '+' + l.slice(64))].join(' '); };

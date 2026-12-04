@@ -160,7 +160,7 @@ await section("the places on its node a project is shown", async () => {
   ok(set.status === 200 && kept.join() === '/mnt/media,/srv/samples',
      `a space's settings keep the places on its node it is shown, each once (${set.status} ${JSON.stringify(kept)})`);
   const bad = [['/etc', /the machine's own or AerieOS's/], ['/workspace/beta', /the machine's own or AerieOS's/],
-               ['/home/builder/.ssh', /the machine's own or AerieOS's/], ['/var/lib/builderbot/appdata', /the machine's own/],
+               ['/home/builder/.ssh', /the machine's own or AerieOS's/], ['/var/lib/aerieos/appdata', /the machine's own/],
                ['/mnt/../etc', /not a place on a node/], ['mnt/media', /not a place on a node/], ['/mnt/my media', /not a place on a node/]];
   const got = [];
   for (const [p, re] of bad){

@@ -52,14 +52,14 @@ class Boot(unittest.TestCase):
     def test_a_log_file_that_is_a_link_is_not_appended_to_as_root(self):
         logs = os.path.join(self.state, "logs")
         self.as_account("mkdir", "-p", logs)
-        self.as_account("ln", "-s", self.w.secret, os.path.join(logs, "builderbot.log"))
+        self.as_account("ln", "-s", self.w.secret, os.path.join(logs, "aerieos.log"))
         self.as_account("ln", "-s", self.w.vault, os.path.join(logs, "dashboard.log.1"))
         self.as_account("sh", "-c", f'echo old > "{logs}/dashboard.log"')
         r = self.boot('( setup_logging; echo "said after" )')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.w.intact(), "")
         # ...and the log is still kept, by the account, in a file of its own.
-        new = os.path.join(logs, "builderbot.log")
+        new = os.path.join(logs, "aerieos.log")
         self.assertTrue(os.path.isfile(new) and not os.path.islink(new))
         self.assertEqual(os.stat(new).st_uid, UID)
         self.assertIn("said after", open(new).read())

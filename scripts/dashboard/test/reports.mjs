@@ -5,7 +5,7 @@
 // their gate, a log a person clears. Nothing goes back to the session that
 // made it: that loop worked only where AerieOS's own tracker sat beside
 // the sessions reporting to it.
-import { launch, newPage, ready, ok, done, saveDialog, URL, DIR, unfold, splitPick, prefsOf, OWNER as ADMIN, asUser, asSession, section, REPO, aerie, SAY } from './lib.mjs';
+import { launch, newPage, ready, ok, done, saveDialog, URL, DIR, unfold, splitPick, prefsOf, OWNER as ADMIN, asUser, asSession, section, REPO, aerie, SAY, EARLIER_SLUGS } from './lib.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
@@ -65,7 +65,7 @@ const admin = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHB
 const p = await call('/api/preamble?project=alpha');
 const text = p.text || '';
 const notebook = (await call('/api/preamble?project=alpha&topic=notebook')).text || '';
-ok(/`aerie report "\.\.\."` for a problem with AerieOS itself/.test(text) && !/report-builderbot/.test(text)
+ok(/`aerie report "\.\.\."` for a problem with AerieOS itself/.test(text) && !new RegExp(`report-(${EARLIER_SLUGS.join('|')})`).test(text)
    && notebook.split('goes to `aerie report').length === 2 && /nothing comes back/.test(notebook),
    'a session is told once, by the briefing\'s core and its notebook topic and not a rule, where AerieOS\'s problems go and what the verb does');
 // ...and stopped when it files one in its own tracker anyway: asked, before

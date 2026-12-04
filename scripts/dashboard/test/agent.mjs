@@ -7,7 +7,7 @@
 // exists to prove.
 import { URL, launch, newPage, ok, done, ready, sleep, refreshUntil, DIR,
          tmuxNew, tmuxKill, tmuxFmt, tmuxCapture, openSection, quiet as quietFor,
-         api, OWNER, asSession, section, REPO, jobEnd, usersPy, SAY, SLUG, earlierToo, found } from './lib.mjs';
+         api, OWNER, asSession, section, REPO, jobEnd, usersPy, SAY, SLUG, earlierToo, found, EARLIER_SLUGS } from './lib.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, statSync, lstatSync, readlinkSync, writeFileSync, mkdirSync, readdirSync, openSync, rmSync, appendFileSync, realpathSync, copyFileSync, cpSync, chmodSync, symlinkSync } from 'node:fs';
@@ -379,10 +379,10 @@ const agentEnv = { ...process.env, HOME: `${DIR}/agenthome`, AERIE_NODE_JSON: NO
   AERIE_GPU_STATE: `${DIR}/gpu-state`, AERIE_GPU_DISPLAY_STATE: `${DIR}/gpu-state`,
   AERIE_SYS_ROOT: `${DIR}/sys`, AERIE_NV_STATE: `${DIR}/nv-installed`, AERIE_CTK_STATE: `${DIR}/ctk-installed`,
   AERIE_NETPLAN_BIN: `${DIR}/bin/netplan`, AERIE_NETPLAN_DIR: `${DIR}/netplan` };
-await section("builderbot-agent enroll writes node.json, mode 0600", async () => {
+await section("the agent's enroll writes node.json, mode 0600", async () => {
   let out = '';
   try {
-    // A toolchain store of its own: the default is /var/lib/builderbot, which
+    // A toolchain store of its own: the default is /var/lib/aerieos, which
     // this container cannot write, and the session half unpacks bb there.
     out = execFileSync('python3', [AGENT, 'enroll', '--controller', URL,
       '--token', minted.token, '--user', process.env.USER || 'builder',
@@ -396,7 +396,7 @@ await section("builderbot-agent enroll writes node.json, mode 0600", async () =>
   } catch (e) { out = String(e.stdout) + String(e.stderr); }
   ok(/enrolled as node n_/.test(out) && existsSync(NODE_JSON)
      && (statSync(NODE_JSON).mode & 0o777) === 0o600,
-     `builderbot-agent enroll writes node.json, mode 0600 (${out.split('\n')[0]})`);
+     `the agent's enroll writes node.json, mode 0600 (${out.split('\n')[0]})`);
   const st = JSON.parse(readFileSync(NODE_JSON, 'utf8'));
   ok(st.node_id === minted.id && /^bbn_/.test(st.token)
      && st.capabilities.includes('package-build') && st.capabilities.includes('docker-host')
@@ -451,7 +451,7 @@ const agentOut = openSync(AGENT_LOG_FILE, 'a');
 // below moves the shipped file and has to find the running one behind it,
 // which is what every node sees on a controller update.
 // The zip, as a node keeps it: one file, run with python3 like the script it was.
-const AGENT_RUN = `${DIR}/agent-run/builderbot-agent`;
+const AGENT_RUN = `${DIR}/agent-run/aerieos-agent`;
 mkdirSync(`${DIR}/agent-run`, { recursive: true });
 writeFileSync(AGENT_RUN, agentZip());
 // let: a build that dies as it starts is started again below, as the service would.
@@ -667,7 +667,7 @@ m.os.geteuid = lambda: 0
 m.shutil.which = lambda n: '/usr/bin/' + n
 root = tempfile.mkdtemp()
 stamp = os.path.join(root, 'bb-sandbox'); open(stamp, 'w').close()
-m.UNIT_DROPIN = os.path.join(root, 'unit.d', 'builderbot.conf')
+m.UNIT_DROPIN = os.path.join(root, 'unit.d', 'aerieos.conf')
 m.NEEDRESTART_DIR = os.path.join(root, 'needrestart'); os.makedirs(m.NEEDRESTART_DIR)
 def case(mode, sandbox=True):
     seen = []
@@ -687,7 +687,7 @@ print(json.dumps({'first': first, 'again': case('process'), 'guest': case('contr
       const r = JSON.parse(said);
       ok(JSON.stringify(r.first) === JSON.stringify([['unit', 'needrestart'], ['show', 'show', 'daemon-reload']])
          && r.dropin === '[Service]\nKillMode=process\nOOMPolicy=continue\n'
-         && r.conf.includes('$nrconf{override_rc}{qr(^(aerieos|builderbot)-agent\\.service$)} = 0;'),
+         && r.conf.includes(`$nrconf{override_rc}{qr(^(${[SLUG, ...EARLIER_SLUGS].join('|')})-agent\\.service$)} = 0;`),
          `a unit that would take the sessions on a stop, or stop when the kernel kills a build in it, gets KillMode=process and OOMPolicy=continue in a drop-in, and needrestart is told to leave it alone (${said.slice(0, 120)})`);
       ok(r.again[0].length === 0 && JSON.stringify(r.again[1]) === '["show","show"]' && r.guest[0].length === 0,
          '...once: a unit that already stops only itself and a needrestart already told are left as they are, and a guest is never touched');
@@ -765,7 +765,7 @@ m = agentpkg.load()
 # An enrolled node's directory in the store, its node id (R196): with none
 # there is no toolchain directory at all.
 m.use_scope('/p', 'n_0000abcd')
-home = '/home/builder/users/u_0000abcd/.cache/builderbot/u/u_0000abcd/project'
+home = '/home/builder/users/u_0000abcd/.cache/aerieos/u/u_0000abcd/project'
 ok = lambda c: re.fullmatch(m.RESPAWNABLE, c) is not None
 # A launcher line with the projects the session reads, one --reads each
 # (prefs.reads), is still a line a respawn may run again.
@@ -784,8 +784,8 @@ print(json.dumps({
   'tcroot': m.tc_root({'stores': {'toolchains': '/p'}}),
   'good': [ok(f'sudo -n ${bin} enter --project alpha --account u_0000abcd --home /home/builder/users/u_0000abcd --cwd /workspace/alpha --env {home}/alpha/session.env -- {home}/alpha/claude-run.sh'),
            ok(f'{home}/alpha/claude-run.sh')],
-  'bad': [ok('/home/builder/.cache/builderbot/claude-run-alpha.sh'), ok(f'{home}/alpha/claude-run.sh; id'), ok(f'sudo -n /tmp/other enter -- {home}/alpha/claude-run.sh'),
-          ok(f'sudo -n ${bin} enter --project a;id -- {home}/alpha/claude-run.sh'), ok("bash -c 'id' /x/builderbot/project/a/claude-run.sh")],
+  'bad': [ok('/home/builder/.cache/aerieos/claude-run-alpha.sh'), ok(f'{home}/alpha/claude-run.sh; id'), ok(f'sudo -n /tmp/other enter -- {home}/alpha/claude-run.sh'),
+          ok(f'sudo -n ${bin} enter --project a;id -- {home}/alpha/claude-run.sh'), ok("bash -c 'id' /x/aerieos/project/a/claude-run.sh")],
   'iso': m.isolation_now(),
   'respawn': respawn(f'sudo -n ${bin} enter --project alpha --account u_0000abcd --cwd /workspace/alpha -- {home}/alpha/claude-run.sh')}))
 `], { encoding: 'utf8', env: { ...process.env, AERIE_SESSION_BIN: bin } }).trim());
@@ -800,7 +800,7 @@ print(json.dumps({
          `a respawn runs again a launcher inside the view or a plain one, and nothing else, a flat one from an older window included (${JSON.stringify(out.good)} ${JSON.stringify(out.bad)})`);
       ok(JSON.stringify(out.respawn) === JSON.stringify(['respawn-pane', '-k', '-t', 'u_0000abcd~claude-alpha', 'sudo', '-n', bin, 'enter',
            '--project', 'alpha', '--account', 'u_0000abcd', '--cwd', '/workspace/alpha', '--',
-           '/home/builder/users/u_0000abcd/.cache/builderbot/u/u_0000abcd/project/alpha/claude-run.sh', '--respawn']),
+           '/home/builder/users/u_0000abcd/.cache/aerieos/u/u_0000abcd/project/alpha/claude-run.sh', '--respawn']),
          `a respawn hands tmux the view's launcher line word by word, since one string with spaces is a program nobody has (${out.respawn.slice(4, 6).join(' ')})`);
       ok(out.iso.sessions === false && /root/.test(out.iso.why),
          `an agent that is not root says its sessions are not kept to their space, and why (${out.iso.why})`);
@@ -1589,8 +1589,8 @@ print(json.dumps(sorted(os.listdir(d))))
       // session not being listed at all.
       const uid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
       const real = `${uid}~claude-beta`;
-      const launcher = `${DIR}/home/.cache/builderbot/project/beta/claude-run.sh`;
-      mkdirSync(`${DIR}/home/.cache/builderbot/project/beta`, { recursive: true });
+      const launcher = `${DIR}/home/.cache/aerieos/project/beta/claude-run.sh`;
+      mkdirSync(`${DIR}/home/.cache/aerieos/project/beta`, { recursive: true });
       writeFileSync(launcher, `#!/usr/bin/env bash\nexec sleep 600\n`, { mode: 0o755 });
       tmuxKill(real); tmuxKill('claude-beta');
       tmuxNew(real, `${DIR}/ws/beta`, [launcher]);
@@ -2957,18 +2957,18 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     const SB = `${SBDIR}/provision-linux.sh-BBSANDBOX`;
     const NJ = `${DIR}/contract-node.json`;
     writeFileSync(NJ, JSON.stringify({ stores: {
-      data: '/var/lib/builderbot/data', toolchains: '/mnt/tank/builderbot/toolchains',
+      data: '/var/lib/aerieos/data', toolchains: '/mnt/tank/aerieos/toolchains',
       cache: '/mnt/tank/cache', artifacts: '/mnt/other/art' } }));
     // Both sides, on the same cases. A store is "in" a mount when the mount
     // is its own path or a parent of it, and NOT when the mount's path is
     // merely a string prefix (/mnt/tank2 is not inside /mnt/tank).
-    // '/mnt/tan' and '/var/lib/builderbot/dat' are the ones that matter: a
+    // '/mnt/tan' and '/var/lib/aerieos/dat' are the ones that matter: a
     // naive startswith says they hold the stores under /mnt/tank and
     // .../data, and a path parent is not a string prefix. Both sides have
     // to get those wrong the same way to pass, which is the drift this is
     // for. '/mnt/tank2' is the other direction.
-    const CASES = ['/mnt/tank', '/mnt/tank/builderbot', '/mnt/tan', '/mnt/tank2', '/mnt',
-                   '/mnt/other', '/var/lib/builderbot/data', '/var/lib/builderbot/dat',
+    const CASES = ['/mnt/tank', '/mnt/tank/aerieos', '/mnt/tan', '/mnt/tank2', '/mnt',
+                   '/mnt/other', '/var/lib/aerieos/data', '/var/lib/aerieos/dat',
                    '/var/lib', '/nowhere'];
     const stores = JSON.parse(readFileSync(NJ, 'utf8')).stores;
     const sandbox = CASES.map(mp => {
@@ -2992,7 +2992,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
            disagree.map(c => `${c} sandbox[${sandbox[CASES.indexOf(c)]}] agent[${agent[CASES.indexOf(c)]}]`).join('; ')}` : ''}`);
     ok(sandbox[CASES.indexOf('/mnt/tank')] === 'cache,toolchains'
        && sandbox[CASES.indexOf('/mnt/tan')] === '' && sandbox[CASES.indexOf('/mnt/tank2')] === ''
-       && sandbox[CASES.indexOf('/var/lib/builderbot/dat')] === ''
+       && sandbox[CASES.indexOf('/var/lib/aerieos/dat')] === ''
        && sandbox[CASES.indexOf('/nowhere')] === '',
        `...and the answers are the right ones, not merely the same (/mnt/tank holds ${
          sandbox[CASES.indexOf('/mnt/tank')] || 'nothing'})`);
@@ -3053,7 +3053,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        `...and the new agent takes a job (${efin?.state}${efin?.state === 'succeeded' ? '' : ': ' + (efin?.error || '') + ' / agent log: ' + agentLog().trim().split('\n').slice(-12).join(' | ')})`);
     // The status command, the one the docs tell a person to run on a node.
     const st = execFileSync('python3', [AGENT_RUN, 'status'], { env: agentEnv, encoding: 'utf8' });
-    ok(st.length > 0 && new RegExp(minted.id).test(st), `\`builderbot-agent status\` names the node (${st.trim().split('\n')[0].slice(0, 80)})`);
+    ok(st.length > 0 && new RegExp(minted.id).test(st), `the agent's \`status\` names the node (${st.trim().split('\n')[0].slice(0, 80)})`);
 
     // ---- a bad build cannot strand the node ---------------------------
     // The update above left the file it replaced beside the new one, and the
@@ -3710,7 +3710,7 @@ applied_before = open(log).read().count('apply')
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.DIAL_BACK_S = 1
-open(d + '/90-builderbot.yaml', 'w').write('network:\\n  version: 2\\n  ethernets:\\n    eth0:\\n      dhcp4: true\\n')
+open(d + '/90-aerieos.yaml', 'w').write('network:\\n  version: 2\\n  ethernets:\\n    eth0:\\n      dhcp4: true\\n')
 a = m.Agent.__new__(m.Agent)
 a.state = {'stores': {}}
 a.hello = lambda: (503, {'error': 'unreachable'})
@@ -3721,7 +3721,7 @@ class J:
 j = J()
 st, code = a._apply_network(j, {'network': {'mode': 'static', 'address': '10.1.1.5/24', 'gateway': '10.1.1.1', 'interface': 'eth0'}})
 print(json.dumps({'state': st, 'code': code, 'log': ''.join(j.lines),
-                  'file': open(d + '/90-builderbot.yaml').read(),
+                  'file': open(d + '/90-aerieos.yaml').read(),
                   'applies': open(log).read().count('apply') - applied_before}))
 `], { encoding: 'utf8' });
   const R = JSON.parse(out.trim().split('\n').pop());
@@ -4016,7 +4016,7 @@ await section("addresses that move", async () => {
 import importlib.util, json, os, tempfile
 d = tempfile.mkdtemp()
 nftf = os.path.join(d, 'session-ports.nft')
-open(nftf, 'w').write('table inet builderbot_session {\\n    chain input {\\n        tcp dport { 7681, 7682 } iifname "lo" accept\\n        tcp dport { 7681, 7682 } ip saddr 10.0.0.9 accept\\n        tcp dport { 7681, 7682 } drop\\n    }\\n}\\n')
+open(nftf, 'w').write('table inet ${EARLIER_SLUGS[0]}_session {\\n    chain input {\\n        tcp dport { 7681, 7682 } iifname "lo" accept\\n        tcp dport { 7681, 7682 } ip saddr 10.0.0.9 accept\\n        tcp dport { 7681, 7682 } drop\\n    }\\n}\\n')
 os.environ['AERIE_SESSION_NFT'] = nftf
 os.environ['AERIE_NFT_BIN'] = ${JSON.stringify(`${NB}/nft`)}
 os.environ['AERIE_SESSION_BIND'] = ''

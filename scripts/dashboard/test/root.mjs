@@ -8,7 +8,7 @@
 // and whose system job runs the allowed command as the suite's own user:
 // this file proves the asking, the routing and the answering; the real
 // agent's own file proves the running and the guest-node refusal.
-import { launch, newPage, ok, done, ready, until, URL, DIR, asUser, OWNER as owner, asSession, call as api, mint, section, REPO } from './lib.mjs';
+import { launch, newPage, ok, done, ready, until, URL, DIR, asUser, OWNER as owner, asSession, call as api, mint, section, REPO, SLUG, EARLIER_SLUGS } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -274,7 +274,7 @@ await section("a machine log off the node, which is the same root job", async ()
   // The other two streams are one shape each and have nowhere to differ.
   {
     const a = await ranArgv(await readLog('agent'));
-    ok(/journalctl -u aerieos-agent -u builderbot-agent --no-pager -n 5;/.test(a) && /aerieos-agent\.log 2>\/dev\/null \| tail -n 5/.test(a),
+    ok(new RegExp(`journalctl ${[SLUG, ...EARLIER_SLUGS].map(s => `-u ${s}-agent`).join(' ')} --no-pager -n 5;`).test(a) && /aerieos-agent\.log 2>\/dev\/null \| tail -n 5/.test(a),
        `...the agent's own log is its journal, or the file its service writes where there is none (${a.slice(0, 80)})`);
   }
   // The terminals are the agent's own, in its journal: there is no

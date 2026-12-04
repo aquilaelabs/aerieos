@@ -341,9 +341,9 @@ class Runners(unittest.TestCase):
         w = world.World(self)
         d = w.folder("runner", WHO)
         planted(d, ".service", w.secret)
-        os.mkfifo(os.path.join(d, ".builderbot-url"))
+        os.mkfifo(os.path.join(d, ".aerieos-url"))
         planted(d, ".runner", "/dev/zero")
-        for name in (".service", ".builderbot-url", ".runner"):
+        for name in (".service", ".aerieos-url", ".runner"):
             with self.assertRaises(OSError, msg=name):
                 self.runners.read_small(os.path.join(d, name))
         self.assertEqual(self.runners.unit_of(d), "")

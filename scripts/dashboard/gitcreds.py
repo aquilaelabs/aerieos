@@ -472,7 +472,7 @@ def names_helper(value, project):
     git-credential-bb on its token file (projects.scoped_to_token). The
     helper is known by its name, not by the directory it was written from:
     a repository linked before the install moved to /opt/aerieos names it
-    at /opt/builderbot, a link to the same file, and asked for the resolved
+    under the earlier path, a link to the same file, and asked for the resolved
     path it read as no credential at all, its pushes refused."""
     f = str(path(project))
     for line in value.splitlines():

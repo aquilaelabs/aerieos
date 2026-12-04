@@ -1391,7 +1391,7 @@ m.DOCKER = 'docker'
 # daemon: this node reports its appdata store three components deep, which is
 # what B192 was about, and the guard's first question about a run is whether
 # the daemon is a sandbox VM, which has no meaning in a test.
-m.appdata_root = lambda *a, **k: '/var/lib/builderbot/appdata'
+m.appdata_root = lambda *a, **k: '/var/lib/aerieos/appdata'
 m.verified_sandbox = lambda: True
 print(json.dumps({
   'git': m._guard(['git', '-C', '/x', 'status']),
@@ -1400,12 +1400,12 @@ print(json.dumps({
   'unnamed': m._guard(['docker', 'compose', '-f', 'x', 'down']),
   'trailing': m._guard(['docker', 'compose', 'down', '--project-name']),
   'bare': m._guard(['docker', 'rm', '-f', 'someone-elses-container']),
-  'own': m._guard(m._devdata_argv('mkdir', 'builderbot-dev')),
+  'own': m._guard(m._devdata_argv('mkdir', 'myapp-dev')),
   'share': m._guard(m._devdata_argv('mkdir', 'thing', root='/auxiliary')),
   'elsewhere': m._guard(m._devdata_argv('mkdir', 'x', root='/var/lib/somewhere-else')),
   'slash': m._guard(m._devdata_argv('mkdir', 'x', root='/')),
   'climb': m._guard(m._devdata_argv('mkdir', 'x', root='/var/lib/../etc')),
-  'invented': m._guard([m.DOCKER, 'run', '--rm', '-v', '/var/lib/builderbot/appdata:/d',
+  'invented': m._guard([m.DOCKER, 'run', '--rm', '-v', '/var/lib/aerieos/appdata:/d',
                         'alpine', 'sh', '-c', 'whoami']),
 }))
 `], { encoding: 'utf8' });
@@ -1438,7 +1438,7 @@ const mi = `${DIR}/mountinfo`;
 writeFileSync(mi, [
   '1 0 0:1 / / rw - overlay overlay rw',
   '2 1 0:2 /development /workspace rw - btrfs /dev/x rw',
-  '3 1 0:3 /appdata/builderbot-dev /devdata rw - btrfs /dev/x rw',
+  '3 1 0:3 /appdata/myapp-dev /devdata rw - btrfs /dev/x rw',
 ].join('\n') + '\n');
 const paths = execFileSync('python3', ['-c', `
 import importlib.util, json, os
@@ -1461,7 +1461,7 @@ def setpaths(text):
 def sethost(a):
     m._node_ctx.addr = a
 out = {}
-setpaths('/workspace:/mnt/user/development,/devdata:/mnt/cache/appdata/builderbot-dev')
+setpaths('/workspace:/mnt/user/development,/devdata:/mnt/cache/appdata/myapp-dev')
 mp, bad = m.host_map()
 out['good'] = [mp, bad, m.to_host('/workspace/alpha/data', mp),
                m.to_host('/mnt/user/plex', mp)]
@@ -4848,7 +4848,7 @@ await section("the tests inside the dev instance", async () => {
   ok(j2.state === 'failed' && j2.exit_code === 1,
      `a failing test command is a failed job carrying its exit code (${j2.state} ${j2.exit_code})`);
   // A request naming no instance means the project's only one, whatever it
-  // is called: AerieOS's own is builderbot-dev, and a session's aerie devapp
+  // is called: a space's own may be myapp-dev, and a session's aerie devapp
   // answered for a `main` that did not exist.
   const only = await page.evaluate(async () => (await (await fetch('/api/devapp', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
