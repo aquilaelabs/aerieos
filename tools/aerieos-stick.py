@@ -262,7 +262,7 @@ def release_image(tag, channel="normal"):
         # a build from before the name, whose image is named for the old
         # product and laid out for the old tool, or one whose image build
         # failed, has none (2 Nov: the maker took v0.9.0-dev.4750 for its
-        # builderbot-os image and then asked for a file that was not there).
+        # image under its earlier name and then asked for a file that was not there).
         def has_image(x):
             want = f"aerieos-os-{str(x.get('tag_name') or '')[1:]}.stick.raw.xz"
             return any(str(a.get("name", "")) == want for a in x.get("assets") or [])

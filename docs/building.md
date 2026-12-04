@@ -156,7 +156,7 @@ request that leaves them as they are.
 **CI runners per node, one per git host.** The runner section lists the
 node's runners and adds one with its host, address and token (kept root-only on
 the controller): GitHub's runner and Gitea's `act_runner` (published as gitea-runner since it moved to gitea/runner) side by side,
-each registered with labels `builderbot, self-hosted, linux, <arch>, <node
+each registered with labels `aerieos, self-hosted, linux, <arch>, <node
 name>` plus any extra, so a workflow's `runs-on` names the node it should
 land on whichever host its repository is on. Each row says whether its
 runner is listening or busy; Remove deregisters it first. A runner's

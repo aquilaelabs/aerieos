@@ -11383,7 +11383,7 @@ class Handler(BaseHTTPRequestHandler):
         # the name decides a compose project and a data directory, and those
         # are not places to let an arbitrary string reach.
         # A request naming no instance means the project's only one, when
-        # it has exactly one: AerieOS's own is called builderbot-dev, and
+        # it has exactly one: a space's own may be called myapp-dev, and
         # aerie devapp from a session was answering for a `main` that did not
         # exist (15 Sep). With several, `main`; bb takes --instance for that.
         # A NEW one named by nobody takes the name Send would offer: the

@@ -176,7 +176,7 @@ def layout():
 
 def settings():
     compose = open("docker-compose.yml").read()
-    # The builderbot service only: the lab's services carry their own.
+    # The controller's own service only: the lab's services carry their own.
     svc = compose.split("\n  aerie-workshop:", 1)[1]
     svc = re.split(r"\n  [a-z][a-z0-9_-]*:\s*\n", svc, maxsplit=1)[0]
     env = {}

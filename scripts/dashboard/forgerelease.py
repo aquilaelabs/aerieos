@@ -230,7 +230,7 @@ def _listed(sec):
 
 def _shown(project):
     """The name the project is shown under, not its folder (a release
-    read "builderbot-2 0.5.0")."""
+    read "myapp 0.5.0")."""
     import roles
     return roles.shown(project)
 

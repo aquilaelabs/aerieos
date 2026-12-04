@@ -261,7 +261,7 @@ What was run, in order:
 1. **`--guest --check`** as an ordinary user. It answers whether the machine
    can be one and changes nothing.
 2. **`--guest --controller ... --token ...`**, no sudo. It laid down
-   `~/.builderbot`, fetched the agent and checked it against the digest the
+   `~/.aerieos`, fetched the agent and checked it against the digest the
    controller sent, enrolled as `labowner`, and wrote one systemd user unit.
    *Snag:* the four store paths default to `/var/lib/aerieos` for the
    managed shape, and the guest path read those defaults rather than its own
@@ -276,7 +276,7 @@ What was run, in order:
    demanded root, because that runs on the argument before the guest branch
    is reached. So the instruction the script itself prints was wrong. Fixed
    by skipping the managed remove for a guest.
-5. **What was left.** `~/.builderbot` gone, the unit gone and inactive. The
+5. **What was left.** `~/.aerieos` gone, the unit gone and inactive. The
    `aerieos-agent` still running on the box is the MANAGED node's own, at
    `/usr/local/sbin`, untouched. Two agents on one machine, and taking the
    guest away left the other one working.

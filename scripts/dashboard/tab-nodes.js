@@ -437,7 +437,7 @@ function nodeRunnerSection(n, c, between = "", acts = ""){
       formField(`${aid}-token`, "Token", `<input id="${esc(aid)}-token" data-k="runner:token" type="password" value="${esc(d.runner.token || "")}" spellcheck="false" autocomplete="off"
         placeholder="paste a token" aria-label="runner token">`, {help: "a token that may register runners there. Stored on the controller only"}),
       formField(`${aid}-labels`, "Extra labels", `<input id="${esc(aid)}-labels" data-k="runner:labels" value="${esc(d.runner.labels)}" spellcheck="false" autocomplete="off"
-        placeholder="gpu, android" aria-label="labels">`, {help: `comma-separated. builderbot, self-hosted, linux, the arch and ${n.name} are always on`})],
+        placeholder="gpu, android" aria-label="labels">`, {help: `comma-separated. aerieos, self-hosted, linux, the arch and ${n.name} are always on`})],
     state: `<span class="state">Install on the runner's row registers it</span>`,
     foot: [`<button type="button" class="stop" data-nrunnercancel>Cancel</button>`,
       `<button type="button" class="primary" data-nrunneradd ${busyNow ? "disabled" : ""} title="save the token and add the runner to this node">Add runner</button>`]})}</div>`

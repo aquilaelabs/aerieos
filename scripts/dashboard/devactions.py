@@ -1583,7 +1583,7 @@ def act(project, instance, action, req, *, test_cmd="", gate=True):
         instance = next((i for i in devapp.instances(project) if devapp._pname(project, i) == instance), instance)
     if instance not in devapp.instances(project):
         # Named, so a verb that assumed the default meets the one that
-        # exists (aerie devapp rebuild with one instance called builderbot-dev).
+        # exists (aerie devapp rebuild with one instance called myapp-dev).
         have = devapp.instances(project)
         return {"error": f"no instance {instance} of {project}"
                 + (f"; --instance names one of {', '.join(have)}" if have else "")}, 400

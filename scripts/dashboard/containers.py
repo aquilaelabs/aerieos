@@ -942,7 +942,7 @@ def tab_verb(act, name, req, seen):
         return {"error": f"unknown action: {act}"}, 400
     # A name that is also a project would collide in the store, which is
     # keyed by one namespace for both kinds, and the collision is on the
-    # SLUG, not the typing. `builderbot` is not the project `AerieOS`
+    # SLUG, not the typing. `myapp` is not the project `MyApp`
     # by string comparison and is exactly it by the time _pname has run:
     # same compose project name, same env file, same data directory, with
     # nothing anywhere saying the two had met.

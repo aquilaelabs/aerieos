@@ -1249,7 +1249,8 @@ gradle_local_build() {
     # sh:N: with no space have none, and set -u ended them on proj.
     local p="${AERIE_PROJECT:-${proj:-}}"
     [ -n "$p" ] || return 0
-    local init="$GRADLE_USER_HOME/init.d/builderbot-local-build.gradle"
+    local init
+    product_found "$GRADLE_USER_HOME/init.d" '{slug}-local-build.gradle'; init="$REPLY"
     local src; src="$(dirname "$(readlink -f "$0")")/../lib/gradle-local-build.gradle"
     if [ "${AERIE_BUILD_LOCAL:-on}" = on ] && [ -r "$src" ]; then
         mkdir -p "$GRADLE_USER_HOME/init.d" 2>/dev/null && cp -f "$src" "$init" 2>/dev/null || true
@@ -1840,7 +1841,7 @@ agent_briefing() {
     roadmap_block="$(printf '%s' "$pre" | jq -r '.text // ""' 2>/dev/null || true)"
     # Named as the dashboard shows the project, with its id, not by its
     # folder: the name is what the Claude app lists the session under,
-    # as "builderbot (P3)".
+    # as "myapp (P3)".
     shown="$(printf '%s' "$pre" | jq -r 'if (.name // "") == "" then "" elif (.id // "") != "" then "\(.name) (\(.id))" else .name end' 2>/dev/null || true)"
     [ -n "$shown" ] && [ -n "${AGENT_NAME_AT:-}" ] && cmd[AGENT_NAME_AT]="$shown"
     # The block goes in a file, so the kernel's argv ceiling is not the

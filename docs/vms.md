@@ -87,7 +87,7 @@ person, and AerieOS does not make them.
 
 Each space has a network of its own on each node, a /24 out of
 10.232.0.0/16 kept for it, NAT'd to the internet. A table of AerieOS's
-own (`builderbot_vmnet`) keeps a VM off other spaces' VMs, off the LAN
+own (`aerieos_vmnet`) keeps a VM off other spaces' VMs, off the LAN
 (unless the node's Features row lets its VMs onto it), and off the node
 itself but for the DHCP and DNS libvirt serves; the controller's address and
 port it reaches. Its space's sessions reach it, by ssh and anything else,

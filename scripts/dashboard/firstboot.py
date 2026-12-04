@@ -1,7 +1,7 @@
 """A prepared configuration's first boot on the controller.
 
 The stick's root step (image/mkosi.extra/usr/lib/aerieos-os/firstboot-take)
-takes builderbot/firstboot.json off the ESP before the controller starts and
+takes aerieos/firstboot.json off the ESP before the controller starts and
 hands it over at /var/lib/aerieos-os/firstboot/firstboot.json with what it did
 to the machine itself (the hostname, the time zone). At start this applies
 the rest it can: the owner (a name and a password hash; none leaves the

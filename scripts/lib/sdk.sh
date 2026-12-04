@@ -2191,7 +2191,8 @@ sdk_wall() {
     # What is kept out of its sight, each by its real path where it is a
     # folder: this account's home, the workspace, AerieOS's state here.
     local -a hide=()
-    for h in "${HOME:-}" "${WORKSPACE:-}" "${AERIE_VAR:-/var/lib/builderbot}"; do
+    product_found /var/lib '{slug}'
+    for h in "${HOME:-}" "${WORKSPACE:-}" "${AERIE_VAR:-$REPLY}"; do
         [ -n "$h" ] && h="$(sdk_sys realpath -e -- "$h" 2>/dev/null)" && [ -d "$h" ] && [ "$h" != / ] || continue
         # Never the folder the store is in itself: its place there is made again by the helper.
         hide+=("$h")

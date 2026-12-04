@@ -269,8 +269,8 @@ inherits an old space's notebook or containers, and a space put back from the tr
 Each space also has an id, P and a number (P3), shown first on its card's
 and its page's facts line: it never changes and is never given to another
 space, so it names the space for good. A Claude session is named after
-the space with its id, "builderbot (P3)", which is how the Claude app lists
-it, and `aerie -p P3` names it as `aerie -p builderbot` does.
+the space with its id, "myapp (P3)", which is how the Claude app lists
+it, and `aerie -p P3` names it as `aerie -p myapp` does.
 Only AerieOS makes a space (create, clone, or start from an imported
 archive): a folder made by hand on the share is not listed, and the folders
 already there when this arrived were recorded once, as they were.

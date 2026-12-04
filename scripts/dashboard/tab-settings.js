@@ -884,7 +884,7 @@ const SETTING_GROUPS = [
   // of it imported for a controller that cannot reach it (step 6).
   {key: "catalog", title: "Vetted catalog", intro: catalogIntro, status: catalogStatus,
    heading: s => `${state?.catalog_index?.test ? "a test catalog, under this install's test key"
-     : /aerieos\.org\/cgi-bin\/at\/catalog\/|aquilaelabs\/(aerieos|builderbot)-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
+     : /aerieos\.org\/cgi-bin\/at\/catalog\/|aquilaelabs\/[a-z]+-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
    // An address is as long as an address is: the whole row, so it reads
    // whole and the form's buttons end where its one field does.
    fields: [{key: "catalog_url", label: "Address", type: "text", wide: true, placeholder: "https://aerieos.org/cgi-bin/at/catalog/",

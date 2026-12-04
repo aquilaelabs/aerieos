@@ -631,7 +631,7 @@ Nothing but a sandbox VM is accepted, and the address is only half of what
 decides that. An address of any other kind grays every Docker control out with
 a sentence saying why, rather than half-working, and so does an ssh address
 whose daemon does not **say it is the sandbox**. `provision-linux.sh` writes a
-`builderbot.sandbox` label into `/etc/docker/daemon.json` and restarts the
+`aerieos.sandbox` label into `/etc/docker/daemon.json` and restarts the
 daemon; AerieOS reads it back with `docker info` over the connection it
 already has and refuses to drive anything without it.
 

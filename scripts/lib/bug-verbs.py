@@ -116,7 +116,7 @@ def rows():
     return bugs.payload(proj)["bugs"]
 
 
-def builderbot_tree(root):
+def own_tree(root):
     """Whether a project's tree is AerieOS's own source: there, a
     bug that names AerieOS or aerie is this tracker's, since its readers are
     AerieOS's maintainers, and sending it to aerie report sent it to them by
@@ -303,7 +303,7 @@ elif op == "add":
     import re
     import prefs
     if not here and prefs.get(proj).get("report") != "deny" \
-            and not builderbot_tree(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj)) \
+            and not own_tree(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj)) \
             and re.search(r"\bbuilder ?bot\b|\baerie(?: ?os)?\b|\bbb\b", said, re.I):
         print(f"{SAY} not filed yet. Send it with aerie report \"what happened\" [--area A] "
               f"[--repro \"...\"] if it is a problem with AerieOS itself, or add --here if it is "

@@ -70,7 +70,7 @@ Worth writing down, because most of it survives and the parts that do not are
 the parts that decide the phasing.
 
 - `DOCKER_HOST` names one sandbox VM, addressed over ssh, verified by a
-  `builderbot.sandbox` label the provisioner writes. (This section is the
+  `aerieos.sandbox` label the provisioner writes. (This section is the
   *before*: the variable is gone and the VM is an enrolled node, §11.) Everything the Docker
   manager does is `docker compose --project-name …` plus three whitelisted
   one-shot `docker run` shapes, and a guard rebuilds each argv and compares it
@@ -256,7 +256,7 @@ ten lines.
 state in `/var/lib/aerieos`, and runs the service `aerieos-agent`; the
 command is `aerieos-agent`, and `aerie-sandbox` is the tool for the machine
 itself. A node provisioned before AerieOS had its name kept them under
-`builderbot`, and comes to the new ones in two steps, neither of which
+its earlier name, and comes to the new ones in two steps, neither of which
 moves anything under a running agent, since an agent that cannot find its
 `node.json` cannot be reached to be told where it went. Every agent, as it
 starts, makes the new names answer where they do not yet: a link for each
@@ -265,10 +265,11 @@ run on the machine, makes them the real ones: each folder renamed in place
 with the old name left as a link to it (so a store's path in a record, a
 container's bind and a session's environment go on resolving), the service
 installed as `aerieos-agent` with the old one taken off, and
-`builderbot-agent` left as a command that runs it. A folder that will not
+the old one left as a command that runs it. A folder that will not
 move (a mount of its own, or VMs' disks defined by its path) stays, with
 the new name a link to it. The session tools (`bb-session`, `bb-tty`) and
-`bb-sandbox`'s own file keep their names; so do the internal variables.
+`bb-sandbox`'s own file keep their names; the variables are read under
+their earlier prefixes too.
 
 **A press is never refused because something else is running.** A job that
 would collide with one already at work is queued behind it and handed over
@@ -908,7 +909,7 @@ no job has used for two weeks cleared (a `cache-clear` job with an age).
 
 **The fence.** The provisioner puts everything AerieOS runs on a node in
 one cgroup whose memory stops short of the machine's: on systemd,
-`builderbot.slice` (the agent's unit, and with it the sessions and jobs it
+`aerieos.slice` (the agent's unit, and with it the sessions and jobs it
 starts, and Docker's containers through `cgroup-parent`); on OpenRC, a
 cgroup of that name made at boot and the agent's own limit; runit has none
 and is said to be unfenced. The reserve outside is a tenth of the memory or
@@ -1400,8 +1401,8 @@ the stop that needs nothing from the agent, and the dialog says so.
 **Closed on the box itself (R93).** Enroll node offers, ticked, *Take in
 only 80 and 443* for a hosting-only node, and the script passes the
 provisioner `--firewall`, which it refuses on a node with sessions. It
-writes its own nftables table (`builderbot_hosting`, re-applied at boot by
-`builderbot-hosting-fw`): what comes in is 80 and 443, ICMP, DHCP and what
+writes its own nftables table (`aerieos_hosting`, re-applied at boot by
+`aerieos-hosting-fw`): what comes in is 80 and 443, ICMP, DHCP and what
 the box itself opened, and port 22 as the door left it (open, or from the
 tailnet and the loopback once `--door-close22` closed it). Docker's
 published ports are rewritten before the input hook and never reach it, so
@@ -2203,7 +2204,7 @@ for a registration token
 through the new `runner-token` agent verb: minted on request from the
 root-only stash by the same helper the container's runner uses, audited,
 never stored; the PAT stays here: registers as the enrolled account with
-labels `builderbot, self-hosted, linux, <arch>, <node name>` plus any typed,
+labels `aerieos, self-hosted, linux, <arch>, <node name>` plus any typed,
 and installs and starts it with the runner's own `svc.sh`. Remove
 deregisters with a removal token first. The census reports every runner
 (`services.runners`, one per git host: its slot, registered as what, with

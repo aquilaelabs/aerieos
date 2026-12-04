@@ -72,7 +72,7 @@ on its own filesystem. The Containers page names the node it is on and
 disagree about which daemon is live.
 
 **A daemon has to say it is the sandbox before anything is driven on it.**
-`nodes/provision-linux.sh` writes a `builderbot.sandbox` label into the VM's
+`nodes/provision-linux.sh` writes an `aerieos.sandbox` label into the VM's
 `/etc/docker/daemon.json`; the node's agent reports it in its census, and a
 daemon without it is refused exactly
 like an unreachable one: named as the reason, with the command to fix it. An
@@ -503,7 +503,7 @@ web-facing spaces share. Docker already keeps compose networks apart,
 but a container reached another space's container by the node's address
 (its published port, after Docker's DNAT) and the node's own ports, measured
 on the dev pair. The agent's keeper runs a second table,
-`builderbot_ctrnet`: forward from a compose bridge passes to its own
+`aerieos_ctrnet`: forward from a compose bridge passes to its own
 bridge, the bridges of the spaces its owner reads, the controller, DNS
 and the internet, and is dropped to any other bridge and rejected to the
 private ranges; into the node it passes to the controller, DNS, 80 and 443

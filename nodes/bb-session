@@ -153,8 +153,8 @@ def conf():
     """The machine's layout, from the root-owned file the agent writes, over
     the defaults a provisioned node has."""
     c = {"SESSION_USER": "builder", "WORKSPACE": "/workspace", "HOME_ROOT": "",
-         "DATA_STORE": "/var/lib/builderbot/data", "ARTIFACTS_STORE": "/var/lib/builderbot/artifacts",
-         "RUNNER_DIR": "/var/lib/builderbot/runner", "HIDE": "/devdata",
+         # The stores, in the agent's directory unless the layout file says.
+         "DATA_STORE": "", "ARTIFACTS_STORE": "", "RUNNER_DIR": "", "HIDE": "/devdata",
          # The agent's own directory: in the view it holds the stores above
          # and nothing else of what the agent keeps there. Under whichever
          # of its two names is there (below), unless the layout file says.
@@ -187,12 +187,14 @@ def conf():
                         said.add(key)
     except OSError:
         pass
-    # The agent's folder has two names: /var/lib/aerieos, and
-    # /var/lib/builderbot on a machine provisioned before that, one of them
-    # a link to the other or not there at all. Whichever answers; plan reads
-    # every such path by where it really is.
+    # The agent's folder is under today's slug, or an earlier one on a
+    # machine provisioned before, one of them a link to the other or not
+    # there at all. Whichever answers; plan reads every such path by where
+    # it really is.
     if "STATE_DIR" not in said:
         c["STATE_DIR"] = next((d for d in AGENT_DIRS if os.path.isdir(d)), AGENT_DIRS[0])
+    for key, sub in (("DATA_STORE", "data"), ("ARTIFACTS_STORE", "artifacts"), ("RUNNER_DIR", "runner")):
+        c[key] = c[key] or os.path.join(c["STATE_DIR"], sub)
     if not c["HOME_ROOT"]:
         try:
             c["HOME_ROOT"] = pwd.getpwnam(c["SESSION_USER"]).pw_dir
@@ -227,7 +229,7 @@ def _read_nofollow(path, limit=65536):
 
 
 
-AGENT_DIRS = ("/var/lib/aerieos", "/var/lib/builderbot")
+AGENT_DIRS = tuple(f"/var/lib/{s}" for s in (SLUG, *EARLIER_SLUGS))
 
 
 def _real(path):

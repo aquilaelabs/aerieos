@@ -90,7 +90,7 @@ def fetch(url, fresh):
     if fresh or not f.exists() or time.time() - f.stat().st_mtime > MAX_AGE:
         if not url.startswith(("https://", "http://")):    # the mirrors above, only
             raise ValueError(f"not a web address: {url[:60]}")
-        req = urllib.request.Request(url, headers={"User-Agent": "builderbot-check-sysdeps"})
+        req = urllib.request.Request(url, headers={"User-Agent": "aerie-check-sysdeps"})
         with urllib.request.urlopen(req, timeout=120) as r:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             f.write_bytes(r.read())
     return f.read_bytes()

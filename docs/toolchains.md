@@ -757,7 +757,7 @@ Nothing Android is in the image: the SDK, the emulator and the system images
 are a node's, in its toolchain store. An API level exists where that store
 holds a system image for it: add one on the Emulator page with the node picked,
 or let `aerie emu add <api>` fetch it on demand. Each is given an AVD named
-`builderbot-<api>`:
+`aerieos-<api>` (on a machine whose phones were made under an earlier name, that one):
 
 ```bash
 aerie emu list          # levels with an image here, and which AVDs exist

@@ -2982,8 +2982,9 @@ LOG_STREAMS = {
     # one before, and one it has met keeps the journal of both.
     "agent": {"what": "the agent's own journal: what it did, and why a job failed",
               "argv": ["sh", "-c", "if command -v journalctl >/dev/null 2>&1; "
-                       "then journalctl -u aerieos-agent -u builderbot-agent --no-pager -n {lines}; "
-                       "else cat /var/log/builderbot-agent.log /var/log/aerieos-agent.log 2>/dev/null | tail -n {lines}; fi"]},
+                       "then journalctl " + " ".join(f"-u {s}-agent" for s in (product.SLUG, *product.EARLIER_SLUGS))
+                       + " --no-pager -n {lines}; else cat " + " ".join(f"/var/log/{s}-agent.log" for s in (*product.EARLIER_SLUGS, product.SLUG))
+                       + " 2>/dev/null | tail -n {lines}; fi"]},
     # TWO SHAPES, and the node says which it is in. Under systemd the runner
     # is a service and its output is the journal's; with no systemd the agent
     # runs run.sh itself and redirects it into runner.log under the data
@@ -3576,7 +3577,7 @@ def refusal_phrase(said, most=120):
     characters, and `most` characters at the longest."""
     s = re.sub(r"^refused:\s*", "", " ".join(str(said or "").split()))
     s = re.split(r"\.\s", s + " ", maxsplit=1)[0]
-    s = re.split(r"\b(?:sudo|aerieos-agent|builderbot-agent)\b", s, maxsplit=1)[0]
+    s = re.split(r"\b(?:sudo|" + "|".join(re.escape(f"{w}-agent") for w in (product.SLUG, *product.EARLIER_SLUGS)) + r")\b", s, maxsplit=1)[0]
     s = re.sub(r"\s*\([^()]*[0-9a-f]{8,}[^()]*\)", "", s)
     s = re.sub(r"(?:sha256:)?[0-9a-f]{8,}…?", "", s)
     s = re.sub(r"\s{2,}", " ", s).strip(" :;,.")

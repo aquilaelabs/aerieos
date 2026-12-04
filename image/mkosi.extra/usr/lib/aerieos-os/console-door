@@ -15,7 +15,13 @@
 set -euo pipefail
 LIB="${AERIE_OS_LIB:-/usr/lib/aerieos-os}"
 MARK="${AERIE_CONSOLE_OPEN:-/var/lib/aerieos-os/console-open}"
-HASH="${AERIE_CONSOLE_HASH:-$( [ -d /var/lib/aerieos ] && echo /var/lib/aerieos || echo /var/lib/builderbot )/console-hash}"
+# The agent's folder, under today's slug or an earlier one on a machine laid
+# before, from the table of the release installed here.
+# shellcheck source=/dev/null
+. "${AERIE_NAMES:-/opt/aerieos/scripts/lib/names}" 2>/dev/null || true
+AGENT_VAR="/var/lib/${PRODUCT_SLUG:-aerieos}"
+for s in ${PRODUCT_EARLIER_SLUGS:-}; do [ -d "$AGENT_VAR" ] || AGENT_VAR="/var/lib/$s"; done
+HASH="${AERIE_CONSOLE_HASH:-$AGENT_VAR/console-hash}"
 OWN="${AERIE_OWN_NODE:-/etc/aerieos-controller/own-node}"
 SUDOERS="${AERIE_CONSOLE_SUDOERS:-/etc/sudoers.d/aerieos-console-open}"
 CMDLINE="${AERIE_CMDLINE:-/proc/cmdline}"

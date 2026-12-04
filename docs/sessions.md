@@ -304,7 +304,7 @@ A workspace-root shell, which needs the `terminal` right, is not confined.
 node that runs sessions, with no switch to turn it off. A session gets a
 network namespace of its own from `bb-session`: a veth pair to the node, an
 address from `10.231.0.0/16`, and a resolver file naming the node's upstream
-DNS servers. The agent keeps an nftables table (`builderbot_sessnet`) that
+DNS servers. The agent keeps an nftables table (`aerieos_sessnet`) that
 judges everything leaving a session's link: the internet, the controller and
 the DNS servers pass, and so do the containers the session's space owns on
 that node (the space a container belongs to on the Containers page, the same

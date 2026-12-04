@@ -91,7 +91,7 @@ if (base) {
                     Files.delete(link)
                 } else if (Files.exists(link)) {
                     if (!link.toFile().deleteDir()) {
-                        def aside = new File(p.rootDir, ".gradle/builderbot-old-build-${System.currentTimeMillis()}")
+                        def aside = new File(p.rootDir, ".gradle/old-build-${System.currentTimeMillis()}")
                         aside.parentFile.mkdirs()
                         Files.move(link, aside.toPath())
                     }

@@ -2408,7 +2408,7 @@ def _mount_roots():
     """{mount point: the path that mount has inside its own filesystem}.
 
     mountinfo's fourth field is the half that survives the trip: /devdata is
-    mounted from /appdata/builderbot-dev of some pool, whatever that pool is
+    mounted from /appdata/myapp-dev of some pool, whatever that pool is
     called over on the host.
     """
     out = {}
@@ -2466,8 +2466,8 @@ def host_map():
 
     The node's "/container:/host" pairs (see _pairs). Each
     is checked against the mount it claims to describe: a host path has to end
-    with that mount's own root path, so /devdata (root /appdata/builderbot-dev)
-    accepts /mnt/cache/appdata/builderbot-dev and rejects /mnt/user/something.
+    with that mount's own root path, so /devdata (root /appdata/myapp-dev)
+    accepts /mnt/cache/appdata/myapp-dev and rejects /mnt/user/something.
     That is not proof, since two shares can end alike, but it catches the
     case this has to catch, which is a template whose two sides were edited
     apart.
@@ -2680,7 +2680,7 @@ def dev_data_dir(project, instance=MAIN, make=True):
     is answered whether or not the node has an ssh address. An agent that
     reports docker but no sshd (a node that is itself a container) has no
     address and used to get no data directory at all, so its up ran with the
-    bind unplanned (found running this suite inside builderbot-dev, 15 Sep).
+    bind unplanned (found running this suite inside a dev instance, 15 Sep).
     """
     name = _pname(project, instance)
     if not sandbox_daemon():
@@ -2744,7 +2744,7 @@ def _build_env(project, instance=MAIN):
     file form. The same convention as AERIE_DEV_DATA, and the same reason: a
     compose file cannot know what it is being built from, and an image that
     cannot say which commit it runs is one nobody can reason about. Found
-    when builderbot-dev came up with an empty stamp (15 Sep): CI passes the
+    when a dev instance came up with an empty stamp (15 Sep): CI passes the
     three as build args, a dev build passed nothing.
     """
     ref = (str(_read_rec(project, instance).get("ref") or "").strip()

@@ -94,7 +94,7 @@ class AuthTest(unittest.TestCase):
         self.assertEqual((j["read"], j["push"], j["missing"]), (True, True, []))
         heads = subprocess.run(["git", "-C", str(self.bare), "for-each-ref", "--format=%(refname)"],
                                capture_output=True, text=True, check=True).stdout
-        self.assertNotIn("builderbot-access-check", heads)
+        self.assertNotIn("access-check", heads, "the ref the check pushed, under any slug, is gone")
 
     def test_a_push_the_host_refuses_is_named_as_missing_write_access(self):
         self.machine(f"url.{self.tmp / 'nowhere.git'}.pushInsteadOf", URL)

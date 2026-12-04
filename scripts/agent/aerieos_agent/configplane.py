@@ -723,7 +723,7 @@ class ConfigPlaneMixin:
         started = False
         proc = None
         if os.geteuid() == 0 and shutil.which("systemd-run"):
-            r = subprocess.run(["systemd-run", "--unit", "builderbot-uninstall", "--collect",
+            r = subprocess.run(["systemd-run", "--unit", f"{names.SLUG}-uninstall", "--collect",
                                 "--quiet", *argv], capture_output=True, text=True, check=False)
             started = r.returncode == 0
             if not started:
@@ -732,7 +732,7 @@ class ConfigPlaneMixin:
             # Its output kept on the machine, where its owner can read why
             # an uninstall stopped: the agent it would have reported to is
             # what it removes.
-            out = "/var/log/builderbot-uninstall.log" if os.geteuid() == 0 else "/tmp/builderbot-uninstall.log"
+            out = f"/var/log/{names.SLUG}-uninstall.log" if os.geteuid() == 0 else f"/tmp/{names.SLUG}-uninstall.log"
             try:
                 with open(out, "ab") as logf:
                     proc = subprocess.Popen(argv, stdout=logf, stderr=logf, start_new_session=True)
@@ -748,11 +748,11 @@ class ConfigPlaneMixin:
                 job.say(f"the uninstall ended at once with exit {code}; nothing of this node was retired\n")
                 return "failed", code
         elif started:
-            r = subprocess.run(["systemctl", "show", "-p", "ActiveState,Result", "builderbot-uninstall"],
+            r = subprocess.run(["systemctl", "show", "-p", "ActiveState,Result", f"{names.SLUG}-uninstall"],
                                capture_output=True, text=True, check=False)
             state = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
             if state.get("ActiveState") in ("failed",) or state.get("Result") not in ("", "success", None):
-                tail = subprocess.run(["journalctl", "-u", "builderbot-uninstall", "--no-pager", "-n", "5", "-o", "cat"],
+                tail = subprocess.run(["journalctl", "-u", f"{names.SLUG}-uninstall", "--no-pager", "-n", "5", "-o", "cat"],
                                       capture_output=True, text=True, check=False).stdout.strip()
                 job.say(f"the uninstall failed at once ({state.get('Result')}): {tail[-300:]}\n"
                         "nothing of this node was retired\n")
