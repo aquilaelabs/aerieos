@@ -69,7 +69,10 @@ class Sealed(unittest.TestCase):
         self.assertTrue(all("PRIVATE KEY" in raw for _f, raw in self.kept()), "with no install key they are as they were")
         self.assertEqual(npx.seal_all(), 0, "and a pass with no key seals nothing")
         self.configure(True)
+        self.assertEqual(npx.kept_keys(), [{"name": "the account certificates are asked for with", "sealed": False},
+                                           {"name": "www.example.com on n1", "sealed": False}], "the Keys page is told whose each is, and that it is open")
         self.assertEqual(npx.seal_all(), 2, "the certificate's and the ACME account's")
+        self.assertEqual([k["sealed"] for k in npx.kept_keys()], [True, True])
         self.assertTrue(all(sealtext.is_sealed(raw.strip()) for _f, raw in self.kept()))
         self.assertEqual(npx.seal_all(), 0, "sealed already: left alone")
         before = [raw for _f, raw in self.kept()]

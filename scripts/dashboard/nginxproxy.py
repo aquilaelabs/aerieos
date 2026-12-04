@@ -114,6 +114,25 @@ def _key_files():
     return sorted([*d.glob("*/key.pem"), *d.glob("*/certs/*/key.pem"), *d.glob("acme-account.pem")]) if d.is_dir() else []
 
 
+def kept_keys():
+    """Every private key kept here, for the Keys page: [{name, sealed}], the
+    name saying whose it is and never anything of the key."""
+    out = []
+    for f in _key_files():
+        rel = f.relative_to(STATE / "nginx").parts
+        try:
+            sealed = sealtext.is_sealed(f.read_text().strip())
+        except OSError:
+            continue
+        if rel == ("acme-account.pem",):
+            name = "the account certificates are asked for with"
+        else:
+            node = next((n.get("name") or rel[0] for n in (node_list() if node_list else []) if syscontainer.node_slug(n.get("id")) == rel[0]), rel[0])
+            name = f"{rel[2]} on {node}" if len(rel) == 4 else f"{node}'s own"
+        out.append({"name": name, "sealed": sealed})
+    return out
+
+
 def seal_all(again=False):
     """Seal every private key kept open, at a start with an install key, and
     `again` under today's key the ones sealed already (a key's change, or

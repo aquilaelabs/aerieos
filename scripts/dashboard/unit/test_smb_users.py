@@ -265,8 +265,10 @@ class SealedAtRest(unittest.TestCase):
         users.set_smb_password("ada", "correct horse")
         self.assertEqual(self.stored("ada")["smb_nt"], users.nt_hash("correct horse"), "a process with no key writes it open")
         self.assertEqual(users.smb_seal_all(), 0)
+        self.assertEqual(users.smb_kept(), [{"name": "ada", "sealed": False}], "the Keys page is told it is kept open")
         users.seal = self.signing.seal
         self.assertEqual(users.smb_seal_all(), 1)
+        self.assertEqual(users.smb_kept(), [{"name": "ada", "sealed": True}])
         first = self.stored("ada")["smb_nt"]
         self.assertTrue(self.sealtext.is_sealed(first))
         self.assertEqual(users.smb_seal_all(), 0, "sealed already")

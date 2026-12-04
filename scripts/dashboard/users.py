@@ -1452,6 +1452,12 @@ def smb_nt_of(u):
         return ""
 
 
+def smb_kept():
+    """Every account with a share password, for the Keys page: [{name, sealed}]."""
+    return [{"name": name, "sealed": sealtext.is_sealed(str(u.get("smb_nt")))}
+            for name, u in sorted(load()["users"].items()) if u.get("smb_nt")]
+
+
 def smb_seal_all(again=False):
     """Seal every share password's hash kept open, at a start with an
     install key, and `again` the ones sealed already (a key's change, or a

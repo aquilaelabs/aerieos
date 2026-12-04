@@ -11957,6 +11957,18 @@ class Handler(BaseHTTPRequestHandler):
                                 if gitcreds.linked_projects(uid, fg["id"]) else ""), "sealed": True,
                              "uses": f"their own git work{', as ' + fg['login'] if fg['login'] else ''}, "
                                      "kept under their key", "go": ["user", names.get(uid) or uid]})
+        # The private keys nginx serves a name with and the one certificates
+        # are asked for with, each account's share password, and what the
+        # containers another system ran were set with.
+        for k in nginxproxy.kept_keys():
+            rows.append({"kind": "certificate", "name": k["name"], "sealed": k["sealed"],
+                         "uses": "https for the names a node's nginx serves", "go": ["settings", "connection"]})
+        for k in users.smb_kept():
+            rows.append({"kind": "share", "name": k["name"], "sealed": k["sealed"],
+                         "uses": "signing in to the shares, as Samba keeps it", "go": ["user", k["name"]]})
+        if (apps_sealed := adoptapps.kept_sealed()) is not None:
+            rows.append({"kind": "adopted", "name": "containers another system ran", "sealed": apps_sealed,
+                         "uses": "their settings, environments among them, for the compose files to import", "go": ["controller"]})
         for n in nodes.node_list(all=True):
             for uid, seals in sorted((((n.get("reported") or {}).get("tokseal") or {}).get("sealed") or {}).items()):
                 rows.append({"kind": "sign-in", "name": f"{names.get(uid) or uid} on {n['name']}", "sealed": True,

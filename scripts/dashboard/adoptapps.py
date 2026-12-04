@@ -73,6 +73,12 @@ def _raw():
         return {}
 
 
+def kept_sealed():
+    """Whether the settings are kept sealed, for the Keys page; None where there are none."""
+    raw = _raw()
+    return ("sealed" in raw) if raw else None
+
+
 def seal_all(again=False):
     """Seal the settings where they are kept open, at a start with an
     install key, and `again` under today's key where they are sealed

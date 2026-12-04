@@ -33,7 +33,8 @@ function loadKeys(){
 // Where the key is kept, in a person's words.
 const KEYS_WHERE = {secrets: "the secrets folder", state: "beside the state, in /config", env: "the environment (INSTALL_KEY)"};
 const KEYS_KIND = {git: "Git token", setting: "Controller setting", signing: "Signing key", "two-factor": "Two-factor",
-                   account: "Account key", forge: "Linked forge", "sign-in": "Agent sign-in", reach: "Bell destination", router: "Model router"};
+                   account: "Account key", forge: "Linked forge", "sign-in": "Agent sign-in", reach: "Bell destination", router: "Model router",
+                   tls: "Certificate key", certificate: "Certificate key", share: "Share password", adopted: "Adopted containers"};
 const KEYS_WHEN = s => s ? fmtTime(s * 1000, {day: "numeric", month: "short", year: "numeric"}) : "";
 
 function keysNotices(k){
