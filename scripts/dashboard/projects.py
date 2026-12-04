@@ -724,7 +724,7 @@ def _key_helper(argv, text=None):
         return "", f"the deploy-key helper did not run: {e}"
     if p.returncode != 0:
         said = (p.stderr or p.stdout).strip().splitlines()
-        return "", re.sub(rf"^{re.escape(product.said)} ERROR: ", "", said[-1] if said else f"exit {p.returncode}")[:200]
+        return "", re.sub(r"^ERROR: ", "", product.unsaid(said[-1])[1] if said else f"exit {p.returncode}")[:200]
     return p.stdout.strip(), ""
 
 

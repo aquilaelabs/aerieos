@@ -16,7 +16,7 @@ PRODUCT_NAME="AerieOS"
 PRODUCT_COMMAND="aerie"
 # The word in brackets at the head of every line the command says of its
 # own (as against what a program it ran printed).
-PRODUCT_SAY="builderbot"
+PRODUCT_SAY="aerie"
 # The prefix of the variables people and a repository's scripts set.
 PRODUCT_PREFIX="AERIE"
 # The name in paths, packages, units and images.
@@ -29,7 +29,9 @@ PRODUCT_IMAGE="ghcr.io/aquilaelabs/aerieos"
 
 # The names before these, still answered to, the newest first, apart by
 # spaces: a variable is read under each earlier prefix, a file is found
-# under each earlier slug.
+# under each earlier slug, and a kept log's lines are read under each
+# earlier word.
 PRODUCT_EARLIER_COMMANDS=""
+PRODUCT_EARLIER_SAYS="builderbot"
 PRODUCT_EARLIER_PREFIXES="BB BUILDERBOT"
 PRODUCT_EARLIER_SLUGS="builderbot"

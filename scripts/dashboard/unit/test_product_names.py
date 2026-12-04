@@ -72,6 +72,34 @@ class WhatIsSaid(unittest.TestCase):
         self.assertEqual(got, [f"{product.said} one", f"{product.said} WARN: two", f"{product.said} ERROR: three"])
 
 
+class AKeptLine(unittest.TestCase):
+    """A log outlives a name: a line written under an earlier word is read as one written today."""
+
+    def test_today_s_word_and_each_earlier_one_come_off(self):
+        self.assertEqual(product.unsaid(f"{product.said} ERROR: no"), (True, "ERROR: no"))
+        for word in product.EARLIER_SAYS:
+            self.assertEqual(product.unsaid(f"[{word}] WARN: old"), (True, "WARN: old"), word)
+        self.assertEqual(product.unsaid("curl: (22) 404"), (False, "curl: (22) 404"), "a program's own line is left as it is")
+        self.assertEqual(product.unsaid("[someone else] hello"), (False, "[someone else] hello"))
+
+    def test_a_job_s_reason_reads_a_log_written_under_an_earlier_word(self):
+        sys.path.insert(0, os.path.join(HERE, ".."))
+        import toolchains
+        for word in (product.SAY, *product.EARLIER_SAYS):
+            got = toolchains._reason([f"[{word}] ERROR: kit: k.zip is not the file its entry pins: nothing is installed"], "install kit, exit 1")
+            self.assertNotIn(f"[{word}]", got, word)
+            self.assertIn("k.zip is not the file its entry pins", got)
+
+    def test_a_run_log_s_sections_are_read_under_each_word(self):
+        import re
+        for word in (product.SAY, *product.EARLIER_SAYS):
+            self.assertRegex(f"[{word}] == home.mjs ==", rf"^{product.SAID_RE} == (\S+) ==", word)
+        self.assertIsNone(re.match(rf"^{product.SAID_RE} == ", "[other] == home.mjs =="))
+
+    def test_the_command_s_word_is_its_own_name(self):
+        self.assertEqual(product.SAY, product.COMMAND, "the lines a person greps for start with the command they typed")
+
+
 class AVariable(unittest.TestCase):
     def test_today_s_prefix_wins_and_an_earlier_one_still_answers(self):
         first, *rest = (product.PREFIX, *product.EARLIER_PREFIXES)

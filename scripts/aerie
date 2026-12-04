@@ -2115,14 +2115,24 @@ ci_log_reason() {
     # was under. A row that says only "failure" is easy to scroll past, which
     # is how twelve consecutive red lint runs went unnoticed here, taking the
     # deterministic linters' signal down with them.
-    awk -v say="[$PRODUCT_SAY] " '
-        index($0, say "== ") == 1 {
-            sec = substr($0, length(say) + 4)
+    # A line of the command's own, under today's word or the one an archived
+    # run was written under: own() gives what follows the word, or "".
+    awk -v says="$PRODUCT_SAY $PRODUCT_EARLIER_SAYS" '
+        function own(line,    i, n, w, head) {
+            n = split(says, w, " ")
+            for (i = 1; i <= n; i++) {
+                head = "[" w[i] "] "
+                if (index(line, head) == 1) return substr(line, length(head) + 1)
+            }
+            return ""
+        }
+        index(own($0), "== ") == 1 {
+            sec = substr(own($0), 4)
             sub(/ ==[ \t]*$/, "", sec)
             next
         }
         /Timeout [0-9]+ms exceeded/ || /^[ \t]*\[FAIL\]/ \
-            || index($0, say "ERROR:") == 1 || /^[ \t]*throw new Error/ \
+            || index(own($0), "ERROR:") == 1 || /^[ \t]*throw new Error/ \
             || /: error:/ || /^Error:/ {
             line = $0
             sub(/^[ \t]+/, "", line)

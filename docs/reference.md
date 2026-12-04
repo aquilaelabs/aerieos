@@ -1044,7 +1044,7 @@ works and is no longer shown. aerie forge keeps its git host's own words.
 
 How a verb ends, by its exit code, so a script tells them apart unread:
   0          done
-  1          failed, or refused: the line that starts [builderbot] ERROR says why
+  1          failed, or refused: the line that starts [aerie] ERROR says why
   10         held: asked, and it waits for a person; nothing has changed yet
   11         denied: a person answered no
   12         unanswered: asked, and nobody answered in the time the verb waits

@@ -665,7 +665,7 @@ def _reason(said, last, cap=400):
     one left that alone is too long keeps its start and loses its end at a
     word: a cut by characters from the end began mid-word, '3pack · *
     branch'."""
-    lines = [re.sub(rf"^{re.escape(product.said)}\s*", "", s.strip()) for s in said]
+    lines = [product.unsaid(s.strip())[1] for s in said]
     # A refusal is its own one sentence, said after the lines that are its
     # detail (what holds a toolchain in use, and its pid): taken alone.
     refused = [s for s in lines if s.startswith("refused:")]

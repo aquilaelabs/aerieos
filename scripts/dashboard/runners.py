@@ -67,7 +67,7 @@ def pins(path=None):
 
 def _why(r):
     why = (r["out"].strip().splitlines() or ["the helper printed nothing"])[-1]
-    return re.sub(rf"^{re.escape(product.said)} ERROR: ", "", why)[:200]
+    return re.sub(r"^ERROR: ", "", product.unsaid(why)[1])[:200]
 
 
 def mint(kind, node_id, slot, runner_id=""):

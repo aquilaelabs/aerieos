@@ -49,6 +49,8 @@ if _here not in sys.path:
 import statefile  # noqa: E402
 import agents  # noqa: E402
 from fields import field  # noqa: E402
+import libpath  # noqa: E402, F401
+import product  # noqa: E402
 import time
 from pathlib import Path
 
@@ -110,11 +112,12 @@ def _project(d, project):
 # parser that has to be rewritten the day a test is skipped.
 # ...with the engine it ran in, [chromium], since every suite runs in each;
 # its results outside Chromium carry the engine in their names.
-BANNER = re.compile(r"^\[(?:dashboard-test|builderbot)\] == (\S+)(?: \[\w+\])? ==\s*$")
+OWN = rf"(?:\[dashboard-test\]|{product.SAID_RE})"
+BANNER = re.compile(rf"^{OWN} == (\S+)(?: \[\w+\])? ==\s*$")
 # A file run again, alone, after it failed in the whole run. Its lines
 # are not recorded: the run's own timings are the ones worth keeping, and
 # the second copy of a file's roster would read as every test doubled.
-RETRY = re.compile(r"^\[(?:dashboard-test|builderbot)\] == (\S+)(?: \[\w+\])? again ==\s*$")
+RETRY = re.compile(rf"^{OWN} == (\S+)(?: \[\w+\])? again ==\s*$")
 RESULT = re.compile(r"^(PASS|FAIL|SKIP|TODO)\s+(?:\[\+([0-9.]+)s\]\s+)?(.+?)\s*$")
 FILETOT = re.compile(r"^(\d+) passed, (\d+) failed(?: in ([0-9.]+)s)?\s*$")
 STATUS = {"PASS": "pass", "FAIL": "fail", "SKIP": "skip", "TODO": "todo"}

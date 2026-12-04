@@ -8,6 +8,7 @@ BB_VERDICT_LOG is the run log's path.
 import os
 import re
 import sys
+import product
 from say import SAY
 
 try:
@@ -16,11 +17,14 @@ try:
 except OSError as e:
     sys.exit(f"{SAY} ERROR: no run log to read: {e}")
 
-BANNER = re.compile(r"^\[(?:dashboard-test|builderbot)\] == (\S+) ==")
+# A section's line is the command's own (under today's word or the one an
+# older log was written under) or the harness's.
+OWN = rf"(?:\[dashboard-test\]|{product.SAID_RE})"
+BANNER = re.compile(rf"^{OWN} == (\S+) ==")
 # The same file run again, alone, after it failed in the whole run (run.sh):
 # its result decides whether the first failure was the file's or the
 # run's.
-AGAIN = re.compile(r"^\[(?:dashboard-test|builderbot)\] == (\S+) again ==")
+AGAIN = re.compile(rf"^{OWN} == (\S+) again ==")
 # ` in Xs` only when the run was timed: `aerie dashboard test FILE` prints the
 # bare form, and a verdict that required the seconds read a passing file as a
 # crash, which is the one thing this tool must never do.
