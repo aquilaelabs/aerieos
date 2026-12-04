@@ -4168,7 +4168,7 @@ feature_shares() {
             have systemctl && { systemctl enable --now smbd.service nmbd.service nfs-server.service >/dev/null 2>&1 || true; }
             say "shares installed: each share is made on the Storage page, given to accounts there" ;;
         remove)
-            if [ -s /etc/samba/smb.conf.d/builderbot.conf ] || ls /etc/exports.d/builderbot-*.exports >/dev/null 2>&1; then
+            if [ -s /etc/samba/smb.conf.d/builderbot.conf ] || [ -s /etc/exports.d/builderbot.exports ]; then
                 die "shares are served from this machine: remove them on the Storage page first, then shares"
             fi
             have systemctl && systemctl disable --now smbd.service nmbd.service nfs-server.service >/dev/null 2>&1 || true
