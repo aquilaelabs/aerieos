@@ -7,7 +7,7 @@
 // exists to prove.
 import { URL, launch, newPage, ok, done, ready, sleep, refreshUntil, DIR,
          tmuxNew, tmuxKill, tmuxFmt, tmuxCapture, openSection, quiet as quietFor,
-         api, OWNER, asSession, section, REPO, jobEnd, usersPy, SAY, earlierToo } from './lib.mjs';
+         api, OWNER, asSession, section, REPO, jobEnd, usersPy, SAY, SLUG, earlierToo, found } from './lib.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, statSync, lstatSync, readlinkSync, writeFileSync, mkdirSync, readdirSync, openSync, rmSync, appendFileSync, realpathSync, copyFileSync, cpSync, chmodSync, symlinkSync } from 'node:fs';
@@ -680,7 +680,7 @@ def case(mode, sandbox=True):
     return [m.Agent.keep_sessions_through_restart(object.__new__(m.Agent), run), seen]
 first = case('control-group')
 dropin = open(m.UNIT_DROPIN).read()
-conf = open(os.path.join(m.NEEDRESTART_DIR, 'conf.d', 'builderbot.conf')).read()
+conf = open(os.path.join(m.NEEDRESTART_DIR, 'conf.d', os.listdir(os.path.join(m.NEEDRESTART_DIR, 'conf.d'))[0])).read()
 print(json.dumps({'first': first, 'again': case('process'), 'guest': case('control-group', False),
                   'dropin': dropin, 'conf': conf}))
 `], { encoding: 'utf8' }).trim();
@@ -913,7 +913,7 @@ print(json.dumps({
          && JSON.stringify(sn.ctr[1]) === JSON.stringify([['br-aaaaaaaaaaaa', 'br-aaaaaaaaaaaa'], ['br-aaaaaaaaaaaa', 'br-bbbbbbbbbbbb'], ['br-bbbbbbbbbbbb', 'br-bbbbbbbbbbbb'], ['br-cccccccccccc', 'br-cccccccccccc']])
          && JSON.stringify(sn.ctr[2]) === JSON.stringify([['br-aaaaaaaaaaaa', 5432], ['br-aaaaaaaaaaaa', 8080], ['br-bbbbbbbbbbbb', 5432], ['br-cccccccccccc', 9000]]),
          `a space's containers reach their own bridge and ports and those of the spaces it reads, a stranger its own alone (R178) (${JSON.stringify(sn.ctr)})`);
-      ok(/add element inet builderbot_ctrnet pairs \{ "br-aaaaaaaaaaaa" \. "br-aaaaaaaaaaaa" \}/.test(sn.ctrfill) && /ownports \{ "br-aaaaaaaaaaaa" \. 8080 \}/.test(sn.ctrfill)
+      ok(sn.ctrfill.includes(`add element inet ${SLUG}_ctrnet pairs { "br-aaaaaaaaaaaa" . "br-aaaaaaaaaaaa" }`) && /ownports \{ "br-aaaaaaaaaaaa" \. 8080 \}/.test(sn.ctrfill)
          && /typeof iifname \. oifname/.test(sn.ctrtable) && /tcp dport \{ 80, 443 \} accept/.test(sn.ctrtable) && /oifname @bridges drop/.test(sn.ctrtable),
          '...the sets are written as nft reads them, and the table drops a bridge to another bridge and lets the node\'s 80 and 443 through');
       ok(JSON.stringify(sn.ctrlan[3]) === JSON.stringify(['br-aaaaaaaaaaaa']) && /lanok \{ "br-aaaaaaaaaaaa" \}/.test(sn.ctrfill)
@@ -921,15 +921,15 @@ print(json.dumps({
          `a container let onto the LAN passes the private ranges' reject on its own bridge alone, and gains nothing into the node (${JSON.stringify(sn.ctrlan[3])})`);
       ok(JSON.stringify(sn.pairs) === JSON.stringify([['10.231.0.2', '172.18.0.2'], ['10.231.0.2', '172.19.0.5'], ['10.231.0.6', '172.20.0.3']]),
          `each session may reach its own space's containers, by compose space and by the name the operator gave, and no other (${JSON.stringify(sn.pairs)})`);
-      ok(/^flush set inet builderbot_sessnet ctl\nflush set inet builderbot_sessnet dns\nflush set inet builderbot_sessnet own\n/.test(sn.fill)
-         && sn.fill.includes('add element inet builderbot_sessnet own { 10.231.0.2 . 172.18.0.2, 10.231.0.2 . 172.19.0.5, 10.231.0.6 . 172.20.0.3 }')
+      ok(sn.fill.startsWith(`flush set inet ${SLUG}_sessnet ctl\nflush set inet ${SLUG}_sessnet dns\nflush set inet ${SLUG}_sessnet own\n`)
+         && sn.fill.includes(`add element inet ${SLUG}_sessnet own { 10.231.0.2 . 172.18.0.2, 10.231.0.2 . 172.19.0.5, 10.231.0.6 . 172.20.0.3 }`)
          && sn.fill.includes('ctl { 192.168.1.15 . 7680 }'),
          '...written as one transaction that replaces the sets whole, the controller and the resolvers with them');
       ok(JSON.stringify(sn.peers) === JSON.stringify([['10.231.0.2', '192.168.1.17', 8088], ['10.231.0.2', '192.168.1.17', 32400]])
          && JSON.stringify(sn.hosts) === JSON.stringify([['10.231.0.2', '192.168.1.40']]),
          `a session reaches its space's published ports on the space's other nodes, and a Mac there whole; a bad address or port is dropped (${JSON.stringify(sn.peers)})`);
-      ok(sn.fill.includes('add element inet builderbot_sessnet peers { 10.231.0.2 . 192.168.1.17 . 8088, 10.231.0.2 . 192.168.1.17 . 32400 }')
-         && sn.fill.includes('add element inet builderbot_sessnet hosts { 10.231.0.2 . 192.168.1.40 }')
+      ok(sn.fill.includes(`add element inet ${SLUG}_sessnet peers { 10.231.0.2 . 192.168.1.17 . 8088, 10.231.0.2 . 192.168.1.17 . 32400 }`)
+         && sn.fill.includes(`add element inet ${SLUG}_sessnet hosts { 10.231.0.2 . 192.168.1.40 }`)
          && /@peers goto pass/.test(sn.table) && /ip saddr \. ip daddr @hosts goto pass/.test(sn.table)
          && sn.table.indexOf('@hosts goto pass') < sn.table.indexOf('@local reject'),
          '...in two more sets of the same transaction, passed before the private ranges are refused');
@@ -1109,8 +1109,8 @@ print(json.dumps(sorted(os.listdir(d))))
       // Under the account's id: the cache folder is shared between
       // accounts on a node, so the uid is what keeps one account's token out
       // of another's session.
-      const kept = existsSync(`${cache}/builderbot/u/u_0000abcd/project/alpha/token`)
-        ? readFileSync(`${cache}/builderbot/u/u_0000abcd/project/alpha/token`, 'utf8').trim() : '';
+      const kept = existsSync(`${found(cache, '{slug}/u')}/u_0000abcd/project/alpha/token`)
+        ? readFileSync(`${found(cache, '{slug}/u')}/u_0000abcd/project/alpha/token`, 'utf8').trim() : '';
       ok(/^bbs_/.test(kept) && expOf(kept) > expOf(short),
          'bb keeps the renewed token in the account\'s cache, where it reads when the environment\'s has expired');
       const again = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', '--now'],
@@ -1335,7 +1335,7 @@ print(json.dumps(sorted(os.listdir(d))))
           return { code: 0, err: '' };
         } catch (e) { return { code: e.status, err: String(e.stderr) }; } };
         // u/_none: this env names no account, and the gate is per account.
-        const fresh = () => rmSync(`${cache}/builderbot/u/_none/project/alpha/gate`, { force: true });
+        const fresh = () => rmSync(`${found(cache, '{slug}/u')}/_none/project/alpha/gate`, { force: true });
         let r = gate({});
         ok(r.code === 0, `with the controller up, a tool call goes through (${r.code} ${r.err.slice(0, 60)})`);
         fresh();
@@ -1349,7 +1349,7 @@ print(json.dumps(sorted(os.listdir(d))))
         // used to read any error without "HTTP" in it as no connection at all,
         // so it told that session AerieOS was restarting after an update.
         fresh();
-        rmSync(`${cache}/builderbot/u/_none/project/alpha/token`, { force: true });
+        rmSync(`${found(cache, '{slug}/u')}/_none/project/alpha/token`, { force: true });
         r = gate({ AERIE_TOKEN: 'bbs_bm90LWEtcmVhbC10b2tlbg' });
         ok(r.code === 0 && !/not answering/.test(r.err),
            `a token the controller refuses is not a controller that is down (${r.code}: ${r.err.slice(0, 50)})`);
@@ -2021,7 +2021,7 @@ print(json.dumps(sorted(os.listdir(d))))
     // network: written, applied, dialed back, with the stub controller still here
     const np = await api('/api/v1/nodes', { action: 'apply', id: minted.id, what: 'network' });
     const nfin = await jobEnd(np.job, { ms: 30000, step: 200 });
-    const yaml = readFileSync(`${DIR}/netplan/90-builderbot.yaml`, 'utf8');
+    const yaml = readFileSync(found(`${DIR}/netplan`, '90-{slug}.yaml'), 'utf8');
     ok(nfin && nfin.state === 'succeeded' && /dialed back in/.test(nfin.log)
        && /addresses: \[10\.9\.9\.9\/24\]/.test(yaml) && /via: 10\.9\.9\.1/.test(yaml)
        && /^apply$/m.test(readFileSync(`${DIR}/netplan.log`, 'utf8')),
@@ -3849,7 +3849,7 @@ want = {'network': {'mode': 'static', 'address': '10.2.2.5/24', 'gateway': '10.2
 nd_backend = m.net_backend().name
 a.hello = lambda: (200, {})
 j1 = J(); r1 = a._apply_network(j1, want)
-nd_file = os.path.join(nd, '00-builderbot-eth0.network')
+nd_file = next(os.path.join(nd, f) for f in os.listdir(nd) if f.endswith('-eth0.network'))
 nd_text = open(nd_file).read()
 a.hello = lambda: (503, {})
 j2 = J(); r2 = a._apply_network(j2, {'network': {'mode': 'dhcp', 'interface': 'eth0'}})

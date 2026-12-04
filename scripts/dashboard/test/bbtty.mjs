@@ -9,7 +9,9 @@
 // project became unstartable, its terminal reconnecting into the same error
 // every five seconds. The command goes through a launcher file now, and this is the test
 // that says so.
-import { ok, done, sleep, until, URL, DIR, tmuxKill, tmuxNew, tmuxFmt, takeOn, member, section, REPO } from './lib.mjs';
+import { ok, done, sleep, until, URL, DIR, tmuxKill, tmuxNew, tmuxFmt, takeOn, member, section, REPO, found } from './lib.mjs';
+// The folder a home keeps the accounts' cache in: today's slug on a new one.
+const cacheU = home => found(join(home, '.cache'), '{slug}/u');
 import { execFileSync, spawn } from 'child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, existsSync, lstatSync, readlinkSync, rmSync, statSync, symlinkSync, realpathSync, readdirSync } from 'fs';
 import { tmpdir } from 'os';
@@ -29,7 +31,7 @@ const BBTTY = join(import.meta.dirname, '..', 'bb-tty');
 // stand-in and names that explicitly. Set on process.env because every spawn
 // here spreads it.
 process.env.AERIE_SESSION_BIN = join(DIR, 'no-bb-session-here');
-const LAUNCHER = join(DIR, 'home', '.cache', 'builderbot', 'u', '_none', 'project', 'alpha', 'claude-run.sh');
+const LAUNCHER = join(cacheU(join(DIR, 'home')), '_none', 'project', 'alpha', 'claude-run.sh');
 
 
 // The boot this container is on, from the server rather than computed again
@@ -216,7 +218,7 @@ ok(genv('AERIE_TOOLCHAINS_OFF') === 'AERIE_TOOLCHAINS_OFF=hexkit flutter',
 const cmd = paneCmd();
 ok(cmd.length < 200 && /project\/alpha\/claude-run\.sh$/.test(cmd),
    '...because tmux was handed a launcher, not the command');
-const PREF = join(DIR, 'home', '.cache', 'builderbot', 'u', '_none', 'project', 'alpha', 'preamble.txt');
+const PREF = join(cacheU(join(DIR, 'home')), '_none', 'project', 'alpha', 'preamble.txt');
 const prefFile = () => existsSync(PREF) ? readFileSync(PREF, 'utf8') : '';
 ok(launcher().length < 40000 && prefFile().length > 40000,
    `...and the block tmux could not carry is beside it in a file the launcher names (${prefFile().length} bytes)`);
@@ -225,7 +227,7 @@ ok(launcher().length < 40000 && prefFile().length > 40000,
 // rewritten on every connection but a running claude keeps the environment
 // it started with, so this file is the only way back for one that has been
 // going longer than that (bb_token_now prefers it once AERIE_TOKEN is dead).
-const TOKFILE = join(DIR, 'home', '.cache', 'builderbot', 'u', '_none', 'project', 'alpha', 'token');
+const TOKFILE = join(cacheU(join(DIR, 'home')), '_none', 'project', 'alpha', 'token');
 const tokWritten = existsSync(TOKFILE) ? readFileSync(TOKFILE, 'utf8').trim() : '';
 ok(/^bbs_/.test(tokWritten) && (statSync(TOKFILE).mode & 0o077) === 0,
    `the session's token is written beside the launcher for a running session to pick up, 0600 (${
@@ -239,7 +241,7 @@ await section("What bb does with it", async () => {
   const dead = 'bbs_' + Buffer.from('alpha|1000000000|u_0badf00d|deadbeef')
     .toString('base64url').replace(/=+$/, '');
   const ask = (env) => execFileSync('bash', ['-c',
-    'eval "$(sed -n "/^bb_scope_dir()/,/^}/p" "$(dirname "$1")/lib/common.sh")"; eval "$(sed -n "/^bb_token_fields()/,/^}/p;/^bb_token_exp()/,/^}/p;/^bb_token_project()/,/^}/p;/^bb_token_dead()/,/^}/p;/^bb_token_kept()/,/^}/p;/^bb_token_now()/,/^}/p" "$1")"; bb_token_now',
+    '. \"$(dirname \"$1\")/lib/takeover.sh\"; eval "$(sed -n "/^bb_scope_dir()/,/^}/p" "$(dirname "$1")/lib/common.sh")"; eval "$(sed -n "/^bb_token_fields()/,/^}/p;/^bb_token_exp()/,/^}/p;/^bb_token_project()/,/^}/p;/^bb_token_dead()/,/^}/p;/^bb_token_kept()/,/^}/p;/^bb_token_now()/,/^}/p" "$1")"; bb_token_now',
     'sh', BBBIN],
     { encoding: 'utf8', env: { ...process.env, HOME: join(DIR, 'home'), AERIE_PROJECT: 'alpha', ...env } }).trim();
   ok(ask({ AERIE_TOKEN: dead }) === tokWritten,
@@ -263,12 +265,12 @@ await section("What bb does with it", async () => {
                                WORKSPACE: join(DIR, 'ws') } }).trim();
   execFileSync('bash', [BBBIN, 'token', 'keep'],
     { env: { ...process.env, BUILDER_HOME: keepHome, AERIE_ACCOUNT_UID: '', AERIE_TOKEN: fresh } });
-  const landed = join(keepHome, '.cache', 'builderbot', 'u', '_none', 'project', 'alpha', 'token');
+  const landed = join(cacheU(keepHome), '_none', 'project', 'alpha', 'token');
   ok(existsSync(landed) && readFileSync(landed, 'utf8').trim() === fresh
      && (statSync(landed).mode & 0o077) === 0,
      `aerie token keep stores a token where that account's sessions read it, 0600 (${fresh.slice(0, 12)}…)`);
   ok(execFileSync('bash', ['-c',
-       'eval "$(sed -n "/^bb_scope_dir()/,/^}/p" "$(dirname "$1")/lib/common.sh")"; eval "$(sed -n "/^bb_token_fields()/,/^}/p;/^bb_token_exp()/,/^}/p;/^bb_token_project()/,/^}/p;/^bb_token_dead()/,/^}/p;/^bb_token_kept()/,/^}/p;/^bb_token_now()/,/^}/p" "$1")"; bb_token_now',
+       '. \"$(dirname \"$1\")/lib/takeover.sh\"; eval "$(sed -n "/^bb_scope_dir()/,/^}/p" "$(dirname "$1")/lib/common.sh")"; eval "$(sed -n "/^bb_token_fields()/,/^}/p;/^bb_token_exp()/,/^}/p;/^bb_token_project()/,/^}/p;/^bb_token_dead()/,/^}/p;/^bb_token_kept()/,/^}/p;/^bb_token_now()/,/^}/p" "$1")"; bb_token_now',
        'sh', BBBIN],
        { encoding: 'utf8', env: { ...process.env, HOME: keepHome, AERIE_PROJECT: 'alpha',
                                   AERIE_TOKEN: dead } }).trim() === fresh,
@@ -439,7 +441,7 @@ await section("a new project's brief, handed to its first session once", async (
   const args = a.split('\0').filter(Boolean);
   ok(args[args.length - 2] === '--' && args[args.length - 1] === BRIEF && !existsSync(staged),
      `a new session is handed the staged brief as its first prompt, after --, verbatim (${JSON.stringify(args.slice(-2)).slice(0, 80)})`);
-  ok(!existsSync(join(DIR, 'home', '.cache', 'builderbot', 'u', '_none', 'project', 'alpha', 'first-prompt.txt')),
+  ok(!existsSync(join(cacheU(join(DIR, 'home')), '_none', 'project', 'alpha', 'first-prompt.txt')),
      '...and the copy the launcher read is gone once it has');
   a = await respawnRun(LAUNCHER, { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_CLAUDE_QUICK: '1' }, argvOut);
   ok(a && !a.includes('armor stats'), 'a respawn of that session is not handed the brief again');
@@ -553,7 +555,7 @@ await section("a home and a shell of one's own", async () => {
     {
       const cxArgv = join(bin, 'codex-argv'), cpArgv = join(bin, 'copilot-argv');
       // The launcher of the owner's session of an agent here, for wrote().
-      const runOf = ag => join(HOMEDIR, '.cache', 'builderbot', 'u', ownerUid, 'project', proj, `${ag}-run.sh`);
+      const runOf = ag => join(cacheU(HOMEDIR), ownerUid, 'project', proj, `${ag}-run.sh`);
       writeFileSync(join(bin, 'codex'), `#!/usr/bin/env bash
 if [ "\${1:-}" = login ] && [ "\${2:-}" = status ]; then
   if [ -n "\${FAKE_CODEX_OUT:-}" ]; then echo "Not logged in"; exit 1; fi
@@ -661,7 +663,7 @@ sleep 60
          && cxRules.includes('prefix_rule(pattern=["aerie", "status"], decision="allow")')
          && !/\["aerie", "(run|gpu|shell|browser|-p)"|"probe"/.test(cxRules),
          `...the aerie verbs that need no asking are allowed in Codex's rules file, and none that runs a command of the session's own (${cxRules.split('\n').length} lines)`);
-      const cxRun = readFileSync(join(HOMEDIR, '.cache', 'builderbot', 'u', ownerUid, 'project', proj, 'codex-run.sh'), 'utf8');
+      const cxRun = readFileSync(join(cacheU(HOMEDIR), ownerUid, 'project', proj, 'codex-run.sh'), 'utf8');
       ok(/export AERIE_AGENT=codex/.test(cxRun) && /export AERIE_AGENT_WHO=/.test(cxRun),
          '...and the launcher names the agent and the account its hooks act for');
       // The model and effort picked at Start ride the argument, each held
@@ -675,7 +677,7 @@ sleep 60
          `a model and an effort picked at Start reach Codex as its own flags (${cx2.slice(0, 6).join(' ')})`);
       // A respawn onto a changed setting goes on with the conversation, as
       // Claude's resumes its newest transcript.
-      const respawn = async ag => (await respawnRun(join(HOMEDIR, '.cache', 'builderbot', 'u', ownerUid, 'project', proj, `${ag}-run.sh`),
+      const respawn = async ag => (await respawnRun(join(cacheU(HOMEDIR), ownerUid, 'project', proj, `${ag}-run.sh`),
         { ...process.env, HOME: HOMEDIR, PATH: `${bin}:${process.env.PATH}` }, join(bin, `${ag}-argv`))).split('\0');
       const rcx = await respawn('codex');
       ok(rcx.includes('resume') && rcx[rcx.indexOf('resume') + 1] === '--last',
@@ -710,13 +712,13 @@ sleep 60
       shell(`u:${ownerUid}:claude:${proj}:s:2:b:${boot}`);
       await until(() => alive(`codex-${proj}`) && alive(`codex-${proj}~2`) && alive(`claude-${proj}~2`));
       const cwt2 = `${cwt}-2`, clt2 = join(DIR, 'ws', '.worktrees', proj, `${ownerUid}-2`);
-      const cx2Run = join(HOMEDIR, '.cache', 'builderbot', 'u', ownerUid, 'project', proj, 'codex-2-run.sh');
+      const cx2Run = join(cacheU(HOMEDIR), ownerUid, 'project', proj, 'codex-2-run.sh');
       const wts = git(['worktree', 'list', '--porcelain']);
       ok(alive(`codex-${proj}`) && alive(`codex-${proj}~2`) && tmuxFmt(`codex-${proj}~2`, '#{pane_start_path}') === cwt2
          && /refs\/heads\/codex\/[^\n]*-2\n/.test(wts + '\n'),
          `a second Codex session on the space is its own slot: codex-${proj}~2 beside the first, in ${cwt2} on a codex/NAME-2 branch`);
       ok(existsSync(cx2Run) && /export AERIE_SLOT=2/.test(readFileSync(cx2Run, 'utf8'))
-         && /export AERIE_SLOT=1/.test(readFileSync(join(HOMEDIR, '.cache', 'builderbot', 'u', ownerUid, 'project', proj, 'codex-run.sh'), 'utf8'))
+         && /export AERIE_SLOT=1/.test(readFileSync(join(cacheU(HOMEDIR), ownerUid, 'project', proj, 'codex-run.sh'), 'utf8'))
          && /codex-2-run\.sh$/.test(tmuxFmt(`codex-${proj}~2`, '#{pane_start_command}')),
          '...through a launcher of its own that names its slot to its hooks, the first slot\'s left as it was');
       ok(alive(`claude-${proj}~2`) && tmuxFmt(`claude-${proj}~2`, '#{pane_start_path}') === clt2
@@ -960,7 +962,7 @@ sleep 60
     // wrote over the first's token, and a session would then be acting as
     // another account. Asserted as two separate token files with two values.
     {
-      const tok = u => join(HOMEDIR, '.cache', 'builderbot', 'u', u, 'project', proj, 'token');
+      const tok = u => join(cacheU(HOMEDIR), u, 'project', proj, 'token');
       const a = existsSync(tok(ownerUid)) ? readFileSync(tok(ownerUid), 'utf8').trim() : '';
       const b = existsSync(tok(other)) ? readFileSync(tok(other), 'utf8').trim() : '';
       // Decoded and compared by the account each names: the head of every
@@ -978,7 +980,7 @@ sleep 60
     // The scope file walls it into ITS tree and names the other one as off
     // limits: two people on one project is exactly when that has to hold.
     const scope = JSON.parse(readFileSync(
-      join(HOMEDIR, '.cache', 'builderbot', 'u', other, 'project', proj, 'claude-scope.json'), 'utf8'));
+      join(cacheU(HOMEDIR), other, 'project', proj, 'claude-scope.json'), 'utf8'));
     const deny = scope.permissions.deny.join(' ');
     // What the controller decides, Claude Code's own check does not judge
     // again: the aerie verbs held by the space's dials or a person's
@@ -1247,7 +1249,7 @@ print(uid)`);
        && readlinkSync(join(nodeHome, '.claude', 'projects')) === join(DIR, 'ws', '.claude', otherUid, 'projects'),
        'the home\'s ~/.claude/projects is a link to the account\'s directory on the spaces share');
     // ...and the walls: other accounts' transcripts denied, this one's not.
-    const scopeN = JSON.parse(readFileSync(join(nodeHome, '.cache', 'builderbot', 'u', otherUid, 'project', proj, 'claude-scope.json'), 'utf8'));
+    const scopeN = JSON.parse(readFileSync(join(cacheU(nodeHome), otherUid, 'project', proj, 'claude-scope.json'), 'utf8'));
     const denyN = scopeN.permissions.deny.join(' ');
     ok(denyN.includes(`Edit(${join(DIR, 'ws', '.claude', 'u_0badf00d')}/**)`)
        && !denyN.includes(`Edit(${join(DIR, 'ws', '.claude', otherUid)}/**)`)
@@ -1291,8 +1293,7 @@ print(uid)`);
     } catch { return ''; } };
     ok(genv('AERIE_CI_LOG_DIR') === 'AERIE_CI_LOG_DIR=/x/ci-logs' && !/bbs_/.test(genv('AERIE_TOKEN')),
        `the tmux server's environment is brought up to date before each session, the token excepted (${genv('AERIE_TOKEN') || 'no AERIE_TOKEN'})`);
-    const launcher = readFileSync(join(HOMEDIR, 'users', ownerUid, '.cache', 'builderbot',
-                                       'u', ownerUid, 'project', proj, 'claude-run.sh'), 'utf8');
+    const launcher = readFileSync(join(cacheU(join(HOMEDIR, 'users', ownerUid)), ownerUid, 'project', proj, 'claude-run.sh'), 'utf8');
     ok(/aerie settings --json/.test(launcher) && launcher.includes(`AERIE_TOKEN=${ownerTok}`),
        'the launcher asks aerie settings for the model when the prefs file is not here, and carries the token');
 
@@ -1327,7 +1328,7 @@ print(uid)`);
       runView(`u:${ownerUid}:claude:${vproj}:b:${boot}`);
       await until(() => alive(`${ownerUid}~claude-${vproj}`));
       const vcmd = tmuxFmt(`${ownerUid}~claude-${vproj}`, '#{pane_start_command}');
-      const vcache = join(vhome, '.cache', 'builderbot', 'u', ownerUid, 'project', vproj);
+      const vcache = join(cacheU(vhome), ownerUid, 'project', vproj);
       const envf = join(vcache, 'session.env');
       ok(alive(`${ownerUid}~claude-${vproj}`)
          && vcmd.startsWith(`sudo -n ${helper} enter --project ${vproj} --account ${ownerUid} --home ${vhome} --cwd ${join(DIR, 'ws', vproj)} --env ${envf} -- `)
@@ -1340,7 +1341,7 @@ print(uid)`);
       // The file is what the session runs with, so the project's own Gradle
       // home has to be in it: tmux's -e is overridden by it (report #54).
       const gh = envRaw.split('\0').find(l => l.startsWith('GRADLE_USER_HOME=')) || '';
-      ok(gh === `GRADLE_USER_HOME=${vhome}/.cache/builderbot/u/${ownerUid}/project/${vproj}/gradle-home`,
+      ok(gh === `GRADLE_USER_HOME=${cacheU(vhome)}/${ownerUid}/project/${vproj}/gradle-home`,
          `...and in it the space's own Gradle home, not the account's ~/.gradle (${gh.slice(0, 90)})`);
       tmuxKill(`${ownerUid}~claude-${vproj}`);
       // The projects this one reads (prefs.reads) ride the grant: one
@@ -1473,9 +1474,8 @@ print(uid)`);
       // claude name whose pane is not running claude is replaced by the
       // launcher a few lines earlier, and there would be nothing left to
       // warn about.
-      const stand = join(HOMEDIR, 'users', otherUid, '.cache', 'builderbot',
-                         'u', otherUid, 'project', proj, 'claude-run.sh');
-      mkdirSync(join(HOMEDIR, 'users', otherUid, '.cache', 'builderbot', 'u', otherUid, 'project', proj), { recursive: true });
+      const stand = join(cacheU(join(HOMEDIR, 'users', otherUid)), otherUid, 'project', proj, 'claude-run.sh');
+      mkdirSync(join(cacheU(join(HOMEDIR, 'users', otherUid)), otherUid, 'project', proj), { recursive: true });
       writeFileSync(stand, '#!/usr/bin/env bash\nexec sleep 600\n', { mode: 0o755 });
       tmuxNew(`${otherUid}~claude-${proj}`, join(DIR, 'ws', proj), [stand]);
       const noted = runTty();
@@ -1524,8 +1524,8 @@ print(uid)`);
       mkdirSync(digest, { recursive: true });
       execFileSync('cp', ['-r', join(import.meta.dirname, '..', '..'), join(digest, 'scripts')]);
       symlinkSync('0123456789abcdef', join(bundles, 'current'));
-      const scopeOf = () => JSON.stringify(JSON.parse(readFileSync(join(HOMEDIR, 'users', ownerUid,
-        '.cache', 'builderbot', 'u', ownerUid, 'project', proj, 'claude-scope.json'), 'utf8')).hooks);
+      const scopeOf = () => JSON.stringify(JSON.parse(readFileSync(join(cacheU(join(HOMEDIR, 'users', ownerUid)),
+        ownerUid, 'project', proj, 'claude-scope.json'), 'utf8')).hooks);
       const fromCheckout = join(realpathSync(join(import.meta.dirname, '..')), 'bb-gate');
       ok(scopeOf().includes(`${fromCheckout} ${proj} `),
          'run from a checkout, which has no .bb/current, the hooks keep the path they always had');

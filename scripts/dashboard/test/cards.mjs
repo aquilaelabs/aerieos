@@ -3029,7 +3029,7 @@ await section("the logs, in the gear menu", async () => {
   ok(dl.status === 200 && /===== builderbot\.log =====/.test(dl.body)
      && /===== docker\.log =====/.test(dl.body),
      'the session download is every stream of this boot in one file');
-  ok(/attachment; filename="builderbot-session\.log"/.test(dl.cd || ''),
+  ok((dl.cd || '').includes(`attachment; filename="${SLUG}-session.log"`),
      '...offered as a download rather than rendered into the tab');
   const arc = await page.evaluate(async () => {
     const r = await fetch('/logs/download?what=archive');
@@ -3057,7 +3057,7 @@ await section("the logs, in the gear menu", async () => {
 import base64, io, json, sys, zipfile
 z = zipfile.ZipFile(io.BytesIO(base64.b64decode(sys.stdin.read())))
 print(json.dumps({"names": z.namelist(), "diag": json.loads(z.read("diagnostics.json"))}))`], { input: dg.zip, encoding: 'utf8' }));
-  ok(dg.status === 200 && dg.ct === 'application/zip' && /builderbot-diagnostics-\d{8}-\d{4}\.zip/.test(dg.cd || '')
+  ok(dg.status === 200 && dg.ct === 'application/zip' && new RegExp(`${SLUG}-diagnostics-\\d{8}-\\d{4}\\.zip`).test(dg.cd || '')
      && 'controller' in inZip.diag && Array.isArray(inZip.diag.reports) && dg.link && inZip.diag.format === 1 && Object.keys(inZip.diag)[0] === 'format',
      `the diagnostics download beside them as a zip, diagnostics.json with its format first and the reports in it (${dg.cd}; ${inZip.names.join(', ')})`);
 });

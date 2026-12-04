@@ -7,7 +7,7 @@
 // The hooks are the shipped scripts, run as processes, because "does the rule
 // reach the session" is the only question this file is about and a stub of
 // the hook would be a stub of the answer.
-import { launch, newPage, ok, done, ready, URL, DIR, nbShown, nbTab, sleep, openFold, OWNER, asSession, mint, section } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, nbShown, nbTab, sleep, openFold, OWNER, asSession, mint, section, found } from './lib.mjs';
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -301,10 +301,10 @@ await section("while a new file under its files makes bare check run it", async 
              // answer is the same, nobody answered.
              AERIE_CONTROLLER_WAIT: '0' },
       input: JSON.stringify({ stop_hook_active: false }) }).toString();
-  ok(away === '' && !existsSync(`${DIR}/cache-away/builderbot/u/_none/project/alpha/checked`),
+  ok(away === '' && !existsSync(`${found(`${DIR}/cache-away`, '{slug}/u')}/_none/project/alpha/checked`),
      `with the controller not answering, the Stop hook lets the stop go and stamps nothing (${away.slice(0, 80)})`);
   bb('edit', 'design', '--check', 'test -d .git');
-  ok(stop({ stop_hook_active: false }) === '' && existsSync(`${cache}/builderbot/u/_none/project/alpha/checked`),
+  ok(stop({ stop_hook_active: false }) === '' && existsSync(`${found(cache, '{slug}/u')}/_none/project/alpha/checked`),
      'a passing check lets the stop go and stamps the tree');
   bb('edit', 'design', '--check', 'false');
   ok(stop({ stop_hook_active: false }) === '',
