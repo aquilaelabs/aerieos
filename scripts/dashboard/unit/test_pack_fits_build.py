@@ -154,7 +154,7 @@ class ASpacesSessions(unittest.TestCase):
                                  "new": {"manifest": {"name": "new", "works_with": ["0.9"]}},
                                  "any": {"manifest": {"name": "any"}}, "unticked": {"manifest": {"name": "unticked"}}}}, f)
         p = subprocess.run([sys.executable, VERBS, "show", os.path.join(os.path.dirname(VERBS), "..", "dashboard"), "alpha"],
-                           env={**os.environ, "DASHBOARD_STATE": d, "BB_VERSION": version, "WORKSPACE": d, "BB_SETTINGS_JSON": "1"},
+                           env={**os.environ, "DASHBOARD_STATE": d, "AERIE_VERSION": version, "WORKSPACE": d, "AERIE_SETTINGS_JSON": "1"},
                            capture_output=True, text=True)
         return p
 

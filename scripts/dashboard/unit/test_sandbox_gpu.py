@@ -28,7 +28,7 @@ class GpuDriver(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.bin = os.path.join(self.dir, "bin")
         os.mkdir(self.bin)
-        with open(os.environ.get("BB_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
+        with open(os.environ.get("AERIE_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
             text = f.read()
         m = re.search(r"^cat > \"\$BBSANDBOX_TMP\" <<'BBSANDBOX'\n(.*?)^BBSANDBOX$", text, re.S | re.M)
         self.helper = os.path.join(self.dir, "bb-sandbox")

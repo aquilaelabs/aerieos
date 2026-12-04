@@ -208,8 +208,8 @@ class OnTheNode(unittest.TestCase):
                 f.write(text)
             os.chmod(os.path.join(self.bin, name), 0o755)
         # Its own programs and the system's, never this machine's agents.
-        self.env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "BB_NODE": "node one", "BB_FLOW_KEEP_S": "3",
-                    "BB_TOOLPACKS_JSON": os.path.join(self.d, "none.json"), "LANG": "C.UTF-8"}
+        self.env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "AERIE_NODE": "node one", "AERIE_FLOW_KEEP_S": "3",
+                    "AERIE_TOOLPACKS_JSON": os.path.join(self.d, "none.json"), "LANG": "C.UTF-8"}
 
     def flow(self, agent, *answers, env=None, limit=40):
         """The driver run as the job runs it, under a terminal: each of
@@ -241,8 +241,8 @@ class OnTheNode(unittest.TestCase):
         return subprocess.run([sys.executable, FLOW, "out", agent], env=self.env, capture_output=True, text=True, check=False)
 
     def listed(self):
-        p = subprocess.run([sys.executable, LIST], env={"BB_USERS_DIR": os.path.dirname(self.home), "PATH": os.environ["PATH"],
-                                                       "BB_TOOLPACKS_JSON": self.env["BB_TOOLPACKS_JSON"]}, capture_output=True, text=True, check=True)
+        p = subprocess.run([sys.executable, LIST], env={"AERIE_USERS_DIR": os.path.dirname(self.home), "PATH": os.environ["PATH"],
+                                                       "AERIE_TOOLPACKS_JSON": self.env["AERIE_TOOLPACKS_JSON"]}, capture_output=True, text=True, check=True)
         return json.loads(p.stdout)[0]
 
     def test_claude_the_link_whole_the_code_typed_and_signed_in_when_it_ends_clean(self):

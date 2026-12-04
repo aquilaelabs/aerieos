@@ -80,14 +80,14 @@ def catalog_file(shipped):
 _HERE = os.path.dirname(os.path.realpath(__file__))
 IN_TREE = os.path.isfile(os.path.join(_HERE, "..", "..", "Dockerfile")) and os.path.isdir(os.path.join(_HERE, "..", "..", "tools"))
 
-# BB_TOOLCHAINS_JSON points this at another catalog, in the source tree
+# AERIE_TOOLCHAINS_JSON points this at another catalog, in the source tree
 # alone. It exists so the install machinery can be exercised against a fake
 # one: five recipes fetched from file:// URLs prove the fetching, unpacking,
 # environment and verify steps without spending gigabytes or touching the
 # real toolchain store root. An installed copy reads its own catalog, or
 # the one it is handed as its first words (--catalog FILE, which
 # held-run.sh hands it for the one row it runs: main).
-CATALOG = (os.environ.get("BB_TOOLCHAINS_JSON") if IN_TREE else "") or catalog_file(os.path.join(
+CATALOG = (os.environ.get("AERIE_TOOLCHAINS_JSON") if IN_TREE else "") or catalog_file(os.path.join(
     HERE, "..", "..", "config", "toolchains.json"))
 TIMEOUT = 30
 # Some of these hosts hand a bare urllib a different answer, or none: go.dev
@@ -373,7 +373,7 @@ def declared_plan(tc):
 # read or write (cache_dir). One that is anything else, made first by
 # another account, is not used at all, and every document is fetched.
 CACHE_DIR = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"bb-sdk-cache-{os.getuid()}")
-CACHE_TTL = int(os.environ.get("BB_SDK_CACHE_TTL", "900"))
+CACHE_TTL = int(os.environ.get("AERIE_SDK_CACHE_TTL", "900"))
 
 
 def cache_dir():

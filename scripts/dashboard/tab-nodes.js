@@ -1310,7 +1310,7 @@ function nodeTurnsRow(n){
   }
   const inp = `ndTurns-${n.id}`;
   // ...and how many workers a test run here may use: the node's
-  // cores when 0, handed to every test job as BB_TEST_WORKERS.
+  // cores when 0, handed to every test job as AERIE_TEST_WORKERS.
   const tw = String(n.config?.test_workers || 0);
   if (c.draft.workersText === undefined || c.draft.workersFrom !== tw){
     c.draft.workersText = tw; c.draft.workersFrom = tw;

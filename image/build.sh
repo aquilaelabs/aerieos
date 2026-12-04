@@ -198,10 +198,10 @@ SQ_MIB=$(( ($(stat -c %s "$OUT/$NAME.root.squashfs") + 1048575) / 1048576 ))
 # A slot's size is fixed on every disk already installed, so the image is
 # what fits: refused past it, and said from three quarters on, while there
 # is still time to take something out.
-[ "$SQ_MIB" -lt "$BB_SIZE_SLOT_MIB" ] || die "the root squashfs is ${SQ_MIB} MiB and a slot holds ${BB_SIZE_SLOT_MIB} on every installed disk: fewer packages"
-echo "   the root is ${SQ_MIB} MiB of the ${BB_SIZE_SLOT_MIB} a slot holds"
-if [ "$SQ_MIB" -ge $(( BB_SIZE_SLOT_MIB * 3 / 4 )) ]; then
-    echo "::warning title=The root image is past three quarters of a slot::${SQ_MIB} MiB of ${BB_SIZE_SLOT_MIB}: an installed disk's slots never grow, so an image that outgrows one cannot be installed as an update"
+[ "$SQ_MIB" -lt "$AERIE_SIZE_SLOT_MIB" ] || die "the root squashfs is ${SQ_MIB} MiB and a slot holds ${AERIE_SIZE_SLOT_MIB} on every installed disk: fewer packages"
+echo "   the root is ${SQ_MIB} MiB of the ${AERIE_SIZE_SLOT_MIB} a slot holds"
+if [ "$SQ_MIB" -ge $(( AERIE_SIZE_SLOT_MIB * 3 / 4 )) ]; then
+    echo "::warning title=The root image is past three quarters of a slot::${SQ_MIB} MiB of ${AERIE_SIZE_SLOT_MIB}: an installed disk's slots never grow, so an image that outgrows one cannot be installed as an update"
 fi
 
 # ---- the disk ---------------------------------------------------------------
@@ -211,7 +211,7 @@ for t in sfdisk losetup mkfs.vfat mkfs.ext4 grub-install xz partprobe; do need "
 say "the disk: ${NAME}.raw"
 RAW="$OUT/$NAME.raw"
 rm -f "$RAW" "$RAW.xz" "$OUT/$NAME.stick.raw" "$OUT/$NAME.stick.raw.xz"
-TOTAL_MIB=$(( 1 + 1 + BB_SIZE_ESP_MIB + 2 * BB_SIZE_SLOT_MIB + BB_SIZE_DATA_MIB + 2 ))
+TOTAL_MIB=$(( 1 + 1 + AERIE_SIZE_ESP_MIB + 2 * AERIE_SIZE_SLOT_MIB + AERIE_SIZE_DATA_MIB + 2 ))
 truncate -s "${TOTAL_MIB}M" "$RAW"
 LOOP="$(losetup --find --show --partscan "$RAW")"
 trap 'losetup -d "$LOOP" 2>/dev/null || true' EXIT

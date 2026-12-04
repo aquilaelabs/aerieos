@@ -49,6 +49,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import product  # noqa: E402, F401  (first: it takes over a variable set under an earlier prefix)
 _bbapi = False
 
 
@@ -63,7 +64,7 @@ def api():
             # A hook runs under a timeout of its own: a call here never waits
             # out a restarting controller (bbapi.request), it says so
             # at once.
-            os.environ["BB_CONTROLLER_WAIT"] = "0"
+            os.environ["AERIE_CONTROLLER_WAIT"] = "0"
             import bbapi as found                                   # noqa: PLC0415
             _bbapi = found
         except ImportError:
@@ -84,7 +85,7 @@ def scope_dir(project, *parts):
 
 
 def token(project):
-    t = os.environ.get("BB_TOKEN", "")
+    t = os.environ.get("AERIE_TOKEN", "")
     try:
         with open(scope_dir(project, "token")) as f:
             t = f.read().strip() or t
@@ -178,11 +179,11 @@ def turn(project, wait, conv=""):
 
 
 # Which coding agent's session this hook is for: the launcher's
-# BB_AGENT, and none named when there is none (a session from before it had
+# AERIE_AGENT, and none named when there is none (a session from before it had
 # one), which the controller reads as its table's first.
-AGENT = os.environ.get("BB_AGENT") or ""
+AGENT = os.environ.get("AERIE_AGENT") or ""
 # ...and which of its slots on the project, the first when unset.
-SLOT = os.environ.get("BB_SLOT") or "1"
+SLOT = os.environ.get("AERIE_SLOT") or "1"
 
 
 def main():

@@ -198,7 +198,7 @@ class TheOsUpdater(Table):
         for f in ("SHA256SUMS", "SHA256SUMS.sig"):
             os.unlink(os.path.join(d, f))
         case.publish(d, f"aerieos-os-{ver}.iso", digest)
-        env = dict(w.env, BB_RELEASE_SIGNERS=self.signers_file(case, w.d))
+        env = dict(w.env, AERIE_RELEASE_SIGNERS=self.signers_file(case, w.d))
         job = test_osimage.Job()
         with mock.patch.dict(os.environ, env):
             state, _ = self.A()._apply_os_update(job, {"from": d} if folder else {"release": case.tag})
@@ -278,9 +278,9 @@ exit 22
             f.write('#!/bin/bash\n[ "$3" = --help ] && { echo "  -b, --bundle string"; exit 0; }\nexit 0\n')
         for n in ("curl", "gh"):
             os.chmod(os.path.join(bin_, n), 0o755)
-        pre = f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
-        env = dict(os.environ, BB_INSTALL_ROOT=d, NO_FETCH="1", PATH=bin_ + ":" + os.environ["PATH"],
-                   BB_RELEASE_SIGNERS=self.signers_file(case, d))
+        pre = f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
+        env = dict(os.environ, AERIE_INSTALL_ROOT=d, NO_FETCH="1", PATH=bin_ + ":" + os.environ["PATH"],
+                   AERIE_RELEASE_SIGNERS=self.signers_file(case, d))
         r = subprocess.run(["bash", "-c", pre + f"fetch_tree {case.tag}"], capture_output=True, text=True, timeout=120,
                            check=False, env=env)
         if r.returncode == 0:
@@ -293,9 +293,9 @@ exit 22
     def test_the_signers_are_the_running_releases_own_outside_the_tests(self):
         # The file named in the environment is read only under the unit
         # tests' prefix; a real run reads the tree the script is in.
-        r = subprocess.run(["bash", "-c", f'BB_CONTROLLER_LIB=1 . "{INSTALLER}"; printf %s "$SIGNERS"'], capture_output=True,
+        r = subprocess.run(["bash", "-c", f'AERIE_CONTROLLER_LIB=1 . "{INSTALLER}"; printf %s "$SIGNERS"'], capture_output=True,
                            text=True, timeout=30, check=False,
-                           env={k: v for k, v in dict(os.environ, BB_RELEASE_SIGNERS="/tmp/other").items() if k != "BB_INSTALL_ROOT"})
+                           env={k: v for k, v in dict(os.environ, AERIE_RELEASE_SIGNERS="/tmp/other").items() if k != "AERIE_INSTALL_ROOT"})
         self.assertEqual(r.stdout, os.path.join(ROOT, "config", "release-signers"), r.stderr)
 
 
@@ -483,9 +483,9 @@ class OneRule(unittest.TestCase):
             f.write("#!/bin/sh\nexit 22\n")
         os.chmod(os.path.join(d, "bin", "curl"), 0o755)
         says = {"stable": "no stable signer is named yet", "pre": "carries no signed list of its files", "": "is not a release's tag"}
-        pre = f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
-        env = dict(os.environ, BB_INSTALL_ROOT=d, PATH=os.path.join(d, "bin") + ":" + os.environ["PATH"],
-                   BB_RELEASE_SIGNERS=os.path.join(d, "signers"))
+        pre = f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
+        env = dict(os.environ, AERIE_INSTALL_ROOT=d, PATH=os.path.join(d, "bin") + ":" + os.environ["PATH"],
+                   AERIE_RELEASE_SIGNERS=os.path.join(d, "signers"))
         for tag, kind in self.TAGS.items():
             r = subprocess.run(["bash", "-c", pre + 'release_signed "$1" /dev/null x "$2"', "bash", tag, d], capture_output=True,
                                text=True, timeout=30, check=False, env=env)
@@ -495,7 +495,7 @@ class OneRule(unittest.TestCase):
     def test_the_three_that_ask_who_built_a_file_name_one_workflow(self):
         want = osimage.signer_identity("aquilaelabs/aerieos")
         self.assertEqual(stick.SIGNER_IDENTITY, want)
-        r = subprocess.run(["bash", "-c", f'BB_CONTROLLER_LIB=1 . "{INSTALLER}"; printf %s "$SIGNER_IDENTITY"'],
+        r = subprocess.run(["bash", "-c", f'AERIE_CONTROLLER_LIB=1 . "{INSTALLER}"; printf %s "$SIGNER_IDENTITY"'],
                            capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(r.stdout, want, r.stderr)
         self.assertIn("build-image\\.yml@refs/tags/v", want)

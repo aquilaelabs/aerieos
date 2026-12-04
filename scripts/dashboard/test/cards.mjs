@@ -412,7 +412,7 @@ await section("`aerie findings sample`", async () => {
   ok(bb('sample', '--remove').code === 0 && !existsSync(f),
      '...and taken away again by the same verb');
 
-  // `aerie findings` from a session, which is what BB_RELAYED marks: the report
+  // `aerie findings` from a session, which is what AERIE_RELAYED marks: the report
   // covers the whole share, so the two lines that used to help are the two
   // that leak. With no findings of its own it listed every project the report
   // covered, by name, and with some it advertised --all, which the relay
@@ -421,7 +421,7 @@ await section("`aerie findings sample`", async () => {
     try {
       return execFileSync('bash', [`${REPO}/scripts/aerie`, 'findings', `${DIR}/reports`],
         { encoding: 'utf8', cwd, stdio: ['ignore', 'pipe', 'pipe'],
-          env: { ...process.env, BB_RELAYED: '1', WORKSPACE: `${DIR}/ws` } });
+          env: { ...process.env, AERIE_RELAYED: '1', WORKSPACE: `${DIR}/ws` } });
     } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); }
   };
   const quiet = asSession(`${DIR}/ws/ep.silon`);

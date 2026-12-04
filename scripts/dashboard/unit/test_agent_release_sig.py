@@ -213,8 +213,8 @@ class Signer(unittest.TestCase):
         d = tempfile.mkdtemp()
         mine = os.path.join(d, "release.pub")
         open(mine, "w").write(f"# a test's key\naerieos-release-ed25519 {pub}\n")
-        env = dict(os.environ, AERIEOS_RELEASE_PUB=mine)
-        r = subprocess.run([sys.executable, tool], env=dict(env, AERIEOS_RELEASE_KEY=k.private_bytes_raw().hex()),
+        env = dict(os.environ, AERIE_RELEASE_PUB=mine)
+        r = subprocess.run([sys.executable, tool], env=dict(env, AERIE_RELEASE_KEY=k.private_bytes_raw().hex()),
                            capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         got = json.load(open(sig))
@@ -226,17 +226,17 @@ class Signer(unittest.TestCase):
         # pinned to the named one would refuse what it signed.
         os.unlink(sig)
         other, _ = pair()
-        r = subprocess.run([sys.executable, tool], env=dict(env, AERIEOS_RELEASE_KEY=other.private_bytes_raw().hex()),
+        r = subprocess.run([sys.executable, tool], env=dict(env, AERIE_RELEASE_KEY=other.private_bytes_raw().hex()),
                            capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 2)
         self.assertFalse(os.path.exists(sig))
-        r = subprocess.run([sys.executable, tool], env={k2: v for k2, v in env.items() if k2 != "AERIEOS_RELEASE_KEY"},
+        r = subprocess.run([sys.executable, tool], env={k2: v for k2, v in env.items() if k2 != "AERIE_RELEASE_KEY"},
                            capture_output=True, text=True, timeout=60, check=False)
         self.assertIn("ships unsigned", r.stdout)
         # Named on the file's second line, that other key is the spare:
         # a build may sign with it, and the check passes under it.
         open(mine, "a").write(f"aerieos-release-ed25519 {other.public_key().public_bytes_raw().hex()}\n")
-        r = subprocess.run([sys.executable, tool], env=dict(env, AERIEOS_RELEASE_KEY=other.private_bytes_raw().hex()),
+        r = subprocess.run([sys.executable, tool], env=dict(env, AERIE_RELEASE_KEY=other.private_bytes_raw().hex()),
                            capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("with the spare release key", r.stdout)
@@ -293,7 +293,7 @@ class FromTheBuildToTheNode(unittest.TestCase):
         mine = os.path.join(d, "release.pub")
         with open(mine, "w") as f:
             f.write(f"aerieos-release-ed25519 {pub}\n")
-        env = dict(os.environ, AERIEOS_RELEASE_PUB=mine, AERIEOS_RELEASE_KEY=k.private_bytes_raw().hex())
+        env = dict(os.environ, AERIE_RELEASE_PUB=mine, AERIE_RELEASE_KEY=k.private_bytes_raw().hex())
         r = subprocess.run([sys.executable, tool], env=env, capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("the bundle's files", r.stdout)

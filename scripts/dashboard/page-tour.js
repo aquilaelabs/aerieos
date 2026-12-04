@@ -183,8 +183,8 @@ function tourSoon(kind){
   // Another page come on show: the tour of the one left is put away, not
   // counted as seen, so that page tours on the next visit and this one now.
   if (tourKind && kind && tourKind !== kind) tourLeft();
-  // BB_NO_TOUR: a page the test harness or the README's pictures opened.
-  if (!kind || !TOUR_STEPS[kind] || !state?.me || state?.tour?.off || tourKind || window.BB_NO_TOUR) return;
+  // AERIE_NO_TOUR: a page the test harness or the README's pictures opened.
+  if (!kind || !TOUR_STEPS[kind] || !state?.me || state?.tour?.off || tourKind || window.AERIE_NO_TOUR) return;
   if (tourSeen().has(kind) || tourAsked.has(kind)) return;
   // The welcome panel first, and no tour over another dialog: the next draw
   // asks again once it is closed.

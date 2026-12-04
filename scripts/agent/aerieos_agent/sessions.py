@@ -278,8 +278,8 @@ class SessionsMixin:
             if not project or not token or "/" in project:
                 continue
             env = dict(env0)
-            env.update({"BUILDER_HOME": env.get("HOME", ""), "BB_ACCOUNT_UID": uid,
-                        "BB_PROJECT": project, "BB_TOKEN": token})
+            env.update({"BUILDER_HOME": env.get("HOME", ""), "AERIE_ACCOUNT_UID": uid,
+                        "AERIE_PROJECT": project, "AERIE_TOKEN": token})
             names.hand(env, "ROLE", "node")
             # Kept by the account's own user where its home is that user's:
             # the session account cannot write there any more.
@@ -293,7 +293,7 @@ class SessionsMixin:
                         env["BUILDER_HOME"] = base
             try:
                 p = subprocess.run([run_bb, "token", "keep"],
-                                   env=env, capture_output=True, text=True, timeout=20, check=False,
+                                   env=names.mirror(env), capture_output=True, text=True, timeout=20, check=False,
                                    **({"user": run_who["user"], "group": run_who["group"],
                                        "extra_groups": run_who["extra_groups"]} if run_who else {}))
             except (OSError, subprocess.SubprocessError) as e:
@@ -396,8 +396,8 @@ class SessionsMixin:
         # able to write where its emulator keeps state.
         env.pop("ANDROID_AVD_HOME", None)
         env.update({"BUILDER_HOME": home,
-                    "BB_CONTROLLER": self.ctl.url, "BB_CONTROLLER_PIN": self.state.get("pin", ""),
-                    "BB_NODE": self.state.get("name") or "",
+                    "AERIE_CONTROLLER": self.ctl.url, "AERIE_CONTROLLER_PIN": self.state.get("pin", ""),
+                    "AERIE_NODE": self.state.get("name") or "",
                     "WORKSPACE": SHARE, "LANG": "C.UTF-8"})
         names.hand(env, "ROLE", "node")
         names.hand(env, "NODE_ID", self.state.get("node_id", ""))
@@ -447,7 +447,7 @@ class SessionsMixin:
         # The read-only kind is told so: bb-tty then says where the sign-in
         # happens instead of prompting for a code nobody can type into it.
         self.term_kinds = {"rw": {"argv": rw, "env": dict(env), "who": who, "cwd": cwd},
-                           "ro": {"argv": ro, "env": dict(env, BB_TTY_RO="1"), "who": who, "cwd": cwd}}
+                           "ro": {"argv": ro, "env": dict(env, AERIE_TTY_RO="1"), "who": who, "cwd": cwd}}
         self.session_up = True
         SESSION.update(up=True, user=user, home=env["HOME"], bind=bind, bundle=self.session_bundle, why="",
                        term=True, screen=SCREEN_PORT)
@@ -458,7 +458,7 @@ class SessionsMixin:
         """The container terminal: a shell inside a container
         and nothing else, as the docker account, which jobs already run as
         and the session account is kept apart from (that one is in no docker
-        group: docker is root on the machine). bb-tty under BB_TTY_CTR opens
+        group: docker is root on the machine). bb-tty under AERIE_TTY_CTR opens
         only a ctr: terminal the controller's grant names, and only docker
         exec into that one running container. One that cannot be set up
         leaves ctr false with why, and the sessions as they are."""
@@ -475,9 +475,9 @@ class SessionsMixin:
         link = os.path.join(store, ".bb", "current") if store else ""
         bbdir = link if link and os.path.isdir(link) else os.path.dirname(os.path.dirname(os.path.dirname(bbtty)))
         env["PATH"] = os.path.join(bbdir, "scripts") + ":" + env["PATH"]
-        env.update({"BB_CONTROLLER": self.ctl.url,
-                    "BB_CONTROLLER_PIN": self.state.get("pin", ""), "BB_NODE": self.state.get("name") or "",
-                    "LANG": "C.UTF-8", "BB_TTY_CTR": "1"})
+        env.update({"AERIE_CONTROLLER": self.ctl.url,
+                    "AERIE_CONTROLLER_PIN": self.state.get("pin", ""), "AERIE_NODE": self.state.get("name") or "",
+                    "LANG": "C.UTF-8", "AERIE_TTY_CTR": "1"})
         names.hand(env, "ROLE", "node")
         names.hand(env, "NODE_ID", self.state.get("node_id", ""))
         self.term_kinds = dict(getattr(self, "term_kinds", None) or {},
@@ -621,7 +621,7 @@ class SessionsMixin:
         if not who:
             env["HOME"] = os.path.expanduser("~")
         try:
-            p = subprocess.run(["tmux", *argv], env=env, capture_output=True, text=True,
+            p = subprocess.run(["tmux", *argv], env=names.mirror(env), capture_output=True, text=True,
                                timeout=timeout, check=False, **who)
         except (OSError, subprocess.SubprocessError, RuntimeError) as e:
             log(f"sessions: tmux {argv[0]}: {e}")
@@ -715,7 +715,7 @@ class SessionsMixin:
             try:
                 p = subprocess.run([sys.executable, "-I", lister], env={
                     "PATH": env["PATH"], "LANG": "C.UTF-8",
-                    "BB_USERS_DIR": os.path.join(env.get("HOME", ""), "users")},
+                    "AERIE_USERS_DIR": os.path.join(env.get("HOME", ""), "users")},
                     capture_output=True, text=True, timeout=20, check=False)
                 rows = json.loads(p.stdout) if p.returncode == 0 else None
             except (OSError, subprocess.SubprocessError, ValueError):

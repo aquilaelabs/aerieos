@@ -68,7 +68,7 @@ class TheAgent(unittest.TestCase):
             os.makedirs(p)
         open(os.path.join(self.byid, "usb-Seagate_NA1-0:0"), "w").write("")
         open(os.path.join(self.byid, "usb-Seagate_NA1-0:0-part1"), "w").write("")
-        self.env = {"BB_OTHER_ROOT": self.root, "BB_CREDS": self.creds, "BB_BY_ID": self.byid}
+        self.env = {"AERIE_OTHER_ROOT": self.root, "AERIE_CREDS": self.creds, "AERIE_BY_ID": self.byid}
         em = self.em
 
         class A(em.ExtMountsMixin):

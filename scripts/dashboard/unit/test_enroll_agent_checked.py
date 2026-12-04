@@ -566,7 +566,7 @@ class EveryWayPins(Bash):
             f.write('printf "provisioned with: %s\\n" "$*"\n')
         aerie = os.path.join(self.d, "aerie")
         pre = (STUBS + "lan_ip() { echo 192.168.1.5; }\nhostname() { echo shed; }\n"
-               + f"OPT={self.d}/opt; DEV=0; PORT=7680; SESSION_USER=builder; JOBS_USER=bb; BB_BIN={aerie!r}\n"
+               + f"OPT={self.d}/opt; DEV=0; PORT=7680; SESSION_USER=builder; JOBS_USER=bb; AERIE_BIN={aerie!r}\n"
                + f"OWN_MARK={self.d}/own-node; declare -a OS_FEATURES=()\n" + own + "own_node\n")
         words = nodes.enroll_pins()["words"]
         for pins in (words, []):

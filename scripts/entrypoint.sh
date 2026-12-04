@@ -22,8 +22,8 @@ PUID="${PUID:-99}"
 PGID="${PGID:-100}"
 
 # The container's account is the image's `builder`, reached through gosu.
-export BB_ACCOUNT=builder
-export BB_DROP=gosu
+export AERIE_ACCOUNT=builder
+export AERIE_DROP=gosu
 # shellcheck source=lib/boot.sh
 . /opt/aerieos/scripts/lib/boot.sh
 

@@ -61,7 +61,7 @@ out = lambda s: (sys.stdout.write(s), sys.stdout.flush())
 home = os.environ["HOME"]
 open(os.path.join(home, "heron.pid"), "w").write(str(os.getpid()))
 open(os.path.join(home, "heron.cols"), "w").write(str(os.get_terminal_size().columns))
-open(os.path.join(home, "heron.token"), "w").write(os.environ.get("BB_TOKEN", ""))
+open(os.path.join(home, "heron.token"), "w").write(os.environ.get("AERIE_TOKEN", ""))
 tty.setraw(0)
 def key():
     return os.read(0, 1)
@@ -290,8 +290,8 @@ class OnTheNode(unittest.TestCase):
         os.chmod(os.path.join(self.bin, "heron"), 0o755)
         self.packs = os.path.join(self.d, "toolpacks.json")
         self.write_packs(HERON)
-        self.env = {"HOME": self.home, "PATH": self.bin + ":" + os.environ["PATH"], "BB_TOOLPACKS_JSON": self.packs, "BB_NODE": "node one",
-                    "BB_FLOW_KEEP_S": "3", "LANG": "C.UTF-8"}
+        self.env = {"HOME": self.home, "PATH": self.bin + ":" + os.environ["PATH"], "AERIE_TOOLPACKS_JSON": self.packs, "AERIE_NODE": "node one",
+                    "AERIE_FLOW_KEEP_S": "3", "LANG": "C.UTF-8"}
 
     def write_packs(self, m):
         with open(self.packs, "w") as f:
@@ -336,7 +336,7 @@ class OnTheNode(unittest.TestCase):
         return False
 
     def test_the_link_goes_up_whole_the_code_comes_down_and_the_program_is_ended_once_signed_in(self):
-        log, code = self.flow(("Paste code", "good-code"), env={"BB_TOKEN": "the-flows-own-token"})
+        log, code = self.flow(("Paste code", "good-code"), env={"AERIE_TOKEN": "the-flows-own-token"})
         self.assertNotRegex(log, r"g ?o ?o ?d ?- ?c ?o ?d ?e")
         self.assertEqual(code, 0, log)
         with open(os.path.join(self.home, "heron.token")) as f:
@@ -352,7 +352,7 @@ class OnTheNode(unittest.TestCase):
 
     def test_a_code_the_program_does_not_take_fails_in_its_own_words(self):
         t0 = time.time()
-        log, code = self.flow(("Paste code", "bad-code"), env={"BB_FLOW_KEEP_S": "60"})
+        log, code = self.flow(("Paste code", "bad-code"), env={"AERIE_FLOW_KEEP_S": "60"})
         self.assertEqual(code, 1, log)
         self.assertLess(time.time() - t0, 20, "ended when the program said so, not after the wait for a sign-in to be kept")
         last = [ln for ln in log.splitlines() if ln.strip()][-1]
@@ -443,8 +443,8 @@ class OnTheNode(unittest.TestCase):
         self.assertEqual(self.run_flow("out", "heron").returncode, 0, "signed out already is signed out")
 
     def listed(self):
-        p = subprocess.run([sys.executable, "-I", LIST], env={"BB_USERS_DIR": os.path.join(self.d, "users"), "PATH": os.environ["PATH"],
-                                                             "BB_TOOLPACKS_JSON": self.packs}, capture_output=True, text=True, check=True)
+        p = subprocess.run([sys.executable, "-I", LIST], env={"AERIE_USERS_DIR": os.path.join(self.d, "users"), "PATH": os.environ["PATH"],
+                                                             "AERIE_TOOLPACKS_JSON": self.packs}, capture_output=True, text=True, check=True)
         return json.loads(p.stdout)[0]["agents"]
 
     def test_the_node_says_who_is_signed_in_from_the_kept_file(self):

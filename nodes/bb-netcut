@@ -15,7 +15,7 @@ A new network namespace, holding nothing but a loopback that is down, and
 a mount namespace of its own with an empty tmpfs only root may write over
 /run (and over /var/run where that is a folder and not a link to it); then
 the caller's own account again, for good, with its own group and none of
-its others (no_new_privs); then CMD, told BB_NETCUT_RUN=covered. Nothing
+its others (no_new_privs); then CMD, told AERIE_NETCUT_RUN=covered. Nothing
 else: no file, no option. A cut of the network alone leaves every socket
 on the disk in reach: the system bus's and systemd-resolved's under /run,
 which any account may write and which look names up past the cut, and,
@@ -42,7 +42,7 @@ may write, named by its real path and held by descriptor) writable, each --hide 
 which) covered by an empty folder, /tmp, /var/tmp and /dev/shm fresh and
 its own, and a process space of its own in which it sees and can signal
 nothing but what it started. It starts in DIR, never in the folder the
-caller stood in. The step is told BB_NETCUT_WALL=walled. Where
+caller stood in. The step is told AERIE_NETCUT_WALL=walled. Where
 any of it is refused, nothing is run: a wall that was asked for is never
 left out in silence. --keep-net is for a step whose entry keeps the
 network (an installer that downloads by itself): the wall, the dropped
@@ -360,11 +360,11 @@ def main(argv):
         if not (walled and walled["keep_net"]):
             _call(libc, "unshare", ctypes.c_int(CLONE_NEWNET))
             if cover_run(libc):
-                env["BB_NETCUT_RUN"] = "covered"
+                env["AERIE_NETCUT_RUN"] = "covered"
         if walled:
             # Asked for, so made whole or nothing is run.
             wall(libc, who, walled["own"], walled["hide"])
-            env["BB_NETCUT_WALL"] = "walled"
+            env["AERIE_NETCUT_WALL"] = "walled"
             return as_init(libc, drop, cmd, env)
         drop()
     except (OSError, ValueError) as e:

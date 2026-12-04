@@ -67,7 +67,7 @@ def release(v=None):
 
 def _where():
     """The address asked: the site's, or in the source tree a test's alone."""
-    return (seams.get("BB_COUNT_URL") or "") if seams.IN_TREE else URL
+    return (seams.get("AERIE_COUNT_URL") or "") if seams.IN_TREE else URL
 
 
 def _file():
@@ -127,7 +127,7 @@ def went_back():
     installer wrote it down, or ("", ""): the mark tells one going back
     from the next, so each is said once."""
     try:
-        with open(seams.get("BB_WENT_BACK") or WENT_BACK, encoding="utf-8", errors="replace") as f:
+        with open(seams.get("AERIE_WENT_BACK") or WENT_BACK, encoding="utf-8", errors="replace") as f:
             words = f.readline(200).split()
     except OSError:
         return "", ""

@@ -5,7 +5,7 @@ session sends a file name and a route and gets a file back in dist/; the
 key and its password never come near it.
 
 Arguments: FILE (relative to dist/), ROUTE (play or sideload), WHY.
-BB_PROJECT is the project. The auth header is bbapi's own (BB_AUTH_HEADER,
+AERIE_PROJECT is the project. The auth header is bbapi's own (AERIE_AUTH_HEADER,
 from api_py in aerie)."""
 import os
 import sys
@@ -15,7 +15,7 @@ import bbapi
 import waits
 from say import SAY, need
 
-project = os.environ.get("BB_PROJECT", "")
+project = os.environ.get("AERIE_PROJECT", "")
 if not project:
     sys.exit(f"{SAY} ERROR: run aerie sign inside a space's tree")
 
@@ -167,7 +167,7 @@ if not syncwait.up(project, "the controller signs the build in its copy of dist/
     sys.exit(f"{SAY} ERROR: not asked: the build here has not reached the controller yet; try again in a moment")
 def ask():
     return bbapi.call("/api/signing", {"action": "sign", "project": project, "file": file, "route": route,
-                                       "key": os.environ.get("BB_SIGN_KEY", ""), "why": why}, timeout=60)
+                                       "key": os.environ.get("AERIE_SIGN_KEY", ""), "why": why}, timeout=60)
 
 
 r = ask()
@@ -180,7 +180,7 @@ missing = f"no {file.removeprefix('dist/')} in "
 if str(r.get("error") or "").startswith(missing) and any(os.path.isfile(p) for p in here):
     print(f"{SAY} {file} is here and not yet on the controller's copy: waiting for it to land", file=sys.stderr)
     while str(r.get("error") or "").startswith(missing) and time.time() < until:
-        time.sleep(float(os.environ.get("BB_SIGN_POLL_S") or 5))
+        time.sleep(float(os.environ.get("AERIE_SIGN_POLL_S") or 5))
         r = ask()
 need(r)
 job = r.get("job") or ""

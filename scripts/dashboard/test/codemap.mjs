@@ -93,7 +93,7 @@ ok(names.includes('toolchains') && !names.some(n => n.startsWith('lab-')),
 
 // aerie tests preflight: the plan from named files (the copy this runs in has
 // no .git, so the branch half is not asked here).
-const pre = (...files) => aerie(['tests', 'preflight', '--dry', '--files', ...files], { env: { BB_TREE: REPO } });
+const pre = (...files) => aerie(['tests', 'preflight', '--dry', '--files', ...files], { env: { AERIE_TREE: REPO } });
 const plan = pre('scripts/dashboard/tab-docker.js');
 ok(/suites:.*\bdevapp\b/.test(plan),
    `a dashboard script change plans the suites that reach it (${plan.match(/suites:.*/)?.[0].slice(0, 60)})`);

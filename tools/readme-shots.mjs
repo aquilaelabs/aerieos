@@ -62,7 +62,7 @@ const scrub = page => page.evaluate(() => {
 const open = async (opts, view) => {
   const ctx = await browser.newContext(opts);
   // No first-use tour in any picture.
-  await ctx.addInitScript(() => { window.BB_NO_TOUR = true; });
+  await ctx.addInitScript(() => { window.AERIE_NO_TOUR = true; });
   // Marked as this account's own choice, or the page adopts the account's
   // saved scheme over it (adoptTheme).
   await ctx.addInitScript(who => { try { localStorage.setItem('bb.theme', 'default'); localStorage.setItem('bb.theme.who', who); } catch (e) {} }, USER);
@@ -156,7 +156,7 @@ const shell = async (page, tidy) => {
     await input.focus();
     // The prompt names the host an install's own compose file gives it,
     // never the instance's: kept aside first and put back by unshell.
-    await page.keyboard.type(`BB_SHOT_PS1=$PS1; PS1='\\[\\e[1;32m\\]\\u@${HOST}\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ '; clear`, { delay: 5 });
+    await page.keyboard.type(`AERIE_SHOT_PS1=$PS1; PS1='\\[\\e[1;32m\\]\\u@${HOST}\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ '; clear`, { delay: 5 });
     await page.keyboard.press('Enter');
     await page.waitForTimeout(600);
     await page.keyboard.type(tidy, { delay: 15 }); await page.keyboard.press('Enter');
@@ -167,7 +167,7 @@ const shell = async (page, tidy) => {
 };
 // ...and the shell as it was found, for one that was the account's own.
 const unshell = async page => {
-  await page.keyboard.type('PS1=$BB_SHOT_PS1; unset BB_SHOT_PS1; clear', { delay: 5 }); await page.keyboard.press('Enter');
+  await page.keyboard.type('PS1=$AERIE_SHOT_PS1; unset AERIE_SHOT_PS1; clear', { delay: 5 }); await page.keyboard.press('Enter');
   await page.waitForTimeout(400);
 };
 // A document tab opened in the left pane, given time for its first fetch.

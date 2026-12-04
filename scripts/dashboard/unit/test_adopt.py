@@ -145,8 +145,8 @@ class Fstab(unittest.TestCase):
         path = os.path.join(d, "fstab")
         with open(path, "w") as f:
             f.write("UUID=root / ext4 defaults 0 1\n")
-        os.environ["BB_ADOPT_FSTAB"] = path
-        self.addCleanup(os.environ.pop, "BB_ADOPT_FSTAB", None)
+        os.environ["AERIE_ADOPT_FSTAB"] = path
+        self.addCleanup(os.environ.pop, "AERIE_ADOPT_FSTAB", None)
         adopt.write_fstab(plan())
         with open(path) as f:
             self.assertIn("/mnt/disk1", f.read())

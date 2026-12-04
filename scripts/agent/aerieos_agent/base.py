@@ -33,7 +33,7 @@ DEFAULT_STORES = {"data": VAR + "/data",
                   # caches its containers write, under <appdata>/<project>/
                   # <instance>. A store like the other four, so
                   # the node reports its path and its headroom and the config
-                  # plane edits it there. It used to be BB_DEV_DATA_DIR on the
+                  # plane edits it there. It used to be AERIE_DEV_DATA_DIR on the
                   # CONTROLLER, which is a fact about a node kept on the wrong
                   # machine, and an optional /devdata mount to go with it.
                   "appdata": VAR + "/appdata"}
@@ -268,8 +268,8 @@ _RECIPE_ENV_KEPT = frozenset((
     "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "TAR_OPTIONS", "CURL_HOME", "WGETRC", "GNUPGHOME", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
     "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"))
-_RECIPE_ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_", "BB_",
-                             *(p + "_" for p in names.EARLIER_PREFIXES), "AERIEOS_", names.PREFIX + "_")
+_RECIPE_ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_",
+                             *(p + "_" for p in names.EARLIER_PREFIXES), names.PREFIX + "_")
 _RECIPE_VALUE = re.compile(r"[A-Za-z0-9._/{}:=-]{0,200}")
 _RECIPE_PATH = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._{}-]{1,60}){1,5}")
 
@@ -410,7 +410,7 @@ def recipe_checked(r):
 
 
 # Two kinds of seam, one rule each. The agent's own: a test's stand-in in
-# the agent's environment (AERIE_*, BB_OS_*), which is its service
+# the agent's environment (AERIE_*, AERIE_OS_*), which is its service
 # unit's, root's alone, so it is read wherever the agent runs. A job's: what
 # the installer the agent starts as a job's account reads (scripts/lib/
 # sdk.sh, sdkmeta.py, held-run.sh), which a job's environment reaches, so a

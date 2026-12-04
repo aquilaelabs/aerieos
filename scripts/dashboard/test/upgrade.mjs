@@ -68,22 +68,22 @@ async function start(w, dash = DASH, build = BUILD){
 // an install with no secrets folder keeps it: a build is started on the key
 // the /config was sealed under, or nothing sealed in it opens.
 const keyEnv = w => existsSync(`${w}/config/.install-key/key`) ? {
-  BB_SIGNING_SECRET_FILE: `${w}/config/.install-key/key`, BB_INSTALL_KEY_DIR: `${w}/config/.install-key`, BB_INSTALL_KEY_IN: 'state',
-  BB_INSTALL_KEY_PREVIOUS_FILE: `${w}/config/.install-key/key-previous` } : {};
+  AERIE_SIGNING_SECRET_FILE: `${w}/config/.install-key/key`, AERIE_INSTALL_KEY_DIR: `${w}/config/.install-key`, AERIE_INSTALL_KEY_IN: 'state',
+  AERIE_INSTALL_KEY_PREVIOUS_FILE: `${w}/config/.install-key/key-previous` } : {};
 async function startOnce(w, dash, build){
   const port = await freePort();
   const out = openSync(`${w}/server.log`, 'a');
   const proc = spawn('python3', ['-u', `${dash}/server.py`], { stdio: ['ignore', out, out], env: {
     ...process.env, WORKSPACE: `${w}/workspace`, DASHBOARD_STATE: `${w}/config`,
     DASHBOARD_PORT: String(port),
-    BUILDER_HOME: `${w}/home`, BB_VERSION: build, BB_BIN: `${DIR}/bin/aerie`,
-    BB_DOCKER_BIN: `${DIR}/bin/docker`, BB_ADB_BIN: `${DIR}/bin/adb`, BB_WEBEXT_BIN: `${DIR}/bin/web-ext`,
-    BB_DOCTOR_FIXTURE: `${DIR}/doctor.txt`, BB_DEV_DATA_DIR: `${w}/devdata`, BB_ARCHIVE_SPOOL: `${w}/spool`,
-    TC_AUTOCHECK: '0', BB_NODE_POLL: '3', BB_CLAUDE_LATEST_URL: 'file:///nonexistent', BB_CLAUDE_CHECK_DELAY: '3600',
-    BB_NGINX_CHECK_DELAY: '3600',
-    BB_APPS_RELEASES_URL: 'file:///nonexistent', BB_APPS_BOOT_DELAY: '3600',
-    BB_IMAGE_DIGESTS_FILE: `${w}/image-digests.json`, BB_IMAGE_CHECK_DELAY: '3600',
-    AERIE_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '', ...keyEnv(w) } });
+    BUILDER_HOME: `${w}/home`, AERIE_VERSION: build, AERIE_BIN: `${DIR}/bin/aerie`,
+    AERIE_DOCKER_BIN: `${DIR}/bin/docker`, AERIE_ADB_BIN: `${DIR}/bin/adb`, AERIE_WEBEXT_BIN: `${DIR}/bin/web-ext`,
+    AERIE_DOCTOR_FIXTURE: `${DIR}/doctor.txt`, AERIE_DEV_DATA_DIR: `${w}/devdata`, AERIE_ARCHIVE_SPOOL: `${w}/spool`,
+    TC_AUTOCHECK: '0', AERIE_NODE_POLL: '3', AERIE_CLAUDE_LATEST_URL: 'file:///nonexistent', AERIE_CLAUDE_CHECK_DELAY: '3600',
+    AERIE_NGINX_CHECK_DELAY: '3600',
+    AERIE_APPS_RELEASES_URL: 'file:///nonexistent', AERIE_APPS_BOOT_DELAY: '3600',
+    AERIE_IMAGE_DIGESTS_FILE: `${w}/image-digests.json`, AERIE_IMAGE_CHECK_DELAY: '3600',
+    AERIE_ROLE: 'controller', AERIE_TOKEN: '', AERIE_COVERAGE_OUT: '', ...keyEnv(w) } });
   const exited = new Promise(res => proc.on('exit', code => res(code)));
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < patience(120); i++){
@@ -283,7 +283,7 @@ function plantOld(w, state){
 
 async function signIn(browser, c, m, said){
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await ctx.addInitScript(() => { window.BB_NO_TOUR = true; });     // the tour is tour.mjs's
+  await ctx.addInitScript(() => { window.AERIE_NO_TOUR = true; });     // the tour is tour.mjs's
   const page = await ctx.newPage();
   await page.goto(c.base + '/');
   await page.waitForURL('**/login**', { timeout: patience(20000) });

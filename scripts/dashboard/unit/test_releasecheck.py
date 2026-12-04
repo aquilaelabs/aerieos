@@ -124,7 +124,7 @@ class ReleaseCheck(unittest.TestCase):
             self.assertEqual(releasecheck.tag_kind(tag), kind, tag)
 
     def test_a_named_release_line_is_followed_on_both_channels(self):
-        # A stick written with BB_RELEASE_LINE=0.9 is offered 0.9's releases
+        # A stick written with AERIE_RELEASE_LINE=0.9 is offered 0.9's releases
         # and dev builds alone, never 0.10's; no line, or none that reads as
         # one, follows every release.
         rows = [{"tag_name": "v0.10.0", "html_url": "https://example/v0.10.0"},
@@ -137,7 +137,7 @@ class ReleaseCheck(unittest.TestCase):
         releasecheck.RELEASES_URL = "file://" + os.path.join(d, "releases.json")
         for named, stable, dev in (("0.9", "0.9.3", "0.9.4-dev.12"), ("v0.10", "0.10.0", "0.10.1-dev.20"),
                                    ("", "0.10.0", "0.10.1-dev.20"), ("junk", "0.10.0", "0.10.1-dev.20")):
-            with mock.patch.dict(os.environ, {"BB_RELEASE_LINE": named}):
+            with mock.patch.dict(os.environ, {"AERIE_RELEASE_LINE": named}):
                 releasecheck.configure(version=lambda: "0.9.2", bare_metal=lambda: True, channel=lambda: "normal")
                 got = releasecheck.check()
                 self.assertEqual((got["version"], got["dev"]["version"]), (stable, dev), named)
@@ -147,7 +147,7 @@ class ReleaseCheck(unittest.TestCase):
         # A line is the environment's, the same for the life of the process:
         # the record is new as a start's.
         releasecheck._latest.update(version="", tag="", at=0, error="", url="", dev={"version": "", "tag": "", "url": ""})
-        with mock.patch.dict(os.environ, {"BB_RELEASE_LINE": "0.8"}):
+        with mock.patch.dict(os.environ, {"AERIE_RELEASE_LINE": "0.8"}):
             releasecheck.configure(version=lambda: "0.9.2", bare_metal=lambda: True, channel=lambda: "normal")
             got = releasecheck.check()
             self.assertEqual(got["error"], "no published release on the 0.8 line")

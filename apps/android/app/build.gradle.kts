@@ -21,13 +21,13 @@
 // would trust.
 fun ask(vararg argv: String): String? = try {
     val pb = ProcessBuilder(*argv).directory(rootDir.parentFile.parentFile).redirectErrorStream(false)
-    pb.environment()["BB_RELAYED"] = "1"
+    pb.environment()["AERIE_RELAYED"] = "1"
     val p = pb.start()
     val out = p.inputStream.bufferedReader().readText().trim()
     if (p.waitFor() == 0 && out.isNotEmpty()) out else null
 } catch (e: Exception) { null }
 
-// BB_RELAYED, for the same reason the workflow sets it: from a checkout that
+// AERIE_RELAYED, for the same reason the workflow sets it: from a checkout that
 // is not a project the controller knows, an unset `aerie version` tries to relay
 // and answers nothing.
 fun bb(what: String): String? =

@@ -7,7 +7,7 @@ holds the controller's state showed a session every project's jobs by
 name.
 
 Arguments: how many jobs to list, and a job's id for its log. The auth
-header is bbapi's own (BB_AUTH_HEADER, from api_py in aerie).
+header is bbapi's own (AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import os
 import re
@@ -24,8 +24,8 @@ try:
     n = int(sys.argv[1])
 except ValueError:
     sys.exit(f"{SAY} ERROR: -n takes a number, not {sys.argv[1]!r}")
-q = {"n": n} | {k: v for k, v in (("node", os.environ.get("BB_JOBS_NODE", "")),
-                                  ("type", os.environ.get("BB_JOBS_TYPE", ""))) if v}
+q = {"n": n} | {k: v for k, v in (("node", os.environ.get("AERIE_JOBS_NODE", "")),
+                                  ("type", os.environ.get("AERIE_JOBS_TYPE", ""))) if v}
 d = bbapi.call(f"/api/v1/jobs?id={urllib.parse.quote(jid)}" if jid
                else "/api/v1/jobs?" + urllib.parse.urlencode(q))
 if jid:
@@ -88,7 +88,7 @@ for j in rows:
                   + ("still running" if j["state"] in ("queued", "assigned", "running")
                      else "an empty pane waiting to fill") + ")")
         else:
-            cut = log if os.environ.get("BB_JOBS_ALL") else log[-20000:]
+            cut = log if os.environ.get("AERIE_JOBS_ALL") else log[-20000:]
             print(f"\n  ---- log{' (last 20000 characters; --all for the whole of it)' if cut != log else ''} ----")
             for ln in cut.splitlines():
                 print("  " + ln)

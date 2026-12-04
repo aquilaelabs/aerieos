@@ -72,7 +72,7 @@ const saveList = async () => {
     return b.getAttribute('aria-busy') !== 'true' && b.disabled; }, { timeout: 15000 });
 };
 const bbRoadmapEarly = (...a) => execFileSync(BB, ['roadmap', ...a],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
 const post = body => pageCall(page, '/api/roadmap', body);
 const open = () => page.$$eval('#roadmapList .roadmap', ts => ts.map(t => ({
@@ -125,7 +125,7 @@ ok(read().projects.alpha.length === 1,
 // ---- what a session adds is marked -------------------------------------
 // Through bb, the same way a session would: one file, two writers.
 execFileSync(BB, ['roadmap', 'add', 'delete a space from the dashboard'],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } });
 await page.evaluate(() => notebooks.get('alpha').reload());
 await page.waitForFunction(() => document.querySelectorAll('#roadmapList .roadmap').length === 2);
@@ -333,7 +333,7 @@ ok((await open()).some(i => i.can),
 // Counts and the verbs: the list itself is a `aerie roadmap` away, and
 // the items a prompt names arrive on that prompt (preamble.mjs).
 const prompt = execFileSync(BB, ['roadmap', '--prompt'],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
 ok(/\d+ open items?/.test(prompt) && /aerie roadmap show R4/.test(prompt) && !prompt.includes('make the picker wrap properly'),
    'the block a session is started with counts the open items and says how to read one, and carries no list');
@@ -343,7 +343,7 @@ ok(/\d+ open items?/.test(prompt) && /aerie roadmap show R4/.test(prompt) && !pr
 // three items that can be handed over backwards.
 execFileSync(BB, ['roadmap', 'add', 'rework the picker',
                   '--step', 'widen the select', '--step', 'then re-measure it'],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } });
 await page.evaluate(() => notebooks.get('alpha').reload());
 await page.waitForFunction(() => document.querySelectorAll('#roadmapList .roadmap[data-step="1"]').length === 1);
@@ -481,13 +481,13 @@ await saveList();
 ok(read().projects.alpha.at(-1).text === 'rework the picker',
    '...and sinks it to the bottom of the list, where what is not live belongs');
 const shelvedPrompt = execFileSync(BB, ['roadmap', '--prompt'],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
 // A state dir this copy cannot write (a checkout's bb on a node):
 // the list still prints and the exit is clean; marking it read is a
 // courtesy, not the point.
 const unwritable = execFileSync(BB, ['roadmap'],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: '/proc/bb-no-such-state',
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: '/proc/bb-no-such-state',
            WORKSPACE: `${DIR}/ws` }, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
 ok(!/Traceback|PermissionError/.test(unwritable),
    'aerie roadmap on a state dir it cannot write prints the list and exits clean');
@@ -724,7 +724,7 @@ await post({ action: 'remove', project: 'alpha',
 // one transaction: committing the roadmap while reverting the tracker would
 // leave a list describing work against a tracker that never recorded why.
 const bbBug = (...a) => execFileSync(BB, ['bug', ...a],
-  { env: { ...process.env, BB_BUG_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_BUG_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
 const bugsFile = () => JSON.parse(readFileSync(`${DIR}/state/bugs.json`, 'utf8'));
 
@@ -2100,8 +2100,8 @@ ok(both.text === 'reworded beside the details' && both.info === 'which files thi
 // copy an hour later. Same answer in a different shape: it is refused until it
 // has read the list again. No --force, because a flag would be the short path.
 const asSession = (...a) => execFileSync(BB, ['roadmap', ...a],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
-           WORKSPACE: `${DIR}/ws`, BB_ACCOUNT_UID: 'u-test' } }).toString();
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+           WORKSPACE: `${DIR}/ws`, AERIE_ACCOUNT_UID: 'u-test' } }).toString();
 asSession('list');
 asSession('edit', clashId, 'a session may write what it has read');
 ok(clashText() === 'a session may write what it has read',
@@ -2230,7 +2230,7 @@ await section("a target release, and the chips by it", async () => {
   await page.click(save);
   await page.waitForFunction(s => { const b = document.querySelector(s); return b.getAttribute('aria-busy') !== 'true' && b.disabled; }, save, { timeout: 15000 });
   const bbEps = (...a) => execFileSync(BB, ['roadmap', ...a],
-    { env: { ...process.env, BB_ROADMAP_PROJECT: 'ep.silon', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).toString();
+    { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'ep.silon', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).toString();
   // The press answers at once and the server writes after it,
   // so the file is asked until it says so.
   let shown = '';
@@ -2248,7 +2248,7 @@ await section("a target release, and the chips by it", async () => {
 // ---- a step's own release ------------------
 await section("a step's own release", async () => {
   const bbEps = (...a) => execFileSync(BB, ['roadmap', ...a],
-    { env: { ...process.env, BB_ROADMAP_PROJECT: 'ep.silon', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).toString();
+    { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'ep.silon', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).toString();
   const made = await post({ action: 'add', project: 'ep.silon', text: 'split across two', steps: ['now', 'later'], target: '0.6.0' });
   const id = (made.body || made).item.id;
   await page.evaluate(n => openNotebook(n, 'roadmap'), 'ep.silon');

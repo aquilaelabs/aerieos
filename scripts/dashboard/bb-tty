@@ -33,9 +33,9 @@ set -euo pipefail
 # calls only ask (rev-parse, show-ref, config), which run nothing a
 # configuration names, and one of them is the account's commit identity;
 # the call that lays files out is bb-session's, made with no checkout.
-if [ -n "${BB_TTY_GRANT:-}" ]; then
-    BB_TMUX_OWN="${0%/*}/../lib/tmux.conf"
-    tmux() { command tmux -f "$BB_TMUX_OWN" "$@"; }
+if [ -n "${AERIE_TTY_GRANT:-}" ]; then
+    AERIE_TMUX_OWN="${0%/*}/../lib/tmux.conf"
+    tmux() { command tmux -f "$AERIE_TMUX_OWN" "$@"; }
 fi
 
 # A terminal that ends before it starts says so in its tab and waits:
@@ -44,17 +44,17 @@ fi
 # exec into tmux replaces this script, so a terminal that started never
 # reaches it.
 set -E
-trap 'BB_TTY_LINE=$LINENO' ERR
+trap 'AERIE_TTY_LINE=$LINENO' ERR
 bb_tty_ended() {
     local rc=$?
     [ "$rc" -eq 0 ] && return 0
-    if [ -n "${BB_TTY_SAID:-}" ]; then
+    if [ -n "${AERIE_TTY_SAID:-}" ]; then
         # Refused in words of its own (bad): nothing failed that a line
         # number would explain, so only what to do next is said.
         printf '\r\nClose the tab, or press Enter to try again.\r\n' >&2
     else
         printf '\r\nAerieOS: this terminal ended before it started (exit %s, bb-tty line %s).\r\nClose the tab, or press Enter to try again.\r\n' \
-            "$rc" "${BB_TTY_LINE:-?}" >&2
+            "$rc" "${AERIE_TTY_LINE:-?}" >&2
     fi
     if [ -t 0 ]; then read -r -t 3600 _ || true; fi
 }
@@ -103,17 +103,17 @@ for extra in "${@:2}"; do
         tok:bbs_*)
             case "${extra#tok:}" in
                 *[!A-Za-z0-9_-]*) ;;
-                *) url_tok="${extra#tok:}"; export BB_TOKEN="$url_tok" ;;
+                *) url_tok="${extra#tok:}"; export AERIE_TOKEN="$url_tok" ;;
             esac ;;
         name:*)
             case "${extra#name:}" in
                 ''|*[!A-Za-z0-9._@+-]*) ;;
-                *) export BB_ACCOUNT_NAME="${extra#name:}" BB_ACCOUNT_UID="$account" ;;
+                *) export AERIE_ACCOUNT_NAME="${extra#name:}" AERIE_ACCOUNT_UID="$account" ;;
             esac ;;
         # The owner works in the project directory on a node too (see
         # session_dir); the node cannot tell who the owner is, so the
         # controller says so.
-        owner:1) [ -n "$account" ] && export BB_TREE_OWNER=1 BB_ACCOUNT_UID="$account" ;;
+        owner:1) [ -n "$account" ] && export AERIE_TREE_OWNER=1 AERIE_ACCOUNT_UID="$account" ;;
     esac
 done
 
@@ -132,31 +132,31 @@ grant=""
 # Started by bb-session tty as the account's own user, the controller
 # has already answered, as root, and the answer came along: believed only by
 # a process that IS that account's user, which only root could have made it.
-if on_node && [ -n "${BB_TTY_GRANT:-}" ] \
-   && [ "$(id -un)" = "bbu-$(printf '%s' "$BB_TTY_GRANT" | jq -r '.uid // "" | ltrimstr("u_")')" ]; then
-    grant="$BB_TTY_GRANT"
+if on_node && [ -n "${AERIE_TTY_GRANT:-}" ] \
+   && [ "$(id -un)" = "bbu-$(printf '%s' "$AERIE_TTY_GRANT" | jq -r '.uid // "" | ltrimstr("u_")')" ]; then
+    grant="$AERIE_TTY_GRANT"
     account="$(printf '%s' "$grant" | jq -r '.uid // empty')"
-    export BB_ACCOUNT_USERS=1
+    export AERIE_ACCOUNT_USERS=1
 fi
-unset BB_TTY_GRANT
+product_unset TTY_GRANT
 if on_node && [ -z "${grant:-}" ]; then
     # A terminal opening does not wait out a restarting controller:
     # the tab says so at once. Set on this call alone, so the session it
     # starts keeps bb's own wait.
-    grant="$(BB_CONTROLLER_WAIT=0 BB_TTY_TARGET="$target" BB_URL_TOKEN="$url_tok" python3 - "$(dirname "$(readlink -f "$0")")/../lib" 2>&1 <<'GRANT'
+    grant="$(AERIE_CONTROLLER_WAIT=0 AERIE_TTY_TARGET="$target" AERIE_URL_TOKEN="$url_tok" python3 - "$(dirname "$(readlink -f "$0")")/../lib" 2>&1 <<'GRANT'
 import json, os, sys
 sys.path.insert(0, sys.argv[1])
 import bbapi
 # Nothing is kept from this answer: the account in the environment is still
 # the URL's claim, and a renewed token must not be written under it.
 bbapi.keep_token = lambda _tok: None
-tok = os.environ.get("BB_URL_TOKEN", "")
+tok = os.environ.get("AERIE_URL_TOKEN", "")
 if not tok:
     print("this terminal came without a session token, which only the controller's "
           "proxy adds, so it was not opened through the dashboard", end="")
     raise SystemExit(1)
 st, got = bbapi.request("/api/v1/tty-grant",
-                        {"arg": os.environ["BB_TTY_TARGET"], "ro": os.environ.get("BB_TTY_RO") == "1"},
+                        {"arg": os.environ["AERIE_TTY_TARGET"], "ro": os.environ.get("AERIE_TTY_RO") == "1"},
                         auth="Bearer " + tok, timeout=20)
 if st != 200 or not isinstance(got, dict) or not got.get("uid"):
     why = (got or {}).get("error") if isinstance(got, dict) else ""
@@ -173,41 +173,41 @@ fi
 # The answer, whichever way it came, is what the terminal is.
 if on_node && [ -n "${grant:-}" ]; then
     account="$(printf '%s' "$grant" | jq -r '.uid // empty')"
-    BB_ACCOUNT_NAME="$(printf '%s' "$grant" | jq -r '.name // empty')"
-    BB_ACCOUNT_UID="$account"
-    export BB_ACCOUNT_NAME BB_ACCOUNT_UID
+    AERIE_ACCOUNT_NAME="$(printf '%s' "$grant" | jq -r '.name // empty')"
+    AERIE_ACCOUNT_UID="$account"
+    export AERIE_ACCOUNT_NAME AERIE_ACCOUNT_UID
     # The projects this one reads, from the same answer: their trees go
     # into the view read-only, and Claude's walls let it read them.
-    BB_READS="$(printf '%s' "$grant" | jq -r '(.reads // []) | join(" ")')"
-    export BB_READS
+    AERIE_READS="$(printf '%s' "$grant" | jq -r '(.reads // []) | join(" ")')"
+    export AERIE_READS
     # The other repositories of its project, worked in by a coding
     # agent's session as its own is, each with its token kept where bb in
     # that tree reads it.
-    BB_WORKS="$(printf '%s' "$grant" | jq -r '(.works // []) | join(" ")')"
-    export BB_WORKS
+    AERIE_WORKS="$(printf '%s' "$grant" | jq -r '(.works // []) | join(" ")')"
+    export AERIE_WORKS
     # Held here and written once the session's folders are made:
     # this runs before the functions that place them are defined.
-    BB_WORK_TOKENS="$(printf '%s' "$grant" | jq -r '(.tokens // {}) | to_entries[] | "\(.key) \(.value)"')"
+    AERIE_WORK_TOKENS="$(printf '%s' "$grant" | jq -r '(.tokens // {}) | to_entries[] | "\(.key) \(.value)"')"
     # ...and the places on this node it is shown besides (prefs.sees): a
     # share the view would otherwise leave out with every other.
-    BB_SEES="$(printf '%s' "$grant" | jq -r '(.sees // []) | join(" ")')"
-    export BB_SEES
+    AERIE_SEES="$(printf '%s' "$grant" | jq -r '(.sees // []) | join(" ")')"
+    export AERIE_SEES
     # Whether this session may compute on the node's NVIDIA card:
     # off on the node's row, or in the project's settings. CUDA is told
     # there is no device, so a program falls back to its CPU path with a
     # plain answer, and the view covers the device CUDA cannot start
-    # without. BB_GPU says why to aerie gpu and aerie status.
-    BB_GPU="$(printf '%s' "$grant" | jq -r '.gpu // "on"')"
-    export BB_GPU
+    # without. AERIE_GPU says why to aerie gpu and aerie status.
+    AERIE_GPU="$(printf '%s' "$grant" | jq -r '.gpu // "on"')"
+    export AERIE_GPU
     # ...and whether its Gradle builds on the node's disk (on unless
     # the project's settings say otherwise): gradle_local_build reads it.
-    BB_BUILD_LOCAL="$(printf '%s' "$grant" | jq -r 'if .build_local == false then "off" else "on" end')"
-    export BB_BUILD_LOCAL
-    case "$BB_GPU" in on) ;; *) export CUDA_VISIBLE_DEVICES="" ;; esac
+    AERIE_BUILD_LOCAL="$(printf '%s' "$grant" | jq -r 'if .build_local == false then "off" else "on" end')"
+    export AERIE_BUILD_LOCAL
+    case "$AERIE_GPU" in on) ;; *) export CUDA_VISIBLE_DEVICES="" ;; esac
     # Which node this is, by the controller's id for it: what aerie login
     # --check names when it says who is signed in to Claude here.
-    BB_NODE_ID="$(printf '%s' "$grant" | jq -r '.node // ""')"
-    export BB_NODE_ID
+    AERIE_NODE_ID="$(printf '%s' "$grant" | jq -r '.node // ""')"
+    export AERIE_NODE_ID
     # The container a ctr: terminal goes into, as the controller checked it
     # against the instance's running ones: the URL's own word
     # for it is never taken here, where anything on the node can write one.
@@ -216,9 +216,9 @@ if on_node && [ -n "${grant:-}" ]; then
     # controller's record.
     grant_vm="$(printf '%s' "$grant" | jq -r '.vm // ""')"
     if [ "$(printf '%s' "$grant" | jq -r '.owner // false')" = true ]; then
-        export BB_TREE_OWNER=1
+        export AERIE_TREE_OWNER=1
     else
-        unset BB_TREE_OWNER
+        product_unset TREE_OWNER
     fi
 fi
 
@@ -245,7 +245,7 @@ tmux_keys() {
 # controller's grant names: no account's home, no session setup, no tree.
 # Each person's shell is their own tmux session on that account, prefixed as
 # their sessions on a node are (tmux_prefix), so two people never share one.
-if [ "${BB_TTY_CTR:-}" = 1 ]; then
+if [ "${AERIE_TTY_CTR:-}" = 1 ]; then
     ctr_no() { for line in "$@"; do echo "$line" >&2; done; if [ -t 2 ]; then sleep 10; fi; exit 1; }
     on_node || ctr_no "A container terminal server runs on a node and nowhere else."
     # A VM's serial console: virsh console as this account, which the
@@ -355,7 +355,7 @@ REPOS_FILE="${DASHBOARD_STATE:-/config}/project-repos.json"
 # answer the controller reads the list alone and a node lets it through.
 is_locked() {
     local said
-    said="$(BB_PROJECT="$1" BB_ACCOUNT_UID="${2:-}" aerie settings --json 2>/dev/null | jq -r '.locked // empty')"
+    said="$(AERIE_PROJECT="$1" AERIE_ACCOUNT_UID="${2:-}" aerie settings --json 2>/dev/null | jq -r '.locked // empty')"
     if [ -n "$said" ]; then
         [ "$said" = true ]
         return
@@ -415,14 +415,14 @@ walls_around() {
     # would deny this account's own memories, which Claude writes through the
     # file tools; so it is excluded and every OTHER account's directory in it
     # is listed instead.
-    siblings_of "$proj" | { grep -vxF -e "$BB_WORKTREES" -e "$BB_CLAUDE_SHARE" || true; }
+    siblings_of "$proj" | { grep -vxF -e "$AERIE_WORKTREES" -e "$AERIE_CLAUDE_SHARE" || true; }
     [ "$here" = "$WORKSPACE/$proj" ] || printf '%s\n' "$WORKSPACE/$proj"
-    if [ -d "$BB_CLAUDE_SHARE" ]; then
-        find "$BB_CLAUDE_SHARE" -mindepth 1 -maxdepth 1 -type d -printf '%p\n' 2>/dev/null \
-            | { grep -vxF "$BB_CLAUDE_SHARE/${account:-owner}" || true; }
+    if [ -d "$AERIE_CLAUDE_SHARE" ]; then
+        find "$AERIE_CLAUDE_SHARE" -mindepth 1 -maxdepth 1 -type d -printf '%p\n' 2>/dev/null \
+            | { grep -vxF "$AERIE_CLAUDE_SHARE/${account:-owner}" || true; }
     fi
-    [ -d "$BB_WORKTREES" ] || return 0
-    find "$BB_WORKTREES" -mindepth 2 -maxdepth 2 -type d -printf '%p\n' 2>/dev/null \
+    [ -d "$AERIE_WORKTREES" ] || return 0
+    find "$AERIE_WORKTREES" -mindepth 2 -maxdepth 2 -type d -printf '%p\n' 2>/dev/null \
         | { grep -vxF "$here" || true; }
 }
 
@@ -470,7 +470,7 @@ home_project_dir() {
 # Where the node can build one, a project's session runs inside a view of the
 # machine that holds only that project: bb-session, root, and the one command
 # the session account may run through sudo. The agent installs both.
-SESSION_BIN="${BB_SESSION_BIN:-/usr/local/sbin/bb-session}"
+SESSION_BIN="${AERIE_SESSION_BIN:-/usr/local/sbin/bb-session}"
 # What only a controller installed bare metal leaves on a machine (the
 # same as bb-session's CONTROLLER_MARKS): where one is, a session runs in
 # its view or not at all.
@@ -542,15 +542,15 @@ in_view() {
     # The projects this one reads, one --reads each: the helper binds their
     # trees read-only, and repeated words keep the launcher line respawnable.
     local reads=() r
-    for r in ${BB_READS:-}; do reads+=(--reads "$r"); done
+    for r in ${AERIE_READS:-}; do reads+=(--reads "$r"); done
     # ...its project's other repositories, one --works each, bound to write,
-    for r in ${BB_WORKS:-}; do reads+=(--works "$r"); done
+    for r in ${AERIE_WORKS:-}; do reads+=(--works "$r"); done
     # ...and the places it is shown, one --sees each,
-    for r in ${BB_SEES:-}; do reads+=(--sees "$r"); done
+    for r in ${AERIE_SEES:-}; do reads+=(--sees "$r"); done
     # ...the toolchains it may not use left out of its view of the store,
-    for r in ${BB_TOOLCHAINS_OFF:-}; do reads+=(--off "$r"); done
+    for r in ${AERIE_TOOLCHAINS_OFF:-}; do reads+=(--off "$r"); done
     # ...and the card's compute device covered where it is not this session's.
-    [ "${BB_GPU:-on}" = on ] || reads+=(--cuda off)
+    [ "${AERIE_GPU:-on}" = on ] || reads+=(--cuda off)
     why="$("$SESSION_BIN" plan --project "$proj" --account "${account:-}" --home "$HOME" \
                --cwd "$dir" "${reads[@]}" 2>&1 >/dev/null)" \
         || bad "This node keeps each session to its own space, and could not for this one:" "$why"
@@ -659,18 +659,18 @@ claude_scope() {
     # A project this one reads is a wall to Edit and not to Read: its tree
     # is in the view read-only, and the deny list says the same.
     local readsq worksq
-    readsq="$(for r in ${BB_READS:-}; do printf '%s\n' "$WORKSPACE/$r"; done | jq -R . | jq -s .)"
+    readsq="$(for r in ${AERIE_READS:-}; do printf '%s\n' "$WORKSPACE/$r"; done | jq -R . | jq -s .)"
     # ...and its project's other repositories are no wall at all:
     # their trees and this session's worktrees of them are its to write,
     # each one's VERSION held as its own is.
     # Both lists into the one pipe: the first loop's paths went out bare in
     # front of the second's JSON, which jq refused, and a session of a project
     # of several repositories started with no scope at all.
-    worksq="$({ for r in ${BB_WORKS:-}; do printf '%s\n' "$WORKSPACE/$r"; done
-               for r in ${BB_WORK_DIRS:-}; do printf '%s\n' "$r"; done; } | jq -R . | jq -s .)"
+    worksq="$({ for r in ${AERIE_WORKS:-}; do printf '%s\n' "$WORKSPACE/$r"; done
+               for r in ${AERIE_WORK_DIRS:-}; do printf '%s\n' "$r"; done; } | jq -R . | jq -s .)"
     if walls_around "$proj" "$here" | jq -R . \
          | jq -s --arg ws "$WORKSPACE" --arg here "$here" --argjson reads "${readsq:-[]}" \
-               --argjson works "${worksq:-[]}" --argjson workdirs "$(for r in ${BB_WORK_DIRS:-}; do printf '%s\n' "$r"; done | jq -R . | jq -s .)" \
+               --argjson works "${worksq:-[]}" --argjson workdirs "$(for r in ${AERIE_WORK_DIRS:-}; do printf '%s\n' "$r"; done | jq -R . | jq -s .)" \
                --arg state "${DASHBOARD_STATE:-/config}" \
                --argjson hooks "$(python3 "$hooks/bb-agent-hook" --claude-settings "$proj" "${account:-owner}" "$hooks")" \
                --arg proj "$proj" --arg who "${account:-owner}" \
@@ -730,7 +730,7 @@ session_token() {
     # the token is the one that rode in on the URL, or nothing. Nothing is
     # the safe direction: bb then says it has no credential rather than
     # reaching for anybody else's.
-    if on_node; then printf '%s' "${BB_TOKEN:-}"; return 0; fi
+    if on_node; then printf '%s' "${AERIE_TOKEN:-}"; return 0; fi
     local py="/opt/aerieos/scripts/dashboard/users.py"
     [ -f "$py" ] || py="$(dirname "$(readlink -f "$0")")/users.py"
     [ -f "$py" ] || return 0
@@ -760,7 +760,7 @@ PY
     # slot past the first (claude-2-run.sh), so a second session's
     # start never rewrites the file the first one respawns through.
     out="$dir/$ag-run.sh"
-    [ "${BB_SLOT:-1}" = 1 ] || out="$dir/$ag-${BB_SLOT}-run.sh"
+    [ "${AERIE_SLOT:-1}" = 1 ] || out="$dir/$ag-${AERIE_SLOT}-run.sh"
     tmp="$out.new"
     # %q so the command survives being written down and read back as shell:
     # the system prompt is somebody's prose, with quotes and newlines in it.
@@ -792,15 +792,15 @@ PY
         # Which coding agent this session is: what bb reads to know a
         # session asked, whichever agent it is (Claude Code also sets its
         # own CLAUDECODE), and what a held change names as its asker.
-        printf 'export BB_AGENT=%q\n' "$ag"
+        printf 'export AERIE_AGENT=%q\n' "$ag"
         # ...and which of its slots on the project, which its hooks
         # say with every report so each slot's state is its own.
-        printf 'export BB_SLOT=%q\n' "${BB_SLOT:-1}"
+        printf 'export AERIE_SLOT=%q\n' "${AERIE_SLOT:-1}"
         # ...and whose, for the hooks another agent runs (bb-agent-hook),
         # as claude_scope names it in Claude's.
-        printf 'export BB_AGENT_WHO=%q\n' "${account:-owner}"
+        printf 'export AERIE_AGENT_WHO=%q\n' "${account:-owner}"
         local tok; tok="$(session_token "$proj")"
-        [ -z "$tok" ] || printf 'export BB_TOKEN=%q\n' "$tok"
+        [ -z "$tok" ] || printf 'export AERIE_TOKEN=%q\n' "$tok"
         # ...and beside the launcher, where `aerie` can read it at the moment it
         # is run rather than only at the moment the session started.
         #
@@ -812,7 +812,7 @@ PY
         # already rewritten on every connection, but a claude that is ALREADY
         # RUNNING keeps the environment it started with, so refreshing the
         # launcher refreshes nothing for it. This file is what a running one
-        # can pick up: bb prefers it the moment its own BB_TOKEN has expired,
+        # can pick up: bb prefers it the moment its own AERIE_TOKEN has expired,
         # so re-opening the tab is enough to put a long session back in
         # touch. Same directory and same account as the launcher, which holds
         # the token too, so it is no wider a secret than it already was.
@@ -842,7 +842,7 @@ PY
                 "$account" "$proj" ".users[\$u][\$n].${ag}_effort // empty" "$PREFS_FILE"
         fi
         printf 'else\n'
-        printf '  s="$(BB_PROJECT=%q aerie settings --json 2>/dev/null)"\n' "$proj"
+        printf '  s="$(AERIE_PROJECT=%q aerie settings --json 2>/dev/null)"\n' "$proj"
         printf '  m="$(jq -r %q <<<"$s" 2>/dev/null)"\n' '.model // empty'
         printf '  e="$(jq -r %q <<<"$s" 2>/dev/null)"\n' '.effort // empty'
         if [ -n "${AGENT_OWN_KEYS:-}" ]; then
@@ -855,7 +855,7 @@ PY
         # --launch-lines): its model and effort after its flags, held to
         # its lists, what its environment carries, its server and its
         # hooks' trust, the briefing its way from its file.
-        BB_LASTING_DIR="$(lasting_dir)" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --launch-lines "$ag" "$dir" "$tdir" || return 1
+        AERIE_LASTING_DIR="$(lasting_dir)" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --launch-lines "$ag" "$dir" "$tdir" || return 1
         # A new project's brief, handed over once: bb-tty took it as this
         # session was made and left it beside this file, and the first exec
         # that is not a respawn gives it to claude as the first prompt and
@@ -965,7 +965,7 @@ lasting_dir() {
 # in the account's home for it, where its every session reads them:
 # Codex CLI's hooks.json, Copilot CLI's hooks/builderbot.json. Each hook is
 # bb-agent-hook with the agent and the event; it takes the project and the
-# account from the session's environment (BB_PROJECT, BB_AGENT_WHO, which
+# account from the session's environment (AERIE_PROJECT, AERIE_AGENT_WHO, which
 # the launcher sets), so a session AerieOS did not start runs none of
 # them. Merged into a hooks file somebody else wrote, never replacing it.
 # The hooks by the name that outlives this bundle, as claude_scope's are.
@@ -989,7 +989,7 @@ agent_hooks() {
     # as long as that event is given (bb-agent-hook's one list, which the
     # settings of the agent whose hooks are there are written from too). A
     # file a person's hooks are in as well keeps theirs.
-    BB_HOOKS_DIR="$hooks" python3 "$hooks/bb-agent-hook" --pack-hooks "$ag"
+    AERIE_HOOKS_DIR="$hooks" python3 "$hooks/bb-agent-hook" --pack-hooks "$ag"
 }
 
 # opencode_plugin HOOK: the plugin's text (agent_hooks open writes it).
@@ -997,17 +997,17 @@ opencode_plugin() {
     cat <<PLUGIN
 // Written by AerieOS's bb-tty (R144 step 2): its guards in OpenCode, as
 // the other agents' hooks files are. A session AerieOS did not start has
-// no BB_PROJECT in its environment and runs none of it.
+// no AERIE_PROJECT in its environment and runs none of it.
 const HOOK = $(printf '%s' "$1" | jq -Rs .);
 async function hook(ev, body){
-  if (!process.env.BB_PROJECT) return {code: 0, out: "", err: ""};
+  if (!process.env.AERIE_PROJECT) return {code: 0, out: "", err: ""};
   const p = Bun.spawn([HOOK, "open", ev], {stdin: new Blob([JSON.stringify(body)]), stdout: "pipe", stderr: "pipe", env: process.env});
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   const code = await p.exited;
   return {code, out, err};
 }
 async function keep(id){
-  const dir = process.env.BB_TRANSCRIPT_DIR;
+  const dir = process.env.AERIE_TRANSCRIPT_DIR;
   if (!dir || !id) return;
   try{
     const p = Bun.spawn(["opencode", "export", id], {stdout: "pipe", stderr: "pipe", env: process.env});
@@ -1044,11 +1044,11 @@ PLUGIN
 # asking, as the other agents' do under the view and the guards.
 opencode_config() {
     local proj="$1" dir="$2" f="$2/opencode.json" models
-    models="${BB_ROUTER_MODELS:-[]}"
-    ( umask 077; jq -n --arg url "${BB_ROUTER_URL:-}" --arg pref "${BB_AGENT_BRIEFING:-}" --argjson models "$models" '
+    models="${AERIE_ROUTER_MODELS:-[]}"
+    ( umask 077; jq -n --arg url "${AERIE_ROUTER_URL:-}" --arg pref "${AERIE_AGENT_BRIEFING:-}" --argjson models "$models" '
         {"$schema": "https://opencode.ai/config.json",
          provider: {builderbot: {npm: "@ai-sdk/openai-compatible", name: "AerieOS router",
-                                 options: {baseURL: $url, apiKey: "{env:BB_ROUTER_KEY}"},
+                                 options: {baseURL: $url, apiKey: "{env:AERIE_ROUTER_KEY}"},
                                  models: ($models | map({key: .id, value: ({name: .id} + (if (.context // 0) > 0 then {limit: {context: .context, output: 16384}} else {} end))}) | from_entries)}},
          instructions: (if $pref == "" then [] else [$pref] end),
          permission: {edit: "allow", bash: "allow", webfetch: "allow"}}' > "$f.new" ) 2>/dev/null \
@@ -1118,7 +1118,7 @@ bad() {
     # each time; five tests in the dashboard suite spent it proving that a
     # refusal is a refusal.
     if [ -t 2 ]; then sleep 10; fi
-    BB_TTY_SAID=1
+    AERIE_TTY_SAID=1
     exit 1
 }
 
@@ -1127,7 +1127,7 @@ bad() {
 # repository or a home carries, which is the point: two people on one
 # project are two authors, and a repo-level identity would make them one.
 # The values come from `aerie settings --json`, which answers for the seat
-# BB_ACCOUNT_UID names, right here on the controller, and over the relay
+# AERIE_ACCOUNT_UID names, right here on the controller, and over the relay
 # from a node, whose controller knows the account behind the token. A shell
 # gets them too, so a commit typed by hand is the same person's. Never
 # fatal: a session with no identity is one git asks about, not one refused.
@@ -1172,14 +1172,14 @@ no_credential_here() {
 }
 
 # toolchains_off_path: PATH without the store directories of the toolchains
-# BB_TOOLCHAINS_OFF names, and no variable left pointing into one.
+# AERIE_TOOLCHAINS_OFF names, and no variable left pointing into one.
 toolchains_off_path() {
-    [ -n "${BB_TOOLCHAINS_OFF:-}" ] && [ -n "${SDK_ROOT:-}" ] || return 0
+    [ -n "${AERIE_TOOLCHAINS_OFF:-}" ] && [ -n "${SDK_ROOT:-}" ] || return 0
     local keep=() e t off v
     local IFS=:
     for e in $PATH; do
         off=""
-        for t in $(printf '%s' "$BB_TOOLCHAINS_OFF" | tr ' ' ':'); do
+        for t in $(printf '%s' "$AERIE_TOOLCHAINS_OFF" | tr ' ' ':'); do
             case "$e" in "$SDK_ROOT"/*/"$t"/*|"$SDK_ROOT"/"$t"/*|"$SDK_ROOT"/*/"$t"|"$SDK_ROOT"/"$t") off=1 ;; esac
         done
         [ -n "$off" ] || keep+=("$e")
@@ -1188,7 +1188,7 @@ toolchains_off_path() {
     unset IFS
     export PATH
     while IFS='=' read -r v e; do
-        for t in $BB_TOOLCHAINS_OFF; do
+        for t in $AERIE_TOOLCHAINS_OFF; do
             case "$e" in "$SDK_ROOT"/*/"$t"|"$SDK_ROOT"/*/"$t"/*|"$SDK_ROOT"/"$t"|"$SDK_ROOT"/"$t"/*) unset "$v" ;; esac
         done
     done < <(env | grep -E '^[A-Z_][A-Z0-9_]*=/' || true)
@@ -1199,15 +1199,15 @@ git_identity() {
     # Beside the identity, because these are the two things a session's git
     # needs from us and the same six places set them up.
     no_credential_here
-    s="$(BB_PROJECT="${1:-}" BB_ACCOUNT_UID="${BB_ACCOUNT_UID:-$account}" aerie settings --json 2>/dev/null)" || return 0
+    s="$(AERIE_PROJECT="${1:-}" AERIE_ACCOUNT_UID="${AERIE_ACCOUNT_UID:-$account}" aerie settings --json 2>/dev/null)" || return 0
     email="$(printf '%s' "$s" | jq -r '.git_email // empty' 2>/dev/null)"
     name="$(printf '%s' "$s" | jq -r '.git_name // empty' 2>/dev/null)"
     git_ready="$(printf '%s' "$s" | jq -r 'if has("git_ready") then (.git_ready | tostring) else empty end' 2>/dev/null)"
     # The toolchains this project's sessions may not use: its settings'
     # Toolchains group. Out of PATH here, out of the view in in_view, and
     # sdk_find answers "not installed" for them, so aerie tool refuses them too.
-    BB_TOOLCHAINS_OFF="$(printf '%s' "$s" | jq -r '(.toolchains_off // []) | join(" ")' 2>/dev/null)" || BB_TOOLCHAINS_OFF=""
-    export BB_TOOLCHAINS_OFF
+    AERIE_TOOLCHAINS_OFF="$(printf '%s' "$s" | jq -r '(.toolchains_off // []) | join(" ")' 2>/dev/null)" || AERIE_TOOLCHAINS_OFF=""
+    export AERIE_TOOLCHAINS_OFF
     toolchains_off_path
     [ -n "$name" ] || return 0
     export GIT_AUTHOR_NAME="$name" GIT_COMMITTER_NAME="$name"
@@ -1238,22 +1238,22 @@ boot_id() {
 
 # A Gradle project's build folders on the node's own disk: the init
 # script lib/gradle-local-build.gradle in the project's Gradle home, and the
-# place it builds into, BB_LOCAL_BUILD, under the account's cache on this
+# place it builds into, AERIE_LOCAL_BUILD, under the account's cache on this
 # machine. Off in the project's settings, both go. Only on a node.
 gradle_local_build() {
     [ -n "${GRADLE_USER_HOME:-}" ] && [ -n "${account:-}" ] && on_node || return 0
     # A space's build folder: a bare shell, a named scratch session and
     # sh:N: with no space have none, and set -u ended them on proj.
-    local p="${BB_PROJECT:-${proj:-}}"
+    local p="${AERIE_PROJECT:-${proj:-}}"
     [ -n "$p" ] || return 0
     local init="$GRADLE_USER_HOME/init.d/builderbot-local-build.gradle"
     local src; src="$(dirname "$(readlink -f "$0")")/../lib/gradle-local-build.gradle"
-    if [ "${BB_BUILD_LOCAL:-on}" = on ] && [ -r "$src" ]; then
+    if [ "${AERIE_BUILD_LOCAL:-on}" = on ] && [ -r "$src" ]; then
         mkdir -p "$GRADLE_USER_HOME/init.d" 2>/dev/null && cp -f "$src" "$init" 2>/dev/null || true
-        BB_LOCAL_BUILD="$(home_project_dir "$p")/build"; export BB_LOCAL_BUILD
+        AERIE_LOCAL_BUILD="$(home_project_dir "$p")/build"; export AERIE_LOCAL_BUILD
     else
         rm -f "$init" 2>/dev/null || true
-        unset BB_LOCAL_BUILD
+        product_unset LOCAL_BUILD
     fi
 }
 
@@ -1283,8 +1283,8 @@ start_gradle_home() {
     # the project's folder in the account's AerieOS cache, which the
     # session's view trims to this project (bb-session), so one project's
     # session cannot read another's Gradle cache or its daemon's logs.
-    if on_node && [ -n "${GRADLE_USER_HOME:-}" ] && [ -n "${BB_PROJECT:-}" ] && [ -n "$account" ]; then
-        GRADLE_USER_HOME="$(home_project_dir "$BB_PROJECT")/gradle-home"
+    if on_node && [ -n "${GRADLE_USER_HOME:-}" ] && [ -n "${AERIE_PROJECT:-}" ] && [ -n "$account" ]; then
+        GRADLE_USER_HOME="$(home_project_dir "$AERIE_PROJECT")/gradle-home"
     fi
     gradle_local_build
 }
@@ -1293,15 +1293,23 @@ start_gradle_home() {
 # added to start()'s envs, the -e list new-session takes.
 start_account_envs() {
     local v
-    # BB_TREE_OWNER with them: kept out of the server's environment below as
+    # AERIE_TREE_OWNER with them: kept out of the server's environment below as
     # one account's, it reached no pane at all on a node, so bb never
     # knew the owner there.
-    for v in HOME BB_TOKEN BB_ACCOUNT_NAME BB_ACCOUNT_UID BB_PROJECT BB_TREE BB_TREE_OWNER BB_LOCAL_BUILD BB_WORKS BB_WORK_DIRS \
-             GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL CARGO_HOME \
-             GRADLE_USER_HOME ANDROID_USER_HOME XDG_DATA_HOME \
-             GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1 \
-             GIT_CONFIG_KEY_2 GIT_CONFIG_VALUE_2 GIT_CONFIG_KEY_3 GIT_CONFIG_VALUE_3 GIT_TERMINAL_PROMPT BB_TOOLCHAINS_OFF; do
+    local -a own=(HOME AERIE_TOKEN AERIE_ACCOUNT_NAME AERIE_ACCOUNT_UID AERIE_PROJECT AERIE_TREE AERIE_TREE_OWNER AERIE_LOCAL_BUILD AERIE_WORKS AERIE_WORK_DIRS
+             GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL CARGO_HOME
+             GRADLE_USER_HOME ANDROID_USER_HOME XDG_DATA_HOME
+             GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1
+             GIT_CONFIG_KEY_2 GIT_CONFIG_VALUE_2 GIT_CONFIG_KEY_3 GIT_CONFIG_VALUE_3 GIT_TERMINAL_PROMPT AERIE_TOOLCHAINS_OFF)
+    for v in "${own[@]}"; do
         [ -n "${!v:-}" ] && envs+=(-e "$v=${!v}")
+    done
+    # ...and each of them a script written before reads under the name it
+    # had then (the table's handed list), with today's value: on this
+    # session alone, as today's name is.
+    for v in ${PRODUCT_HANDED_VARIABLES:-}; do
+        product_today "$v"
+        case " ${own[*]} " in *" $REPLY "*) [ -n "${!REPLY:-}" ] && envs+=(-e "$v=${!REPLY}") ;; esac
     done
     # No history on disk: a person's shell and their
     # coding agents' sessions run as the same user, so a history file in the
@@ -1362,15 +1370,21 @@ start_server_env() {
     # SERVER's environment (bug #54), which is frozen at the server's start,
     # so on a node, once one session existed, every later one ran with
     # the environment the agent had back then: no NODE_PATH from a recipe
-    # installed since, no BB_CI_LOG_DIR from an agent updated since,
+    # installed since, no AERIE_CI_LOG_DIR from an agent updated since,
     # measured on bb-sandbox after the agent update that added it. Copied
     # in before every session, minus what is one account's rather than the
     # machine's; those ride on -e below, per session, and must never sit
     # where another account's pane could inherit them.
     local kv v
+    # What is handed on under an earlier name is set under it here too (the
+    # machine's ride the server's environment, an account's its session's).
+    product_mirror
     while IFS= read -r -d '' kv; do
-        case "$kv" in
-            TMUX*=*|_=*|PWD=*|OLDPWD=*|SHLVL=*|HOME=*|USER=*|LOGNAME=*|BB_TOKEN=*|BB_ACCOUNT_*=*|BB_PROJECT=*|BB_TREE=*|BB_TREE_OWNER=*|BB_WORKS=*|BB_WORK_DIRS=*|GIT_AUTHOR_*=*|GIT_COMMITTER_*=*|CARGO_HOME=*|GRADLE_USER_HOME=*|ANDROID_USER_HOME=*|XDG_DATA_HOME=*) continue ;;
+        # Sorted by today's name: one account's variable under the name it had
+        # before is as much that account's alone.
+        product_today "${kv%%=*}"
+        case "$REPLY=" in
+            TMUX*=*|_=*|PWD=*|OLDPWD=*|SHLVL=*|HOME=*|USER=*|LOGNAME=*|AERIE_TOKEN=*|AERIE_ACCOUNT_*=*|AERIE_PROJECT=*|AERIE_TREE=*|AERIE_TREE_OWNER=*|AERIE_WORKS=*|AERIE_WORK_DIRS=*|GIT_AUTHOR_*=*|GIT_COMMITTER_*=*|CARGO_HOME=*|GRADLE_USER_HOME=*|ANDROID_USER_HOME=*|XDG_DATA_HOME=*) continue ;;
         esac
         tmux set-environment -g "${kv%%=*}" "${kv#*=}" 2>/dev/null || true
     done < <(env -0)
@@ -1527,7 +1541,7 @@ agent_argument() {
     # The session's name in its slot, the first as it always was.
     slot_tail=""
     [ "$slot" = 1 ] || slot_tail="~${slot}"
-    export BB_SLOT="$slot"
+    export AERIE_SLOT="$slot"
     # ...:m:MODEL:e:EFFORT            another agent's model and effort,
     # picked at Start, each passed on only when it is one
     # of that agent's own (agents.py MODELS, EFFORTS): a table lookup.
@@ -1591,7 +1605,7 @@ agent_boot() {
     # does not first fetch a login it will not use.
     if ! tmux has-session -t "=$(sess "${agent}-${proj//[.:]/_}${slot_tail}")" 2>/dev/null \
        && [ "$want_boot" != "$(boot_id)" ]; then
-        bad "This tab is from before ${BB_NODE:-the container} restarted." \
+        bad "This tab is from before ${AERIE_NODE:-the container} restarted." \
             "Its conversation is still on disk. Open ${agent_name} on ${proj} from" \
             "the dashboard's Spaces card to pick it up again. Starting a" \
             "session is a decision, and a reconnecting tab is not one."
@@ -1638,7 +1652,7 @@ logged_in() {
     # keeps (bb-agent-hook --signed-in). One whose models are the space's
     # router's signs in to nobody: its keys are the router's, handed over
     # below once a router allows this space.
-    BB_ROUTER_URL="${BB_ROUTER_URL:-}" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --signed-in "$agent"
+    AERIE_ROUTER_URL="${AERIE_ROUTER_URL:-}" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --signed-in "$agent"
 }
 
 # agent_router: for Any model, the router's address, this project's own key and
@@ -1650,15 +1664,15 @@ agent_router() {
     # the sign-in check reads it; none means no router allows the
     # project, said the way a missing sign-in is.
     if [ "${AGENT_MODEL_FROM:-}" = router ]; then
-        rk="$(BB_PROJECT="$proj" aerie router-key 2>/dev/null || true)"
-        BB_ROUTER_URL="$(jq -r '.url // empty' <<<"$rk" 2>/dev/null || true)"
-        BB_ROUTER_KEY="$(jq -r '.key // empty' <<<"$rk" 2>/dev/null || true)"
-        BB_ROUTER_MODELS="$(jq -c '[.models[]? | {id, context}]' <<<"$rk" 2>/dev/null || true)"
-        if [ -z "$BB_ROUTER_URL" ] || [ -z "$BB_ROUTER_KEY" ]; then
+        rk="$(AERIE_PROJECT="$proj" aerie router-key 2>/dev/null || true)"
+        AERIE_ROUTER_URL="$(jq -r '.url // empty' <<<"$rk" 2>/dev/null || true)"
+        AERIE_ROUTER_KEY="$(jq -r '.key // empty' <<<"$rk" 2>/dev/null || true)"
+        AERIE_ROUTER_MODELS="$(jq -c '[.models[]? | {id, context}]' <<<"$rk" 2>/dev/null || true)"
+        if [ -z "$AERIE_ROUTER_URL" ] || [ -z "$AERIE_ROUTER_KEY" ]; then
             bad "No model router allows ${proj}: a node's Model router section (its page" \
                 "under Machines, Nodes) deploys one and ticks the spaces that may use it."
         fi
-        export BB_ROUTER_URL BB_ROUTER_KEY BB_ROUTER_MODELS
+        export AERIE_ROUTER_URL AERIE_ROUTER_KEY AERIE_ROUTER_MODELS
     fi
 }
 
@@ -1689,13 +1703,13 @@ agent_signin() {
         # that, where it is why the program is not on this session's
         # PATH, never as a node that does not hold it.
         if [ -n "$PACK_AGENT" ]; then
-            case " ${BB_TOOLCHAINS_OFF:-} " in *" ${agent} "*)
+            case " ${AERIE_TOOLCHAINS_OFF:-} " in *" ${agent} "*)
                 bad "${agent_name} is switched off for ${proj}: it comes from a tool pack, and a pack is off for a space until its settings switch it on." \
                     "Open ${proj}'s settings, Toolchains, switch ${agent_name} on and save; then open this again." ;;
             esac
         fi
-        bad "${agent_product} is not installed on ${BB_NODE:-this node}: the Library installs it there." \
-            "Open the Library, pick ${BB_NODE:-this node}, and press Install on" \
+        bad "${agent_product} is not installed on ${AERIE_NODE:-this node}: the Library installs it there." \
+            "Open the Library, pick ${AERIE_NODE:-this node}, and press Install on" \
             "${agent_name}; then open this again."
     fi
     if ! logged_in; then
@@ -1707,13 +1721,13 @@ agent_signin() {
             bad "No model router allows ${proj}, so there is nothing for ${agent_name} to run on."
         fi
         if on_node && [ -n "$tf" ] && [ -L "$tf" ] && [ ! -e "$tf" ]; then
-            bad "This account's ${agent_name} sign-in is kept sealed on ${BB_NODE:-this node}, and it opens" \
+            bad "This account's ${agent_name} sign-in is kept sealed on ${AERIE_NODE:-this node}, and it opens" \
                 "only when you open one of your terminals there from the dashboard. Open this" \
                 "session's tab, or a shell on this space, and it starts."
         fi
         if on_node; then
-            bad "This account is not signed in to ${agent_name} on ${BB_NODE:-this node}." \
-                "Open the Library, pick ${BB_NODE:-this node}, open ${agent_name}'s card and press Sign in" \
+            bad "This account is not signed in to ${agent_name} on ${AERIE_NODE:-this node}." \
+                "Open the Library, pick ${AERIE_NODE:-this node}, open ${agent_name}'s card and press Sign in" \
                 "under Details; then open this again. A login on another node does not travel."
         fi
         bad "This container is not signed in to ${agent_name}, and carries no ${agent_product}:" \
@@ -1776,7 +1790,7 @@ agent_resume_id() {
         # and a worktree's session found nothing to resume).
         rtd="$HOME/.claude/projects/$(tree_slug "$(session_dir "$proj" "$account" "$agent" "$slot")")"
         if on_node; then
-            ( cd "$dir" 2>/dev/null && BB_PROJECT="$proj" aerie transcripts fetch "$resume" \
+            ( cd "$dir" 2>/dev/null && AERIE_PROJECT="$proj" aerie transcripts fetch "$resume" \
                   --into "$rtd" >/dev/null 2>&1 ) || true
         fi
         # ...and from another of this account's trees when it was had
@@ -1819,7 +1833,7 @@ agent_briefing() {
     # starts; the else below is what says so, because an empty answer used
     # to be an ordinary state (a project with nothing on its lists) and
     # since the briefing joined it, empty means the fetch failed.
-    pre="$(BB_PROJECT="$proj" BB_UID="$account" BB_AGENT="$agent" aerie preamble --json 2>/dev/null || true)"
+    pre="$(AERIE_PROJECT="$proj" AERIE_UID="$account" AERIE_AGENT="$agent" aerie preamble --json 2>/dev/null || true)"
     roadmap_block="$(printf '%s' "$pre" | jq -r '.text // ""' 2>/dev/null || true)"
     # Named as the dashboard shows the project, with its id, not by its
     # folder: the name is what the Claude app lists the session under,
@@ -1866,7 +1880,7 @@ agent_briefing() {
                 # Every other way is its launcher's (developer instructions,
                 # words after a flag, a file its config names, a pack
                 # agent's own way): handed the file's path.
-                *) export BB_AGENT_BRIEFING="$pref" ;;
+                *) export AERIE_AGENT_BRIEFING="$pref" ;;
             esac
         else
             echo "WARNING: could not write this session's briefing to ${pref};" >&2
@@ -1892,16 +1906,16 @@ agent_trees() {
     # ...and in each other repository of its project, the same:
     # its own tree for the owner, a worktree on the same branch name for
     # anybody else, so one session's work is one branch everywhere.
-    BB_WORK_DIRS=""
-    for w in ${BB_WORKS:-}; do BB_WORK_DIRS+="$(session_dir "$w" "$account" "$agent" "$slot") "; done
-    export BB_WORK_DIRS
+    AERIE_WORK_DIRS=""
+    for w in ${AERIE_WORKS:-}; do AERIE_WORK_DIRS+="$(session_dir "$w" "$account" "$agent" "$slot") "; done
+    export AERIE_WORK_DIRS
     # ...each with its token kept where bb in that tree reads it.
     while read -r w t; do
         [ -n "$w" ] && [ -n "$t" ] || continue
         wd="$(cache_project_dir "$w")"
         ( umask 077; printf '%s\n' "$t" > "$wd/token.new" ) 2>/dev/null \
             && mv -f "$wd/token.new" "$wd/token" 2>/dev/null || true
-    done <<< "${BB_WORK_TOKENS:-}"
+    done <<< "${AERIE_WORK_TOKENS:-}"
 }
 
 # agent_resume_other: another agent's conversation named in the argument,
@@ -1917,7 +1931,7 @@ agent_resume_other() {
         kd="$HOME/.claude/projects/$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')/$agent"
         if on_node && [ ! -f "$kd/$resume.jsonl" ]; then
             ( umask 077; mkdir -p "$kd" ) 2>/dev/null || true
-            ( cd "$dir" 2>/dev/null && BB_PROJECT="$proj" aerie transcripts fetch "$resume" \
+            ( cd "$dir" 2>/dev/null && AERIE_PROJECT="$proj" aerie transcripts fetch "$resume" \
                   --into "$kd" >/dev/null 2>&1 ) || true
         fi
         [ -f "$kd/$resume.jsonl" ] \
@@ -1964,7 +1978,7 @@ agent_trust() {
         # it as the settings of the agent above make them; an agent whose
         # row names no word for another folder (a pack's names none) works
         # in its own tree alone.
-        for wd in ${BB_WORK_DIRS:-}; do
+        for wd in ${AERIE_WORK_DIRS:-}; do
             [ -n "${AGENT_MORE_DIRS:-}" ] || break
             agent_first_run "$agent" "$wd" || true
             cmd+=("$AGENT_MORE_DIRS" "$wd")
@@ -1980,14 +1994,14 @@ agent_trust() {
 # agent_project_env: the project and the tree, for every bb verb the
 # session runs.
 agent_project_env() {
-    # Every bb verb resolves the project as BB_PROJECT first and falls back
+    # Every bb verb resolves the project as AERIE_PROJECT first and falls back
     # to the directory's name, which in a worktree is an account id. One
     # export rather than a special case in each of them.
-    export BB_PROJECT="$proj"
+    export AERIE_PROJECT="$proj"
     # Which tree this session is in, so the hook records a path relative
     # to it: the same file in two worktrees has to be one name, or
     # comparing across them compares nothing.
-    export BB_TREE="$dir"
+    export AERIE_TREE="$dir"
 }
 
 # agent_guards: AerieOS's guards in the agent's own form: OpenCode's config,
@@ -2082,7 +2096,7 @@ agent_first_prompt() {
     # Only what a take that succeeded printed: a bb too old to know the
     # verb prints its help and fails, and that is not a prompt.
     if [ -z "$resume" ] && ! tmux has-session -t "=$mysess" 2>/dev/null; then
-        first="$(BB_PROJECT="$proj" aerie brief take 2>/dev/null)" || first=""
+        first="$(AERIE_PROJECT="$proj" aerie brief take 2>/dev/null)" || first=""
         if [ -n "$first" ]; then
             fpf="$(cache_project_dir "$proj")/first-prompt.txt"
             ( umask 077; printf '%s\n' "$first" > "$fpf.new" ) 2>/dev/null \

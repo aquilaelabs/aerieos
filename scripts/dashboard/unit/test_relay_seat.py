@@ -47,21 +47,21 @@ class Seat(unittest.TestCase):
 
     def test_the_relayed_verb_runs_as_the_sessions_account(self):
         env = self.run_as({"name": "session:space", "session": "space", "seat": "u_1234abcd"})
-        who = self.principal(env["BB_TOKEN"])
+        who = self.principal(env["AERIE_TOKEN"])
         self.assertEqual((who["session"], who["seat"]), ("space", "u_1234abcd"))
-        self.assertEqual(env.get("BB_ACCOUNT_UID"), "u_1234abcd")
+        self.assertEqual(env.get("AERIE_ACCOUNT_UID"), "u_1234abcd")
 
     def test_a_persons_relayed_verb_runs_as_that_person(self):
         # Minted for nobody, it ran held to the
         # space's dials alone, never to the person's own roles.
         env = self.run_as({"name": "ann", "uid": "u_aaaa1111"})
-        self.assertEqual(self.principal(env["BB_TOKEN"])["seat"], "u_aaaa1111")
+        self.assertEqual(self.principal(env["AERIE_TOKEN"])["seat"], "u_aaaa1111")
 
     def test_a_token_for_an_account_that_is_gone_is_no_token(self):
         env = self.run_as({"name": "session:space", "session": "space", "seat": "u_1234abcd"})
         with mock.patch.object(users, "_session_key", lambda: b"k" * 32), \
                 mock.patch.object(users, "load", lambda: {"users": {"ann": {"uid": "u_aaaa1111"}}}):
-            self.assertIsNone(users.session_principal(env["BB_TOKEN"]))
+            self.assertIsNone(users.session_principal(env["AERIE_TOKEN"]))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """A stand-in for Discord's REST API, for the browser suites, as
 agent-stub.py stands in for a node: the server the harness's controller
-calls through BB_DISCORD_API. One server, "Shop community", with a role, a
+calls through AERIE_DISCORD_API. One server, "Shop community", with a role, a
 category and two channels; a bot's token is the one in TOKEN. Its world is
 kept in a file under the fixture (DISCORD_STUB_STATE), so every suite
 starts from the same server when the world is put back.

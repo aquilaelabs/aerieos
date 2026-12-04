@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 
 const P = 'relnotes', A = `${DIR}/ws/${P}`;
 const BB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'aerie');
-const env = { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_BUG_PROJECT: P, BB_VERSION_PROJECT: P };
+const env = { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, AERIE_BUG_PROJECT: P, AERIE_VERSION_PROJECT: P };
 const bb = (...a) => execFileSync(BB, a, { cwd: A, env }).toString();
 // ...for a verb whose exit says whether something is owed: its words either way.
 const bbSaid = (...a) => { try { return bb(...a); } catch (e) { return String(e.stdout || ''); } };

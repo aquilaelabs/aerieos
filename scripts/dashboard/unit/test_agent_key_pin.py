@@ -244,11 +244,11 @@ class TheAgentsPin(Case):
     def test_a_sessions_aerie_and_roots_check_read_the_same_pin(self):
         srv = self.serve()
         url = f"https://127.0.0.1:{srv.server_port}"
-        with mock.patch.dict(os.environ, {"BB_CONTROLLER": url, "BB_CONTROLLER_PIN": self.pin, "BB_CONTROLLER_WAIT": "0"}):
+        with mock.patch.dict(os.environ, {"AERIE_CONTROLLER": url, "AERIE_CONTROLLER_PIN": self.pin, "AERIE_CONTROLLER_WAIT": "0"}):
             self.assertEqual(bbapi.call("/api/v1/agent/beat", {}, auth="Bearer " + TOKEN), {"ok": True, "tls": True})
             self.remake()
             self.assertEqual(bbapi.call("/api/v1/agent/beat", {}, auth="Bearer " + TOKEN), {"ok": True, "tls": True})
-        with mock.patch.dict(os.environ, {"BB_CONTROLLER": url, "BB_CONTROLLER_PIN": self.another_key(), "BB_CONTROLLER_WAIT": "0"}):
+        with mock.patch.dict(os.environ, {"AERIE_CONTROLLER": url, "AERIE_CONTROLLER_PIN": self.another_key(), "AERIE_CONTROLLER_WAIT": "0"}):
             self.assertIn("controller key changed", bbapi.call("/api/v1/agent/beat", {}, auth="Bearer " + TOKEN)["error"])
         session = bb_session()
         st, got = session._grant({"CONTROLLER": url, "CONTROLLER_PIN": self.pin}, "web", TOKEN, False)
@@ -302,7 +302,7 @@ class NoNameUnderAKey(Case):
         return self.controller.Controller(self.url, TOKEN, pin).call("beat", {}, timeout=10)
 
     def session_call(self, pin):
-        with mock.patch.dict(os.environ, {"BB_CONTROLLER": self.url, "BB_CONTROLLER_PIN": pin, "BB_CONTROLLER_WAIT": "0"}):
+        with mock.patch.dict(os.environ, {"AERIE_CONTROLLER": self.url, "AERIE_CONTROLLER_PIN": pin, "AERIE_CONTROLLER_WAIT": "0"}):
             got = bbapi.call("/api/v1/agent/beat", {}, auth="Bearer " + TOKEN)
         return (200 if got.get("ok") else 0), got
 
@@ -398,7 +398,7 @@ class TheMove(Case):
         a = object.__new__(self.agent.Agent)
         a.state, a.hello_at, a.census_asked = state, 5, False
         a.ctl = self.controller.Controller(url, TOKEN, pin)
-        a.term_kinds = {"rw": {"env": {"BB_CONTROLLER": url, "BB_CONTROLLER_PIN": pin, "PATH": "/bin"}}}
+        a.term_kinds = {"rw": {"env": {"AERIE_CONTROLLER": url, "AERIE_CONTROLLER_PIN": pin, "PATH": "/bin"}}}
         a.followed = []
         for step in ("tty_env_write", "refresh_session_tool", "write_session_profile"):
             fn = (lambda name: lambda: a.followed.append(name))(step)
@@ -424,7 +424,7 @@ class TheMove(Case):
         kept = self.kept()
         self.assertEqual((kept["controller"], kept["pin"], kept["scheme"]), (want, self.pin, "https"))
         self.assertEqual((a.ctl.url, a.ctl.pin, a.ctl.scheme), (want, self.pin, "https"))
-        self.assertEqual(a.term_kinds["rw"]["env"], {"BB_CONTROLLER": want, "BB_CONTROLLER_PIN": self.pin, "PATH": "/bin"})
+        self.assertEqual(a.term_kinds["rw"]["env"], {"AERIE_CONTROLLER": want, "AERIE_CONTROLLER_PIN": self.pin, "PATH": "/bin"})
         self.assertEqual(a.followed, ["tty_env_write", "refresh_session_tool", "write_session_profile"])
         self.assertEqual(a.hello_at, 0, "a hello follows, so its row reads the channel now")
         self.assertEqual(self.channel(a), {"scheme": "https", "pin": "key"})

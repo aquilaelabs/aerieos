@@ -99,7 +99,7 @@ class BuilderKey(unittest.TestCase):
         with open(named, "w") as f:
             f.write(f"aerieos-release-ed25519 {k.public_key().public_bytes_raw().hex()}\n")
         out = os.path.join(self.d, "x.sig")
-        r = self.signer("--builder", self.key, "--out", out, env={"AERIEOS_RELEASE_PUB": named})
+        r = self.signer("--builder", self.key, "--out", out, env={"AERIE_RELEASE_PUB": named})
         self.assertEqual(r.returncode, 2)
         self.assertIn("release key, not a builder's", r.stderr)
         self.assertFalse(os.path.exists(out))

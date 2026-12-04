@@ -72,7 +72,7 @@ whose paths are not AerieOS's. Give the sandbox parity and that mapping
 becomes an identity you can leave empty.
 
 **The dev-data path is the sandbox's alone.** `/devdata`, where a compose
-that opts in with `${BB_DEV_DATA}/...` puts its volumes: needs mounting on
+that opts in with `${AERIE_DEV_DATA}/...` puts its volumes: needs mounting on
 the VM and **not** in AerieOS, which has no setting for it.
 
 The per-instance directory has to exist before a bind can use it, and docker's
@@ -165,7 +165,7 @@ account has the role, the controller's address and `aerie` (from the bundle the
 agent keeps under the toolchain store at `.bb/current`): the same
 environment a dashboard session gets, which is what makes proving the node
 by hand the same path: `sudo -iu builder`, then
-`bb-tty u:<uid>:claude:<project>` with `BB_TOKEN` from `aerie users token
+`bb-tty u:<uid>:claude:<project>` with `AERIE_TOKEN` from `aerie users token
 <project> <account>` on the controller. The projects share has to be mounted
 at `/workspace` for any of it to have a tree to work in: one more row in
 the node's mounts on the Nodes page (Storage).
@@ -560,7 +560,7 @@ Then what differs from Unraid's placeholder, each for a reason:
   machine the VM exists to keep away from them. Give the dev data a share of
   its own, which is what the template now defaults to
   (`/mnt/user/builderbot/devdata`), or skip `/devdata` entirely until
-  something needs it: a compose that never mentions `${BB_DEV_DATA}` does not
+  something needs it: a compose that never mentions `${AERIE_DEV_DATA}` does not
   care.
 
   `ro` instead of `rw` on the spaces share is worth knowing about: the

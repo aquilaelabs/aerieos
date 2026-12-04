@@ -161,7 +161,7 @@ def conf():
     # Another layout file only for somebody who is not root, which is `plan`
     # run by the suite: `enter` is root through sudo, which resets the
     # environment, and root reads the machine's own file whatever it says.
-    path = os.environ.get("BB_SESSION_CONF", CONF) if os.geteuid() != 0 else CONF
+    path = os.environ.get("AERIE_SESSION_CONF", CONF) if os.geteuid() != 0 else CONF
     said = set()
     try:
         st = os.stat(path)
@@ -267,7 +267,7 @@ def _top():
     somebody who is not root, which is `plan` run by the suite against a
     stand-in for a machine's top."""
     if os.geteuid() != 0:
-        return os.environ.get("BB_SESSION_ROOT", "").rstrip("/")
+        return os.environ.get("AERIE_SESSION_ROOT", "").rstrip("/")
     return ""
 
 
@@ -276,7 +276,7 @@ def _mounts():
     table writes a space, a tab, a newline and a backslash as octal."""
     path = "/proc/self/mountinfo"
     if os.geteuid() != 0:
-        path = os.environ.get("BB_SESSION_MOUNTS", path)
+        path = os.environ.get("AERIE_SESSION_MOUNTS", path)
     out = []
     try:
         with open(path) as f:
@@ -327,9 +327,9 @@ def wall_conf():
     "" when this machine carries no controller, or a Refused when it does and
     the file is missing or not root's alone. Another file only for somebody
     who is not root, which is the suite."""
-    path = os.environ.get("BB_SESSION_WALL", WALL) if os.geteuid() != 0 else WALL
-    marks = os.environ.get("BB_SESSION_MARKS", "").split(":") if os.geteuid() != 0 \
-        and os.environ.get("BB_SESSION_MARKS") is not None else CONTROLLER_MARKS
+    path = os.environ.get("AERIE_SESSION_WALL", WALL) if os.geteuid() != 0 else WALL
+    marks = os.environ.get("AERIE_SESSION_MARKS", "").split(":") if os.geteuid() != 0 \
+        and os.environ.get("AERIE_SESSION_MARKS") is not None else CONTROLLER_MARKS
     try:
         st = os.stat(path)
     except OSError:
@@ -2245,7 +2245,7 @@ def tty(c, argv, ro=False):
         # nothing of it runs as the session account.
         env.update(HOME=sa.pw_dir, USER=sa.pw_name, LOGNAME=sa.pw_name)
         if ro:
-            env["BB_TTY_RO"] = "1"
+            env["AERIE_TTY_RO"] = "1"
         os.initgroups(sa.pw_name, sa.pw_gid)
         os.setgid(sa.pw_gid)
         os.setuid(sa.pw_uid)
@@ -2257,9 +2257,9 @@ def tty(c, argv, ro=False):
     # user's login shell is nologin, which ran nothing.
     # What it may enter from here on, kept where only root writes (enter holds it).
     grant_keep(account, got)
-    env.update(HOME=home, USER=pw.pw_name, LOGNAME=pw.pw_name, SHELL="/bin/bash", BB_TTY_GRANT=json.dumps(got))
+    env.update(HOME=home, USER=pw.pw_name, LOGNAME=pw.pw_name, SHELL="/bin/bash", AERIE_TTY_GRANT=json.dumps(got))
     if ro:
-        env["BB_TTY_RO"] = "1"
+        env["AERIE_TTY_RO"] = "1"
     # Not no_new_privs: the session it starts goes through sudo to `enter`.
     os.initgroups(pw.pw_name, pw.pw_gid)
     os.setgid(pw.pw_gid)

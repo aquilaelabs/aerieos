@@ -130,7 +130,7 @@ def hold_for_vms(addrs, sys_root="/sys", path=None):
     """Hold these PCI addresses for VMs from the next boot: (held, [why each
     left out]). One the host needs (its LAN card, a disk it has mounted) or
     that is not on this machine is left out and said."""
-    path = path or os.environ.get("BB_VFIO_RULES", VFIO_RULES)
+    path = path or os.environ.get("AERIE_VFIO_RULES", VFIO_RULES)
     have = {d["addr"]: d for d in host_hw(sys_root)["pci"]}
     held, said = [], []
     for a in sorted({str(x).lower() for x in addrs or []}):

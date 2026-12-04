@@ -119,14 +119,14 @@ class Asker(unittest.TestCase):
     named on the record beside `by`, for display."""
 
     def test_a_session_s_record_names_its_agent(self):
-        with unittest.mock.patch.dict(os.environ, {"BB_AGENT": "codex"}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_AGENT": "codex"}):
             self.assertEqual(agents.asker("claude"), {"agent": "codex"})
             self.assertEqual(agents.asker("you"), {})
 
     def test_no_agent_or_an_unknown_one_adds_nothing(self):
-        with unittest.mock.patch.dict(os.environ, {"BB_AGENT": "nonsense"}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_AGENT": "nonsense"}):
             self.assertEqual(agents.asker("claude"), {})
-        env = {k: v for k, v in os.environ.items() if k != "BB_AGENT"}
+        env = {k: v for k, v in os.environ.items() if k != "AERIE_AGENT"}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(agents.asker("claude"), {})
 
@@ -137,7 +137,7 @@ class Asker(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.addCleanup(__import__("shutil").rmtree, d, True)
         pending.configure(write_json=statefile.write_json, state=d)
-        with unittest.mock.patch.dict(os.environ, {"BB_AGENT": "copilot"}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_AGENT": "copilot"}):
             r = pending.hold("alpha", "roadmap", "add", {}, "an item", number=3)
         self.assertEqual((r["held"]["by"], r["held"]["agent"]), ("claude", "copilot"))
         self.assertIn("Agents may: Add to roadmap", pending.refusal("roadmap"))
@@ -328,7 +328,7 @@ class OtherTranscripts(unittest.TestCase):
         os.makedirs(self.home, exist_ok=True)
         os.symlink(self.home, os.path.join(home, ".claude", "projects"))
         tree = f"{self.ws}/.worktrees/alpha/u_0000aaaa-grok"
-        with unittest.mock.patch.dict(os.environ, {"BB_TREE": tree, "HOME": home}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_TREE": tree, "HOME": home}):
             h.keep("grok", {"sessionId": "0199bbbb-0000-7000-8000-000000000001"})
         rows = [(r["id"], r["agent"]) for r in self.t.mine("u_0000aaaa", ["alpha"])]
         self.assertEqual(rows, [("0199bbbb-0000-7000-8000-000000000001", "grok")])
@@ -348,7 +348,7 @@ class OtherTranscripts(unittest.TestCase):
         os.makedirs(self.home, exist_ok=True)
         os.symlink(self.home, os.path.join(home, ".claude", "projects"))
         tree = f"{self.ws}/.worktrees/alpha/u_0000aaaa-codex"
-        with unittest.mock.patch.dict(os.environ, {"BB_TREE": tree, "HOME": home}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_TREE": tree, "HOME": home}):
             h.keep("codex", {"transcript_path": src})
         rows = [(r["id"], r["agent"]) for r in self.t.mine("u_0000aaaa", ["alpha"])]
         self.assertEqual(rows, [("0199aaaa-bbbb-cccc-dddd-eeeeffff0001", "codex")])

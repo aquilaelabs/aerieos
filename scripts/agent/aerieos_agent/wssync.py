@@ -61,7 +61,7 @@ MOUNTED = ("something is mounted at /workspace, where this node's synced copy go
            "unmount it on the machine")
 
 
-_IMAGE_TOOL = os.environ.get("BB_OS_POOL") or "/usr/lib/aerieos-os/system-pool"
+_IMAGE_TOOL = os.environ.get("AERIE_OS_POOL") or "/usr/lib/aerieos-os/system-pool"
 
 
 def foreign_mount(path, mounts="/proc/self/mounts"):

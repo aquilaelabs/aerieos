@@ -54,7 +54,7 @@ and the gate's suites there as a job, the tree snapshotted and the lines
 streamed back. Its discipline is the house rule
 `tests`. `surface.mjs` holds the page's top-level names; a new one is
 added there. `lib.mjs` is the pattern a suite follows (real touch over
-CDP, dialogs recorded, console errors collected). `BB_TEST_TIMING=1`
+CDP, dialogs recorded, console errors collected). `AERIE_TEST_TIMING=1`
 prefixes each result with its seconds, which `aerie tests ingest` keeps on
 the Tests tab. The `dashboard tests` workflow is separate from `lint` so a
 timing-bound red run does not take the linters' verdict with it; `aerie
@@ -111,7 +111,7 @@ across compose, `.env.example`, the Unraid template and the reference,
 `docs/api.md` against the routes, `docs/layout.md` against `git ls-files`,
 the agent's version against its file, and the instruction channels (this
 file, the briefing, the shipped rules). CI runs `aerie lint` itself, with
-nothing skipped (`BB_LINT_STRICT=1`), the unit tier and the root tier, on the pull
+nothing skipped (`AERIE_LINT_STRICT=1`), the unit tier and the root tier, on the pull
 request's merge ref and on a release's tag, where it and the browser suites
 pass before anything is published; `aerie ci-log` reads a run's output.
 

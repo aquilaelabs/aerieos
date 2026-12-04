@@ -248,7 +248,7 @@ def _reeled(project, answer):
     mp4 = WORKSPACE / project / res["path"]
     try:
         with tempfile.TemporaryDirectory() as t:
-            env = dict(os.environ, BB_CAPTURE_OUT=t, BB_CAPTURE_FFMPEG=shutil.which("ffmpeg") or "ffmpeg")
+            env = dict(os.environ, AERIE_CAPTURE_OUT=t, AERIE_CAPTURE_FFMPEG=shutil.which("ffmpeg") or "ffmpeg")
             subprocess.run([sys.executable, str(REEL), "--video", str(mp4), "--name", "r",
                             "--threshold", "0.0002"], env=env, capture_output=True, timeout=240, check=False)
             sheet = Path(t) / "r" / "sheet.png"

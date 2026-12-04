@@ -4,7 +4,7 @@ as a job, its log streamed here, and what --out names brought back into
 dist/.
 
 Arguments: the auth header, the project, the role (build or test), the node
-or "", the timeout in seconds, then the command. BB_RUN_OUTS is the output
+or "", the timeout in seconds, then the command. AERIE_RUN_OUTS is the output
 globs, one per line.
 """
 import os
@@ -16,8 +16,8 @@ from say import SAY, need
 
 
 auth, proj, role, node, timeout, *argv = sys.argv[1:]
-auth = auth or os.environ.get("BB_AUTH_HEADER", "")
-outs = [o for o in os.environ.get("BB_RUN_OUTS", "").split("\n") if o]
+auth = auth or os.environ.get("AERIE_AUTH_HEADER", "")
+outs = [o for o in os.environ.get("AERIE_RUN_OUTS", "").split("\n") if o]
 call = lambda path, body=None: bbapi.call(path, body, auth=auth)   # noqa: E731
 nid = node
 if node:
@@ -27,11 +27,11 @@ if node:
     if not hit:
         sys.exit(f"{SAY} ERROR: no node called {node}"
                  + (" that this session may use: a session sees only the nodes its space builds on"
-                    if os.environ.get("CLAUDECODE") or os.environ.get("BB_AGENT") else " (aerie nodes lists them)"))
+                    if os.environ.get("CLAUDECODE") or os.environ.get("AERIE_AGENT") else " (aerie nodes lists them)"))
     nid = hit[0]["id"]
 r = call("/api/v1/jobs", {"action": "run", "project": proj, "role": role, "node": nid,
                           "argv": argv, "outputs": outs, "timeout": int(timeout),
-                          "from": "session" if os.environ.get("CLAUDECODE") or os.environ.get("BB_AGENT") else "operator"})
+                          "from": "session" if os.environ.get("CLAUDECODE") or os.environ.get("AERIE_AGENT") else "operator"})
 need(r)
 names = {n["id"]: n["name"] for n in (call("/api/v1/nodes").get("nodes") or [])}
 # Its place on that node: one job at a time runs there, so a

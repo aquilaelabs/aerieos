@@ -3,7 +3,7 @@ bb): what went wrong, from a run's own log. Per file, its failed
 assertions by name and, when it printed no totals line, the fact that it
 died and the line it died on. Nothing here re-runs anything.
 
-BB_VERDICT_LOG is the run log's path.
+AERIE_VERDICT_LOG is the run log's path.
 """
 import os
 import re
@@ -12,7 +12,7 @@ import product
 from say import SAY
 
 try:
-    with open(os.environ["BB_VERDICT_LOG"], errors="replace") as f:
+    with open(os.environ["AERIE_VERDICT_LOG"], errors="replace") as f:
         lines = f.read().splitlines()
 except OSError as e:
     sys.exit(f"{SAY} ERROR: no run log to read: {e}")

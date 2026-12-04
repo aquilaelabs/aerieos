@@ -114,9 +114,9 @@ class Controller(unittest.TestCase):
         # the controller's own machine; there, a system job with the release
         # named only by its tag.
         from unittest import mock
-        with mock.patch.dict(os.environ, {"BB_INSTALL": ""}):
+        with mock.patch.dict(os.environ, {"AERIE_INSTALL": ""}):
             self.assertIn("installed bare metal", nodes.node_controller_update("user:test", self.nid).get("error", ""))
-        with mock.patch.dict(os.environ, {"BB_INSTALL": "bare-metal"}):
+        with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
             self.assertIn("own machine", nodes.node_controller_update("user:test", self.nid).get("error", ""))
             cfg = dict((nodes.node(self.nid) or {}).get("config") or {}, own=True)
             nodes._exec("UPDATE nodes SET config = ? WHERE id = ?", (json.dumps(cfg), self.nid))
@@ -188,7 +188,7 @@ class IommuOnAerieOS(unittest.TestCase):
             vendor = "intel" if "GenuineIntel" in f.read() else "amd"
         with open(PROVISIONER, encoding="utf-8") as f:
             src = f.read()
-        fn = re.search(r"^AERIEOS_SLOT=.*?^}\n", src, re.S | re.M).group(0)
+        fn = re.search(r"^AERIE_OS_SLOT=.*?^}\n", src, re.S | re.M).group(0)
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         slot = os.path.join(d, "slot")
@@ -197,7 +197,7 @@ class IommuOnAerieOS(unittest.TestCase):
         os.chmod(slot, 0o755)
         script = ("say(){ echo \"$*\"; }; warn(){ echo \"$*\" >&2; }; die(){ echo \"$*\" >&2; exit 1; }; have(){ command -v \"$1\" >/dev/null; }\n"
                   f"FEATURES_DIR={d}/features\n{fn}\nfeature_iommu \"$1\"\n")
-        env = os.environ | {"BB_AERIEOS_SLOT": slot}
+        env = os.environ | {"AERIE_OS_SLOT_TOOL": slot}
         r = subprocess.run(["bash", "-c", script, "x", "install"], capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("by aerieos", r.stdout)

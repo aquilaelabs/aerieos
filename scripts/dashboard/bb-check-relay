@@ -39,8 +39,14 @@ import signal
 import subprocess
 import sys
 
+# A variable set under a prefix AerieOS had before is taken over under
+# today's as the table's reader loads (lib/product.py), before anything
+# here reads one: a session started before still has only the earlier name.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import product  # noqa: E402, F401
+
 def tree():
-    return (os.environ.get("BB_TREE")
+    return (os.environ.get("AERIE_TREE")
             or os.path.join(os.environ.get("WORKSPACE", "/workspace"), sys.argv[1]))
 
 
@@ -139,7 +145,7 @@ def check_env(project):
     # and runs on the next one. A fresh world, never a kept one: what
     # a probe left in a kept fixture (a scheme, a layout) is not the change,
     # and a verdict measured it.
-    return {**os.environ, "BB_PROJECT": project, "BB_TEST_WAIT_LOCK": "0", "BB_TEST_FRESH": "1"}
+    return {**os.environ, "AERIE_PROJECT": project, "AERIE_TEST_WAIT_LOCK": "0", "AERIE_TEST_FRESH": "1"}
 
 
 def detached(project, cwd, bb, stamp):

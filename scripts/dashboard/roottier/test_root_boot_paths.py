@@ -29,9 +29,9 @@ class Boot(unittest.TestCase):
         self.run = self.w.folder("run")
 
     def boot(self, body):
-        env = dict(os.environ, BB_ACCOUNT=NAME, PUID=str(UID), PGID=str(GID), BB_DROP=DROP,
-                   BUILDER_HOME=self.home, DASHBOARD_STATE=self.state, WORKSPACE=self.ws, BB_RUN_DIR=self.run)
-        env.pop("BB_LOG_DIR", None)
+        env = dict(os.environ, AERIE_ACCOUNT=NAME, PUID=str(UID), PGID=str(GID), AERIE_DROP=DROP,
+                   BUILDER_HOME=self.home, DASHBOARD_STATE=self.state, WORKSPACE=self.ws, AERIE_RUN_DIR=self.run)
+        env.pop("AERIE_LOG_DIR", None)
         pre = f'set -uo pipefail\n. "{SCRIPTS}/lib/common.sh"\n. "{SCRIPTS}/lib/boot.sh"\n'
         r = subprocess.run(["bash", "-c", pre + body], capture_output=True, text=True, timeout=120, check=False, env=env)
         time.sleep(0.5)          # the log's own writer drains

@@ -66,7 +66,7 @@ for (const [name, id] of [['a node with nothing a page needs', bare.id], ['a nod
     for (const p of [...pages, ...[...pages].reverse()]){
       const got = await at(p);
       // Pictures of each page for a look by eye, where a folder is named for them.
-      if (process.env.BB_SHOT_DIR && n++ < pages.length) await page.screenshot({ path: `${process.env.BB_SHOT_DIR}/${id === bare.id ? 'bare' : 'waiting'}-${p.join('-')}-${process.env.DASHBOARD_TEST_ENGINE || 'chromium'}.png` });
+      if (process.env.AERIE_SHOT_DIR && n++ < pages.length) await page.screenshot({ path: `${process.env.AERIE_SHOT_DIR}/${id === bare.id ? 'bare' : 'waiting'}-${p.join('-')}-${process.env.DASHBOARD_TEST_ENGINE || 'chromium'}.png` });
       if (got.value !== id) moved.push(`${p.join('/')}: ${got.value}`);
       if (!got.said) silent.push(p.join('/'));
       tabsWith[p[0]] = got.tabs;

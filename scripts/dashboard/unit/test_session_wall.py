@@ -42,12 +42,12 @@ def wall_file(d, text):
 
 class TheFile(unittest.TestCase):
     def test_no_controller_no_wall(self):
-        with mock.patch.dict(os.environ, {"BB_SESSION_WALL": "/nonexistent/wall", "BB_SESSION_MARKS": "/nonexistent/x"}):
+        with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": "/nonexistent/wall", "AERIE_SESSION_MARKS": "/nonexistent/x"}):
             self.assertEqual(session.wall_conf(), "")
 
     def test_a_controller_without_a_wall_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
-            with mock.patch.dict(os.environ, {"BB_SESSION_WALL": f"{d}/none", "BB_SESSION_MARKS": d}):
+            with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": f"{d}/none", "AERIE_SESSION_MARKS": d}):
                 with self.assertRaises(session.Refused) as e:
                     session.wall_conf()
                 self.assertIn("no wall", str(e.exception))
@@ -57,7 +57,7 @@ class TheFile(unittest.TestCase):
             p = wall_file(d, "# a comment\nACCOUNT=builderbot\nJOBS_USER=bb\n"
                              "COVER=/var/lib/aerieos-controller:/etc/aerieos-controller/:/x/../y:rel\n"
                              "PORTS=7681,7682\n")
-            with mock.patch.dict(os.environ, {"BB_SESSION_WALL": p}):
+            with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": p}):
                 w = session.wall_conf()
         self.assertEqual(w["ACCOUNT"], "builderbot")
         self.assertEqual(w["JOBS_USER"], "bb")
@@ -67,7 +67,7 @@ class TheFile(unittest.TestCase):
     def test_one_naming_nothing_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
             p = wall_file(d, "ACCOUNT=builderbot\n")
-            with mock.patch.dict(os.environ, {"BB_SESSION_WALL": p}):
+            with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": p}):
                 with self.assertRaises(session.Refused):
                     session.wall_conf()
 
@@ -225,7 +225,7 @@ class TheView(unittest.TestCase):
         self.assertLess(steps.index(("hide", f"{self.d}/ctl")), steps.index(("detach", session.STAGE)))
 
     def test_no_wall_no_covers(self):
-        with mock.patch.dict(os.environ, {"BB_SESSION_WALL": "/nonexistent/wall", "BB_SESSION_MARKS": "/nonexistent/x"}):
+        with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": "/nonexistent/wall", "AERIE_SESSION_MARKS": "/nonexistent/x"}):
             steps = session.plan(self.c, self.a, None)
         self.assertFalse(any(s[-1].startswith(f"{self.d}/ctl") for s in steps))
 

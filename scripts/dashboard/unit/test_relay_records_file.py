@@ -48,10 +48,10 @@ class NodeSide(unittest.TestCase):
         self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
         Controller.seen = []
-        self.env = {**os.environ, "BB_CONTROLLER": f"http://127.0.0.1:{self.srv.server_port}",
-                    "BB_AUTH_HEADER": "Bearer x", "BB_RELAY_PROJECT": "alpha", "HOME": self.tmp,
+        self.env = {**os.environ, "AERIE_CONTROLLER": f"http://127.0.0.1:{self.srv.server_port}",
+                    "AERIE_AUTH_HEADER": "Bearer x", "AERIE_RELAY_PROJECT": "alpha", "HOME": self.tmp,
                     "WORKSPACE": self.tmp}
-        self.env.pop("BB_CONTROLLER_PIN", None)
+        self.env.pop("AERIE_CONTROLLER_PIN", None)
 
     def relay(self, *words):
         return subprocess.run([sys.executable, os.path.join(LIB, "relay.py"), "", *words], cwd=self.tmp,

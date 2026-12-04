@@ -15,13 +15,13 @@
 # or filed when none does, so the next session finds the sighting where it
 # looks and not only in this gate's scroll.
 flakes_to_bugs() {
-    local ff="${BB_REPO:-$PWD}/.bb-map/flakes.tsv" bl s b said commit
+    local ff="${AERIE_REPO:-$PWD}/.bb-map/flakes.tsv" bl s b said commit
     bl="$(mktemp)"
     bash "$0" bug list > "$bl" 2>/dev/null || { rm -f "$bl"; return 0; }
     commit="$(git rev-parse --short HEAD 2>/dev/null || true)"
     for s in "$@"; do
-        said="$(python3 "$BB_LIB/flakes.py" said --file "$ff" --commit "$commit" "$s" 2>/dev/null)" || continue
-        b="$(python3 "$BB_LIB/flakes.py" bug-for --bugs "$bl" "$s" 2>/dev/null || true)"
+        said="$(python3 "$AERIE_LIB/flakes.py" said --file "$ff" --commit "$commit" "$s" 2>/dev/null)" || continue
+        b="$(python3 "$AERIE_LIB/flakes.py" bug-for --bugs "$bl" "$s" 2>/dev/null || true)"
         if [ -n "$b" ]; then
             bash "$0" bug note "$b" "$said" > /dev/null 2>&1 && printf '  NOTE  %s flaked: noted on %s\n' "$s" "$b"
         else
@@ -99,7 +99,7 @@ cmd_tests_preflight() {
             scripts/dashboard/test/lib.mjs|scripts/dashboard/test/run.sh) all_dash=1; harness=1 ;;
             # Named outright (--files), there are no changed lines to place
             # it by, and server.py whole is every suite.
-            scripts/dashboard/server.py) [ -z "$named" ] && [ -f "${BB_REPO:-$PWD}/.bb-map/coverage.json" ] && mapped+=("$f") || { all_dash=1; whole=1; } ;;
+            scripts/dashboard/server.py) [ -z "$named" ] && [ -f "${AERIE_REPO:-$PWD}/.bb-map/coverage.json" ] && mapped+=("$f") || { all_dash=1; whole=1; } ;;
             scripts/dashboard/test/*.mjs) own+=("$(basename "$f" .mjs)") ;;
             # The unit tier runs every one of these first, whatever changed;
             # handed to the map, a changed one came back as a browser suite
@@ -116,7 +116,7 @@ cmd_tests_preflight() {
             # Files named with --files are asked of the map whole: coverage
             # picks suites by the lines a change touched, and a file named
             # outright may have none changed, which placed no suite at all.
-            if [ -z "$named" ] && [ -f "${BB_REPO:-$PWD}/.bb-map/coverage.json" ]; then
+            if [ -z "$named" ] && [ -f "${AERIE_REPO:-$PWD}/.bb-map/coverage.json" ]; then
                 by=coverage
                 while IFS= read -r f; do
                     [ -n "$f" ] && case " ${suites[*]:-} " in *" $f "*) ;; *) suites+=("$f") ;; esac
@@ -154,7 +154,7 @@ cmd_tests_preflight() {
                 # never reading them: it is planned by the planner's own files.
                 case "$named" in lab-*|_*|codemap) continue ;; esac
                 case " ${suites[*]:-} " in *" $named "*) ;; *) suites+=("$named") ;; esac
-            done < <(grep -lF -- "$(basename "$f")" "${BB_REPO:-$PWD}"/scripts/dashboard/test/*.mjs 2>/dev/null || true)
+            done < <(grep -lF -- "$(basename "$f")" "${AERIE_REPO:-$PWD}"/scripts/dashboard/test/*.mjs 2>/dev/null || true)
         done
         # A state migration, or what runs them, is the upgrade suite's: it
         # starts every release's /config snapshot on this build, and a new
@@ -174,7 +174,7 @@ cmd_tests_preflight() {
     if [ "${suites[*]:-}" != ALL ] && [ "${#suites[@]}" -gt 0 ]; then
         local kept=() s
         for s in "${suites[@]}"; do
-            [ -f "${BB_REPO:-$PWD}/scripts/dashboard/test/${s}.mjs" ] && kept+=("$s")
+            [ -f "${AERIE_REPO:-$PWD}/scripts/dashboard/test/${s}.mjs" ] && kept+=("$s")
         done
         suites=("${kept[@]}")
     fi
@@ -203,7 +203,7 @@ cmd_tests_preflight() {
     # commits paid the whole of uniform on top of one suite, 9 of them with
     # no style changed (30 Sep). Without a covered run, as before.
     checks=(lint voice)
-    local cov_ok=""; [ -f "${BB_REPO:-$PWD}/.bb-map/coverage.json" ] && cov_ok=1
+    local cov_ok=""; [ -f "${AERIE_REPO:-$PWD}/.bb-map/coverage.json" ] && cov_ok=1
     for f in "${files[@]}"; do
         case "$f" in
             scripts/dashboard/index.html|scripts/dashboard/*.css|scripts/dashboard/static/*|docs/design-language.md|scripts/dashboard/test/uniform*.mjs)
@@ -236,7 +236,7 @@ cmd_tests_preflight() {
     # file is one that loads or runs it (the provisioner's helper, a bb
     # library), and that tier runs first below. Said, so the plan shows what
     # stands in for a suite.
-    local unplaced=() units="${BB_REPO:-$PWD}/scripts/dashboard/unit" by_unit
+    local unplaced=() units="${AERIE_REPO:-$PWD}/scripts/dashboard/unit" by_unit
     if [ "${#suites[@]}" -eq 0 ]; then
         for f in "${files[@]}"; do
             case "$f" in
@@ -264,7 +264,7 @@ cmd_tests_preflight() {
     [ -z "$dry" ] || return 0
     # Not cmd_dashboard test, which execs the harness and would end this
     # verb before its checks: the harness is run as a child here.
-    local rc=0 here="${BB_REPO:-$PWD}/scripts/dashboard/test/run.sh"
+    local rc=0 here="${AERIE_REPO:-$PWD}/scripts/dashboard/test/run.sh"
     # What ran before the run's log is opened, kept to be written into it in
     # the shape aerie tests last reads (a gate that failed only here
     # read back as every suite passed).
@@ -276,7 +276,7 @@ cmd_tests_preflight() {
     # The unit tier first: seconds, and a failure there is a failure of the
     # rule itself, so it is said before any browser suite starts. A red unit
     # still lets the suites run, so one gate says everything that is wrong.
-    local unit="${BB_REPO:-$PWD}/scripts/dashboard/unit"
+    local unit="${AERIE_REPO:-$PWD}/scripts/dashboard/unit"
     if [ -d "$unit" ]; then
         # Across the cores, as aerie tests unit runs it (unitpar.py): one
         # process a core, each module dealt by the seconds it last took. In
@@ -284,8 +284,8 @@ cmd_tests_preflight() {
         # while it runs.
         printf '== unit: scripts/dashboard/unit, across the cores\n'
         local unit_out; unit_out="$(mktemp)"
-        if python3 "$BB_LIB/unitpar.py" "$unit" "${BB_REPO:-$PWD}/.bb-map/unit-times.tsv" \
-                "${BB_TEST_WORKERS:-$(nproc 2>/dev/null || echo 1)}" 2>&1 | tee "$unit_out"; then
+        if python3 "$AERIE_LIB/unitpar.py" "$unit" "${AERIE_REPO:-$PWD}/.bb-map/unit-times.tsv" \
+                "${AERIE_TEST_WORKERS:-$(nproc 2>/dev/null || echo 1)}" 2>&1 | tee "$unit_out"; then
             printf '  PASS  unit (exit 0)\n'
             before_log+=("[$PRODUCT_SAY] == unit ==" "1 passed, 0 failed")
         else
@@ -300,11 +300,11 @@ cmd_tests_preflight() {
     [ -x "$here" ] || here=/opt/aerieos/scripts/dashboard/test/run.sh
     # A gate's verdict is on the change, never on a kept world: its server
     # is the keep's own copy and holds what probes left in it.
-    export BB_TEST_FRESH=1
+    export AERIE_TEST_FRESH=1
     # Kept whole in the same log aerie tests run writes, so aerie tests log prints
     # this run when it was the last: a flake named only in the terminal's
     # scroll was gone with the scroll.
-    local rl="${BB_REPO:-$PWD}/.bb-test-run.log"
+    local rl="${AERIE_REPO:-$PWD}/.bb-test-run.log"
     printf '[%s] preflight over %s, %s: %s\n' "$PRODUCT_SAY" "$base" "$(date '+%d %b %H:%M')" "${suites[*]:-nothing}" > "$rl" 2>/dev/null || rl=/dev/null
     [ "${#before_log[@]}" -eq 0 ] || printf '%s\n' "${before_log[@]}" >> "$rl" 2>/dev/null || true
     # As conditions, so set -e and pipefail read a failed suite as rc=1
@@ -319,8 +319,8 @@ cmd_tests_preflight() {
         # covered run the next preflight measures by is never older than
         # the last whole gate.
         if [ -n "$away" ]; then
-            if BB_COVERAGE=1 tests_away_run "$tproj" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
-        elif BB_COVERAGE=1 BB_TEST_WAIT_LOCK="${BB_TEST_WAIT_LOCK:-1200}" bash "$here" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
+            if AERIE_COVERAGE=1 tests_away_run "$tproj" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
+        elif AERIE_COVERAGE=1 AERIE_TEST_WAIT_LOCK="${AERIE_TEST_WAIT_LOCK:-1200}" bash "$here" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
         cmd_map coverage 2>&1 | head -1 | tee -a "$rl"
     elif [ "${#suites[@]}" -gt 0 ]; then
         # A run that holds the lock (the hand-back hook's own check) is
@@ -328,7 +328,7 @@ cmd_tests_preflight() {
         # having run nothing.
         if [ -n "$away" ]; then
             if tests_away_run "$tproj" "${suites[@]}" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
-        elif BB_TEST_WAIT_LOCK="${BB_TEST_WAIT_LOCK:-1200}" bash "$here" "${suites[@]}" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
+        elif AERIE_TEST_WAIT_LOCK="${AERIE_TEST_WAIT_LOCK:-1200}" bash "$here" "${suites[@]}" 2>&1 | tee -a "$rl"; then :; else rc=1; fi
     fi
     [ "${#unplaced[@]}" -eq 0 ] || rc=1
     # A flake in a suite this gate ran fails it.
@@ -337,7 +337,7 @@ cmd_tests_preflight() {
     # touches, so one of them flaking is the change's to settle before a
     # push, where a release's tag still counts it as passed.
     local flk="" flk_all=""
-    [ "$rl" = /dev/null ] || flk="$(python3 "$BB_LIB/flakes.py" of-log "$rl" 2>/dev/null || true)"
+    [ "$rl" = /dev/null ] || flk="$(python3 "$AERIE_LIB/flakes.py" of-log "$rl" 2>/dev/null || true)"
     flk_all="$flk"
     if [ -n "$flk" ] && [ -n "$harness_only" ]; then
         local fk="" fo="" x

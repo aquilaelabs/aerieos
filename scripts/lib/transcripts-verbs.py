@@ -14,8 +14,8 @@ audit`: the same conversations counted against the rules that refuse
 commands. `label ID WORDS`, `note ID WORDS`, `keep ID` and `unkeep
 ID` say something of one of the account's own: the name and the note
 its person reads it by, and whether a copy of it is kept past its agent's
-own cleanup. BB_PROJECT is the project. The auth header is bbapi's own
-(BB_AUTH_HEADER, from aerie).
+own cleanup. AERIE_PROJECT is the project. The auth header is bbapi's own
+(AERIE_AUTH_HEADER, from aerie).
 """
 import os
 import sys
@@ -27,7 +27,7 @@ from say import die
 
 argv = sys.argv[1:]
 verb = argv[0] if argv else "list"
-proj = os.environ["BB_PROJECT"]
+proj = os.environ["AERIE_PROJECT"]
 
 
 # How much of a long conversation `show` prints, from its end, without --all.
@@ -155,7 +155,7 @@ if verb == "fetch":
     try:
         c, base = bbapi._conn(600)
         c.request("GET", f"{base}/api/transcript?{q}", None,
-                  {"Authorization": os.environ.get("BB_AUTH_HEADER", ""), "X-Session-Api": str(bbapi.CLI_API)})
+                  {"Authorization": os.environ.get("AERIE_AUTH_HEADER", ""), "X-Session-Api": str(bbapi.CLI_API)})
         r = c.getresponse()
         if r.status != 200 or r.getheader("Content-Type", "").startswith("application/json"):
             import json

@@ -1006,7 +1006,7 @@ function rnDrawForms(){
         formField("rnBuildCmd", "Build command", `<input id="rnBuildCmd" autocomplete="off" spellcheck="false" placeholder="e.g. ./gradlew assembleDebug">`,
           {help: "what aerie build runs, from the tree's root on the node", wide: true}),
         formField("rnTestCmd", "Test command", `<input id="rnTestCmd" autocomplete="off" spellcheck="false" placeholder="e.g. ./gradlew test">`,
-          {help: "what aerie test runs, from the tree's root on the node; a test run finds BB_TEST_WORKERS in its environment: how many workers this node lets it use", wide: true}),
+          {help: "what aerie test runs, from the tree's root on the node; a test run finds AERIE_TEST_WORKERS in its environment: how many workers this node lets it use", wide: true}),
         formField("rnOutputs", "Outputs", `<input id="rnOutputs" autocomplete="off" spellcheck="false" placeholder="app/build/outputs/apk/**/*.apk">`,
           {help: "globs from the tree's root: the files a build leaves that match them land in dist/", wide: true}),
         formField("rnTests", "Tests run", `<select id="rnTests"></select>`,

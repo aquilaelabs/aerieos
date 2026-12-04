@@ -556,15 +556,15 @@ class Job(threading.Thread):
         # rather than here: one implementation of "where does this account
         # live on this machine", and it is that one.
         env["BUILDER_HOME"] = base or env.get("HOME", "")
-        env["BB_ACCOUNT_UID"] = str(spec.get("uid") or "")
+        env["AERIE_ACCOUNT_UID"] = str(spec.get("uid") or "")
         # What the flow reports with, and where: the token the controller
         # minted for this sign-in, the controller's address, and the node
         # shape bb's own checks look for.
         if spec.get("token"):
-            env["BB_TOKEN"] = str(spec["token"])
-        env.setdefault("BB_CONTROLLER", str(self.agent.state.get("controller") or ""))
+            env["AERIE_TOKEN"] = str(spec["token"])
+        env.setdefault("AERIE_CONTROLLER", str(self.agent.state.get("controller") or ""))
         names.hand(env, "ROLE", "node", unless_set=True)
-        env.setdefault("BB_NODE", str(self.agent.state.get("name") or ""))
+        env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
         argv = ["bash", os.path.join(into, "scripts", "aerie"), "login", "--flow"] + (["--agent", agent] if agent else [])
         # Where sign-ins are sealed, the folder its opened copy lives
         # in is there before the login writes through the home's link to it;
@@ -578,7 +578,7 @@ class Job(threading.Thread):
         try:
             self.proc = subprocess.Popen(
                 argv, stdin=slave, stdout=slave, stderr=slave,
-                cwd="/tmp", env=env, start_new_session=True, close_fds=True, **who)
+                cwd="/tmp", env=names.mirror(env), start_new_session=True, close_fds=True, **who)
         except (OSError, ValueError) as e:
             os.close(master), os.close(slave)
             self.say(f"could not start the sign-in: {e}\n")
@@ -664,13 +664,13 @@ class Job(threading.Thread):
         # agent is not root and as_user changed nothing.
         env.setdefault("HOME", os.path.expanduser("~"))
         env["BUILDER_HOME"] = base or env["HOME"]
-        env["BB_ACCOUNT_UID"] = uid
+        env["AERIE_ACCOUNT_UID"] = uid
         names.hand(env, "ROLE", "node", unless_set=True)
-        env.setdefault("BB_NODE", str(self.agent.state.get("name") or ""))
+        env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
         self.say(f"signing out of {agent or 'Claude'} on this machine\n")
         try:
             p = subprocess.run(["bash", os.path.join(into, "scripts", "aerie"), "login", "--out"] + (["--agent", agent] if agent else []),
-                               env=env, cwd="/tmp", capture_output=True, text=True,
+                               env=names.mirror(env), cwd="/tmp", capture_output=True, text=True,
                                timeout=int(spec.get("timeout") or 120), check=False, **who)
         except (OSError, subprocess.SubprocessError) as e:
             self.say(f"the sign-out did not run: {e}\n")
@@ -733,7 +733,7 @@ class Job(threading.Thread):
             project = re.sub(r"[^A-Za-z0-9._-]", "_", str(spec.get("project") or "project"))
             cwd = os.path.join(stores.get("data") or "/tmp", "emu", project)
             self.agent.own_dir(cwd, who)
-            env["BB_PROJECT"] = str(spec.get("project") or "")
+            env["AERIE_PROJECT"] = str(spec.get("project") or "")
         if not argv:
             self.say("refused: empty argv\n")
             return "failed", 64
@@ -814,7 +814,7 @@ class Job(threading.Thread):
         # ...and the kernel's to take before the sessions here.
         argv = oom_first(argv)
         try:
-            p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE,
+            p = subprocess.Popen(argv, cwd=cwd, env=names.mirror(env), stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, start_new_session=True,
                                  **who)
         except OSError as e:

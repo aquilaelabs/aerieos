@@ -226,7 +226,7 @@ class ClaimFromAShell(unittest.TestCase):
         import subprocess
         here = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as d:
-            env = dict(os.environ, DASHBOARD_STATE=d, BB_USERS_PW="longenough1")
+            env = dict(os.environ, DASHBOARD_STATE=d, AERIE_USERS_PW="longenough1")
             r = subprocess.run([sys.executable, str(here.parent / "lib" / "users-verbs.py"), "claim", str(here / "users.py"), "owner1"],
                                env=env, capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)

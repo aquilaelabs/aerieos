@@ -27,8 +27,8 @@ SNAPS = os.path.join(DASH, "test", "upgrade")
 def sh(body, env=None, root=""):
     """bash with the installer sourced for its functions, under a scratch
     prefix; nothing is root, and nothing outside the prefix is written."""
-    pre = f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
-    e = {**os.environ, "BB_INSTALL_ROOT": root, "NO_FETCH": "1", **(env or {})}
+    pre = f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
+    e = {**os.environ, "AERIE_INSTALL_ROOT": root, "NO_FETCH": "1", **(env or {})}
     return subprocess.run(["bash", "-c", pre + body], capture_output=True, text=True, timeout=120,
                           check=False, env=e)
 
@@ -101,8 +101,8 @@ class LaidOutAsTheImage(unittest.TestCase):
         for f in ("nodes/install-controller.sh", "config/controller.env", "Dockerfile"):
             self.assertTrue(os.path.isfile(os.path.join(rel, f)), f)
         env = open(os.path.join(rel, "build.env"), encoding="utf-8").read()
-        self.assertIn("BB_VERSION=1.2.3\n", env)
-        self.assertIn("BB_IMAGE_REV=abc123\n", env)
+        self.assertIn("AERIE_VERSION=1.2.3\n", env)
+        self.assertIn("AERIE_IMAGE_REV=abc123\n", env)
         self.assertFalse(os.path.exists(rel + ".partial"))
         # ...with the scripts' bytecode made here, as the image makes it,
         # and not copied from the tree's (cp -a keeps its old time).
@@ -167,10 +167,10 @@ class LaidOutAsTheImage(unittest.TestCase):
 
         def says(cur, ver, stamp=""):
             with open(env, "w") as f:
-                f.write(f"BB_VERSION={cur}\n{stamp}")
+                f.write(f"AERIE_VERSION={cur}\n{stamp}")
             return sh(f'stamp_cannot_say "{cur}" "{ver}"', root=self.root).returncode == 0
 
-        # Laid out by an installer that read VERSION alone: no BB_STAMP line.
+        # Laid out by an installer that read VERSION alone: no AERIE_STAMP line.
         self.assertTrue(says("0.9.0", "0.9.0-dev.6700"))
         # The same number from another commit is still not laid out over itself,
         self.assertFalse(says("0.9.0", "0.9.0"))
@@ -180,11 +180,11 @@ class LaidOutAsTheImage(unittest.TestCase):
         # a stamp that names its build is believed,
         self.assertFalse(says("0.9.0-dev.6665", "0.9.0-dev.6700"))
         # and so is one this installer wrote: 0.9.0 itself never moves back to its dev builds.
-        self.assertFalse(says("0.9.0", "0.9.0-dev.6700", "BB_STAMP=2\n"))
+        self.assertFalse(says("0.9.0", "0.9.0-dev.6700", "AERIE_STAMP=2\n"))
 
     def test_the_stamp_written_here_says_its_format(self):
         src = open(INSTALLER, encoding="utf-8").read()
-        self.assertIn("printf 'BB_STAMP=2\\n'", src)
+        self.assertIn("printf 'AERIE_STAMP=2\\n'", src)
         self.assertIn('if stamp_cannot_say "$cur" "$ver"; then', src)
 
     def test_novnc_is_laid_out_from_the_file_the_trees_table_pins(self):
@@ -229,7 +229,7 @@ class TheEnvironment(unittest.TestCase):
     # apt's, the container's ids, and the docker-exec wrappers' folder.
     CONTAINER_ALONE = {"DEBIAN_FRONTEND", "PUID", "PGID"}
     # Written per release into build.env, as the image stamps them.
-    STAMPED = {"BB_IMAGE_REV", "BB_IMAGE_BUILT", "BB_VERSION"}
+    STAMPED = {"AERIE_IMAGE_REV", "AERIE_IMAGE_BUILT", "AERIE_VERSION"}
 
     def test_every_env_the_image_sets_is_set_here(self):
         names = set(re.findall(r"(?:^ENV |^\s+)([A-Z_][A-Z0-9_]*)=", dockerfile(), re.M))
@@ -243,11 +243,11 @@ class TheEnvironment(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "controller.env")
             with open(p, "w") as f:
-                f.write('DASHBOARD_STATE=/x/config\nDASHBOARD_PORT=7700\nBANNER_TEXT="Back at six"\nBB_INSTALL=bare-metal\n')
+                f.write('DASHBOARD_STATE=/x/config\nDASHBOARD_PORT=7700\nBANNER_TEXT="Back at six"\nAERIE_INSTALL=bare-metal\n')
             r = subprocess.run(["bash", "-c", f'. "{ROOT}/scripts/lib/host-env.sh"; '
-                                'echo "$DASHBOARD_STATE|$DASHBOARD_PORT|$BANNER_TEXT|$BB_INSTALL|$WORKSPACE|$PATH"'],
+                                'echo "$DASHBOARD_STATE|$DASHBOARD_PORT|$BANNER_TEXT|$AERIE_INSTALL|$WORKSPACE|$PATH"'],
                                capture_output=True, text=True, timeout=30, check=False,
-                               env={"BB_CONTROLLER_ENV": p, "PATH": "/usr/bin:/bin"})
+                               env={"AERIE_CONTROLLER_ENV": p, "PATH": "/usr/bin:/bin"})
             state, port, banner, kind, ws, path = r.stdout.strip().split("|")
             self.assertEqual((state, port, banner, kind, ws),
                              ("/x/config", "7700", "Back at six", "bare-metal", "/srv/aerieos/projects"))
@@ -298,7 +298,7 @@ class TheWall(unittest.TestCase):
                 f.write(f"DASHBOARD_STATE={d}/var/lib/aerieos-controller/config\n"
                         f"BUILDER_HOME={d}/var/lib/aerieos-controller/home\n"
                         "SDK_ROOT=/mnt/sdk/\nWORKSPACE=/srv/aerieos/projects\n"
-                        f"BB_SECRETS_DIR={d}/etc/aerieos-controller/secrets\n"
+                        f"AERIE_SECRETS_DIR={d}/etc/aerieos-controller/secrets\n"
                         "SSH_AUTH_SOCK=/run/aerieos-controller/ssh-agent.sock\n")
             r = sh('JOBS_USER=bb; echo old > "$WALL_NFT"; wall_write; cat "$WALL_FILE"; [ -e "$WALL_NFT" ] || echo "no nft"', root=d)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -370,12 +370,12 @@ class TheMachinesAddress(unittest.TestCase):
 
     def test_the_first_boot_asks_again_inside_its_unit(self):
         body = ('n=0; own_node() { n=$((n + 1)); echo "try $n"; [ "$n" -ge 3 ]; }; wait_up() { return 0; }; wall_write() { :; }; '
-                'load_core() { :; }; id() { echo 0; }; ENV_FILE="$BB_INSTALL_ROOT/env"; : > "$ENV_FILE"; cmd_firstboot')
-        r = self.run_sh(body, BB_FIRSTBOOT_WAIT="0", BB_FIRSTBOOT_TRIES="5")
+                'load_core() { :; }; id() { echo 0; }; ENV_FILE="$AERIE_INSTALL_ROOT/env"; : > "$ENV_FILE"; cmd_firstboot')
+        r = self.run_sh(body, AERIE_FIRSTBOOT_WAIT="0", AERIE_FIRSTBOOT_TRIES="5")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual([ln for ln in r.stdout.splitlines() if ln.startswith("try ")], ["try 1", "try 2", "try 3"])
         self.assertIn("this machine is its controller's node", r.stdout)
-        r = self.run_sh(body, BB_FIRSTBOOT_WAIT="0", BB_FIRSTBOOT_TRIES="2")
+        r = self.run_sh(body, AERIE_FIRSTBOOT_WAIT="0", AERIE_FIRSTBOOT_TRIES="2")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("in 2 tries", r.stderr)
         self.assertIn("runs again at the next boot", r.stderr)
@@ -387,9 +387,9 @@ class TheMachinesAddress(unittest.TestCase):
         os.makedirs(prov, exist_ok=True)
         with open(os.path.join(prov, "provision-linux.sh"), "w") as f:
             f.write(f'echo "provisioned $*" >> "{self.root}/asked"\n')
-        return self.run_sh('load_core() { :; }; svc_restart() { echo "restarted $1" >> "$BB_INSTALL_ROOT/asked"; }; '
+        return self.run_sh('load_core() { :; }; svc_restart() { echo "restarted $1" >> "$AERIE_INSTALL_ROOT/asked"; }; '
                            'mkdir -p "$(dirname "$OWN_MARK")"; [ -z "${MARK:-}" ] || echo "$MARK" > "$OWN_MARK"; '
-                           'cmd_own_follow; echo "rc=$? mark=$(cat "$OWN_MARK" 2>/dev/null)"', BB_AGENT_BIN=agent, **self.env)
+                           'cmd_own_follow; echo "rc=$? mark=$(cat "$OWN_MARK" 2>/dev/null)"', AERIE_AGENT_BIN=agent, **self.env)
 
     env = {}
 
@@ -621,7 +621,7 @@ case " $* " in *" --bundle "*) exit {0 if gh_ok else 1};; *) exit 1;; esac
         with open(os.path.join(d, "release-signers"), "w") as f:
             f.write("# no key\n")
         r = sh(f'fetch_tree {tag}', env={"PATH": bin_ + ":" + os.environ["PATH"],
-                                         "BB_RELEASE_SIGNERS": os.path.join(d, "release-signers")}, root=d)
+                                         "AERIE_RELEASE_SIGNERS": os.path.join(d, "release-signers")}, root=d)
         log = open(os.path.join(d, "gh.log")).read() if os.path.exists(os.path.join(d, "gh.log")) else ""
         return r, log
 

@@ -4,16 +4,16 @@ bb used to carry four copies of the same twelve lines: build a Request to
 http://127.0.0.1:<port>, send the auth header, decode the answer or the
 error. Each assumed the dashboard was on the loopback, which was true for as
 long as bb only ran on the controller. Since roadmap #24 a session runs ON A
-NODE, where the controller is at BB_CONTROLLER over the LAN and possibly
+NODE, where the controller is at AERIE_CONTROLLER over the LAN and possibly
 https with a self-signed certificate, and then the four copies would each
 have needed the same three changes.
 
 So this is where those changes live:
 
-  * the URL is BB_CONTROLLER when set (the agent exports it into every
+  * the URL is AERIE_CONTROLLER when set (the agent exports it into every
     session it starts), the loopback otherwise;
   * https is verified by PIN, not by CA, exactly as the node agent verifies
-    it: BB_CONTROLLER_PIN is the pin the node holds, the controller's key
+    it: AERIE_CONTROLLER_PIN is the pin the node holds, the controller's key
     (KEY_PIN's form, which any certificate over that key passes) or the
     certificate digest the node learned at enrollment, and a different one
     is refused. No pin and https is allowed and unverified, which is the
@@ -22,7 +22,7 @@ So this is where those changes live:
     (Bearer) or a name:password for the command (Basic).
 
 Standard library only, like everything else bb runs, and loaded by path from
-the lib directory beside bb (BB_LIB) so the checkout's copy runs with the
+the lib directory beside bb (AERIE_LIB) so the checkout's copy runs with the
 checkout's bb.
 """
 import base64
@@ -53,7 +53,7 @@ def keep_token(tok):
     """A renewed session token, written where bb_token_now reads: the same
     per-project file bb-tty writes when a tab is opened, so a session in use
     never runs out (users.renewal). The project comes from the token itself
-    rather than the environment, because bb runs with BB_PROJECT set and a
+    rather than the environment, because bb runs with AERIE_PROJECT set and a
     hook may not. Best effort: a token that could not be kept is a token
     that expires on schedule, which is what happened before. Returns "" when
     it was kept and why not otherwise, so `aerie token keep` (the agent's idle
@@ -127,7 +127,7 @@ def key_pin_of(der):
 
 
 def url():
-    return (os.environ.get("BB_CONTROLLER")
+    return (os.environ.get("AERIE_CONTROLLER")
             or f"http://127.0.0.1:{os.environ.get('DASHBOARD_PORT', '7680')}").rstrip("/")
 
 
@@ -156,12 +156,12 @@ def _conn(timeout):
     except ValueError:
         port = 0
     if not u.hostname or not port or u.scheme not in ("http", "https"):
-        raise OSError(f"BB_CONTROLLER {url()!r} is not an address: it wants "
+        raise OSError(f"AERIE_CONTROLLER {url()!r} is not an address: it wants "
                       "http://HOST:PORT or https://HOST:PORT")
     if u.scheme != "https":
         return http.client.HTTPConnection(u.hostname, port, timeout=timeout), u.path.rstrip("/")
     ctx = ssl.create_default_context()
-    pin = os.environ.get("BB_CONTROLLER_PIN", "")
+    pin = os.environ.get("AERIE_CONTROLLER_PIN", "")
     if pin in ("", "ca"):
         # A node enrolled by a public hostname (--reach public): the name's
         # own certificate by the system's CAs, as the agent's client checks
@@ -208,7 +208,7 @@ def call(path, body=None, auth="", method="", timeout=30):
 # it is restarting after an update most of the time, which takes under a
 # minute, and a session that failed there treated the update as a real
 # failure and changed course. Ninety seconds by default; a hook, which runs
-# under a timeout of its own, sets BB_CONTROLLER_WAIT=0.
+# under a timeout of its own, sets AERIE_CONTROLLER_WAIT=0.
 WAIT_STEPS = (2, 3, 5, 5, 10, 10, 15, 15, 15, 15)
 # A connection that reached no server, beside a refused one: worth asking again.
 UNREACHED = frozenset({errno.EHOSTUNREACH, errno.ENETUNREACH})
@@ -218,7 +218,7 @@ def _gate_down():
     """Tell the session's gate (bb-gate, the PreToolUse hook) at once that the
     controller did not answer, so the next tool call is held rather than let
     through by the twenty seconds a fine check is trusted for."""
-    project = os.environ.get("BB_PROJECT", "")
+    project = os.environ.get("AERIE_PROJECT", "")
     if not project or "/" in project:
         return
     sf = scopedir.scope_dir(project, "gate")
@@ -244,12 +244,12 @@ def request(path, body=None, auth="", method="", timeout=30):
     again cannot do anything twice. So is a GET the server
     hung up on before answering; a POST it may have read is not sent again."""
     try:
-        budget = max(0, int(os.environ.get("BB_CONTROLLER_WAIT", "90")))
+        budget = max(0, int(os.environ.get("AERIE_CONTROLLER_WAIT", "90")))
     except ValueError:
         budget = 90
     waited, said = 0, False
     # The steps, then the last one again until the budget is spent
-    # (they add up to 95s, and a longer BB_CONTROLLER_WAIT was cut there).
+    # (they add up to 95s, and a longer AERIE_CONTROLLER_WAIT was cut there).
     for step in itertools.chain(WAIT_STEPS, itertools.repeat(WAIT_STEPS[-1])):
         st, got, again = _request_once(path, body, auth, method, timeout)
         if not again:
@@ -300,7 +300,7 @@ def _agent_wait(path, body, auth, method, timeout, st, got):
 
 def _request_once(path, body, auth, method, timeout):
     """One attempt: (status, answer, worth asking again)."""
-    hdrs = {"Authorization": auth or os.environ.get("BB_AUTH_HEADER", ""), "X-Session-Api": str(CLI_API)}
+    hdrs = {"Authorization": auth or os.environ.get("AERIE_AUTH_HEADER", ""), "X-Session-Api": str(CLI_API)}
     data = None
     if body is not None:
         data = json.dumps(body).encode()

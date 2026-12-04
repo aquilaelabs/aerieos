@@ -13,21 +13,21 @@ set -euo pipefail
 # Where this script is, found once: each of the thirty places that asked ran
 # readlink and dirname for itself, five of them before any verb was read,
 # which was half of what every aerie call cost before it began.
-BB_SCRIPTS="$(readlink -f "$0")"
-BB_SCRIPTS="${BB_SCRIPTS%/*}"
+AERIE_SCRIPTS="$(readlink -f "$0")"
+AERIE_SCRIPTS="${AERIE_SCRIPTS%/*}"
 # shellcheck source=lib/common.sh
-. "$BB_SCRIPTS/lib/common.sh"
+. "$AERIE_SCRIPTS/lib/common.sh"
 # The toolchain manager (`aerie toolchains` and everything the Library and the Installed page drive) is a
 # third of this script's length and none of its subject, so it lives next door.
 # shellcheck source=lib/sdk.sh
-. "$BB_SCRIPTS/lib/sdk.sh"
+. "$AERIE_SCRIPTS/lib/sdk.sh"
 # shellcheck source=lib/preflight.sh
-. "$BB_SCRIPTS/lib/preflight.sh"
+. "$AERIE_SCRIPTS/lib/preflight.sh"
 # The API client the network verbs share (lib/bbapi.py) and the programs
 # behind them (lib/*-verbs.py, lib/report.py and the rest), run by path so
 # a checkout's bb runs with the checkout's library.
-BB_LIB="$BB_SCRIPTS/lib"
-export BB_LIB
+AERIE_LIB="$AERIE_SCRIPTS/lib"
+export AERIE_LIB
 
 # The reference's entries for one verb: each line that starts `bb VERB `,
 # with the indented lines that continue it. Fails when there are none.
@@ -91,7 +91,7 @@ EOF
                     line = line " " word
                 }
                 print line
-            }' "$BB_LIB/verb-audience"
+            }' "$AERIE_LIB/verb-audience"
     done
 }
 
@@ -197,7 +197,7 @@ aerie version follow [TAG] [--check]
                    what a published release owes, done: each repository of the
                    space that carries an executable .aerie/after-release runs
                    it in its own folder, given the tag and a checkout of it
-                   (AERIEOS_TAG, AERIEOS_TREE); --check says what is still
+                   (AERIE_RELEASE_TAG, AERIE_RELEASE_TREE); --check says what is still
                    owed. Runs here, never on the controller; it may rebuild
                    containers, so run it in the background
 aerie version --list  every version this repo carries: its own, and any component
@@ -381,10 +381,10 @@ aerie devapp rebuild [--why "..."]
                    the new-project dialog, reads deny (the default, refused with the
                    sentence that names it), ask (the reason goes to a person and the
                    command waits for Approve) or auto. Up, Down and a container of
-                   any other shape stay the operator's. The build sees BB_BUILD_REV,
-                   BB_BUILD_AT and BB_BUILD_VERSION, for a compose whose build.args
-                   interpolate them, BB_BUILD_TAG, the version as an image tag
-                   can carry it, and BB_DOCKER_GID, the node's docker group; its
+                   any other shape stay the operator's. The build sees AERIE_BUILD_REV,
+                   AERIE_BUILD_AT and AERIE_BUILD_VERSION, for a compose whose build.args
+                   interpolate them, AERIE_BUILD_TAG, the version as an image tag
+                   can carry it, and AERIE_DOCKER_GID, the node's docker group; its
                    other options are the compose file's own
 aerie devapp add [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE] [--why "..."]
                    send the space to Docker, as the Artifacts view's Send to Docker
@@ -480,7 +480,7 @@ aerie findings history   what the scanner stopped and started saying here
                       (-n N, --since 7d, --find TEXT, as the other logs)
 aerie findings sample [--remove]   write a clearly-fake report, so the Analysis
                       surfaces can be worked on where no scanner runs
-aerie token keep      store BB_TOKEN where this account's sessions on this
+aerie token keep      store AERIE_TOKEN where this account's sessions on this
                    machine read it; the agent runs it for an idle session
 aerie roadmap            this space's roadmap, an item a line with its steps still open: items
                    are R1, R2, ...; bugs are B1, B2; --full prints each with its details
@@ -568,18 +568,18 @@ aerie tests lab       the lab suites (test/lab-*.mjs) against real services rath
                    are read from: commit it with the work.
                    Two services are known. A Gitea: the `gitea` service of AerieOS's own dev
                    stack, under its compose file's `lab` profile, brought up from the Containers page
-                   like any space's stack (`BB_LAB_GITEA`, the local one by default), and
-                   a Forgejo beside it (`BB_LAB_FORGEJO`, port 3001), which the forge suite
+                   like any space's stack (`AERIE_LAB_GITEA`, the local one by default), and
+                   a Forgejo beside it (`AERIE_LAB_FORGEJO`, port 3001), which the forge suite
                    runs against a second time under its own catalog entry. A real node,
-                   through the controller it is enrolled on: `BB_LAB_CONTROLLER` (that dashboard's
-                   address), `BB_LAB_TOKEN` (`user:password` for an administrator there, the lab's
-                   own) and `BB_LAB_NODE` (the node by name or id). A job runs on that node, so name
+                   through the controller it is enrolled on: `AERIE_LAB_CONTROLLER` (that dashboard's
+                   address), `AERIE_LAB_TOKEN` (`user:password` for an administrator there, the lab's
+                   own) and `AERIE_LAB_NODE` (the node by name or id). A job runs on that node, so name
                    one you are willing to have that happen to. A VM host there as well
-                   (`BB_LAB_VMHOST`, with `BB_LAB_KEY` an ssh public key) walks every Linux
+                   (`AERIE_LAB_VMHOST`, with `AERIE_LAB_KEY` an ssh public key) walks every Linux
                    system Enroll node offers as a VM made a node, enrolled to Uninstall
                    (lab-systems, slow: each system takes its ten to twenty minutes);
-                   with `BB_LAB_SSH` (that key's private half, a path on the VM host) and
-                   `BB_LAB_REF` (a pushed ref) it installs a controller bare metal in a VM
+                   with `AERIE_LAB_SSH` (that key's private half, a path on the VM host) and
+                   `AERIE_LAB_REF` (a pushed ref) it installs a controller bare metal in a VM
                    and tries the wall around its own node (lab-baremetal)
 aerie tests projection  when a run should finish, from what the last one took (--secs for the number)
 aerie tests accept KEY "why"   the wait is the work: stop flagging it, saying why (--no undoes)
@@ -656,7 +656,7 @@ aerie tests           the test registry: where the suite's time goes, slowest fi
 aerie tests show KEY  one test: what it protects, what it exercises, its history
 aerie tests note KEY "..." [--how "..."]   what it protects, and what it really runs
 aerie tests describe --from FILE.json      fill many at once, in one write
-aerie tests ingest [LOG]  record a run's real durations (BB_TEST_TIMING=1 output)
+aerie tests ingest [LOG]  record a run's real durations (AERIE_TEST_TIMING=1 output)
 aerie tests drift     what the runner reported that this list does not, and back
 aerie tests flagged   the ones sitting on a round timeout rather than working
 aerie history         one search over the notebook's logs: roadmap, bugs, memory
@@ -893,7 +893,7 @@ aerie doctor          check everything that usually goes wrong
 aerie dashboard test [SUITE...] [--at REF] [--loaded] [--engine NAME]  browser-test the dashboard
                    from this checkout, isolated, each suite in every engine the store carries
                    (Chromium, Firefox, WebKit: aerie capture browsers), each engine a fresh world
-                   and its results named by it; --engine (again for more, or BB_TEST_ENGINES)
+                   and its results named by it; --engine (again for more, or AERIE_TEST_ENGINES)
                    narrows, and a suite that needs Chromium's own protocol says so at its head and
                    is said skipped in the others; --at runs a commit as it was (git archive, not
                    the working tree); --loaded runs one suite beside a whole run's load, the
@@ -1022,12 +1022,12 @@ cmd_status() {
     # and reads exactly like an answer.
     echo "== where =="
     if on_node; then
-        printf '  %-8s %s\n' machine "a node${BB_NODE:+, $BB_NODE}"
+        printf '  %-8s %s\n' machine "a node${AERIE_NODE:+, $AERIE_NODE}"
         printf '  %-8s %s\n' means \
             "builds, tests, CI and the emulator run here; pushing is aerie git push"
         # The node's NVIDIA card, where it has one: what it is, how
         # much of its memory is free, and whether this session may use it.
-        local gpul; gpul="$(python3 "$BB_LIB/gpu.py" line 2>/dev/null || true)"
+        local gpul; gpul="$(python3 "$AERIE_LIB/gpu.py" line 2>/dev/null || true)"
         [ -z "$gpul" ] || printf '  %-8s %s\n' gpu "$gpul"
     else
         printf '  %-8s %s\n' machine "the controller"
@@ -1051,7 +1051,7 @@ cmd_status() {
     # Above the commit, because it is the half a person can order. A sha
     # says which build; only this says which came first.
     if on_node; then
-        # A node runs no controller image of its own, so BB_VERSION/BB_IMAGE_REV
+        # A node runs no controller image of its own, so AERIE_VERSION/AERIE_IMAGE_REV
         # are the controller's and unset here. What answers "which build is the
         # box on" from a session is the CONTROLLER's build, asked for over the
         # API rather than read off an env that was never set here.
@@ -1063,11 +1063,11 @@ cmd_status() {
         agl="${stamps#*$'\n'}"; agl="${agl%$'\n'}"
         [ -z "$agl" ] || printf '  %-8s %s\n' agent "$agl"
     else
-        printf '  %-8s %s\n' version "${BB_VERSION:-unstamped}"
+        printf '  %-8s %s\n' version "${AERIE_VERSION:-unstamped}"
         printf '  %-8s %s\n' image "$(
-            if [ -n "${BB_IMAGE_REV:-}" ]; then
-                printf '%.7s%s' "$BB_IMAGE_REV" \
-                    "${BB_IMAGE_BUILT:+ (built $BB_IMAGE_BUILT)}"
+            if [ -n "${AERIE_IMAGE_REV:-}" ]; then
+                printf '%.7s%s' "$AERIE_IMAGE_REV" \
+                    "${AERIE_IMAGE_BUILT:+ (built $AERIE_IMAGE_BUILT)}"
             else
                 printf 'unstamped'
             fi)"
@@ -1116,13 +1116,13 @@ cmd_projects() {
         # purpose, for a setup scripted from a shell: by design a
         # folder made by hand is not one until somebody says so, and this
         # is that saying. An administrator's, from a shell on the controller.
-        [ -z "${BB_TOKEN:-}${BB_ACCOUNT_UID:-}" ] && ! on_node \
+        [ -z "${AERIE_TOKEN:-}${AERIE_ACCOUNT_UID:-}" ] && ! on_node \
             || die "aerie projects adopt is run in a shell on the controller, not from a session"
         [ -n "${2:-}" ] || die "aerie projects adopt FOLDER [--name NAME]: which folder under ${WORKSPACE}?"
         local name="" folder="$2"
         [ "${3:-}" = --name ] && name="${4:-}"
-        BB_ADOPT_DIR="$folder" BB_ADOPT_NAME="$name" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
-            WORKSPACE="$WORKSPACE" python3 "$BB_LIB/projects-adopt.py" "$BB_SCRIPTS/dashboard"
+        AERIE_ADOPT_DIR="$folder" AERIE_ADOPT_NAME="$name" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
+            WORKSPACE="$WORKSPACE" python3 "$AERIE_LIB/projects-adopt.py" "$AERIE_SCRIPTS/dashboard"
         return
     fi
     echo "== projects (${WORKSPACE}) =="
@@ -1161,7 +1161,7 @@ cmd_projects() {
 # that is restarting must cost a session nothing.
 claude_login_check() {
     on_node || return 0
-    [ -n "${BB_TOKEN:-}" ] || return 0
+    [ -n "${AERIE_TOKEN:-}" ] || return 0
     api_py --auth "$(bb_auth_header)" login-check.py "${1:-}" "${2:-}" || true
 }
 
@@ -1183,7 +1183,7 @@ cmd_login() {
     # ARE what it reads, and this runs for every account on the box rather
     # than for one, where a subprocess each would be the cost of the thing.
     if [ "${1:-}" = --list ]; then
-        BB_USERS_DIR="$BUILDER_USERS" python3 "$BB_LIB/login-list.py"
+        AERIE_USERS_DIR="$BUILDER_USERS" python3 "$AERIE_LIB/login-list.py"
         return 0
     fi
     # `--flow` and `--out` are the sign-in and the sign-out run BY THE AGENT,
@@ -1199,16 +1199,16 @@ cmd_login() {
     # The grant STAYS HERE. What goes up is which account this machine is
     # now signed in as, so its row can name it.
     if [ "${1:-}" = --flow ] || [ "${1:-}" = --out ]; then
-        local uid="${BB_ACCOUNT_UID:-}" base="${BUILDER_HOME:-$HOME}" ag first
+        local uid="${AERIE_ACCOUNT_UID:-}" base="${BUILDER_HOME:-$HOME}" ag first
         first="$(first_agent)"
         ag="$first"
-        # The pinned copies are the agent's own folders; BB_CLAUDE_PINNED and
-        # BB_AGENTS_PINNED are for the suite, which runs on a machine that
+        # The pinned copies are the agent's own folders; AERIE_CLAUDE_PINNED and
+        # AERIE_AGENTS_PINNED are for the suite, which runs on a machine that
         # may carry a real one.
-        local pinned="${BB_CLAUDE_PINNED:-/usr/local/lib/builderbot/claude}"
-        local pinned_agents="${BB_AGENTS_PINNED:-/usr/local/lib/builderbot/agents}"
+        local pinned="${AERIE_CLAUDE_PINNED:-/usr/local/lib/builderbot/claude}"
+        local pinned_agents="${AERIE_AGENTS_PINNED:-/usr/local/lib/builderbot/agents}"
         [ "${2:-}" = --agent ] && ag="${3:-}"
-        python3 "$BB_LIB/login-flow.py" has "$ag" 2>/dev/null \
+        python3 "$AERIE_LIB/login-flow.py" has "$ag" 2>/dev/null \
             || die "no coding agent called '${ag}' signs in here"
         if [ -n "$uid" ]; then
             HOME="$(user_home "$uid")" && export HOME
@@ -1228,9 +1228,9 @@ cmd_login() {
         if [ "$1" = --flow ]; then
             # Its last line says why where it fails, in the program's own
             # words: nothing is said after it.
-            python3 "$BB_LIB/login-flow.py" in "$ag" || exit 1
+            python3 "$AERIE_LIB/login-flow.py" in "$ag" || exit 1
         else
-            python3 "$BB_LIB/login-flow.py" out "$ag" || die "the sign-out did not complete"
+            python3 "$AERIE_LIB/login-flow.py" out "$ag" || die "the sign-out did not complete"
         fi
         # ...and said to the controller at once.
         claude_login_check --loud "$ag" || true
@@ -1240,24 +1240,24 @@ cmd_login() {
     # the command its row says signs it in, with the person answering it.
     local ag product
     ag="$(first_agent)"
-    product="$(python3 "$BB_LIB/login-flow.py" product "$ag" 2>/dev/null)" || product="${ag:-a coding agent}"
+    product="$(python3 "$AERIE_LIB/login-flow.py" product "$ag" 2>/dev/null)" || product="${ag:-a coding agent}"
     # On the controller there is nothing to run: an agent is installed
     # where sessions are, which is a node. Sign in on a node's row
     # starts the flow there and takes the code back; this says the same.
-    python3 "$BB_LIB/login-flow.py" here "$ag" 2>/dev/null \
+    python3 "$AERIE_LIB/login-flow.py" here "$ag" 2>/dev/null \
         || die "this machine carries no ${product}: a sign-in runs on a node, from Sign in on ${product}'s row of the Installed page with that node picked, or by running this on the node itself"
     # ON A NODE the flow below runs in this terminal: this machine signs
     # itself in and keeps the grant it alone refreshes.
     if on_node; then
         # Signed in already, by its row's own check: said to the
         # controller, so this node's row reads it, and nothing else to do.
-        if python3 "$BB_SCRIPTS/dashboard/bb-agent-hook" --signed-in "$ag" 2>/dev/null; then
+        if python3 "$AERIE_SCRIPTS/dashboard/bb-agent-hook" --signed-in "$ag" 2>/dev/null; then
             claude_login_check --loud || true
             return 0
         fi
         log "sign in here: this machine keeps its own login, and no other machine's travels"
     fi
-    python3 "$BB_LIB/login-flow.py" terminal "$ag" || true
+    python3 "$AERIE_LIB/login-flow.py" terminal "$ag" || true
     # ...and tell the controller who this machine is now signed in as, which
     # is what makes its row name it. Only --flow did this, so signing in
     # from a terminal left the row stale until a hook or the agent's own
@@ -1380,7 +1380,7 @@ emu_booted() {
 gpu_gles_ok() {
     [ -n "${DISPLAY:-}" ] || return 1
     command -v python3 >/dev/null 2>&1 || return 1
-    python3 "$BB_LIB/doctor-probes.py" egl 2>/dev/null
+    python3 "$AERIE_LIB/doctor-probes.py" egl 2>/dev/null
 }
 
 # The serial of the running emulator, or empty. Matched by NAME, which is the
@@ -1431,7 +1431,7 @@ project_node() {
     # project's node means (roadmap #24).
     on_node && return 0
     local proj; proj="$(need_project --or-dir)"
-    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/doctor-probes.py" prefs "$proj" 2>/dev/null
+    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/doctor-probes.py" prefs "$proj" 2>/dev/null
 }
 
 # aerie emu on the project's node (docs/nodes.md phase 9): the same verb becomes
@@ -1454,8 +1454,8 @@ emu_via_node() {
     local proj; proj="$(need_project --or-dir)"
     # The credential rides the environment, never argv: ps shows argv to
     # every account on the box, and this is the person's own header.
-    BB_EMU_FILES="$(printf '%s\n' "${files[@]}")" \
-    BB_AUTH_HEADER="$auth" python3 "$BB_LIB/emu-job.py" "" "$proj" "${argv[@]}"
+    AERIE_EMU_FILES="$(printf '%s\n' "${files[@]}")" \
+    AERIE_AUTH_HEADER="$auth" python3 "$AERIE_LIB/emu-job.py" "" "$proj" "${argv[@]}"
 }
 
 cmd_emu() {
@@ -1465,17 +1465,17 @@ cmd_emu() {
     # tab is where a node is picked.
     case "${1:-}" in images|flavors|image) cmd_emu_images "$@"; return ;; esac
     # On the project's node when it has one (docs/nodes.md phase 9): the
-    # emulator, the images and the GPU are that machine's. BB_EMU_LOCAL=1
+    # emulator, the images and the GPU are that machine's. AERIE_EMU_LOCAL=1
     # keeps a verb here, for the box that still carries an emulator itself.
-    if [ -z "${BB_EMU_LOCAL:-}" ] && [ -z "${BB_NODE_TOOLCHAINS:-}" ] && [ -n "$(project_node)" ]; then
+    if [ -z "${AERIE_EMU_LOCAL:-}" ] && [ -z "${AERIE_NODE_TOOLCHAINS:-}" ] && [ -n "$(project_node)" ]; then
         emu_via_node "$@"
         return
     fi
     # A controller runs no emulator (roadmap #24, 10c): the image carries no
     # SDK, and a project with no node has nowhere to run one. Said plainly,
-    # before `emulator: not found` could say it badly. BB_EMU_LOCAL=1 is
+    # before `emulator: not found` could say it badly. AERIE_EMU_LOCAL=1 is
     # the escape hatch for a box that still carries one.
-    if ! on_node && [ -z "${BB_EMU_LOCAL:-}" ] && [ -z "${BB_NODE_TOOLCHAINS:-}" ]; then
+    if ! on_node && [ -z "${AERIE_EMU_LOCAL:-}" ] && [ -z "${AERIE_NODE_TOOLCHAINS:-}" ]; then
         die "this space has no node, and the controller runs no emulator; bind a node in the space's settings dialog, and aerie emu runs there"
     fi
     # The virtual phone is the project's, not the account's: each project
@@ -1609,7 +1609,7 @@ cmd_emu() {
         touch)
             # A timed tap, hold or glide through sendevent: adb's own
             # input verbs cost 300 ms a call and cannot time a gesture.
-            shift; capture_env python3 "$BB_LIB/touch.py" "$@"
+            shift; capture_env python3 "$AERIE_LIB/touch.py" "$@"
             ;;
         gfx)
             # Real per-frame timings for a package, from dumpsys gfxinfo
@@ -1921,12 +1921,12 @@ cmd_emu() {
 # answer in here for a job that ran in this very container. The lint workflow
 # tees each check into /config/ci-logs/<repo>/ and this reads it.
 # Where CI logs are kept, resolved the same way the workflows resolve it:
-# BB_CI_LOG_DIR first (on a node the agent sets it for jobs and sessions
+# AERIE_CI_LOG_DIR first (on a node the agent sets it for jobs and sessions
 # alike, and writes the same path into the runner's .env, so the archive is
 # under the data store where the session account can read it), then /config
 # on a controller because it survives an image update, then the home.
 ci_log_dir() {
-    if [ -n "${BB_CI_LOG_DIR:-}" ]; then printf '%s' "$BB_CI_LOG_DIR"
+    if [ -n "${AERIE_CI_LOG_DIR:-}" ]; then printf '%s' "$AERIE_CI_LOG_DIR"
     elif [ -w "${DASHBOARD_STATE:-/config}" ]; then printf '%s/ci-logs' "${DASHBOARD_STATE:-/config}"
     else printf '%s/ci-logs' "$HOME"; fi
 }
@@ -1942,7 +1942,7 @@ ci_hosted_only() {
 
 cmd_ci_log() {
     local dir; dir="$(ci_log_dir)"
-    local proj="${BB_CILOG_PROJECT:-}" want="" list=0 whole=0
+    local proj="${AERIE_CILOG_PROJECT:-}" want="" list=0 whole=0
     while [ $# -gt 0 ]; do
         case "$1" in
             --list|-l) list=1 ;;
@@ -1955,8 +1955,8 @@ cmd_ci_log() {
     done
     # A session reads its own project's CI and its reads', as the hosted
     # runs' route already holds; the kept files were read for any name.
-    if [ -n "$proj" ] && [ -n "${BB_ACCOUNT_UID:-}" ] && [ "$proj" != "${BB_PROJECT:-}" ] \
-       && ! printf ' %s ' "${BB_READS:-}" | grep -qF " $proj "; then
+    if [ -n "$proj" ] && [ -n "${AERIE_ACCOUNT_UID:-}" ] && [ "$proj" != "${AERIE_PROJECT:-}" ] \
+       && ! printf ' %s ' "${AERIE_READS:-}" | grep -qF " $proj "; then
         die "$proj is not this space and not one it reads, so its CI logs are not this session's to read"
     fi
     # The project this is run from, the same way `aerie roadmap` decides.
@@ -1993,7 +1993,7 @@ cmd_ci_log() {
             local remote
             local repo
             repo="$(git -C "$WORKSPACE/$proj" remote get-url origin 2>/dev/null | sed -E 's#\.git$##; s#.*[/:]##')"
-            remote='d="${BB_CI_LOG_DIR:-}"; [ -n "$d" ] || { [ -w /config ] \
+            remote='d="${AERIE_CI_LOG_DIR:-}"; [ -n "$d" ] || { [ -w /config ] \
                 && d=/config/ci-logs || d="$HOME/ci-logs"; }; b="$d"; d="$d/"'"$(printf %q "$proj")"'
                 [ -d "$d" ] || [ ! -d "$b/"'"$(printf %q "${repo:-$proj}")"' ] || d="$b/"'"$(printf %q "${repo:-$proj}")"
             if [ "$list" = 1 ]; then
@@ -2069,7 +2069,7 @@ project_here() {
     local here; here="$(pwd -P)"
     case "$here" in
         # A worktree is the project's, not a project called .worktrees.
-        "$BB_WORKTREES"/*) here="${here#"$BB_WORKTREES"/}"; printf '%s' "${here%%/*}" ;;
+        "$AERIE_WORKTREES"/*) here="${here#"$AERIE_WORKTREES"/}"; printf '%s' "${here%%/*}" ;;
         "$WORKSPACE"/*) here="${here#"$WORKSPACE"/}"; printf '%s' "${here%%/*}" ;;
         *) return 1 ;;
     esac
@@ -2216,12 +2216,12 @@ cmd_catchup() {
 
     echo "== this box =="
     printf '  %-9s %s\n' image "$(
-        if [ -n "${BB_IMAGE_REV:-}" ]; then
-            printf '%.7s%s' "$BB_IMAGE_REV" "${BB_IMAGE_BUILT:+ (built $BB_IMAGE_BUILT)}"
+        if [ -n "${AERIE_IMAGE_REV:-}" ]; then
+            printf '%.7s%s' "$AERIE_IMAGE_REV" "${AERIE_IMAGE_BUILT:+ (built $AERIE_IMAGE_BUILT)}"
         else
             printf 'unstamped, built outside CI'
         fi)"
-    printf '  %-9s %s\n' version "${BB_VERSION:-unstamped}"
+    printf '  %-9s %s\n' version "${AERIE_VERSION:-unstamped}"
     # The ledger the entrypoint keeps. Its last few lines answer "when did this
     # box change image, and what was it on before", which is most of what
     # "your fix is not working" turns out to be.
@@ -2247,11 +2247,11 @@ cmd_catchup() {
         # Only meaningful where this checkout IS the image's source: elsewhere
         # the container's commit belongs to another repo entirely, and the
         # question answers itself by the rev being unknown here.
-        if [ -n "${BB_IMAGE_REV:-}" ] && git cat-file -e "${BB_IMAGE_REV}^{commit}" 2>/dev/null; then
+        if [ -n "${AERIE_IMAGE_REV:-}" ] && git cat-file -e "${AERIE_IMAGE_REV}^{commit}" 2>/dev/null; then
             local main behind
             main="$(git rev-parse --verify -q origin/main >/dev/null 2>&1 && echo origin/main || echo '')"
-            if [ -n "$main" ] && git merge-base --is-ancestor "$BB_IMAGE_REV" "$main" 2>/dev/null; then
-                behind="$(git rev-list --count "${BB_IMAGE_REV}..${main}" 2>/dev/null || echo '?')"
+            if [ -n "$main" ] && git merge-base --is-ancestor "$AERIE_IMAGE_REV" "$main" 2>/dev/null; then
+                behind="$(git rev-list --count "${AERIE_IMAGE_REV}..${main}" 2>/dev/null || echo '?')"
                 if [ "$behind" = 0 ]; then
                     printf '  %-9s %s\n' serving "origin/main exactly: what is merged is what is running"
                 else
@@ -2261,7 +2261,7 @@ cmd_catchup() {
                     # here current, and saying only "3 behind" sends somebody
                     # to `aerie drift` to find that out.
                     local moved_inputs
-                    moved_inputs="$(git diff --name-only "${BB_IMAGE_REV}..${main}" -- \
+                    moved_inputs="$(git diff --name-only "${AERIE_IMAGE_REV}..${main}" -- \
                         Dockerfile .dockerignore scripts config \
                         .github/workflows/build-image.yml 2>/dev/null | head -1)"
                     if [ -n "$moved_inputs" ]; then
@@ -2474,7 +2474,7 @@ cmd_diag() {
     if [ -n "$lines$grep$stream$boot" ] && [[ " ${sections[*]} " != *" log "* ]]; then
         die "aerie diag: a line count, --grep, --file and -p are the log section's: aerie diag log [N] [--grep WORDS] [--file dashboard|builderbot|docker] [-p [STARTS]]"
     fi
-    BB_DIAG_JSON="$json" BB_DIAG_LINES="$lines" BB_DIAG_GREP="$grep" BB_DIAG_STREAM="$stream" BB_DIAG_BOOT="$boot" \
+    AERIE_DIAG_JSON="$json" AERIE_DIAG_LINES="$lines" AERIE_DIAG_GREP="$grep" AERIE_DIAG_STREAM="$stream" AERIE_DIAG_BOOT="$boot" \
         api_py diag.py "${sections[@]}"
 }
 
@@ -2487,7 +2487,7 @@ cmd_diag() {
 # A person's Windows PC lent to this project by the Windows companion:
 # lib/pc.py says the verbs.
 cmd_pc() {
-    BB_AUTH_HEADER="$(bb_auth_or_die)" python3 "$BB_LIB/pc.py" "$@"
+    AERIE_AUTH_HEADER="$(bb_auth_or_die)" python3 "$AERIE_LIB/pc.py" "$@"
 }
 
 cmd_report() {
@@ -2500,7 +2500,7 @@ cmd_report() {
         *) sub=add ;;
     esac
     [ "$sub" = add ] || shift || true
-    BB_R_SUB="$sub" api_py --auth "$auth" --project "$proj" report.py "$@"
+    AERIE_R_SUB="$sub" api_py --auth "$auth" --project "$proj" report.py "$@"
 }
 
 cmd_logs() {
@@ -2548,12 +2548,12 @@ cmd_logs() {
     # by default. The controller decides: its debug switch, then the grant on
     # the asking node's row. Both refusals say what would change them.
     if [ -n "$want_node" ] || [ -n "$stream" ]; then
-        [ -n "$want_node" ] || want_node="${BB_NODE:-}"
+        [ -n "$want_node" ] || want_node="${AERIE_NODE:-}"
         [ -n "$want_node" ] || die "which node? aerie logs --node NAME [--agent|--runner|--nginx|--system|--kernel|--crash]"
         # A node's log is read once through a job, so there is nothing to
         # follow: said, rather than -f quietly printing once.
         [ "$follow" = 0 ] || die "aerie logs --node reads the last lines once; -f follows only the controller's own log"
-        BB_LOG_NODE="$want_node" BB_LOG_STREAM="${stream:-agent}" BB_LOG_LINES="$lines" api_py node-log.py
+        AERIE_LOG_NODE="$want_node" AERIE_LOG_STREAM="${stream:-agent}" AERIE_LOG_LINES="$lines" api_py node-log.py
         return
     fi
     # On a node the controller's log is read through its diagnostics, under
@@ -2674,10 +2674,10 @@ cmd_roadmap() {
     # roadmap.py, still: the file is where the roadmap has always been implemented
     # and renaming it would move code the running image serves by absolute
     # path. The command is what the operator reads, and that is `aerie roadmap`.
-    py="$BB_SCRIPTS/dashboard/roadmap.py"
+    py="$AERIE_SCRIPTS/dashboard/roadmap.py"
     [ -f "$py" ] || die "roadmap.py is missing from this image"
-    local proj; proj="$(need_project BB_ROADMAP_PROJECT)" || exit
-    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/roadmap-verbs.py" "$py" "$proj" "$@"
+    local proj; proj="$(need_project AERIE_ROADMAP_PROJECT)" || exit
+    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/roadmap-verbs.py" "$py" "$proj" "$@"
 }
 
 cmd_history() {
@@ -2687,9 +2687,9 @@ cmd_history() {
     # "when did anything here mention the picker?", which is a question about
     # the notebook and not about a tab of it.
     local dir
-    dir="$BB_SCRIPTS/dashboard"
-    local proj; proj="$(need_project BB_ROADMAP_PROJECT)" || exit
-    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/nb-history.py" "$dir" "$proj" "$@"
+    dir="$AERIE_SCRIPTS/dashboard"
+    local proj; proj="$(need_project AERIE_ROADMAP_PROJECT)" || exit
+    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/nb-history.py" "$dir" "$proj" "$@"
 }
 
 # aerie brief [take]: a new project's brief, through the API as the caller.
@@ -2758,11 +2758,11 @@ cmd_preamble() {
     # draws the same string: one assembly, so the tab cannot drift from what
     # a session actually gets.
     local dir py
-    dir="$BB_SCRIPTS/dashboard"
+    dir="$AERIE_SCRIPTS/dashboard"
     py="$dir/preamble.py"
     [ -f "$py" ] || die "preamble.py is missing from this image"
     local proj; proj="$(need_project)" || exit
-    python3 "$BB_LIB/preamble-verbs.py" "$dir" "$proj" "${1:-}" "${2:-}"
+    python3 "$AERIE_LIB/preamble-verbs.py" "$dir" "$proj" "${1:-}" "${2:-}"
 }
 
 # aerie help [VERB|TOPIC]: the list; one verb's lines; or one topic of the
@@ -2806,8 +2806,8 @@ cmd_rules() {
         # failed check.
         # The plain list, by its own flag; a controller from before the
         # flag (one gone back a release under a newer node) answers --json.
-        rules_json="$(BB_PROJECT="$proj" bash "$0" rules --effective 2>/dev/null)" \
-            || rules_json="$(BB_PROJECT="$proj" bash "$0" rules --json)" \
+        rules_json="$(AERIE_PROJECT="$proj" bash "$0" rules --effective 2>/dev/null)" \
+            || rules_json="$(AERIE_PROJECT="$proj" bash "$0" rules --json)" \
             || { warn "could not read the rules, so no check ran: the controller may be restarting"; return 75; }
         # The tree is the one the check is run in: a git worktree of the
         # project (a subagent's, under .claude/worktrees) is checked as
@@ -2825,7 +2825,7 @@ cmd_rules() {
         local rules_file rc
         rules_file="$(mktemp)"
         printf '%s' "$rules_json" > "$rules_file"
-        RULES_JSON_FILE="$rules_file" python3 "$BB_LIB/rules-check.py" "$tree" "$@"
+        RULES_JSON_FILE="$rules_file" python3 "$AERIE_LIB/rules-check.py" "$tree" "$@"
         rc=$?
         rm -f "$rules_file"
         return "$rc"
@@ -2835,8 +2835,8 @@ cmd_rules() {
     # controller's API like aerie transcripts, which is where they are kept.
     if [ "${1:-}" = audit ]; then
         shift
-        BB_AUTH_HEADER="$(bb_auth_or_die)" BB_PROJECT="$proj" \
-            python3 "$BB_LIB/transcripts-verbs.py" audit "$@"
+        AERIE_AUTH_HEADER="$(bb_auth_or_die)" AERIE_PROJECT="$proj" \
+            python3 "$AERIE_LIB/transcripts-verbs.py" audit "$@"
         return $?
     fi
     # Every verb BELOW here reads and writes the rules themselves, which is
@@ -2848,10 +2848,10 @@ cmd_rules() {
     # module by design, so the hand-back hook blocked on the one machine
     # sessions actually run on.
     local py
-    py="$BB_SCRIPTS/dashboard/rules.py"
+    py="$AERIE_SCRIPTS/dashboard/rules.py"
     [ -f "$py" ] || die "rules.py is missing from this image"
     DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
-        python3 "$BB_LIB/rules-verbs.py" "$py" "$proj" "$@"
+        python3 "$AERIE_LIB/rules-verbs.py" "$py" "$proj" "$@"
 }
 
 # tests_verdict LOGFILE: what went wrong, from a run's own log.
@@ -2871,15 +2871,15 @@ cmd_rules() {
 # explained from the log the run already wrote, which is what `aerie tests last`
 # reads too.
 tests_verdict() {
-    BB_VERDICT_LOG="$1" python3 "$BB_LIB/tests-verdict.py"
+    AERIE_VERDICT_LOG="$1" python3 "$AERIE_LIB/tests-verdict.py"
 }
 
-# BB_REPO from the working tree's top when it is not set, so a test verb run
+# AERIE_REPO from the working tree's top when it is not set, so a test verb run
 # from inside the checkout finds the checkout.
 bb_repo_top() {
-    [ -n "${BB_REPO:-}" ] && return
+    [ -n "${AERIE_REPO:-}" ] && return
     local top; top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
-    [ -x "$top/scripts/dashboard/test/run.sh" ] && export BB_REPO="$top"
+    [ -x "$top/scripts/dashboard/test/run.sh" ] && export AERIE_REPO="$top"
     return 0
 }
 
@@ -2891,13 +2891,13 @@ bb_repo_top() {
 # jobs are ahead of a new one there; nothing when the suites run here.
 tests_away_node() {
     local proj="$1" want
-    want="$(BB_PROJECT="$proj" "$0" settings --json 2>/dev/null | python3 -c 'import json, sys
+    want="$(AERIE_PROJECT="$proj" "$0" settings --json 2>/dev/null | python3 -c 'import json, sys
 try:
     print((json.load(sys.stdin) or {}).get("test_node") or "")
 except Exception:
     print("")' 2>/dev/null)" || want=""
     [ -n "$want" ] || return 0
-    BB_AUTH_HEADER="$(bb_auth_or_die)" BB_PROJECT="$proj" BB_TEST_NODE_WANT="$want" python3 "$BB_LIB/tests-away.py"
+    AERIE_AUTH_HEADER="$(bb_auth_or_die)" AERIE_PROJECT="$proj" AERIE_TEST_NODE_WANT="$want" python3 "$AERIE_LIB/tests-away.py"
 }
 # Whether the suites go to PROJ's test node (true) or run here (false). One
 # its settings name that this session cannot use (gone, offline, not this
@@ -2911,7 +2911,7 @@ tests_go_away() {
     [ -n "$(printf '%s' "$out" | head -1)" ]
 }
 # The harness on the test node: PROJ, then the harness's own arguments. The
-# worker count is the node's; with BB_COVERAGE the merged counters come back
+# worker count is the node's; with AERIE_COVERAGE the merged counters come back
 # as the job's output and land in .bb-map/coverage.json here.
 tests_away_run() {
     local proj="$1"; shift
@@ -2921,11 +2921,11 @@ tests_away_run() {
     local nid="${away[0]}" nname="${away[1]}" workers="${away[2]}" ahead="${away[3]}"
     log "tests: on $nname, $proj's test node (its settings): $workers worker(s) for its cores and memory${ahead:+; $ahead job(s) ahead of this one there}"
     local -a outs=()
-    [ -z "${BB_COVERAGE:-}" ] || outs=(--out ".bb-map/coverage.json")
+    [ -z "${AERIE_COVERAGE:-}" ] || outs=(--out ".bb-map/coverage.json")
     local rc=0
-    BB_PROJECT="$proj" cmd_run --role test --node "$nid" "${outs[@]}" --timeout 7200 -- \
-        env BB_TEST_WORKERS="$workers" BB_TEST_TIMING=1 ${BB_COVERAGE:+BB_COVERAGE="$BB_COVERAGE"} bash scripts/dashboard/test/run.sh "$@" || rc=$?
-    if [ -n "${BB_COVERAGE:-}" ]; then
+    AERIE_PROJECT="$proj" cmd_run --role test --node "$nid" "${outs[@]}" --timeout 7200 -- \
+        env AERIE_TEST_WORKERS="$workers" AERIE_TEST_TIMING=1 ${AERIE_COVERAGE:+AERIE_COVERAGE="$AERIE_COVERAGE"} bash scripts/dashboard/test/run.sh "$@" || rc=$?
+    if [ -n "${AERIE_COVERAGE:-}" ]; then
         local back; back="$(ls -t dist/*coverage*.json 2>/dev/null | head -1 || true)"
         if [ -n "$back" ]; then mkdir -p .bb-map && cp "$back" .bb-map/coverage.json && log "tests: the covered run's counters are back in .bb-map/coverage.json"; fi
     fi
@@ -2938,7 +2938,7 @@ cmd_tests() {
     # printed and the dashboard runs no suites.
     #
     # Same shape as cmd_bug: the project from the working directory (or
-    # BB_TESTS_PROJECT), the module loaded from the file beside this script so
+    # AERIE_TESTS_PROJECT), the module loaded from the file beside this script so
     # the checkout's copy is the one under test.
     # Checked below rather than here: `run` does not touch this module. It
     # runs the suite and relays the ingest, and the node bundle carries bb
@@ -2946,7 +2946,7 @@ cmd_tests() {
     # run` the one verb that cannot work on a node, which is the one machine
     # a suite actually runs on.
     local py
-    py="$BB_SCRIPTS/dashboard/testreg.py"
+    py="$AERIE_SCRIPTS/dashboard/testreg.py"
     # The checkout is the working tree's top, not the working directory:
     # from scripts/dashboard every verb looked for scripts/dashboard/scripts/
     # and said there was no harness.
@@ -2991,7 +2991,7 @@ cmd_tests() {
         # Sourced below, so kept in a folder of this user's own (bb_keep_file).
         bb_keep_file || die "${TMPDIR:-/tmp}/bb-suite-${UID:-$(id -u)} is not this user's own folder (a link, a file, or another user's): remove it"
         # shellcheck disable=SC2154 # _bb_keep is bb_keep_file's answer (common.sh)
-        local keepf="$_bb_keep" here="${BB_REPO:-$PWD}/scripts/dashboard/test/run.sh"
+        local keepf="$_bb_keep" here="${AERIE_REPO:-$PWD}/scripts/dashboard/test/run.sh"
         local keeplog="$_bb_keep.log"
         case "${1:-}" in
             stop)
@@ -3021,7 +3021,7 @@ cmd_tests() {
         # waiting for another run's lock came up minutes later, and every bb
         # dashboard test after attached to it, a world the suites before had
         # filled.
-        BB_TEST_HOLD=1 setsid nohup bash "$here" > "$keeplog" 2>&1 &
+        AERIE_TEST_HOLD=1 setsid nohup bash "$here" > "$keeplog" 2>&1 &
         local hold=$! _
         for _ in $(seq 150); do [ -f "$keepf" ] && break; sleep 1; done
         if [ ! -f "$keepf" ]; then
@@ -3042,13 +3042,15 @@ cmd_tests() {
     # so a broken rule fails before twenty minutes of browser suites do.
     if [ "${1:-}" = unit ]; then
         shift
-        local u="${BB_REPO:-$PWD}/scripts/dashboard/unit"
+        local u="${AERIE_REPO:-$PWD}/scripts/dashboard/unit"
         [ -d "$u" ] || die "no unit tests at $u: run this from the AerieOS checkout"
+        # Today's names alone in the tests' world (taken over already).
+        product_forget
         # Across the cores: each module a unit of work, dealt by the
         # seconds the last run took, one unittest process per core. Named
         # modules or unittest's own flags run as asked, in one process.
         if [ "$#" -eq 0 ] || [ "$*" = -q ]; then
-            python3 "$BB_LIB/unitpar.py" "$u" "${BB_REPO:-$PWD}/.bb-map/unit-times.tsv" "${BB_TEST_WORKERS:-$(nproc 2>/dev/null || echo 1)}"
+            python3 "$AERIE_LIB/unitpar.py" "$u" "${AERIE_REPO:-$PWD}/.bb-map/unit-times.tsv" "${AERIE_TEST_WORKERS:-$(nproc 2>/dev/null || echo 1)}"
             return
         fi
         python3 -m unittest discover -s "$u" -t "$u" "$@"
@@ -3059,9 +3061,9 @@ cmd_tests() {
     if [ "${1:-}" = bisect ]; then
         shift
         [ $# -ge 3 ] || die "usage: aerie tests bisect SUITE GOOD BAD [--check WORDS] [--times N]"
-        local here="${BB_REPO:-$PWD}/scripts/dashboard/test/run.sh"
+        local here="${AERIE_REPO:-$PWD}/scripts/dashboard/test/run.sh"
         [ -x "$here" ] || die "no dashboard test harness at $here: run this from the AerieOS checkout"
-        python3 "$BB_LIB/bisect-suite.py" --harness "$here" --flakes "${BB_REPO:-$PWD}/.bb-map/flakes.tsv" "$@"
+        python3 "$AERIE_LIB/bisect-suite.py" --harness "$here" --flakes "${AERIE_REPO:-$PWD}/.bb-map/flakes.tsv" "$@"
         return
     fi
     # The flakes on record: each suite that failed in a whole
@@ -3073,7 +3075,7 @@ cmd_tests() {
         # ...each with the open bug that names it, when one does.
         local bl; bl="$(mktemp)"
         "$0" bug list > "$bl" 2>/dev/null || : > "$bl"
-        python3 "$BB_LIB/flakes.py" list --file "${BB_REPO:-$PWD}/.bb-map/flakes.tsv" --days "${1:-30}" --bugs "$bl"
+        python3 "$AERIE_LIB/flakes.py" list --file "${AERIE_REPO:-$PWD}/.bb-map/flakes.tsv" --days "${1:-30}" --bugs "$bl"
         rm -f "$bl"
         return
     fi
@@ -3085,7 +3087,7 @@ cmd_tests() {
     # otherwise where it does run is said.
     if [ "${1:-}" = root ]; then
         shift
-        local rt="${BB_REPO:-$PWD}"
+        local rt="${AERIE_REPO:-$PWD}"
         [ -f "$rt/scripts/lib/roottier.py" ] || die "no root tier at $rt: run this from the AerieOS checkout"
         if [ "$(id -u)" = 0 ]; then
             python3 "$rt/scripts/lib/roottier.py" "$@"
@@ -3101,9 +3103,9 @@ cmd_tests() {
     # counters in, and the map's account of what they reached after.
     if [ "${1:-}" = coverage ]; then
         shift
-        local here="${BB_REPO:-$PWD}/scripts/dashboard/test/run.sh" rc=0
+        local here="${AERIE_REPO:-$PWD}/scripts/dashboard/test/run.sh" rc=0
         [ -x "$here" ] || die "no dashboard test harness at $here: run this from the AerieOS checkout"
-        BB_COVERAGE=1 bash "$here" "$@" || rc=$?
+        AERIE_COVERAGE=1 bash "$here" "$@" || rc=$?
         cmd_map coverage
         return "$rc"
     fi
@@ -3113,36 +3115,36 @@ cmd_tests() {
         # which meant a suite needing only a node could never run: the tier
         # was one service wide by accident.
         local ok_gitea="" ok_ctl=""
-        BB_LAB_GITEA="${BB_LAB_GITEA:-http://127.0.0.1:3000}"
-        if curl -fs "$BB_LAB_GITEA/api/healthz" >/dev/null 2>&1; then
-            export BB_LAB_GITEA; ok_gitea="$BB_LAB_GITEA"
+        AERIE_LAB_GITEA="${AERIE_LAB_GITEA:-http://127.0.0.1:3000}"
+        if curl -fs "$AERIE_LAB_GITEA/api/healthz" >/dev/null 2>&1; then
+            export AERIE_LAB_GITEA; ok_gitea="$AERIE_LAB_GITEA"
         else
-            unset BB_LAB_GITEA          # absent, so the forge suites skip
+            product_unset LAB_GITEA        # absent, so the forge suites skip
         fi
         # ...and the lab's Forgejo, one port along, which the forge suite runs
         # against a second time under its own catalog entry.
         local ok_forgejo=""
-        BB_LAB_FORGEJO="${BB_LAB_FORGEJO:-http://127.0.0.1:3001}"
-        if curl -fs "$BB_LAB_FORGEJO/api/healthz" >/dev/null 2>&1; then
-            ok_forgejo="$BB_LAB_FORGEJO"
+        AERIE_LAB_FORGEJO="${AERIE_LAB_FORGEJO:-http://127.0.0.1:3001}"
+        if curl -fs "$AERIE_LAB_FORGEJO/api/healthz" >/dev/null 2>&1; then
+            ok_forgejo="$AERIE_LAB_FORGEJO"
         else
-            unset BB_LAB_FORGEJO
+            product_unset LAB_FORGEJO
         fi
-        if [ -n "${BB_LAB_CONTROLLER:-}" ] && [ -n "${BB_LAB_NODE:-}" ] \
-           && [ -n "${BB_LAB_TOKEN:-}" ]; then
-            export BB_LAB_CONTROLLER BB_LAB_NODE BB_LAB_TOKEN
-            ok_ctl="$BB_LAB_CONTROLLER ($BB_LAB_NODE)"
+        if [ -n "${AERIE_LAB_CONTROLLER:-}" ] && [ -n "${AERIE_LAB_NODE:-}" ] \
+           && [ -n "${AERIE_LAB_TOKEN:-}" ]; then
+            export AERIE_LAB_CONTROLLER AERIE_LAB_NODE AERIE_LAB_TOKEN
+            ok_ctl="$AERIE_LAB_CONTROLLER ($AERIE_LAB_NODE)"
         fi
         # ...and a VM host there, which walks every Linux system (lab-systems).
         local ok_vmhost=""
-        if [ -n "${BB_LAB_CONTROLLER:-}" ] && [ -n "${BB_LAB_VMHOST:-}" ] && [ -n "${BB_LAB_TOKEN:-}" ] \
-           && [ -n "${BB_LAB_KEY:-}" ]; then
-            export BB_LAB_CONTROLLER BB_LAB_VMHOST BB_LAB_TOKEN BB_LAB_KEY
+        if [ -n "${AERIE_LAB_CONTROLLER:-}" ] && [ -n "${AERIE_LAB_VMHOST:-}" ] && [ -n "${AERIE_LAB_TOKEN:-}" ] \
+           && [ -n "${AERIE_LAB_KEY:-}" ]; then
+            export AERIE_LAB_CONTROLLER AERIE_LAB_VMHOST AERIE_LAB_TOKEN AERIE_LAB_KEY
             # ...and with the key's private half on the VM host and a ref of
             # the repository, a controller installed bare metal (lab-baremetal).
-            [ -n "${BB_LAB_SSH:-}" ] && export BB_LAB_SSH
-            [ -n "${BB_LAB_REF:-}" ] && export BB_LAB_REF
-            ok_vmhost="$BB_LAB_CONTROLLER ($BB_LAB_VMHOST)"
+            [ -n "${AERIE_LAB_SSH:-}" ] && export AERIE_LAB_SSH
+            [ -n "${AERIE_LAB_REF:-}" ] && export AERIE_LAB_REF
+            ok_vmhost="$AERIE_LAB_CONTROLLER ($AERIE_LAB_VMHOST)"
             # Each system boots and provisions itself: hours for all of them,
             # where a suite is otherwise given twenty-five minutes.
             export SUITE_TIMEOUT="${SUITE_TIMEOUT:-21600}"
@@ -3152,15 +3154,15 @@ cmd_tests() {
             echo "lab: nothing answers, so every suite will skip and that is not a failure."
             echo "     A Gitea comes from the lab's own stack, lab/compose.yml, made with"
             echo "     aerie container add beside the dev instance. A node comes from the three"
-            echo "     variables BB_LAB_CONTROLLER, BB_LAB_TOKEN and BB_LAB_NODE, naming one"
+            echo "     variables AERIE_LAB_CONTROLLER, AERIE_LAB_TOKEN and AERIE_LAB_NODE, naming one"
             echo "     you are willing to have a job run on."
         fi
 
-        # This tree's suites, as the other test verbs find them (BB_REPO, or
+        # This tree's suites, as the other test verbs find them (AERIE_REPO, or
         # the tree here): beside the installed bb there are none, so a
         # session's aerie tests lab died saying the checkout had no lab suites.
-        local tdir="${BB_REPO:-$PWD}/scripts/dashboard/test"
-        [ -d "$tdir" ] || tdir="$BB_SCRIPTS/dashboard/test"
+        local tdir="${AERIE_REPO:-$PWD}/scripts/dashboard/test"
+        [ -d "$tdir" ] || tdir="$AERIE_SCRIPTS/dashboard/test"
         local -a labs=()
         local f
         for f in "$tdir"/lab-*.mjs; do [ -e "$f" ] && labs+=("$(basename "$f" .mjs)"); done
@@ -3175,7 +3177,7 @@ cmd_tests() {
         rc="${PIPESTATUS[0]}"
         if [ -n "$ok_forgejo" ]; then
             echo "lab: the forge suite again, against Forgejo at $ok_forgejo"
-            BB_LAB_GITEA="$ok_forgejo" BB_LAB_FORGE=forgejo bash "$tdir/run.sh" lab-forge 2>&1 | tee -a "$said"
+            AERIE_LAB_GITEA="$ok_forgejo" AERIE_LAB_FORGE=forgejo bash "$tdir/run.sh" lab-forge 2>&1 | tee -a "$said"
             [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
         fi
         if [ -f "$tdir/../labrecord.py" ]; then
@@ -3185,7 +3187,7 @@ cmd_tests() {
         rm -f "$said"
         return "$rc"
     fi
-    local proj; proj="$(need_project BB_TESTS_PROJECT)" || exit
+    local proj; proj="$(need_project AERIE_TESTS_PROJECT)" || exit
     # `ingest` with no file reads stdin, so the whole thing is one pipe. The
     # log reaches python as a PATH, never as a value: a run log is a couple
     # of hundred kilobytes; passed in the environment it is "Argument list
@@ -3193,7 +3195,7 @@ cmd_tests() {
     # `run` closes the loop the registry was built for: a suite is run, its
     # real durations are parsed, and the registry stops going stale because
     # somebody forgot the second step. Same command `aerie test` runs (the
-    # project's own, from its settings) with BB_TEST_TIMING=1 in front of it.
+    # project's own, from its settings) with AERIE_TEST_TIMING=1 in front of it.
     #
     # On a node that command runs right here in this tree, dirty edits and
     # all (cmd_run's on_node branch), so this is the iterate loop; from the
@@ -3233,7 +3235,7 @@ cmd_tests() {
         # machines see. Gitignored where this is used.
         local log="${WORKSPACE}/${proj}/.bb-test-run.log"
         log="$(cd "$(dirname "$log")" 2>/dev/null && pwd)/$(basename "$log")"             || die "cannot write beside $proj"
-        # BB_PROJECT as well as the registry's own variable: the run and the
+        # AERIE_PROJECT as well as the registry's own variable: the run and the
         # record have to be about the same project, and `aerie test` reads a
         # different name for it than `aerie tests` does.
         #
@@ -3247,8 +3249,8 @@ cmd_tests() {
         local rc=0 t0 want took
         # With what is being run, so a narrowed run is projected from those
         # suites rather than from the whole thing.
-        BB_TESTS_PROJECT="$proj" "$0" tests projection "$@" 2>/dev/null || true
-        want="$(BB_TESTS_PROJECT="$proj" "$0" tests projection --secs "$@" 2>/dev/null || echo 0)"
+        AERIE_TESTS_PROJECT="$proj" "$0" tests projection "$@" 2>/dev/null || true
+        want="$(AERIE_TESTS_PROJECT="$proj" "$0" tests projection --secs "$@" 2>/dev/null || echo 0)"
         t0=$(date +%s)
         if tests_go_away "$proj"; then
             # Its test node: the harness there, the lines streamed here.
@@ -3256,7 +3258,7 @@ cmd_tests() {
             then rc=0
             else rc="${PIPESTATUS[0]:-1}"
             fi
-        elif BB_TEST_TIMING=1 BB_PROJECT="$proj" "$0" test "$@" 2>&1 | tee "$log"
+        elif AERIE_TEST_TIMING=1 AERIE_PROJECT="$proj" "$0" test "$@" 2>&1 | tee "$log"
         then rc=0
         else rc="${PIPESTATUS[0]:-1}"
         fi
@@ -3272,10 +3274,10 @@ cmd_tests() {
         # timings in it, and the registry is about where the time goes rather
         # than about whether it passed. What is not worth ingesting is a run
         # that never happened, and the tell is the timing prefix: no line
-        # wearing one means BB_TEST_TIMING produced nothing to parse, and the
+        # wearing one means AERIE_TEST_TIMING produced nothing to parse, and the
         # reason was already printed once above.
         if grep -qE '\[\+[0-9]+\.[0-9]+s\]' "$log" 2>/dev/null; then
-            BB_TESTS_PROJECT="$proj" "$0" tests ingest "$log" || true
+            AERIE_TESTS_PROJECT="$proj" "$0" tests ingest "$log" || true
             # LAST, after the drift report: what went wrong is the thing the
             # next command depends on, and a verdict printed before three
             # screens of ingest output is a verdict nobody reads.
@@ -3283,17 +3285,17 @@ cmd_tests() {
             tests_verdict "$log" || rc="${rc:-1}"
         else
             echo "nothing timed, so nothing recorded. \`aerie tests run\` runs this" >&2
-            echo "space's own test command with BB_TEST_TIMING=1 in front of it;" >&2
+            echo "space's own test command with AERIE_TEST_TIMING=1 in front of it;" >&2
             echo "set that command in the space's settings dialog." >&2
             # No timing prefix is ordinary: another project's runner prints
             # none. No OUTPUT AT ALL with a zero exit is not: twice on 21 Sep
             # a full run did nothing whatever, wrote an empty log, and was
             # reported as a success. A test command that says nothing
             # and passes is possible, so there is a way to say yours is one.
-            if [ ! -s "$log" ] && [ "${rc:-0}" = 0 ] && [ -z "${BB_TESTS_SILENT_OK:-}" ]; then
+            if [ ! -s "$log" ] && [ "${rc:-0}" = 0 ] && [ -z "${AERIE_TESTS_SILENT_OK:-}" ]; then
                 echo "[$PRODUCT_SAY] ERROR: the test command printed nothing at all and exited 0," >&2
                 echo "which is a run that did not happen rather than one that passed." >&2
-                echo "Run it again; if your tests really are silent, set BB_TESTS_SILENT_OK=1." >&2
+                echo "Run it again; if your tests really are silent, set AERIE_TESTS_SILENT_OK=1." >&2
                 rc=3
             fi
         fi
@@ -3313,7 +3315,7 @@ cmd_tests() {
     # log written to the node's own /tmp is simply not there, and "no such
     # run log" pointing at a file you can see is a confusing way to say it.
     no_file() {
-        [ -z "${BB_RELAYED:-}" ] || die "$1: $2. This ran on the controller," \
+        [ -z "${AERIE_RELAYED:-}" ] || die "$1: $2. This ran on the controller," \
             "which shares /workspace with the node and nothing else. Put it" \
             "under the space and try again"
         die "$1: $2"
@@ -3332,8 +3334,8 @@ cmd_tests() {
             tmp="$(mktemp)"; cat > "$tmp"; src="$tmp"
         fi
     fi
-    BB_TESTS_FILE="$src" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
-        python3 "$BB_LIB/tests-verbs.py" "$py" "$proj" "$@"
+    AERIE_TESTS_FILE="$src" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
+        python3 "$AERIE_LIB/tests-verbs.py" "$py" "$proj" "$@"
     local rc=$?
     [ -n "$tmp" ] && rm -f "$tmp"
     return "$rc"
@@ -3341,13 +3343,13 @@ cmd_tests() {
 
 cmd_bug() {
     # The bug tracker's CLI half: the side a session drives. Same shape as
-    # cmd_todo: the project from the working directory (or BB_BUG_PROJECT for
+    # cmd_todo: the project from the working directory (or AERIE_BUG_PROJECT for
     # callers that are not in one, like bb-tty), the module loaded from the
     # file beside this script so the checkout's copy is the one under test.
     local py
-    py="$BB_SCRIPTS/dashboard/bugs.py"
+    py="$AERIE_SCRIPTS/dashboard/bugs.py"
     [ -f "$py" ] || die "bugs.py is missing from this image"
-    local proj; proj="$(need_project BB_BUG_PROJECT)" || exit
+    local proj; proj="$(need_project AERIE_BUG_PROJECT)" || exit
     # --report N files a diagnostics report: read through aerie diag, whose
     # gate is the diagnostics' own.
     local reports="" a
@@ -3356,8 +3358,8 @@ cmd_bug() {
         reports="$(cmd_diag --json reports)" || die "the diagnostics reports could not be read: aerie diag reports says why"
         break
     done
-    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" BB_WORKSPACE="$WORKSPACE" BB_BUG_REPORTS="$reports" \
-        python3 "$BB_LIB/bug-verbs.py" "$py" "$proj" "$@"
+    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" AERIE_WORKSPACE="$WORKSPACE" AERIE_BUG_REPORTS="$reports" \
+        python3 "$AERIE_LIB/bug-verbs.py" "$py" "$proj" "$@"
 }
 
 # The Analysis tab's log, for a session. Its own subcommand rather than a flag,
@@ -3386,7 +3388,7 @@ cmd_phone() {
             # arrives by environment, never by pipe.
             # Told which space this is, so it can say whether the phone is
             # lent to it: it never was, and those lines never printed.
-            BB_PHONE_PROJECT="$(need_project --soft 2>/dev/null)" \
+            AERIE_PHONE_PROJECT="$(need_project --soft 2>/dev/null)" \
                 api_py --auth "$auth" phone-verbs.py status
             ;;
         run)
@@ -3402,7 +3404,7 @@ cmd_phone() {
             done
             [ -n "$why" ] || die "aerie phone run needs --why \"what this is for\""
             [ $# -gt 0 ] || die "nothing to run; put the adb arguments after --"
-            BB_PHONE_WHY="$why" BB_PHONE_PROJECT="$(need_project --or-dir)" \
+            AERIE_PHONE_WHY="$why" AERIE_PHONE_PROJECT="$(need_project --or-dir)" \
                 api_py --auth "$auth" phone-verbs.py run "$@"
             ;;
         lease|shot|record|install|start|stop|ime|log|ui|touch)
@@ -3417,7 +3419,7 @@ cmd_phone() {
                 esac
             done
             set -- "${a[@]}"
-            BB_PHONE_WHY="$why" BB_PHONE_PROJECT="$(need_project --or-dir)" \
+            AERIE_PHONE_WHY="$why" AERIE_PHONE_PROJECT="$(need_project --or-dir)" \
                 api_py --auth "$auth" phone-verbs.py "$sub" "$@"
             ;;
         *) die "usage: aerie phone [status | run --why \"...\" -- adb args... | lease | shot | record [S] | install FILE | start|stop|ime|log PKG | ui | touch ...]" ;;
@@ -3450,7 +3452,7 @@ cmd_root() {
             done
             [ -n "$why" ] || die "aerie root run needs --why \"what this is for\""
             [ $# -gt 0 ] || die "nothing to run; put the command after --"
-            BB_PHONE_WHY="$why" BB_PHONE_NODE="$node" BB_PHONE_PROJECT="$(need_project --or-dir)" \
+            AERIE_PHONE_WHY="$why" AERIE_PHONE_NODE="$node" AERIE_PHONE_PROJECT="$(need_project --or-dir)" \
                 api_py --auth "$auth" root-verbs.py run "$@"
             ;;
         *) die "usage: aerie root [status|run --why \"...\" -- command...]" ;;
@@ -3462,8 +3464,8 @@ cmd_root() {
 cmd_vm() {
     local auth
     auth="$(bb_auth_or_die)"
-    BB_AUTH_HEADER="$auth" BB_PROJECT="$(need_project --or-dir)" \
-        exec python3 "$BB_LIB/vm-verbs.py" "$@"
+    AERIE_AUTH_HEADER="$auth" AERIE_PROJECT="$(need_project --or-dir)" \
+        exec python3 "$AERIE_LIB/vm-verbs.py" "$@"
 }
 
 # aerie k8s: the space's Kubernetes environments, relayed by
@@ -3471,8 +3473,8 @@ cmd_vm() {
 cmd_k8s() {
     local auth
     auth="$(bb_auth_or_die)"
-    BB_AUTH_HEADER="$auth" BB_PROJECT="$(need_project --or-dir)" \
-        exec python3 "$BB_LIB/k8s-verbs.py" "$@"
+    AERIE_AUTH_HEADER="$auth" AERIE_PROJECT="$(need_project --or-dir)" \
+        exec python3 "$AERIE_LIB/k8s-verbs.py" "$@"
 }
 
 # aerie discord: the space's Discord server from its layout file,
@@ -3480,8 +3482,8 @@ cmd_k8s() {
 cmd_discord() {
     local auth
     auth="$(bb_auth_or_die)"
-    BB_AUTH_HEADER="$auth" BB_PROJECT="$(need_project --or-dir)" \
-        exec python3 "$BB_LIB/discord-verbs.py" "$@"
+    AERIE_AUTH_HEADER="$auth" AERIE_PROJECT="$(need_project --or-dir)" \
+        exec python3 "$AERIE_LIB/discord-verbs.py" "$@"
 }
 
 # aerie schedule: the space's own schedules of its named actions, kept and
@@ -3489,8 +3491,8 @@ cmd_discord() {
 cmd_schedule() {
     local auth
     auth="$(bb_auth_or_die)"
-    BB_AUTH_HEADER="$auth" BB_PROJECT="$(need_project --or-dir)" \
-        exec python3 "$BB_LIB/schedule-verbs.py" "$@"
+    AERIE_AUTH_HEADER="$auth" AERIE_PROJECT="$(need_project --or-dir)" \
+        exec python3 "$AERIE_LIB/schedule-verbs.py" "$@"
 }
 
 # aerie container: ask for a container. The root shape applied to
@@ -3527,9 +3529,9 @@ cmd_container() {
             [ -n "$compose" ] || die "aerie container add needs --compose FILE"
             [ -f "$compose" ] || die "no such file: $compose"
             [ -z "$envf" ] || [ -f "$envf" ] || die "no such file: $envf"
-            BB_PHONE_WHY="$why" BB_C_NAME="$name" BB_C_COMPOSE="$compose" \
-            BB_C_ENV="$envf" BB_C_NODE="$node" BB_C_FOR="$forp" \
-            BB_PHONE_PROJECT="$(need_project --or-dir)" \
+            AERIE_PHONE_WHY="$why" AERIE_C_NAME="$name" AERIE_C_COMPOSE="$compose" \
+            AERIE_C_ENV="$envf" AERIE_C_NODE="$node" AERIE_C_FOR="$forp" \
+            AERIE_PHONE_PROJECT="$(need_project --or-dir)" \
                 api_py --auth "$auth" container-verbs.py new
             ;;
         *) die "usage: aerie container [status|new --why \"...\" --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]]" ;;
@@ -3574,7 +3576,7 @@ cmd_sign() {
         case "$file" in *.aab) route=play ;; *) route=sideload ;; esac
     fi
     case "$route" in play|sideload) ;; *) die "--for is play or sideload, not $route" ;; esac
-    BB_SIGN_KEY="$key" api_py --project "$proj" sign-verbs.py "${file#dist/}" "$route" "$why"
+    AERIE_SIGN_KEY="$key" api_py --project "$proj" sign-verbs.py "${file#dist/}" "$route" "$why"
 }
 
 # aerie devapp: this project's dev instance, and what a session may be given
@@ -3610,7 +3612,7 @@ cmd_devapp() {
         esac
     done
     set -- "${rest[@]}"
-    export BB_DEV_INSTANCE="$inst" BB_DEV_CONTAINER="$ctr"
+    export AERIE_DEV_INSTANCE="$inst" AERIE_DEV_CONTAINER="$ctr"
     local sub="${1:-status}" auth proj
     auth="$(bb_auth_or_die)"
     proj="$(need_project)" || exit
@@ -3635,10 +3637,10 @@ cmd_devapp() {
 aerie devapp rebuild [--why "what it is for"]
   build this project's dev instance from its compose file and bring it up,
   under the project's dial (Agents may: Run its container). The build sees
-  BB_BUILD_REV, BB_BUILD_AT and BB_BUILD_VERSION in its environment (the
+  AERIE_BUILD_REV, AERIE_BUILD_AT and AERIE_BUILD_VERSION in its environment (the
   commit, when, the version), so a compose whose build.args interpolate them
-  (GIT_SHA: ${BB_BUILD_REV}) stamps the image without reading .git, and
-  BB_BUILD_TAG, the version with no +, for an image tag, and BB_DOCKER_GID,
+  (GIT_SHA: ${AERIE_BUILD_REV}) stamps the image without reading .git, and
+  AERIE_BUILD_TAG, the version with no +, for an image tag, and AERIE_DOCKER_GID,
   the docker group's id on the node, for a service that talks to the daemon. Its other
   options (args, target, Dockerfile) are the compose file's own to say.
 EOT
@@ -3646,7 +3648,7 @@ EOT
                     *) die "usage: aerie devapp rebuild [--why \"what it is for\"]" ;;
                 esac
             done
-            BB_DEV_WHY="$why" api_py --auth "$auth" --project "$proj" devapp-verbs.py rebuild
+            AERIE_DEV_WHY="$why" api_py --auth "$auth" --project "$proj" devapp-verbs.py rebuild
             ;;
         test)
             # The project's test command inside its running dev instance:
@@ -3668,7 +3670,7 @@ EOT
             shift || true
             if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
                 [ -z "$inst" ] || die "name it once: aerie devapp add NAME, or --instance NAME"
-                BB_DEV_INSTANCE="$1"; shift
+                AERIE_DEV_INSTANCE="$1"; shift
             fi
             while [ $# -gt 0 ]; do
                 case "$1" in
@@ -3683,8 +3685,8 @@ EOT
             done
             if [ "$file" = - ]; then tmp="$(mktemp)"; cat > "$tmp"; file="$tmp"; fi
             [ -z "$file" ] || [ -f "$file" ] || die "no such file: $file"
-            BB_DEV_WHY="$why" BB_DEV_REF="$ref" BB_DEV_COMPOSE="$compose" BB_DEV_OVERRIDE="$override" \
-            BB_DEV_HOST="$host" BB_DEV_FILE="$file" api_py --auth "$auth" --project "$proj" devapp-verbs.py new || rc=$?
+            AERIE_DEV_WHY="$why" AERIE_DEV_REF="$ref" AERIE_DEV_COMPOSE="$compose" AERIE_DEV_OVERRIDE="$override" \
+            AERIE_DEV_HOST="$host" AERIE_DEV_FILE="$file" api_py --auth "$auth" --project "$proj" devapp-verbs.py new || rc=$?
             [ -z "$tmp" ] || rm -f "$tmp"
             return "$rc"
             ;;
@@ -3709,7 +3711,7 @@ EOT
             if [ "$file" = - ]; then tmp="$(mktemp)"; cat > "$tmp"; file="$tmp"; fi
             [ -z "$file" ] || [ -f "$file" ] || die "no such file: $file"
             local rc=0
-            BB_DEV_WHY="$why" BB_DEV_VERB="$verb" BB_DEV_SET="$setting" BB_DEV_FILE="$file" \
+            AERIE_DEV_WHY="$why" AERIE_DEV_VERB="$verb" AERIE_DEV_SET="$setting" AERIE_DEV_FILE="$file" \
                 api_py --auth "$auth" --project "$proj" devapp-verbs.py edit || rc=$?
             [ -z "$tmp" ] || rm -f "$tmp"
             return "$rc"
@@ -3721,7 +3723,7 @@ EOT
             # person in the container's settings.
             shift || true
             [ $# -eq 1 ] || die "usage: aerie devapp override FILE|none [--instance NAME]"
-            BB_DEV_OVERRIDE="$([ "$1" = none ] || printf %s "$1")" \
+            AERIE_DEV_OVERRIDE="$([ "$1" = none ] || printf %s "$1")" \
                 api_py --auth "$auth" --project "$proj" devapp-verbs.py override
             ;;
         ls|list)
@@ -3754,7 +3756,7 @@ EOT
             # The project too: a read project's container is
             # answered only when its project is named, so `aerie -p X devapp
             # log NAME` fell to this session's own and was refused.
-            BB_DEV_VERB="$verb" BB_DEV_NAME="$name" BB_DEV_WHY="$why" \
+            AERIE_DEV_VERB="$verb" AERIE_DEV_NAME="$name" AERIE_DEV_WHY="$why" \
                 api_py --auth "$auth" --project "$proj" devapp-verbs.py ctl
             ;;
         *) die "usage: aerie devapp [--instance NAME|--container NAME] [status|rebuild [--why \"...\"]|new [NAME] [--branch REF] [--compose FILE] [--env FILE] [--why \"...\"]|env [set FILE|-]|test [ARGS]|ls|log NAME|start|stop|restart NAME]" ;;
@@ -3763,10 +3765,10 @@ EOT
 
 cmd_findings_history() {
     local py proj
-    py="$BB_SCRIPTS/dashboard/findings.py"
+    py="$AERIE_SCRIPTS/dashboard/findings.py"
     [ -f "$py" ] || die "findings.py is missing from this image"
-    proj="$(need_project BB_FINDINGS_PROJECT)" || exit
-    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/findings-verbs.py" history "$py" "$proj" "$@"
+    proj="$(need_project AERIE_FINDINGS_PROJECT)" || exit
+    DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/findings-verbs.py" history "$py" "$proj" "$@"
 }
 
 # ago SECONDS: a duration in the shortest form that is still honest. Its own
@@ -3796,7 +3798,7 @@ ago() {
 # tab, where there is room to say what they mean.
 # The credential this bb speaks to the dashboard with, as a finished header.
 #
-# BB_TOKEN first: a Claude session is given one of those (scoped to its own
+# AERIE_TOKEN first: a Claude session is given one of those (scoped to its own
 # project, `user` rights, an expiry) instead of the operator's password,
 # which is what it used to inherit (bug #16). DASHBOARD_AUTH is not a
 # container setting (the owner is made on the first-run screen) but it is
@@ -3835,8 +3837,8 @@ bb_token_exp() {
 }
 
 # The project a session token was minted for: its first field. The kept
-# copy is filed under it, and `aerie -p NAME` repoints BB_PROJECT at the
-# project being READ, so a lookup by BB_PROJECT under -p found no kept
+# copy is filed under it, and `aerie -p NAME` repoints AERIE_PROJECT at the
+# project being READ, so a lookup by AERIE_PROJECT under -p found no kept
 # copy and sent the environment's, long dead. bbapi.keep_token
 # reads the token the same way, for the same reason.
 bb_token_project() {
@@ -3855,11 +3857,11 @@ bb_token_dead() {
 # The copy of the token bb-tty keeps beside the launcher, for this account
 # and the project the environment's token names, or "" when there is none.
 bb_token_kept() {
-    local t="${BB_TOKEN:-}" ft=""
+    local t="${AERIE_TOKEN:-}" ft=""
     bb_token_fields "$t"
     # The account's own folder for the space: the cache folder is
     # shared between accounts on a node.
-    bb_scope_dir "${_bbt_p:-${BB_PROJECT:-}}"
+    bb_scope_dir "${_bbt_p:-${AERIE_PROJECT:-}}"
     # shellcheck disable=SC2154 # _bb_scope is bb_scope_dir's answer (common.sh)
     local f="$_bb_scope/token"
     [ -r "$f" ] && { IFS= read -r ft < "$f" || true; }
@@ -3868,8 +3870,8 @@ bb_token_kept() {
 
 # Both tokens' fields decoded in the main shell, once (see bb_token_fields).
 bb_token_prime() {
-    [ -n "${BB_TOKEN:-}" ] || return 0
-    bb_token_fields "$BB_TOKEN"
+    [ -n "${AERIE_TOKEN:-}" ] || return 0
+    bb_token_fields "$AERIE_TOKEN"
     local ft; ft="$(bb_token_kept)"
     bb_token_fields "$ft"
 }
@@ -3877,7 +3879,7 @@ bb_token_prime() {
 # One line for aerie status: which copy of the session token is in use, where
 # it came from and when it runs out, so a person can see renewal working.
 bb_token_line() {
-    local t="${BB_TOKEN:-}" now; now="$(bb_token_now)"
+    local t="${AERIE_TOKEN:-}" now; now="$(bb_token_now)"
     local when=""
     if [ -z "$now" ]; then
         [ -n "${DASHBOARD_AUTH:-}" ] && printf 'none; the operator credential (DASHBOARD_AUTH) reaches the controller'
@@ -3913,7 +3915,7 @@ bb_token_when() {
 # was left holding a token that no longer verified and every verb answered
 # "not signed in". bb-tty refreshes that file on every connection, so opening
 # the tab is what puts this back in touch.
-# `aerie token keep` stores the token in BB_TOKEN where this account's sessions
+# `aerie token keep` stores the token in AERIE_TOKEN where this account's sessions
 # on this machine read it. The agent runs this for a session that is IDLE:
 # a session that is talking slides its own token forward on every
 # answer, one that is not has nothing to slide it, and a dead token is never
@@ -3922,18 +3924,18 @@ bb_token_when() {
 # and what the cache file is called (bbapi.keep_token). A second copy of
 # either is a second thing to keep in step.
 cmd_token() {
-    [ "${1:-}" = keep ] || die "usage: aerie token keep   (with BB_TOKEN set)"
-    [ -n "${BB_TOKEN:-}" ] || die "no BB_TOKEN to keep"
+    [ "${1:-}" = keep ] || die "usage: aerie token keep   (with AERIE_TOKEN set)"
+    [ -n "${AERIE_TOKEN:-}" ] || die "no AERIE_TOKEN to keep"
     local home py
-    home="$(user_home "${BB_ACCOUNT_UID:-}")"
-    [ -n "$home" ] || die "no home for account ${BB_ACCOUNT_UID:-(none)} on this machine"
-    py="$BB_SCRIPTS/lib/bbapi.py"
+    home="$(user_home "${AERIE_ACCOUNT_UID:-}")"
+    [ -n "$home" ] || die "no home for account ${AERIE_ACCOUNT_UID:-(none)} on this machine"
+    py="$AERIE_SCRIPTS/lib/bbapi.py"
     [ -f "$py" ] || die "bbapi.py is missing beside aerie"
-    HOME="$home" python3 "$BB_LIB/token-verbs.py" keep
+    HOME="$home" python3 "$AERIE_LIB/token-verbs.py" keep
 }
 
 bb_token_now() {
-    local t="${BB_TOKEN:-}" ft fe te
+    local t="${AERIE_TOKEN:-}" ft fe te
     ft="$(bb_token_kept)"
     # The later-expiring of the two. The file used to be read only once the
     # environment's token had died; now every answer from the controller
@@ -3967,8 +3969,8 @@ bb_auth_or_die() {
     # sent somebody looking for a sign-in that was never the problem. A token
     # lasts twelve hours and a conversation can last longer; re-opening the
     # tab mints a fresh one, which bb-tty writes where bb_token_now reads it.
-    if [ -n "${BB_TOKEN:-}" ] && bb_token_dead "$(bb_token_now)"; then
-        local e; e="$(bb_token_exp "$BB_TOKEN")"
+    if [ -n "${AERIE_TOKEN:-}" ] && bb_token_dead "$(bb_token_now)"; then
+        local e; e="$(bb_token_exp "$AERIE_TOKEN")"
         die "this session's token expired$([ -n "$e" ] && date -d "@$e" '+ %d %b at %H:%M' 2>/dev/null). A token lasts 12 hours and is renewed by every answer the controller gives, and the node's agent renews an idle one; a session left idle before that fix ran out. Ask the person to reopen this session's tab on the dashboard: that mints a fresh token and leaves it where aerie looks, and the next command works."
     fi
     if [ -z "$h" ]; then
@@ -3980,22 +3982,22 @@ bb_auth_or_die() {
 into its API, so builds, tests, CI and emulation all go through it. See aerie logs."
         fi
         die "no dashboard credential: a session started from the dashboard gets \
-BB_TOKEN. From a plain docker exec there is none: run this from a dashboard \
+AERIE_TOKEN. From a plain docker exec there is none: run this from a dashboard \
 terminal, or pass one for the command with DASHBOARD_AUTH=name:password."
     fi
     printf '%s' "$h"
 }
 
 # api_py [--auth HEADER] [--project NAME] SCRIPT [ARGS...]: one of the
-# library's programs, run as the caller. bbapi sends BB_AUTH_HEADER with
+# library's programs, run as the caller. bbapi sends AERIE_AUTH_HEADER with
 # every request, and a program that is about one project reads which from
-# BB_PROJECT; whatever else a verb hands its program rides in front of the
-# call (BB_DEV_WHY="$why" api_py ...).
+# AERIE_PROJECT; whatever else a verb hands its program rides in front of the
+# call (AERIE_DEV_WHY="$why" api_py ...).
 # The header is bb_auth_or_die's, asked for here. --auth hands over one the
 # verb already holds: it refused a missing credential before it read its
 # arguments, or it asks softly (bb_auth_header) and goes on without one.
 # With no --project the program is about no project and runs with the
-# environment's own BB_PROJECT.
+# environment's own AERIE_PROJECT.
 # Both are set on the program's command line and never exported: run_here
 # and cmd_run execute the person's own build command from this shell, and
 # an exported header would be in that command's environment. A verb whose
@@ -4013,14 +4015,14 @@ api_py() {
     if [ "$held" = 0 ]; then auth="$(bb_auth_or_die)"; fi
     local script="$1"; shift
     if [ "$named" = 1 ]; then
-        BB_AUTH_HEADER="$auth" BB_PROJECT="$proj" python3 "$BB_LIB/$script" "$@"
+        AERIE_AUTH_HEADER="$auth" AERIE_PROJECT="$proj" python3 "$AERIE_LIB/$script" "$@"
     else
-        BB_AUTH_HEADER="$auth" python3 "$BB_LIB/$script" "$@"
+        AERIE_AUTH_HEADER="$auth" python3 "$AERIE_LIB/$script" "$@"
     fi
 }
 
 # The controller's own build, for `aerie status` on a node. A node runs no
-# controller image, so BB_IMAGE_REV and BB_VERSION are empty here and the old
+# controller image, so AERIE_IMAGE_REV and AERIE_VERSION are empty here and the old
 # status lines read "unstamped". The which-build rule sends a session to bb
 # status to learn which build the box is on, and a session is always on a node,
 # so that check has to work here. It asks the controller over the same channel
@@ -4053,28 +4055,28 @@ bb_stamps() {
 # emulator, `aerie build` is a build (cmd_run). That is the point of being here.
 # One list, lib/relay-verbs, read here and by the server: a verb added to
 # one side only was either refused on arrival or never sent.
-BB_RELAY_VERBS=" $(tr -s '[:space:]' ' ' < "$BB_SCRIPTS/lib/relay-verbs") "
+AERIE_RELAY_VERBS=" $(tr -s '[:space:]' ' ' < "$AERIE_SCRIPTS/lib/relay-verbs") "
 
-# bb_project: the project a verb acts on: BB_PROJECT, which is the session's
+# bb_project: the project a verb acts on: AERIE_PROJECT, which is the session's
 # own or what `aerie -p NAME` named, else the working directory's when it is
 # inside a project. The switch and not the directory, because a checkout of
 # AerieOS itself sits under /workspace on the controller and the harness
 # runs bb from it with the project in the environment.
 bb_project() {
-    [ -n "${BB_PROJECT:-}" ] && { printf '%s' "$BB_PROJECT"; return 0; }
+    [ -n "${AERIE_PROJECT:-}" ] && { printf '%s' "$AERIE_PROJECT"; return 0; }
     project_here
 }
 
 # The variables a verb's own override of its project rides in. A verb that
-# reads one ignores BB_PROJECT on purpose: a caller that is in no project
+# reads one ignores AERIE_PROJECT on purpose: a caller that is in no project
 # (bb-tty, the test suites) names the project for that verb alone. `aerie
-# -p NAME` sets every one beside BB_PROJECT, the logs' two among them
+# -p NAME` sets every one beside AERIE_PROJECT, the logs' two among them
 # (`aerie -p X tests log` and `aerie -p X ci-log` answered for the
 # session's own project), and bb_relay falls back on them. The controller's
 # side of the relay sets the same names (dashboard/bbrelay.py
 # PROJECT_VARS): a name added here is added there.
-BB_PROJECT_VARS=(BB_ROADMAP_PROJECT BB_BUG_PROJECT BB_VERSION_PROJECT
-                 BB_TESTS_PROJECT BB_CILOG_PROJECT BB_FINDINGS_PROJECT)
+AERIE_PROJECT_VARS=(AERIE_ROADMAP_PROJECT AERIE_BUG_PROJECT AERIE_VERSION_PROJECT
+                 AERIE_TESTS_PROJECT AERIE_CILOG_PROJECT AERIE_FINDINGS_PROJECT)
 
 # not_in_a_space [TAIL]: the sentence a verb dies with when it was handed no
 # project and is run outside every one, with what the verb adds to it.
@@ -4083,9 +4085,9 @@ not_in_a_space() {
 }
 
 # need_project [VAR|--here] [--soft|--or-dir]: the project a verb acts on,
-# printed. The value of VAR when it has one: BB_PROJECT, as bb_project
+# printed. The value of VAR when it has one: AERIE_PROJECT, as bb_project
 # reads it, unless the verb names its own override (one of
-# BB_PROJECT_VARS), and no variable at all with --here. Else the project
+# AERIE_PROJECT_VARS), and no variable at all with --here. Else the project
 # the working directory is in (project_here, which takes a worktree for its
 # project). Outside every project it dies with the one sentence; called as
 # $(need_project) that ends its subshell, and the caller ends itself with
@@ -4095,7 +4097,7 @@ not_in_a_space() {
 # tree's top directory, or of the directory itself, for a verb that also
 # runs in a checkout outside the workspace.
 need_project() {
-    local var=BB_PROJECT lack=die p=""
+    local var=AERIE_PROJECT lack=die p=""
     while [ $# -gt 0 ]; do
         case "$1" in
             --here) var="" ;;
@@ -4125,8 +4127,8 @@ bb_relay() {
     # header and wait out its whole patience for a refusal.
     auth="$(bb_auth_or_die)" || return 1
     proj="$(bb_project 2>/dev/null || true)"
-    for v in "${BB_PROJECT_VARS[@]}"; do [ -n "$proj" ] || proj="${!v:-}"; done
-    BB_RELAY_PROJECT="$proj" BB_AUTH_HEADER="$auth" python3 "$BB_LIB/relay.py" "" "$@"
+    for v in "${AERIE_PROJECT_VARS[@]}"; do [ -n "$proj" ] || proj="${!v:-}"; done
+    AERIE_RELAY_PROJECT="$proj" AERIE_AUTH_HEADER="$auth" python3 "$AERIE_LIB/relay.py" "" "$@"
     rc=$?
     return $rc
 }
@@ -4137,16 +4139,16 @@ tests_going() {
     local act="$1" arg="${2:-}" proj
     proj="$(bb_project 2>/dev/null || true)"
     [ -n "$proj" ] || return 0
-    BB_LIB="$BB_LIB" BB_AUTH_HEADER="$(bb_auth_header 2>/dev/null || true)" BB_PROJ="$proj" \
+    AERIE_LIB="$AERIE_LIB" AERIE_AUTH_HEADER="$(bb_auth_header 2>/dev/null || true)" AERIE_PROJ="$proj" \
         python3 - "$act" "$arg" 2>/dev/null <<'EOF' || true
 import os
 import sys
 
-sys.path.insert(0, os.environ["BB_LIB"])
+sys.path.insert(0, os.environ["AERIE_LIB"])
 import bbapi  # noqa: E402
 
 act, arg = sys.argv[1:3]
-body = {"project": os.environ["BB_PROJ"], "action": act}
+body = {"project": os.environ["AERIE_PROJ"], "action": act}
 body["cmd" if act == "begin" else "id"] = arg
 r = bbapi.call("/api/tests", body, timeout=10)
 print((r.get("testing") or {}).get("id", "") if isinstance(r, dict) else "")
@@ -4194,7 +4196,7 @@ run_here() {
     if [ "${1:-}" = sh ] && [ "${2:-}" = -c ] && [ $# -ge 4 ]; then
         shown="${3% \"\$@\"}${5:+ ${*:5}}"
     fi
-    log "$role: running here, on ${BB_NODE:-this node}: $shown"
+    log "$role: running here, on ${AERIE_NODE:-this node}: $shown"
     heavy_first
     heavy_room_wait "$role"
     # A test run says to the controller when it starts and ends, so the
@@ -4218,7 +4220,7 @@ run_here() {
         local pre="" proj ver
         if [ "$role" = build ]; then
             proj="$(need_project --or-dir)"
-            ver="$(BB_PROJECT="$proj" "$0" version --file 2>/dev/null | tail -1 | tr -cd 'A-Za-z0-9._+-')" || ver=""
+            ver="$(AERIE_PROJECT="$proj" "$0" version --file 2>/dev/null | tail -1 | tr -cd 'A-Za-z0-9._+-')" || ver=""
             [ -z "$ver" ] || pre="${proj}-${ver}-"
         fi
         for g in "${outs[@]}"; do
@@ -4270,7 +4272,7 @@ cmd_git() {
             # What this project lets a session do with git's network half,
             # from the project's settings: the controller enforces it on the
             # relay, so this is the answer to read before pushing.
-            BB_SETTINGS_JSON=1 cmd_settings --json | python3 "$BB_LIB/git-policy.py"
+            AERIE_SETTINGS_JSON=1 cmd_settings --json | python3 "$AERIE_LIB/git-policy.py"
             return 0 ;;
         *) die "aerie git takes push, fetch, pull, ls-remote or policy; plain git does everything else" ;;
     esac
@@ -4313,7 +4315,7 @@ pw_node_path() {
 cmd_settings() {
     local proj json=0
     [ "${1:-}" = --json ] && json=1
-    proj="${BB_PROJECT:-${BB_VERSION_PROJECT:-}}"
+    proj="${AERIE_PROJECT:-${AERIE_VERSION_PROJECT:-}}"
     if [ -z "$proj" ]; then
         # --json from a shell with no project still answers: the commit
         # identity in it is the account's, and bb-tty asks for a shell too.
@@ -4325,12 +4327,12 @@ cmd_settings() {
     if [ "${1:-}" = node ]; then
         # A project's node from a shell on the controller, for a
         # scripted setup: an administrator's, as on the Settings page.
-        [ -z "${BB_TOKEN:-}${BB_ACCOUNT_UID:-}" ] && ! on_node \
+        [ -z "${AERIE_TOKEN:-}${AERIE_ACCOUNT_UID:-}" ] && ! on_node \
             || die "aerie settings node is run in a shell on the controller, not from a session: a space's node is its Settings page's"
         [ -n "$proj" ] || not_in_a_space ", or aerie -p NAME settings node NODE"
         [ -n "${2:-}" ] || die "aerie settings node NODE: which node? aerie nodes lists them"
-        BB_SET_VALUE="$2" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
-            python3 "$BB_LIB/settings-verbs.py" node "$BB_SCRIPTS/dashboard" "$proj"
+        AERIE_SET_VALUE="$2" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
+            python3 "$AERIE_LIB/settings-verbs.py" node "$AERIE_SCRIPTS/dashboard" "$proj"
         return
     fi
     if [ "${1:-}" = set ]; then
@@ -4338,8 +4340,8 @@ cmd_settings() {
         local field="${2:-}"; shift 2 2>/dev/null || true
         case "$field" in build|test|outputs) ;; *) die "aerie settings set build|test|outputs VALUE" ;; esac
         [ $# -ge 1 ] || die "aerie settings set $field VALUE: the command to run, or for outputs the globs, comma-separated"
-        BB_SET_FIELD="$field" BB_SET_VALUE="$*" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
-            python3 "$BB_LIB/settings-verbs.py" set "$BB_SCRIPTS/dashboard" "$proj"
+        AERIE_SET_FIELD="$field" AERIE_SET_VALUE="$*" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
+            python3 "$AERIE_LIB/settings-verbs.py" set "$AERIE_SCRIPTS/dashboard" "$proj"
         return
     fi
     # The tree this is being asked from, when the caller is standing in the
@@ -4348,9 +4350,9 @@ cmd_settings() {
     local here_root=""
     here_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
     [ -n "$here_root" ] && [ "$(basename "$here_root")" = "$proj" ] || here_root=""
-    BB_SETTINGS_JSON="$json" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
-        BB_WORKSPACE="${WORKSPACE:-/workspace}" BB_PROJECT_ROOT="$here_root" \
-        python3 "$BB_LIB/settings-verbs.py" show "$BB_SCRIPTS/dashboard" "$proj"
+    AERIE_SETTINGS_JSON="$json" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
+        AERIE_WORKSPACE="${WORKSPACE:-/workspace}" AERIE_PROJECT_ROOT="$here_root" \
+        python3 "$AERIE_LIB/settings-verbs.py" show "$AERIE_SCRIPTS/dashboard" "$proj"
 }
 
 # aerie work: who else is changing this project, and where you overlap.
@@ -4365,15 +4367,15 @@ cmd_settings() {
 # to walk into, not a place to declare anything.
 cmd_work() {
     local py proj
-    py="$BB_SCRIPTS/dashboard/overlap.py"
+    py="$AERIE_SCRIPTS/dashboard/overlap.py"
     [ -f "$py" ] || die "overlap.py is missing from this image"
     proj="$(need_project --or-dir)"
-    python3 "$BB_LIB/work-verbs.py" "$py" "$proj" "${DASHBOARD_STATE:-/config}" "${WORKSPACE:-/workspace}"
+    python3 "$AERIE_LIB/work-verbs.py" "$py" "$proj" "${DASHBOARD_STATE:-/config}" "${WORKSPACE:-/workspace}"
 }
 
 cmd_users() {
     local py sub="${1:-list}"
-    py="$BB_SCRIPTS/dashboard/users.py"
+    py="$AERIE_SCRIPTS/dashboard/users.py"
     [ -f "$py" ] || die "users.py is missing from this image"
     shift || true
     case "$sub" in
@@ -4382,7 +4384,7 @@ cmd_users() {
             # A session token for one project, the kind bb-tty mints for a
             # session it starts: user rights over that project, an expiry.
             # For the operator proving a node by hand (the node cannot
-            # mint one, and BB_TOKEN=… is how bb there reaches the
+            # mint one, and AERIE_TOKEN=… is how bb there reaches the
             # controller) and for the test suite. Never written anywhere.
             #
             # --now prints the token bb would send from here, not a new one:
@@ -4398,16 +4400,16 @@ cmd_users() {
             [ -d "$WORKSPACE/$1" ] || die "no space called $1 under $WORKSPACE"
             # With an account name the token is FOR that account (what a
             # node-bound terminal gets) and can fetch its Claude login.
-            DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/users-verbs.py" token "$py" "$1" "${2:-}"
+            DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/users-verbs.py" token "$py" "$1" "${2:-}"
             return ;;
         reset-2fa)
             # Every second factor of one account gone: the way back in
             # for an owner who lost their app, their passkeys and their
             # recovery codes. A shell on the controller only, as enroll-token.
-            [ -z "${BB_TOKEN:-}${BB_ACCOUNT_UID:-}" ] && ! on_node \
+            [ -z "${AERIE_TOKEN:-}${AERIE_ACCOUNT_UID:-}" ] && ! on_node \
                 || die "aerie users reset-2fa is run in a shell on the controller (docker exec Aerie-Workshop aerie users reset-2fa NAME), not from a session"
             [ -n "${1:-}" ] || die "which account? aerie users reset-2fa NAME"
-            DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/users-verbs.py" reset-2fa "$py" "$1"
+            DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/users-verbs.py" reset-2fa "$py" "$1"
             return ;;
         *) die "usage: aerie users [list|claim NAME|passwd NAME|add NAME --role admin|user|token PROJECT|reset-2fa NAME]" ;;
     esac
@@ -4420,26 +4422,26 @@ cmd_users() {
         printf 'again: ' >&2; read -rs pw2; printf '\n' >&2
         [ "$pw" = "$pw2" ] || die "they do not match"
     fi
-    BB_USERS_PW="$pw" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
-        python3 "$BB_LIB/users-verbs.py" "$sub" "$py" "$@"
+    AERIE_USERS_PW="$pw" DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
+        python3 "$AERIE_LIB/users-verbs.py" "$sub" "$py" "$@"
 }
 
 cmd_nodes() {
     local py
-    py="$BB_SCRIPTS/dashboard/nodes.py"
+    py="$AERIE_SCRIPTS/dashboard/nodes.py"
     [ -f "$py" ] || die "nodes.py is missing from this image"
     case "${1:-}" in
-        "") DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/nodes-verbs.py" list "$py" ;;
+        "") DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/nodes-verbs.py" list "$py" ;;
         show) [ -n "${2:-}" ] || die "aerie nodes show NAME: which node?"
-              DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/nodes-verbs.py" show "$py" "$2" ;;
+              DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/nodes-verbs.py" show "$py" "$2" ;;
         enroll-token)
             # An administrator's act, from a shell on the controller: a
             # session's bb answers for the machine it is on, and minting a
             # node is nothing a session decides.
-            [ -z "${BB_TOKEN:-}${BB_ACCOUNT_UID:-}" ] && ! on_node \
+            [ -z "${AERIE_TOKEN:-}${AERIE_ACCOUNT_UID:-}" ] && ! on_node \
                 || die "aerie nodes enroll-token is run in a shell on the controller (docker exec Aerie-Workshop aerie nodes enroll-token NAME), not from a session"
             shift
-            DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/nodes-verbs.py" enroll-token "$py" "$@" ;;
+            DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/nodes-verbs.py" enroll-token "$py" "$@" ;;
         *) die "aerie nodes [show NAME|enroll-token NAME]: '$1' is not one of its forms" ;;
     esac
 }
@@ -4480,7 +4482,7 @@ cmd_jobs() {
     # diagnostics grant the nodes' own (system, toolchain) jobs as well. Run
     # here rather than relayed, so the call carries the session's account,
     # which that grant is checked against (the relayed token has none).
-    BB_JOBS_NODE="$node" BB_JOBS_TYPE="$type" BB_JOBS_ALL="$whole" api_py jobs-verbs.py "$n" "$jid"
+    AERIE_JOBS_NODE="$node" AERIE_JOBS_TYPE="$type" AERIE_JOBS_ALL="$whole" api_py jobs-verbs.py "$n" "$jid"
 }
 
 # aerie run / build / test: a job on the project's node, watched from here.
@@ -4523,13 +4525,13 @@ cmd_run() {
     # that looks like an answer: asked to check a system package on the Red Hat node,
     # it printed Ubuntu's os-release. Another node goes through the
     # controller as a job, which is what --node means everywhere else.
-    if on_node && { [ -z "$node" ] || [ "$node" = "${BB_NODE:-}" ]; }; then
+    if on_node && { [ -z "$node" ] || [ "$node" = "${AERIE_NODE:-}" ]; }; then
         run_here "$role" "${outs[@]}" -- "$@"
         return
     fi
     auth="$(bb_auth_or_die)"
-    BB_RUN_OUTS="$(printf '%s\n' "${outs[@]}")" \
-    BB_AUTH_HEADER="$auth" python3 "$BB_LIB/run-job.py" "" "$proj" "$role" "$node" "$timeout" "$@"
+    AERIE_RUN_OUTS="$(printf '%s\n' "${outs[@]}")" \
+    AERIE_AUTH_HEADER="$auth" python3 "$AERIE_LIB/run-job.py" "" "$proj" "$role" "$node" "$timeout" "$@"
 }
 
 # The two named shapes: what the project's settings dialog says a build and
@@ -4544,8 +4546,8 @@ cmd_build_or_test() {
     local -a rec
     # From the settings dialog's file here; on a node from `aerie settings`,
     # which is the same record relayed from the controller.
-    mapfile -t rec < <(BB_PROJECT="$proj" "$0" settings --json 2>/dev/null \
-        | BB_ROLE_="$role" python3 "$BB_LIB/build-or-test.py")
+    mapfile -t rec < <(AERIE_PROJECT="$proj" "$0" settings --json 2>/dev/null \
+        | AERIE_ROLE_="$role" python3 "$AERIE_LIB/build-or-test.py")
     local cmd="${rec[0]:-}" where="${rec[2]:-node}"
     [ -n "$cmd" ] || die "no $role command is set for $proj: aerie settings set $role '...' fills it in (the operator approves it where the space asks), or the operator does in the settings dialog (Build and test)"
     # Where the tests run is the project's setting (Tests run, in its settings
@@ -4567,14 +4569,14 @@ cmd_build_or_test() {
         # at all and said nothing. Whatever the cause turns out to be,
         # a test run that changes where it runs says so.
         local inst_err; inst_err="$(mktemp)"
-        inst="$(BB_PROJECT="$proj" "$0" devapp status 2>"$inst_err")" || true
+        inst="$(AERIE_PROJECT="$proj" "$0" devapp status 2>"$inst_err")" || true
         if [ -z "$inst" ]; then
             warn "could not ask whether $proj's dev instance is up ($(head -c 240 "$inst_err" | tr '\n' ' ')): the tests run on this machine instead of inside it"
         fi
         rm -f "$inst_err"
         if [ "$(printf '%s\n' "$inst" | awk '$1 == "running" {print $2}')" = yes ]; then
             echo "[$PRODUCT_SAY] $proj's dev instance is up: the tests run inside it, as its settings say (Tests run)" >&2
-            BB_PROJECT="$proj" exec "$0" devapp test "$@"
+            AERIE_PROJECT="$proj" exec "$0" devapp test "$@"
         elif [ "$where" = only ]; then
             local name; name="$(printf '%s\n' "$inst" | awk '$1 == "instance" {print $2}')"
             die "$proj's tests run only inside its dev instance${name:+ ($name)}, which is not running: Up on the Containers page brings it back, or aerie devapp rebuild where the dial allows one. Nothing runs on the node"
@@ -4600,11 +4602,11 @@ cmd_build_or_test() {
 cmd_ci_labels() {
     local write=0
     [ "${1:-}" = "--write" ] && write=1
-    local py; py="$BB_SCRIPTS/dashboard/nodes.py"
+    local py; py="$AERIE_SCRIPTS/dashboard/nodes.py"
     local -a labels=()
     local l
     while IFS= read -r l; do [ -n "$l" ] && labels+=("$l"); done < <(
-        { [ -f "$py" ] && DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/nodes-verbs.py" labels "$py" 2>/dev/null
+        { [ -f "$py" ] && DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/nodes-verbs.py" labels "$py" 2>/dev/null
         } | awk 'NF && !seen[$0]++')
     if [ "$write" = 1 ]; then
         mkdir -p .github
@@ -4657,7 +4659,7 @@ cmd_findings_sample() {
         || die "cannot write $dir: on a box with the scanner mount it is read-only, which is the point. Use 'aerie findings sample DIR' with somewhere writable"
     [ -w "$dir" ] || die "$dir is not writable (the scanner mount is read-only by design). Use 'aerie findings sample DIR'"
     local made
-    made="$(WORKSPACE="${WORKSPACE:-/workspace}" python3 "$BB_LIB/findings-verbs.py" sample "$dir/$SAMPLE_REPORT")" \
+    made="$(WORKSPACE="${WORKSPACE:-/workspace}" python3 "$AERIE_LIB/findings-verbs.py" sample "$dir/$SAMPLE_REPORT")" \
         || die "could not write $dir/$SAMPLE_REPORT"
     log "wrote $dir/$SAMPLE_REPORT, tool \"builderbot-sample\": $made"
     if on_node; then
@@ -4761,7 +4763,7 @@ cmd_findings() {
         fi
         printf '<!-- %s, written %s ago -->\n' "$f" "$(ago $(( now - m )))"
         jq -r --arg proj "$proj" --arg scope "$scope" --arg level "$lvl" \
-            --arg rule "$rule" --arg find "$fnd" --arg relayed "${BB_RELAYED:-}" \
+            --arg rule "$rule" --arg find "$fnd" --arg relayed "${AERIE_RELAYED:-}" \
             "$FINDINGS_JQ" "$f" \
             || warn "could not parse ${f} as SARIF"
     done
@@ -4793,10 +4795,10 @@ cmd_lint() {
     section() { printf '== %s ==\n' "$1"; }
     need() { # need TOOL: false (and say so) when it is not installed
         command -v "$1" >/dev/null 2>&1 && return 0
-        # CI's lint skips nothing (BB_LINT_STRICT=1): a check not run because
+        # CI's lint skips nothing (AERIE_LINT_STRICT=1): a check not run because
         # its tool is missing is a pass by omission, and a failure there.
-        if [ -n "${BB_LINT_STRICT:-}" ]; then
-            printf '  [FAIL] %s is not installed, and this lint skips nothing (BB_LINT_STRICT)\n' "$1"
+        if [ -n "${AERIE_LINT_STRICT:-}" ]; then
+            printf '  [FAIL] %s is not installed, and this lint skips nothing (AERIE_LINT_STRICT)\n' "$1"
             rc=1
             return 1
         fi
@@ -4828,7 +4830,7 @@ cmd_lint() {
     local -A bang=()
     local bk
     while IFS= read -r -d '' bk && IFS= read -r -d '' f; do bang["$f"]+="$bk"; done \
-        < <(files '*' | python3 "${BB_LIB_DIR:-$BB_SCRIPTS/lib}/embedded.py" shebangs 2>/dev/null)
+        < <(files '*' | python3 "${AERIE_LIB_DIR:-$AERIE_SCRIPTS/lib}/embedded.py" shebangs 2>/dev/null)
 
     # Shell scripts, by shebang: the same selection CI's lint workflow makes,
     # so passing here means passing there.
@@ -4851,7 +4853,7 @@ cmd_lint() {
             tmpd="$(mktemp -d)"
             while IFS= read -r f; do
                 [ -n "$f" ] && shells+=("$f")
-            done < <(python3 "${BB_LIB_DIR:-$BB_SCRIPTS/lib}/embedded.py" \
+            done < <(python3 "${AERIE_LIB_DIR:-$AERIE_SCRIPTS/lib}/embedded.py" \
                              shell "$tmpd" "${shells[@]}" 2>/dev/null)
         fi
         if [ "${#shells[@]}" -eq 0 ]; then
@@ -4902,7 +4904,7 @@ cmd_lint() {
             pyd="$(mktemp -d)"
             while IFS= read -r f; do
                 [ -n "$f" ] && embedded+=("$f")
-            done < <(python3 "${BB_LIB_DIR:-$BB_SCRIPTS/lib}/embedded.py" \
+            done < <(python3 "${AERIE_LIB_DIR:-$AERIE_SCRIPTS/lib}/embedded.py" \
                              python "$pyd" "${others[@]}" 2>/dev/null)
         fi
         local -a conf=()
@@ -5026,18 +5028,18 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
             # GitHub reads it, not us.
             local nid; nid="$(project_node)"
             if [ -n "$nid" ]; then
-                DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/lint-checks.py" runner \
-                    "$BB_SCRIPTS/dashboard/nodes.py" "$nid" 2>/dev/null
+                DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/lint-checks.py" runner \
+                    "$AERIE_SCRIPTS/dashboard/nodes.py" "$nid" 2>/dev/null
             fi
             # A hosted job on a moving label (ubuntu-latest) builds on whatever
             # GitHub points it at that day: a note in any project, a
             # failure in this one, whose image build must not move under it.
             local strict=""
             _lint_own_tree && strict="--strict"
-            python3 "$BB_LIB/lint-checks.py" hosted $strict || rc=1
+            python3 "$AERIE_LIB/lint-checks.py" hosted $strict || rc=1
             # An action named by a tag runs whatever its publisher moves the
             # tag to: a note in any project, a failure in this one.
-            python3 "$BB_LIB/lint-checks.py" pinned $strict || rc=1
+            python3 "$AERIE_LIB/lint-checks.py" pinned $strict || rc=1
         fi
     else
         echo "  none found"
@@ -5088,7 +5090,7 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
         for x in "${xmls[@]}"; do
             # One line on failure, not a traceback: the line and column are
             # the useful part.
-            if python3 "$BB_LIB/lint-checks.py" xml "$x"; then
+            if python3 "$AERIE_LIB/lint-checks.py" xml "$x"; then
                 printf '  [ok]   %s\n' "$x"
             else
                 printf '  [FAIL] %s\n' "$x"
@@ -5136,7 +5138,7 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
     # default, and every template path against its compose volume.
     if [ -f docker-compose.yml ] && [ -f .env.example ] && [ -f platforms/unraid/aerie-workshop.xml ] && [ -f docs/reference.md ]; then
         section "settings (compose, .env.example, Unraid template, reference)"
-        python3 "$BB_LIB/lint-checks.py" settings || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" settings || rc=1
     fi
 
     # The API page against the routes: a route added and not written
@@ -5158,7 +5160,7 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
     # behind before this held it.
     if [ -f docs/layout.md ]; then
         section "layout (docs/layout.md vs git ls-files)"
-        python3 "$BB_LIB/lint-checks.py" layout || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" layout || rc=1
     fi
 
     # The official packs under packs/ against the tables they are written
@@ -5168,100 +5170,100 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
     # every space's project, so one that names Unraid in a tracked file, or
     # whose changelog cites an issue as B12, failed a lint that was never
     # about it.
-    if _lint_own_tree && grep -qF '"unraid": unraid' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && grep -qF '"unraid": unraid' "$AERIE_LIB/lint-checks.py"; then
         echo "== unraid: the word only where its XML files are the subject"
-        python3 "$BB_LIB/lint-checks.py" unraid || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" unraid || rc=1
     fi
     # The changelog names commits, never a notebook number.
-    if _lint_own_tree && [ -f CHANGELOG.md ] && grep -qF '"changelog": changelog' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && [ -f CHANGELOG.md ] && grep -qF '"changelog": changelog' "$AERIE_LIB/lint-checks.py"; then
         echo "== changelog: commits named, never a bug's or an item's number"
-        python3 "$BB_LIB/lint-checks.py" changelog || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" changelog || rc=1
     fi
     # A selector a browser drops whole, every selector in its list with it.
-    if _lint_own_tree && grep -qF '"selectors": selectors' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && grep -qF '"selectors": selectors' "$AERIE_LIB/lint-checks.py"; then
         section "stylesheet selectors a browser reads (no :has() inside :has())"
-        python3 "$BB_LIB/lint-checks.py" selectors || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" selectors || rc=1
     fi
     # A form is formBox and formField, and a field written outside them only
     # ever gets rarer (a form's buttons kept landing against its fields).
-    if _lint_own_tree && grep -qF '"forms": forms' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && grep -qF '"forms": forms' "$AERIE_LIB/lint-checks.py"; then
         section "forms written with formBox (a page's own fields only ever fewer)"
-        python3 "$BB_LIB/lint-checks.py" forms || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" forms || rc=1
     fi
     # A comment says what is: a tracker's number or a dated instruction in the
     # source only ever gets rarer.
-    if _lint_own_tree && grep -qF '"cites": cites' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && grep -qF '"cites": cites' "$AERIE_LIB/lint-checks.py"; then
         section "comments that cite the notebook (a file's count only ever falls)"
-        python3 "$BB_LIB/lint-checks.py" cites || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" cites || rc=1
     fi
     # Git run in a space's tree obeys what the tree's own .git names: the
     # dashboard's runs of git -C only ever get rarer.
-    if _lint_own_tree && grep -qF '"treegit": treegit' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && grep -qF '"treegit": treegit' "$AERIE_LIB/lint-checks.py"; then
         section "git run in a tree (a module's count of git -C only ever falls)"
-        python3 "$BB_LIB/lint-checks.py" treegit || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" treegit || rc=1
     fi
     # What one agent or toolchain needs is its manifest's to say: its own
     # name written in the code only ever gets rarer.
-    if _lint_own_tree && grep -qF '"entrynames": entrynames' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && grep -qF '"entrynames": entrynames' "$AERIE_LIB/lint-checks.py"; then
         section "code that names an entry (a file's count only ever falls)"
-        python3 "$BB_LIB/lint-checks.py" entrynames || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" entrynames || rc=1
     fi
     # Another project of its maker's is never named here: where a bug was
     # met is said in words, and a sample takes a made-up name.
-    if _lint_own_tree && grep -qF '"unsaid": unsaid' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && grep -qF '"unsaid": unsaid' "$AERIE_LIB/lint-checks.py"; then
         section "names this repository does not say"
-        python3 "$BB_LIB/lint-checks.py" unsaid || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" unsaid || rc=1
     fi
     # A name defined twice, where the later silently wins.
-    if _lint_own_tree && grep -qF '"dupes": dupes' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && grep -qF '"dupes": dupes' "$AERIE_LIB/lint-checks.py"; then
         section "names defined twice (python functions and methods, the page's scripts)"
-        python3 "$BB_LIB/lint-checks.py" dupes || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" dupes || rc=1
     fi
     # AerieOS's release key file, read by its one reader (releasepub.py): a
     # file that does not parse names no key, and every node enrolled from
     # that build would pin none. Asked of the tree that signs with it, so a
     # file gone missing fails too.
-    if _lint_own_tree && [ -f tools/sign-agent.py ] && grep -qF '"releasekey": releasekey' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && [ -f tools/sign-agent.py ] && grep -qF '"releasekey": releasekey' "$AERIE_LIB/lint-checks.py"; then
         section "release key (config/aerieos-release.pub names the key, or the key and its spare)"
-        python3 "$BB_LIB/lint-checks.py" releasekey || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" releasekey || rc=1
     fi
     # Who may sign a release (config/release-signers) against what it is
     # written from, and the stick maker's copy against it: a drifted file is
     # an install that refuses every dev build.
-    if _lint_own_tree && [ -f tools/release-signers.py ] && grep -qF '"releasesigners": releasesigners' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && [ -f tools/release-signers.py ] && grep -qF '"releasesigners": releasesigners' "$AERIE_LIB/lint-checks.py"; then
         section "release signers (config/release-signers vs config/aerieos-release.pub, and the stick maker's copy)"
-        python3 "$BB_LIB/lint-checks.py" releasesigners || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" releasesigners || rc=1
     fi
     # What stays the same from release to release (docs/compatibility.md):
     # every surface listed there still has the test that holds it.
-    if _lint_own_tree && [ -f docs/compatibility.md ] && grep -qF '"held": held' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && [ -f docs/compatibility.md ] && grep -qF '"held": held' "$AERIE_LIB/lint-checks.py"; then
         section "compatibility (docs/compatibility.md: every surface says who depends on it and names a test in the tree)"
-        python3 "$BB_LIB/lint-checks.py" held || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" held || rc=1
     fi
     # The product's name is said in one table: its earlier name in no new place.
-    if _lint_own_tree && [ -f scripts/lib/names ] && grep -qF '"oldname": oldname' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && [ -f scripts/lib/names ] && grep -qF '"oldname": oldname' "$AERIE_LIB/lint-checks.py"; then
         section "names (the product's earlier name: each file's count only falls)"
-        python3 "$BB_LIB/lint-checks.py" oldname || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" oldname || rc=1
         # ...and what cannot read the table carries what it says.
         [ ! -f tools/names-carry.py ] || python3 tools/names-carry.py --check || rc=1
     fi
     # What a released app or command reads the controller by: nothing its
     # contract named at the newest release is taken out here.
-    if _lint_own_tree && [ -f apps/android/api-surface.json ] && grep -qF '"contracts": contracts' "$BB_LIB/lint-checks.py"; then
+    if _lint_own_tree && [ -f apps/android/api-surface.json ] && grep -qF '"contracts": contracts' "$AERIE_LIB/lint-checks.py"; then
         section "contracts (the apps' and the session command's, against the newest release's copies: additions only)"
-        python3 "$BB_LIB/lint-checks.py" contracts || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" contracts || rc=1
     fi
-    if [ -f tools/packs-export.py ] && grep -qF '"packs": packs' "$BB_LIB/lint-checks.py"; then
+    if [ -f tools/packs-export.py ] && grep -qF '"packs": packs' "$AERIE_LIB/lint-checks.py"; then
         section "packs (packs/ vs config/toolchains.json and agents.py)"
-        python3 "$BB_LIB/lint-checks.py" packs || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" packs || rc=1
     fi
 
     # What a release has run on an install's /config is never edited:
     # every migration at the newest v* tag, byte-for-byte.
     if [ -d scripts/dashboard/migrations ] && [ -d scripts/dashboard/statemigrations ]; then
         section "shipped migrations (unchanged since the newest release tag)"
-        if grep -qF '"shipped": shipped' "$BB_LIB/lint-checks.py"; then
-            python3 "$BB_LIB/lint-checks.py" shipped || rc=1
+        if grep -qF '"shipped": shipped' "$AERIE_LIB/lint-checks.py"; then
+            python3 "$AERIE_LIB/lint-checks.py" shipped || rc=1
         else
             echo "  [skip] this aerie's lint-checks.py predates the check: bash scripts/aerie lint runs the tree's"
             skipped=1
@@ -5270,9 +5272,9 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
 
     # A manifest a release read is read for good: the kept manifests
     # of each pack format at the newest v* tag, byte-for-byte.
-    if [ -d scripts/dashboard/unit/packformat ] && grep -qF '"formats": formats' "$BB_LIB/lint-checks.py"; then
+    if [ -d scripts/dashboard/unit/packformat ] && grep -qF '"formats": formats' "$AERIE_LIB/lint-checks.py"; then
         section "pack formats (the kept manifests unchanged since the newest release tag)"
-        python3 "$BB_LIB/lint-checks.py" formats || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" formats || rc=1
     fi
 
     # The instruction channels, each saying its own: CLAUDE.md the
@@ -5280,7 +5282,7 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
     # no history in what a session is handed.
     if [ -f CLAUDE.md ] && [ -f config/templates/briefing.md ] && [ -f scripts/dashboard/rules.py ]; then
         section "channels (CLAUDE.md, the briefing, the shipped rules)"
-        python3 "$BB_LIB/lint-checks.py" channels || rc=1
+        python3 "$AERIE_LIB/lint-checks.py" channels || rc=1
     fi
 
     echo
@@ -5333,7 +5335,7 @@ cmd_dashboard() {
             # checkout you are editing. Falls back to the installed copy for a
             # bare `aerie dashboard test` outside a checkout.
             bb_repo_top
-            local here="${BB_REPO:-$PWD}/scripts/dashboard/test/run.sh"
+            local here="${AERIE_REPO:-$PWD}/scripts/dashboard/test/run.sh"
             [ -x "$here" ] || here=/opt/aerieos/scripts/dashboard/test/run.sh
             [ -x "$here" ] || die "no dashboard test harness at $here"
             # On the project's test node when its settings name one;
@@ -5363,7 +5365,11 @@ is not running; see aerie logs."
             # script changes.
             local envs=()
             while IFS= read -r -d '' kv; do
-                case "$kv" in DASHBOARD_*=*|WORKSPACE=*|FINDINGS_DIR=*|BUILDER_HOME=*|BB_LOG_DIR=*) envs+=("$kv") ;; esac
+                # The log folder under whichever prefix the running one was started with.
+                case "$kv" in
+                    DASHBOARD_*=*|WORKSPACE=*|FINDINGS_DIR=*|BUILDER_HOME=*) envs+=("$kv") ;;
+                    *_LOG_DIR=*) envs+=("AERIE_LOG_DIR=${kv#*=}") ;;
+                esac
             done < "/proc/$env_pid/environ"
             kill "$pid"
             for _ in $(seq 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
@@ -5373,9 +5379,10 @@ is not running; see aerie logs."
             # caller has. The dashboard inheriting that variable makes its own
             # Install button refuse, quoting a message that tells the operator
             # to use the dashboard.
-            nohup env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT -u BB_AGENT "${envs[@]}" \
+            product_unset AGENT
+            nohup env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT "${envs[@]}" \
                 python3 -u "$dir/server.py" 2>&1 \
-                | "$BB_SCRIPTS/lib/log-split.sh" \
+                | "$AERIE_SCRIPTS/lib/log-split.sh" \
                     "$(bb_log_dir)/dashboard.log" dashboard &
             sleep 1
             [ -n "$(dashboard_pid)" ] || die "the new dashboard did not stay up; see $(bb_log_dir)/dashboard.log"
@@ -5406,23 +5413,23 @@ is not running; see aerie logs."
 # templates against the repo's, file by file. Answers the question every
 # session asks itself after editing anything here.
 # aerie map: the code map (lib/codemap.py). Over the project tree
-# a session is in (BB_TREE on a node, else the working directory), rebuilt
-# by itself when a source is newer than the index. BB_REPO first, which is
-# how a worktree of a second branch is named to every test verb: BB_TREE is
+# a session is in (AERIE_TREE on a node, else the working directory), rebuilt
+# by itself when a source is newer than the index. AERIE_REPO first, which is
+# how a worktree of a second branch is named to every test verb: AERIE_TREE is
 # the project's main checkout, and a worktree's own symbols were "nothing
 # defines".
 cmd_map() {
-    local root="${BB_REPO:-${BB_TREE:-$PWD}}"
+    local root="${AERIE_REPO:-${AERIE_TREE:-$PWD}}"
     # `addresses` with nothing to read reads the roadmap: the plan is where
     # a session writes `file ~line`, and where those go stale (item 7).
     if [ "${1:-}" = addresses ] && [ $# -eq 1 ]; then
         # As a command of its own rather than cmd_roadmap in this process:
         # on a node the roadmap is the controller's, and only the dispatch a
         # command starts with relays it there.
-        "$0" roadmap | python3 "$BB_LIB/codemap.py" --root "$root" addresses -
+        "$0" roadmap | python3 "$AERIE_LIB/codemap.py" --root "$root" addresses -
         return
     fi
-    python3 "$BB_LIB/codemap.py" --root "$root" "$@"
+    python3 "$AERIE_LIB/codemap.py" --root "$root" "$@"
 }
 
 cmd_drift() {
@@ -5497,7 +5504,7 @@ find_chromium() {
         missing="$(ldd "$exe" 2>/dev/null | awk '/not found/{print $1}' | head -5 | tr '\n' ' ')"
         if [ -n "$missing" ]; then
             if on_node; then
-                die "Chromium is in the store but ${BB_NODE:-this node} lacks its system libraries (${missing% }).
+                die "Chromium is in the store but ${AERIE_NODE:-this node} lacks its system libraries (${missing% }).
    Re-run nodes/provision-linux.sh on it; the session half installs them."
             fi
             die "Chromium is in the store but this image lacks its system libraries (${missing% })"
@@ -5534,15 +5541,15 @@ cmd_capture() {
         reel) shift; capture_reel "$@" ;;
         # What a page can be opened in and as (pagecap.mjs): the browsers
         # installed here and the devices Playwright knows, asked of it.
-        browsers) capture_env node "$BB_LIB/pagecap.mjs" browsers ;;
-        devices)  shift; capture_env node "$BB_LIB/pagecap.mjs" devices "$*" ;;
+        browsers) capture_env node "$AERIE_LIB/pagecap.mjs" browsers ;;
+        devices)  shift; capture_env node "$AERIE_LIB/pagecap.mjs" devices "$*" ;;
         # The captures in dist/ and their removal: capture.py reads
         # and applies the one rule the Artifacts tab's sweep also does.
         ls|prune)
             local verb="$1"; shift
             case "${1:-}" in -h|--help) cmd_capture --help; return 0 ;; esac
             local dist; dist="$(project_dist)"
-            python3 "$BB_LIB/capture.py" "$verb" "$dist" "$@"
+            python3 "$AERIE_LIB/capture.py" "$verb" "$dist" "$@"
             ;;
         *) cat <<'EOT'
 aerie capture shot URL... [FILE|DIR] | --emu [PKG] [FILE] | --display :N [FILE]   [--drive F] [--settle|--now]
@@ -5583,7 +5590,7 @@ cmd_browser() {
     done
     node="$(command -v node || true)"; [ -n "$node" ] || { [ -x "$root/node/bin/node" ] && node="$root/node/bin/node"; }
     [ -n "$node" ] || die "aerie browser runs on Node, and there is no node toolchain here; installing it is the operator's"
-    BB_BROWSER_CHROME="$(find_chromium 2>/dev/null || true)" BB_BROWSER_FIREFOX="$ff" exec "$node" "$BB_LIB/browser.mjs" "$@"
+    AERIE_BROWSER_CHROME="$(find_chromium 2>/dev/null || true)" AERIE_BROWSER_FIREFOX="$ff" exec "$node" "$AERIE_LIB/browser.mjs" "$@"
 }
 
 # Where this shell's own credential may go: the controller's origin,
@@ -5591,11 +5598,11 @@ cmd_browser() {
 # another host on the same port: a dev instance on :7680 got the session's
 # token and refused it, and anybody's page there would have had it too.
 capture_trust() {
-    if [ -n "${BB_CONTROLLER:-}" ]; then
+    if [ -n "${AERIE_CONTROLLER:-}" ]; then
         # Under both schemes: the controller's one port answers http and
         # https, and a node's channel may be either (its agent moves it to
         # https by itself), so the page is the controller's own at both.
-        printf '%s' "$BB_CONTROLLER" | sed -E 's#^https?://([^/]+).*#http://\1,https://\1#'
+        printf '%s' "$AERIE_CONTROLLER" | sed -E 's#^https?://([^/]+).*#http://\1,https://\1#'
     else
         printf 'http://127.0.0.1:%s,http://localhost:%s' "${DASHBOARD_PORT:-7680}" "${DASHBOARD_PORT:-7680}"
     fi
@@ -5627,10 +5634,10 @@ capture_env() {
     local root; root="$(sdk_root 2>/dev/null || true)"
     local ff; ff="$(command -v ffmpeg || true)"; [ -n "$ff" ] || { [ -x "$root/ffmpeg/bin/ffmpeg" ] && ff="$root/ffmpeg/bin/ffmpeg"; }
     local adb; adb="$(command -v adb || true)"; [ -n "$adb" ] || { [ -x "$root/platform-tools/adb" ] && adb="$root/platform-tools/adb"; }
-    BB_CAPTURE_FFMPEG="$ff" BB_CAPTURE_NODE_PATH="$(pw_node_path)" BB_CAPTURE_CHROME="$(find_chromium 2>/dev/null || true)" \
+    AERIE_CAPTURE_FFMPEG="$ff" AERIE_CAPTURE_NODE_PATH="$(pw_node_path)" AERIE_CAPTURE_CHROME="$(find_chromium 2>/dev/null || true)" \
     NODE_PATH="$(pw_node_path)" PLAYWRIGHT_BROWSERS_PATH="$(pw_browsers_path)" \
-    BB_CAPTURE_ADB="$adb" BB_CAPTURE_AUTH="${BB_TOKEN:-${DASHBOARD_AUTH:-}}" BB_CAPTURE_TRUST="$(capture_trust)" \
-    BB_CAPTURE_PERSON_ONLY="$(capture_person_only "the page")" "$@"
+    AERIE_CAPTURE_ADB="$adb" AERIE_CAPTURE_AUTH="${AERIE_TOKEN:-${DASHBOARD_AUTH:-}}" AERIE_CAPTURE_TRUST="$(capture_trust)" \
+    AERIE_CAPTURE_PERSON_ONLY="$(capture_person_only "the page")" "$@"
 }
 
 capture_reel() {
@@ -5679,7 +5686,7 @@ EOT
             return 0 ;;
     esac
     local out; out="$(project_dist)/reel"
-    BB_CAPTURE_OUT="$out" capture_env python3 "$BB_LIB/reel.py" "$@"
+    AERIE_CAPTURE_OUT="$out" capture_env python3 "$AERIE_LIB/reel.py" "$@"
 }
 
 capture_shot_usage() {
@@ -5701,7 +5708,7 @@ capture_shot() {
     # No size, scale, browser or device of its own here: what is not asked for
     # is pagecap.mjs's to decide (1280x800 in the first browser installed),
     # and a device brings its own size and density.
-    local auth="${BB_TOKEN:-${DASHBOARD_AUTH:-}}" width="" height="" scale="" wait=0 settle="" src="" pkg="" disp="" drive=""
+    local auth="${AERIE_TOKEN:-${DASHBOARD_AUTH:-}}" width="" height="" scale="" wait=0 settle="" src="" pkg="" disp="" drive=""
     local full=0 resize="" out="" mode=file urls=() mark=0 trust browser="" device="" scheme="" sets=(); trust="$(capture_trust)"
     # A shot nobody named goes to the project's dist/ whatever directory the
     # command is run in, under emu/ or shot/ with a record beside it
@@ -5765,7 +5772,7 @@ capture_shot() {
         [ "$src" = emu ] && args+=(--emu "$pkg") || args+=(--display "$disp")
         [ -z "$drive" ] || args+=(--drive "$drive")
         [ "$settle" = 0 ] && args+=(--now)
-        capture_env python3 "$BB_LIB/capture.py" shot "${args[@]}" "$out"
+        capture_env python3 "$AERIE_LIB/capture.py" shot "${args[@]}" "$out"
         return
     fi
     [ "${#urls[@]}" -gt 0 ] || die "$(capture_shot_usage)"
@@ -5801,14 +5808,14 @@ capture_shot() {
     # installed here, a device's screen or a size, and the credential to the
     # trusted origins alone, all there. Its arguments as one JSON object.
     local files st=0 spec
-    spec="$(python3 "$BB_LIB/capture.py" spec "$auth" "$width" "$height" "$scale" "$wait" "$full" "$mode" "$out" "$trust" "$resize" "$settle" \
+    spec="$(python3 "$AERIE_LIB/capture.py" spec "$auth" "$width" "$height" "$scale" "$wait" "$full" "$mode" "$out" "$trust" "$resize" "$settle" \
                     "${drive:+$(readlink -f "$drive")}" "$browser" "$device" "$scheme" "${#sets[@]}" "${sets[@]}" "${urls[@]}")"
-    files="$(capture_env node "$BB_LIB/pagecap.mjs" shot "$spec"
+    files="$(capture_env node "$AERIE_LIB/pagecap.mjs" shot "$spec"
 )" || st=$?
     if [ "$mark" = 1 ] && [ -n "$files" ]; then
         local f
         while IFS= read -r f; do
-            [ -f "$f" ] && python3 "$BB_LIB/capture.py" mark "$f" "${urls[*]}"
+            [ -f "$f" ] && python3 "$AERIE_LIB/capture.py" mark "$f" "${urls[*]}"
         done <<< "$files"
     fi
     [ -z "$files" ] || printf '%s\n' "$files"
@@ -5850,7 +5857,7 @@ cmd_tool() {
         # catalog, as the project's Install a tool pack setting says.
         search|install)
             local auth; auth="$(bb_auth_or_die)"
-            BB_AUTH_HEADER="$auth" exec python3 "$BB_LIB/pack-verbs.py" "$tool" "$@" ;;
+            AERIE_AUTH_HEADER="$auth" exec python3 "$AERIE_LIB/pack-verbs.py" "$tool" "$@" ;;
         "")
             local t d
             for t in graphics diagrams documents office; do
@@ -5867,11 +5874,11 @@ cmd_tool() {
             printf '  aerie tool sound make PRESET [--seed N] | tone HZ [--ms N] [--to HZ] | look FILE | presets\n'
             printf '  aerie tool sound say "TEXT" | hear FILE   (the audio toolchain)\n'
             # ...and the tool packs a person added, each by its verbs.
-            python3 "$BB_LIB/toolpack-run.py" "" "" --list ;;
+            python3 "$AERIE_LIB/toolpack-run.py" "" "" --list ;;
         # Any other name is a tool pack's, or nothing: toolpack-run.py reads
         # its verb from the catalog and runs it, no shell between.
         *) local proj; proj="$(project_here 2>/dev/null || true)"
-           exec python3 "$BB_LIB/toolpack-run.py" "$(sdk_find "$tool" 2>/dev/null || true)" \
+           exec python3 "$AERIE_LIB/toolpack-run.py" "$(sdk_find "$tool" 2>/dev/null || true)" \
                "${proj:+${WORKSPACE}/${proj}}" "$tool" "$@" ;;
     esac
 }
@@ -6100,7 +6107,7 @@ tool_docs() {
         || die "the documents toolchain is not on this node: install it from the Library with this node picked"
     so="$(sdk_find office 2>/dev/null)/bin/soffice" || so=""
     [ -x "$so" ] || so=""
-    BB_DOCS_SOFFICE="$so" "$py" "$BB_LIB/docs.py" "$cmd" "$@"
+    AERIE_DOCS_SOFFICE="$so" "$py" "$AERIE_LIB/docs.py" "$cmd" "$@"
 }
 
 # LibreOffice with no window: a document into another format, into dist/docs/
@@ -6109,7 +6116,7 @@ tool_docs() {
 # aerie tool sound: sound.py with the store's root, where it finds the
 # ffmpeg and audio toolchains.
 tool_sound() {
-    SDK_ROOT="$(sdk_root 2>/dev/null || true)" python3 "$BB_LIB/sound.py" "$@"
+    SDK_ROOT="$(sdk_root 2>/dev/null || true)" python3 "$AERIE_LIB/sound.py" "$@"
 }
 
 tool_office() {
@@ -6223,9 +6230,9 @@ cmd_doctor() {
     # page says whether it is in force.
     if ! on_node && [ -n "$(dashboard_pid)" ]; then
         # A key the install made is in its own folder, not /run.
-        if [ -s "${BB_SIGNING_SECRET_FILE:-/run/builderbot-key}" ]; then
+        if [ -s "${AERIE_SIGNING_SECRET_FILE:-/run/builderbot-key}" ]; then
             printf '  [ok]   an install key is loaded: the settings'"'"' tokens, the signing keys and the git credentials are sealed under it\n'
-            if [ "${BB_INSTALL_KEY_IN:-}" = state ]; then
+            if [ "${AERIE_INSTALL_KEY_IN:-}" = state ]; then
                 printf '  [warn] the install key is kept beside the state, so a copy of /config carries it: map the secrets folder read-write and restart, and it moves there (docs/reference.md)\n'
             fi
         else
@@ -6265,8 +6272,8 @@ PY
         # nothing of the key.
         local tls_key tls_err tls_rc=0
         tls_err="$(mktemp)"
-        tls_key=$(DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/doctor-probes.py" tlskey \
-            "$BB_SCRIPTS/dashboard/tls.py" 2>"$tls_err") || tls_rc=$?
+        tls_key=$(DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/doctor-probes.py" tlskey \
+            "$AERIE_SCRIPTS/dashboard/tls.py" 2>"$tls_err") || tls_rc=$?
         if [ -n "$tls_key" ]; then
             printf '%s\n' "$tls_key"; ok=1
         elif [ "$tls_rc" -ne 0 ]; then
@@ -6320,8 +6327,8 @@ PY
     # its view /workspace is the view's read-only root by design, and the
     # project, its worktrees and nothing else are bound in under it, so the
     # root's answer was a FAIL about nothing a session could fix.
-    if on_node && [ -n "${BB_PROJECT:-}" ]; then
-        check "space tree writable"  test -w "${BB_TREE:-$WORKSPACE/$BB_PROJECT}"
+    if on_node && [ -n "${AERIE_PROJECT:-}" ]; then
+        check "space tree writable"  test -w "${AERIE_TREE:-$WORKSPACE/$AERIE_PROJECT}"
     else
         check "workspace writable"    test -w "$WORKSPACE"
     fi
@@ -6352,7 +6359,7 @@ PY
         check "git identity configured" \
             sh -c '[ -n "${GIT_AUTHOR_EMAIL:-}" ] || git config --get user.email'
     else
-        DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/doctor-probes.py" id
+        DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/doctor-probes.py" id
     fi
     # No -f here: we only care that the connection and TLS handshake work.
     # These endpoints answer a bare GET with 4xx, which -f would treat as an error.
@@ -6375,8 +6382,8 @@ PY
     # with no node able to take one can start nothing, which is worth saying
     # here rather than leaving somebody to find it when a button refuses.
     if ! on_node; then
-        DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$BB_LIB/doctor-probes.py" node \
-            "$BB_SCRIPTS/dashboard/nodes.py"
+        DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/doctor-probes.py" node \
+            "$AERIE_SCRIPTS/dashboard/nodes.py"
     fi
     # The daemon the dashboard's dev instances are built and run on: the
     # sandbox VM a node record names. This used to report only a mounted socket,
@@ -6387,7 +6394,7 @@ PY
     # its own poll, so doctor cannot drift into disagreeing with the tab about
     # whether the thing is up.
     local docker_line dst dmsg lib note
-    lib="$BB_SCRIPTS/lib/docker-probe.py"
+    lib="$AERIE_SCRIPTS/lib/docker-probe.py"
     # `|| true`: a probe that dies is a skip line, not the end of the
     # doctor. Under set -e a failing substitution here ended the function
     # after the session line, and every check below it went unprinted.
@@ -6401,7 +6408,7 @@ PY
         docker_line="skip docker daemon: the controller checks it; its Doctor (the dot in the dashboard's header) says"
     else
         docker_line="$(python3 "$lib" \
-            "$BB_SCRIPTS/dashboard/devapp.py" 2>/dev/null || true)"
+            "$AERIE_SCRIPTS/dashboard/devapp.py" 2>/dev/null || true)"
     fi
     [ -n "$docker_line" ] || docker_line="none"
     while read -r dst dmsg; do
@@ -6571,7 +6578,7 @@ PY
         printf '  [ok]   ANTHROPIC_API_KEY set\n'
     elif [ -f "$HOME/.claude/.credentials.json" ]; then
         printf '  [ok]   signed in to Claude on this machine%s\n' \
-            "$(python3 "$BB_LIB/doctor-probes.py" login 2>/dev/null)"
+            "$(python3 "$AERIE_LIB/doctor-probes.py" login 2>/dev/null)"
     else
         printf '  [warn] not signed in to Claude on this machine: Sign in on the Installed page runs the flow here\n'
     fi
@@ -6582,7 +6589,7 @@ PY
         for ag in codex copilot grok; do
             command -v "$ag" >/dev/null 2>&1 || continue
             case "$ag" in codex) nm=ChatGPT ;; grok) nm=Grok ;; *) nm=Copilot ;; esac
-            if who="$(python3 "$BB_LIB/doctor-probes.py" signed "$ag" 2>/dev/null)"; then
+            if who="$(python3 "$AERIE_LIB/doctor-probes.py" signed "$ag" 2>/dev/null)"; then
                 printf '  [ok]   signed in to %s on this machine%s\n' "$nm" "$who"
             else
                 printf '  [skip] not signed in to %s on this machine: Sign in on the Installed page\n' "$nm"
@@ -6606,8 +6613,8 @@ PY
 # the edit asked of the controller over its API (lib/release-edit.py).
 cmd_version_edit() {
     local proj
-    proj="$(need_project BB_VERSION_PROJECT)" || exit
-    BB_WORKSPACE="$WORKSPACE" api_py release-edit.py "$proj" "$@"
+    proj="$(need_project AERIE_VERSION_PROJECT)" || exit
+    AERIE_WORKSPACE="$WORKSPACE" api_py release-edit.py "$proj" "$@"
 }
 
 # aerie forge: the project's git host worked through the controller,
@@ -6623,7 +6630,7 @@ cmd_forge() {
 # the space says its own part in its own tree, as an executable
 # .aerie/after-release taking the tag, so a repository that is named in
 # public nowhere is named nowhere but in itself: run in its folder, with the
-# tag (AERIEOS_TAG) and a checkout of it (AERIEOS_TREE) beside it, in the
+# tag (AERIE_RELEASE_TAG) and a checkout of it (AERIE_RELEASE_TREE) beside it, in the
 # space's order. With --check each says whether its part is still owed
 # (exit 1, and what) or done; without, each does its part and says what is
 # left to a person. A repository with no such file owes nothing.
@@ -6650,14 +6657,14 @@ version_follow() {
     # published release (its signed list of files), which a draft has not.
     if [ -z "$check" ]; then
         local pub
-        pub="$(BB_PROJECT="$proj" cmd_forge release view "$tag" 2>&1)" \
+        pub="$(AERIE_PROJECT="$proj" cmd_forge release view "$tag" 2>&1)" \
             || die "$tag is not published yet, so nothing follows it: once its release is out, aerie version follow ($pub)"
         case "$pub" in *"/releases/tag/$tag"*) ;; *) die "$tag is still a draft, so nothing follows it yet: once it is published, aerie version follow" ;; esac
     fi
     # Asked as a session asks it, so a node hears the controller's answer:
     # the space's repositories are the controller's to say.
     local repos conf
-    conf="$(BB_PROJECT="$proj" "$0" settings --json 2>/dev/null)" \
+    conf="$(AERIE_PROJECT="$proj" "$0" settings --json 2>/dev/null)" \
         || die "the space's repositories could not be read (aerie settings --json gave no answer), so nothing was done for $tag"
     repos="$(printf '%s' "$conf" | python3 -c 'import json, sys
 try:
@@ -6675,7 +6682,7 @@ except ValueError:
         [ -x "$script" ] || continue
         any=1
         rc=0
-        out="$(cd "$WORKSPACE/$r" && env -u BB_PROJECT AERIEOS_TAG="$tag" AERIEOS_TREE="$tree/at" \
+        out="$(cd "$WORKSPACE/$r" && product_unset PROJECT && AERIE_RELEASE_TAG="$tag" AERIE_RELEASE_TREE="$tree/at" \
             "$script" "$tag" ${check:+"$check"} 2>&1)" || rc=$?
         printf '%s\n' "$out" | sed "s/^/  $r: /"
         [ "$rc" = 0 ] || owed=1
@@ -6696,14 +6703,14 @@ cmd_version() {
     esac
     if [ "${1:-}" = follow ]; then
         shift
-        local fp; fp="$(need_project BB_VERSION_PROJECT)" || return 1
+        local fp; fp="$(need_project AERIE_VERSION_PROJECT)" || return 1
         version_follow "$fp" "$@"
         return $?
     fi
     local py proj
-    py="$BB_SCRIPTS/dashboard/version.py"
+    py="$AERIE_SCRIPTS/dashboard/version.py"
     [ -f "$py" ] || die "version.py is missing from this image"
-    proj="$(need_project BB_VERSION_PROJECT --soft)"
+    proj="$(need_project AERIE_VERSION_PROJECT --soft)"
     if [ -z "$proj" ]; then
         # A checkout that is not under the workspace (a CI runner's, for a
         # rehearsal's file names) still has a version to read: its own,
@@ -6718,17 +6725,17 @@ cmd_version() {
     # its HEAD, its VERSION file, its ordinal (version.py root()). The relay
     # runs this in the caller's cwd, so a node's session gets the same.
     local top; top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-    # ...or, asked from the project's own directory, the worktree BB_REPO
+    # ...or, asked from the project's own directory, the worktree AERIE_REPO
     # names, as preflight and the test runner read it (a
     # worktree's gate run from the main checkout wrote there).
-    if [ -n "${BB_REPO:-}" ] && [ "$top" = "$WORKSPACE/$proj" ]; then
-        top="$(git -C "$BB_REPO" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$top")"
+    if [ -n "${AERIE_REPO:-}" ] && [ "$top" = "$WORKSPACE/$proj" ]; then
+        top="$(git -C "$AERIE_REPO" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$top")"
     fi
-    case "$top" in "$BB_WORKTREES/$proj"/*) export BB_VERSION_TREE="$top" ;; esac
+    case "$top" in "$AERIE_WORKTREES/$proj"/*) export AERIE_VERSION_TREE="$top" ;; esac
     # A release is the controller's to make: the verb asks it, with
     # this session's credential. Every other form reads and writes here and
     # is handed none.
-    local -a run=(python3 "$BB_LIB/version-verbs.py")
+    local -a run=(python3 "$AERIE_LIB/version-verbs.py")
     case " $* " in *" release "*|*" rehearse "*) run=(api_py version-verbs.py) ;; esac
     # A rehearsal is of the commit the release will tag: the
     # changelog's section for that dev build is rolled into a commit of its
@@ -6738,17 +6745,17 @@ cmd_version() {
         local rolled
         # Everything the release would refuse, asked first: a green
         # rehearsal the tag then refuses is three quarters of an hour spent.
-        DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" BB_WORKSPACE="$WORKSPACE" \
+        DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" AERIE_WORKSPACE="$WORKSPACE" \
             api_py version-verbs.py "$py" "$proj" rehearse-check || return 1
-        rolled="$(DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" BB_WORKSPACE="$WORKSPACE" \
-            python3 "$BB_LIB/version-verbs.py" "$py" "$proj" rehearse-roll)" || return 1
+        rolled="$(DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" AERIE_WORKSPACE="$WORKSPACE" \
+            python3 "$AERIE_LIB/version-verbs.py" "$py" "$proj" rehearse-roll)" || return 1
         if [ -n "$rolled" ]; then
-            ( cd "${BB_VERSION_TREE:-$WORKSPACE/$proj}" && cmd_git push ) \
+            ( cd "${AERIE_VERSION_TREE:-$WORKSPACE/$proj}" && cmd_git push ) \
                 || die "the changelog's section is committed here and was not pushed: aerie git push, then aerie version rehearse again"
         fi
     fi
     DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
-    BB_WORKSPACE="$WORKSPACE" "${run[@]}" "$py" "$proj" "$@"
+    AERIE_WORKSPACE="$WORKSPACE" "${run[@]}" "$py" "$proj" "$@"
 }
 
 # aerie changelog: the user-facing record beside VERSION, per project or
@@ -6757,33 +6764,33 @@ cmd_version() {
 # the shape stays uniform; reading is just the file.
 cmd_changelog() {
     local py proj
-    py="$BB_SCRIPTS/dashboard/version.py"
+    py="$AERIE_SCRIPTS/dashboard/version.py"
     [ -f "$py" ] || die "version.py is missing from this image"
-    proj="$(need_project BB_VERSION_PROJECT)" || exit
+    proj="$(need_project AERIE_VERSION_PROJECT)" || exit
     # Asked from one of the project's worktrees, the answer is that tree's:
     # its HEAD, its VERSION file, its ordinal (version.py root()). The relay
     # runs this in the caller's cwd, so a node's session gets the same.
     local top; top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-    # ...or, asked from the project's own directory, the worktree BB_REPO
+    # ...or, asked from the project's own directory, the worktree AERIE_REPO
     # names, as preflight and the test runner read it (a
     # worktree's gate run from the main checkout wrote there).
-    if [ -n "${BB_REPO:-}" ] && [ "$top" = "$WORKSPACE/$proj" ]; then
-        top="$(git -C "$BB_REPO" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$top")"
+    if [ -n "${AERIE_REPO:-}" ] && [ "$top" = "$WORKSPACE/$proj" ]; then
+        top="$(git -C "$AERIE_REPO" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$top")"
     fi
-    case "$top" in "$BB_WORKTREES/$proj"/*) export BB_VERSION_TREE="$top" ;; esac
+    case "$top" in "$AERIE_WORKTREES/$proj"/*) export AERIE_VERSION_TREE="$top" ;; esac
     # ...and any other worktree of the project's repository, wherever it is
     # (a Claude Code worktree under the project's .claude/worktrees wrote the
     # main checkout's file): one that shares its .git is its tree.
-    if [ -z "${BB_VERSION_TREE:-}" ] && [ -n "$top" ] && [ "$top" != "$WORKSPACE/$proj" ]; then
+    if [ -z "${AERIE_VERSION_TREE:-}" ] && [ -n "$top" ] && [ "$top" != "$WORKSPACE/$proj" ]; then
         local common; common="$(cd "$top" && readlink -f "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null || true)"
-        [ "$common" = "$(readlink -f "$WORKSPACE/$proj/.git" 2>/dev/null)" ] && export BB_VERSION_TREE="$top"
+        [ "$common" = "$(readlink -f "$WORKSPACE/$proj/.git" 2>/dev/null)" ] && export AERIE_VERSION_TREE="$top"
     fi
     DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" \
-    BB_WORKSPACE="$WORKSPACE" python3 "$BB_LIB/changelog-verbs.py" "$py" "$proj" "$@"
+    AERIE_WORKSPACE="$WORKSPACE" python3 "$AERIE_LIB/changelog-verbs.py" "$py" "$proj" "$@"
 }
 
 # On a node, the verbs whose state is the controller's go there whole (see
-# bb_relay); BB_RELAYED marks the controller's own run so a relayed verb that
+# bb_relay); AERIE_RELAYED marks the controller's own run so a relayed verb that
 # calls bb again cannot bounce.
 # `aerie -p NAME VERB`: the verb about another project, one this project reads
 # (prefs.reads, read-only from here). It moves every project the verbs read,
@@ -6797,14 +6804,14 @@ if [ "${1:-}" = -p ] || [ "${1:-}" = --project ]; then
     # well as at the relay, since aerie map and aerie transcripts read the tree
     # locally: the relayed settings read answers with the directory's name.
     if [ ! -d "$WORKSPACE/$p_dir" ] && on_node; then
-        p_res="$(BB_PROJECT="$p_dir" "$0" settings 2>/dev/null | sed -n '1s/:$//p')" || p_res=""
+        p_res="$(AERIE_PROJECT="$p_dir" "$0" settings 2>/dev/null | sed -n '1s/:$//p')" || p_res=""
         [ -n "$p_res" ] && [ -d "$WORKSPACE/$p_res" ] && p_dir="$p_res"
     fi
-    export BB_PROJECT="$p_dir"
-    # ...and each verb's own override (BB_PROJECT_VARS), so none answers for
+    export AERIE_PROJECT="$p_dir"
+    # ...and each verb's own override (AERIE_PROJECT_VARS), so none answers for
     # this session's own project.
-    for p_var in "${BB_PROJECT_VARS[@]}"; do export "$p_var=$p_dir"; done
-    export BB_TREE="$WORKSPACE/$p_dir"
+    for p_var in "${AERIE_PROJECT_VARS[@]}"; do export "$p_var=$p_dir"; done
+    export AERIE_TREE="$WORKSPACE/$p_dir"
     shift 2
     # Said rather than answered for this project or for nothing:
     # `aerie -p X status` printed this session's own
@@ -6816,27 +6823,27 @@ if [ "${1:-}" = -p ] || [ "${1:-}" = --project ]; then
             die "aerie -p: aerie ${1} answers for this machine and this space, not for $p_name" ;;
         map)
             # By the name it was asked by, never its directory.
-            [ -d "$BB_TREE" ] || die "$p_name's tree is not in this session's view: a space added to the reads comes into a session's view when it starts, so start a new one (its notebook answers already)" ;;
+            [ -d "$AERIE_TREE" ] || die "$p_name's tree is not in this session's view: a space added to the reads comes into a session's view when it starts, so start a new one (its notebook answers already)" ;;
     esac
 # A session of a project of several repositories works in each of
 # them: bb answers for the one whose tree it is run in, the repository the
-# session started on (BB_PROJECT, from bb-tty) when it is run in none of them.
+# session started on (AERIE_PROJECT, from bb-tty) when it is run in none of them.
 # `-p` above has the last word.
-elif [ -n "${BB_WORKS:-}" ] && w_here="$(project_here 2>/dev/null)" && [ -n "$w_here" ] \
-        && [ "$w_here" != "${BB_PROJECT:-}" ] && [[ " $BB_WORKS " == *" $w_here "* ]]; then
-    export BB_PROJECT="$w_here"
+elif [ -n "${AERIE_WORKS:-}" ] && w_here="$(project_here 2>/dev/null)" && [ -n "$w_here" ] \
+        && [ "$w_here" != "${AERIE_PROJECT:-}" ] && [[ " $AERIE_WORKS " == *" $w_here "* ]]; then
+    export AERIE_PROJECT="$w_here"
     # ...with that repository's token, which bb-tty keeps and the agent
     # renews beside the first's: the one in the environment is the first's.
-    unset BB_TOKEN
+    product_unset TOKEN
     w_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
-    export BB_TREE="${w_top:-$WORKSPACE/$w_here}"
+    export AERIE_TREE="${w_top:-$WORKSPACE/$w_here}"
 fi
 
 # One word each for listing, removing and making (lib/verb-words): the word
 # people are shown is turned into the verb's own here, before the verb or
 # the relay reads it, so `aerie vm add` is the verb's own `new` to everything
 # below and the spelling a verb was written with keeps working.
-if [ $# -ge 2 ] && [ -r "$BB_SCRIPTS/lib/verb-words" ]; then
+if [ $# -ge 2 ] && [ -r "$AERIE_SCRIPTS/lib/verb-words" ]; then
     while read -r -a vw_line; do
         [ "${#vw_line[@]}" -ge 3 ] && [ "${vw_line[0]:0:1}" != "#" ] || continue
         vw_n=$(( ${#vw_line[@]} - 2 ))                 # the words before the one shown
@@ -6849,7 +6856,7 @@ if [ $# -ge 2 ] && [ -r "$BB_SCRIPTS/lib/verb-words" ]; then
             set -- "${vw_args[@]:0:$vw_n}" "${vw_line[$((vw_n + 1))]}" "${vw_args[@]:$((vw_n + 1))}"
         fi
         break
-    done < "$BB_SCRIPTS/lib/verb-words"
+    done < "$AERIE_SCRIPTS/lib/verb-words"
     unset vw_line vw_n vw_args
 fi
 
@@ -6883,7 +6890,7 @@ esac
 
 # A session token's fields, decoded here once for every helper after this.
 bb_token_prime
-if on_node && [ -z "${BB_RELAYED:-}" ]; then
+if on_node && [ -z "${AERIE_RELAYED:-}" ]; then
     # One verb is relayed except for one of its subcommands. `aerie tests` reads
     # and writes the registry, which is the controller's; `aerie tests run` RUNS
     # a suite, and a suite belongs where the toolchain and the tree are. It
@@ -6927,7 +6934,7 @@ if on_node && [ -z "${BB_RELAYED:-}" ]; then
                 case " $* " in *" -h "*|*" --help "*) ;;
                     *" release "*"--edit "*|*" --edit "*"release "*|*" release "*"--remove "*|*" release "*"--withdraw "*) cmd_version_edit "${@:2}"; exit $? ;; esac
             fi
-            case "$BB_RELAY_VERBS" in
+            case "$AERIE_RELAY_VERBS" in
                 # The controller's answer IS this command's answer. It used to
                 # be `exit 0` whatever came back, so a refused roadmap edit, a
                 # denied push and a bug that was never filed all read as
@@ -6950,7 +6957,7 @@ fi
 case "${1:-help}" in
     status)   cmd_status ;;
     settings) shift; cmd_settings "$@" ;;
-    router-key) shift; BB_AUTH_HEADER="$(bb_auth_or_die)" BB_PROJECT="$(need_project --soft 2>/dev/null)" python3 "$BB_LIB/router-key.py" "$@" ;;
+    router-key) shift; AERIE_AUTH_HEADER="$(bb_auth_or_die)" AERIE_PROJECT="$(need_project --soft 2>/dev/null)" python3 "$AERIE_LIB/router-key.py" "$@" ;;
     version)  shift; cmd_version "$@" ;;
     forge)    shift; cmd_forge "$@" ;;
     changelog) shift; cmd_changelog "$@" ;;
@@ -6958,19 +6965,19 @@ case "${1:-help}" in
     shell)    exec bash -l ;;
     login)    shift; cmd_login "$@" ;;
     emu)      shift; dist_ignored; cmd_emu "$@" ;;
-    gpu)      shift; BB_PROJECT="$(bb_project 2>/dev/null || true)" exec python3 "$BB_LIB/gpu.py" "$@" ;;
-    tidy)     shift; exec python3 "$BB_LIB/tidy.py" "$@" ;;
-    proc)     shift; exec python3 "$BB_LIB/proc-verbs.py" "$@" ;;
+    gpu)      shift; AERIE_PROJECT="$(bb_project 2>/dev/null || true)" exec python3 "$AERIE_LIB/gpu.py" "$@" ;;
+    tidy)     shift; exec python3 "$AERIE_LIB/tidy.py" "$@" ;;
+    proc)     shift; exec python3 "$AERIE_LIB/proc-verbs.py" "$@" ;;
     browser)  shift; cmd_browser "$@" ;;
     node)     shift
               case "${1:-busy}" in
                   # A node's own log is `aerie logs --node`; asked as `aerie node
                   # log NAME [--runner] [N]`, it is the same read.
-                  log) shift; nd="${1:-${BB_NODE:-}}"; [ $# -gt 0 ] && shift
+                  log) shift; nd="${1:-${AERIE_NODE:-}}"; [ $# -gt 0 ] && shift
                        cmd_logs --node "$nd" "$@"; exit $? ;;
               esac
-              BB_AUTH_HEADER="$(bb_auth_or_die)" BB_PROJECT="$(bb_project 2>/dev/null || true)" \
-                  BB_BUSY_NODE="${BB_NODE:-}" exec python3 "$BB_LIB/busy-verbs.py" "$@" ;;
+              AERIE_AUTH_HEADER="$(bb_auth_or_die)" AERIE_PROJECT="$(bb_project 2>/dev/null || true)" \
+                  AERIE_BUSY_NODE="${AERIE_NODE:-}" exec python3 "$AERIE_LIB/busy-verbs.py" "$@" ;;
     lint)     shift; cmd_lint "$@" ;;
     findings) shift; cmd_findings "$@" ;;
     token)    shift; cmd_token "$@" ;;

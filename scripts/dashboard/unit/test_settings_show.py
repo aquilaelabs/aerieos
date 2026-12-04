@@ -50,7 +50,7 @@ class AsData(unittest.TestCase):
                     if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "JSON_FIELDS" for t in n.targets))
 
     def test_it_says_its_format_and_only_the_fields_named_each_as_typed(self):
-        doc = json.loads(Show.run_show(self, {"sign": "auto", "build": "make", "nodes": ["n_1"]}, BB_SETTINGS_JSON="1"))
+        doc = json.loads(Show.run_show(self, {"sign": "auto", "build": "make", "nodes": ["n_1"]}, AERIE_SETTINGS_JSON="1"))
         self.assertEqual((list(doc)[:2], doc["format"], doc["kind"], doc["project"]), (["format", "kind"], 1, "settings", "app"))
         fields = self.fields()
         named = {k.rstrip("?"): t for k, t in fields.items()}
@@ -72,7 +72,7 @@ class AsData(unittest.TestCase):
                          "a setting the record holds that --json does not print: name it in JSON_FIELDS, with its type")
 
     def test_a_key_the_store_holds_and_nobody_named_is_not_printed(self):
-        doc = json.loads(Show.run_show(self, {"sign": "ask", "somebodys_scratch": {"x": 1}}, BB_SETTINGS_JSON="1"))
+        doc = json.loads(Show.run_show(self, {"sign": "ask", "somebodys_scratch": {"x": 1}}, AERIE_SETTINGS_JSON="1"))
         self.assertNotIn("somebodys_scratch", doc)
 
 

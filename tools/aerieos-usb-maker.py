@@ -77,11 +77,11 @@ def settings_lines(s):
     dev channel, a name, a time zone and a fixed address; refused with why."""
     out = []
     if s.get("dev"):
-        out.append("BB_RELEASE_CHANNEL=dev")
+        out.append("AERIE_RELEASE_CHANNEL=dev")
     if s.get("hostname"):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", s["hostname"]):
             raise ValueError("a name is letters, digits and hyphens")
-        out.append(f"BB_HOSTNAME={s['hostname']}")
+        out.append(f"AERIE_HOSTNAME={s['hostname']}")
     if s.get("tz"):
         if not re.fullmatch(r"[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}", s["tz"]):
             raise ValueError("a time zone is Region/City, as Europe/London")
@@ -91,9 +91,9 @@ def settings_lines(s):
         if not (re.fullmatch(ip, s["address"]) and re.fullmatch(r"\d{1,2}", s.get("mask") or "")
                 and re.fullmatch(ip, s.get("gateway") or "")):
             raise ValueError("a fixed address needs the address, the mask's length (24) and the gateway")
-        out += [f"BB_NET_ADDRESS={s['address']}", f"BB_NET_MASK={s['mask']}", f"BB_NET_GATEWAY={s['gateway']}"]
+        out += [f"AERIE_NET_ADDRESS={s['address']}", f"AERIE_NET_MASK={s['mask']}", f"AERIE_NET_GATEWAY={s['gateway']}"]
         if s.get("dns"):
-            out.append(f"BB_NET_DNS={s['dns']}")
+            out.append(f"AERIE_NET_DNS={s['dns']}")
     return out
 
 

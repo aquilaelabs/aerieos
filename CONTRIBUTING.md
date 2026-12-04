@@ -75,7 +75,7 @@ The house rule `tests` says what to do; this is why each clause is there.
 Every run is from a copy of the tree because the page loads its scripts
 from disk on every reload while its server keeps the python it started
 with, so a run in a tree edited meanwhile was a run of neither version
-(B616, 10 Oct 2026; `BB_TEST_INPLACE=1` still runs in place). One run at a
+(B616, 10 Oct 2026; `AERIE_TEST_INPLACE=1` still runs in place). One run at a
 time because three suites side by side was the reproducer of bug 13, which
 is what the lock is for; a lock a canceled CI job left is taken over on the
 next run, since the directory is world-writable and not sticky. A run is

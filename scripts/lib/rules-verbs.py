@@ -6,7 +6,7 @@ log.
 Arguments: rules.py's path, the project, then the words of the verb
 (list, --prompt, --json, add, edit, rm, history, ...); --global anywhere
 asks about the rules that apply to every project. DASHBOARD_STATE says
-where the notebook's files are and BB_ACCOUNT_UID which seat this
+where the notebook's files are and AERIE_ACCOUNT_UID which seat this
 session sits in.
 """
 import json
@@ -37,8 +37,8 @@ if "--global" in argv:
 # first, as on every verb. `--effective` is the plain list aerie rules check
 # reads on a node. A command from before that asked for the list with
 # --json: relayed from one (a session API under 2, which the relay hands on
-# in BB_CLI_API), --json is still that list.
-_old_reader = os.environ.get("BB_RELAYED") == "1" and (os.environ.get("BB_CLI_API") or "1").strip() in ("", "0", "1")
+# in AERIE_CLI_API), --json is still that list.
+_old_reader = os.environ.get("AERIE_RELAYED") == "1" and (os.environ.get("AERIE_CLI_API") or "1").strip() in ("", "0", "1")
 if "--effective" in argv or ("--json" in argv and _old_reader):
     fmt, argv = "text", ["--effective"] + [a for a in argv if a not in ("--json", "--effective")]
 else:

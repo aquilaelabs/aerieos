@@ -142,7 +142,7 @@ class Helper(unittest.TestCase):
             now["groups"] = [gid, 999]          # the account's groups, docker's among them
 
         def execvpe(path, argv, env):
-            ran.append(("exec", argv, list(now["groups"]), now["uid"], env.get("BB_NETCUT_RUN")))
+            ran.append(("exec", argv, list(now["groups"]), now["uid"], env.get("AERIE_NETCUT_RUN")))
 
         def run():
             del ran[:]

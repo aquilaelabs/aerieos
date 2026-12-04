@@ -698,7 +698,7 @@ function nbArtVerSection(av, v){
     ? `<div class="verln ${cls}"><span>${label}</span><code>${esc(value)}</code></div>`
     : "";
   // "running here" only where it is a comparison rather than a coincidence:
-  // BB_VERSION is the image's, and the image is built from one repo. It is
+  // AERIE_VERSION is the image's, and the image is built from one repo. It is
   // also the line that catches "merged, therefore running", which has cost
   // this project an afternoon before.
   const stale = v.running && f.semver && v.running !== f.semver;

@@ -20,15 +20,15 @@ def lift(state, keyfile):
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_session_secret")
     ns = {"STATE": Path(state), "Path": Path, "os": os, "hmac": hmac, "hashlib": hashlib}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), SRC, "exec"), ns)  # noqa: S102 (our own source)  # nosemgrep: python.lang.security.audit.exec-detected.exec-detected
-    old = os.environ.get("BB_SIGNING_SECRET_FILE")
-    os.environ["BB_SIGNING_SECRET_FILE"] = keyfile
+    old = os.environ.get("AERIE_SIGNING_SECRET_FILE")
+    os.environ["AERIE_SIGNING_SECRET_FILE"] = keyfile
     try:
         return ns["_session_secret"]()
     finally:
         if old is None:
-            os.environ.pop("BB_SIGNING_SECRET_FILE", None)
+            os.environ.pop("AERIE_SIGNING_SECRET_FILE", None)
         else:
-            os.environ["BB_SIGNING_SECRET_FILE"] = old
+            os.environ["AERIE_SIGNING_SECRET_FILE"] = old
 
 
 class CookieSecret(unittest.TestCase):

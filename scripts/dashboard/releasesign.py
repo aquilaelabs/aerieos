@@ -130,7 +130,7 @@ APK = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,150}\.apk")
 # has nothing left to fetch.
 EXPECT_S = 12 * 3600
 SCAN_S = 3600
-TICK_S = int(os.environ.get("BB_RELEASESIGN_TICK", "120"))
+TICK_S = int(os.environ.get("AERIE_RELEASESIGN_TICK", "120"))
 RUN_AGE_S = 3 * 86400
 # A release whose tag's push has started no run of its own by then never
 # will: GitHub drops a push's event in an outage.

@@ -67,7 +67,7 @@ class PackAgent(unittest.TestCase):
             self.assertTrue(any(said in e for e in errors), (name, errors))
 
     def test_what_a_session_may_not_be_handed(self):
-        for env in ({"BB_PROJECT": "x"}, {"PATH": "/tmp"}, {"KITE_HOME": "/root/.kite"}):
+        for env in ({"AERIE_PROJECT": "x"}, {"PATH": "/tmp"}, {"KITE_HOME": "/root/.kite"}):
             _, errors = toolpacks.validate(with_agent(env=env))
             self.assertTrue(any(e.startswith("agent.env") for e in errors), (env, errors))
         _, errors = toolpacks.validate(with_agent(signin={"login": ["sh", "-c", "curl"]}))
@@ -173,7 +173,7 @@ class OnTheNode(unittest.TestCase):
         self.rec = {"name": "kite", "url": "https://example.com/kite", "commit": "a" * 40, "manifest": m, "tier": "vetted"}
         self.packs = os.path.join(self.d, "toolpacks.json")
         self.write(KITE)
-        env = mock.patch.dict(os.environ, {"BB_TOOLPACKS_JSON": self.packs, "HOME": os.path.join(self.d, "home"), "BB_TREE": "/w/p"})
+        env = mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_JSON": self.packs, "HOME": os.path.join(self.d, "home"), "AERIE_TREE": "/w/p"})
         env.start()
         self.addCleanup(env.stop)
         self.h = load_hook()
@@ -211,7 +211,7 @@ class OnTheNode(unittest.TestCase):
         # One writer for a pack's agent and a shipped one's (launch_lines):
         # a pack written before a pack could say `launch` is read as the
         # launch words its own are, its briefing before its model as ever.
-        with mock.patch.dict(os.environ, {"BB_AGENT_BRIEFING": "/b/brief.txt"}):
+        with mock.patch.dict(os.environ, {"AERIE_AGENT_BRIEFING": "/b/brief.txt"}):
             lines = self.h.launch_lines("kite", "/c", "/t")
         self.assertIn("export KITE_DISABLE_AUTOUPDATER=1\n", lines)
         self.assertIn('extra+=(--rules "$(cat "$bf")")', lines)
@@ -288,8 +288,8 @@ class AnsweredInJson(unittest.TestCase):
         Path(self.packs).write_text(json.dumps({"toolchains": [toolpacks.recipe(rec)]}))
         self.brief = os.path.join(self.d, "briefing.md")
         Path(self.brief).write_text("THE BRIEFING\n")
-        env = mock.patch.dict(os.environ, {"BB_TOOLPACKS_JSON": self.packs, "HOME": self.home, "BB_TREE": "/w/p",
-                                           "BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd", "BB_BRIEFING_FILE": self.brief})
+        env = mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_JSON": self.packs, "HOME": self.home, "AERIE_TREE": "/w/p",
+                                           "AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd", "AERIE_BRIEFING_FILE": self.brief})
         env.start()
         self.addCleanup(env.stop)
         self.h = load_hook()
@@ -509,9 +509,9 @@ class AnsweredInJson(unittest.TestCase):
             self.assertEqual(self.call("prompt", {"conversationId": CONV, "lastUserInput": "x", "invocationNum": 0}), {})
 
     def test_its_launcher_names_the_briefing_s_file_for_its_hooks(self):
-        with mock.patch.dict(os.environ, {"BB_AGENT_BRIEFING": "/b/brief.txt"}):
+        with mock.patch.dict(os.environ, {"AERIE_AGENT_BRIEFING": "/b/brief.txt"}):
             lines = self.h.launch_lines("gemini", "/c", "/t")
-        self.assertIn('export BB_BRIEFING_FILE="$bf"', lines)
+        self.assertIn('export AERIE_BRIEFING_FILE="$bf"', lines)
         self.assertEqual(self.h.launch_respawn("gemini", "/t"), 'if [ "${1:-}" = --respawn ]; then extra+=(--continue); fi\n')
 
 
@@ -544,8 +544,8 @@ class AProtocolNobodyHasMet(unittest.TestCase):
         rec = {"name": "otter", "url": "https://example.com/otter", "commit": "a" * 40, "manifest": m, "tier": "vetted"}
         packs = os.path.join(self.d, "toolpacks.json")
         Path(packs).write_text(json.dumps({"toolchains": [toolpacks.recipe(rec)]}))
-        env = mock.patch.dict(os.environ, {"BB_TOOLPACKS_JSON": packs, "HOME": self.home, "BB_TREE": "/w/p",
-                                           "BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd"})
+        env = mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_JSON": packs, "HOME": self.home, "AERIE_TREE": "/w/p",
+                                           "AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd"})
         env.start()
         self.addCleanup(env.stop)
         self.h = load_hook()

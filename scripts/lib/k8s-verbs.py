@@ -14,7 +14,7 @@ refuses, ask waits for the space's owner on the bell, auto starts it; an
 environment marked production waits for a person whatever the dial says.
 Once started, the job's log is followed to its end.
 
-BB_PROJECT is the space; the auth header is bbapi's own (BB_AUTH_HEADER).
+AERIE_PROJECT is the space; the auth header is bbapi's own (AERIE_AUTH_HEADER).
 """
 import os
 import sys
@@ -23,7 +23,7 @@ import bbapi
 import waits
 from say import SAY, die
 
-PROJECT = os.environ.get("BB_PROJECT", "")
+PROJECT = os.environ.get("AERIE_PROJECT", "")
 USAGE = """usage: aerie k8s [status] [ENV]
        aerie k8s logs ENV POD [--tail N] [--container NAME]
        aerie k8s deploy ENV [BRANCH|TAG|COMMIT] --why "what it is for"

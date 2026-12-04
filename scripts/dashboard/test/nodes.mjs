@@ -1172,12 +1172,12 @@ await section("the configuration plane on the row", async () => {
     const [src, mp, kind, ro] = lay.bottoms;
     ok(lay.gap >= 6 && lay.bottoms.length === 4 && Math.abs(src - mp) <= 4 && kind > mp + 4 && ro > kind + 4,
        `the Storage section's first line has room under its head, and a mount's form is the form part: source and mountpoint side by side, kind, then read-only on its own line (${JSON.stringify(lay)})`);
-    if (process.env.BB_SHOTS){
-      await page.locator(`${ROW} details.sect[data-sect="nodes:storage"]`).screenshot({ path: `${process.env.BB_SHOTS}/storage-desk.png` });
+    if (process.env.AERIE_SHOTS){
+      await page.locator(`${ROW} details.sect[data-sect="nodes:storage"]`).screenshot({ path: `${process.env.AERIE_SHOTS}/storage-desk.png` });
       const vp = page.viewportSize();
       await page.setViewportSize({ width: 393, height: 900 });
       await atWidth(page, 393);
-      await page.locator(`${ROW} details.sect[data-sect="nodes:storage"]`).screenshot({ path: `${process.env.BB_SHOTS}/storage-phone.png` });
+      await page.locator(`${ROW} details.sect[data-sect="nodes:storage"]`).screenshot({ path: `${process.env.AERIE_SHOTS}/storage-phone.png` });
       await page.setViewportSize(vp);
       await atWidth(page, vp.width);
     }
@@ -1395,7 +1395,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
   // appdata is a store role like the other four: where a node
   // keeps a dev instance's databases is a fact about that node, so it is
   // reported with its headroom and edited here, rather than being
-  // BB_DEV_DATA_DIR on the controller and an optional mount to go with it.
+  // AERIE_DEV_DATA_DIR on the controller and an optional mount to go with it.
   {
     const saved = await napi('/api/v1/nodes', { action: 'config', id: minted.id,
       config: { ...rec.config.desired, stores: { ...rec.config.desired.stores,
@@ -3080,17 +3080,17 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
      `the mount row's State is a pill of one word, and the sentence that says more is under the row (${JSON.stringify(stale).slice(0, 200)})`);
   ok(!/handle is stale|\/devdata/.test(stale.why) && !stale.notice,
      `...that sentence saying neither the mount nor the state again, and the cell's state never in the notice's voice`);
-  if (process.env.BB_SHOTS){
+  if (process.env.AERIE_SHOTS){
     const sect = `${ROW} details.sect[data-sect="nodes:storage"]`;
     await page.evaluate(sel => { const d = document.querySelector(sel); if (d && !d.open) d.open = true; }, sect);
     await motionOver(page);
-    await page.locator(sect).screenshot({ path: `${process.env.BB_SHOTS}/storage-stale-desk.png` });
+    await page.locator(sect).screenshot({ path: `${process.env.AERIE_SHOTS}/storage-stale-desk.png` });
     const vp = page.viewportSize();
     await page.setViewportSize({ width: 393, height: 900 });
     await atWidth(page, 393);
     await page.evaluate(sel => { const d = document.querySelector(sel); if (d && !d.open) d.open = true; }, sect);
     await motionOver(page);
-    await page.locator(sect).screenshot({ path: `${process.env.BB_SHOTS}/storage-stale-phone.png` });
+    await page.locator(sect).screenshot({ path: `${process.env.AERIE_SHOTS}/storage-stale-phone.png` });
     await page.setViewportSize(vp);
     await atWidth(page, vp.width);
   }
@@ -3672,7 +3672,7 @@ await section("debug: whose machine logs a node's sessions may read", async () =
     (await (await fetch('/api/v1/nodes')).json()).nodes))
     .find(x => x.kind === 'agent');
   // The asking node is derived from the session's PROJECT, never from the
-  // request and never from a node session's BB_NODE, which is a variable a
+  // request and never from a node session's AERIE_NODE, which is a variable a
   // session can set. So alpha has to be on this node for the question to
   // have an asker at all.
   await page.evaluate(async id => {

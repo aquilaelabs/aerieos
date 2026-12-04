@@ -116,7 +116,7 @@ class Links(unittest.TestCase):
         out = subprocess.run([sys.executable, str(here / "lib" / "changelog-verbs.py"), str(here / "dashboard" / "version.py"),
                               "p", "add", "A move lands on a stick", "--cat", "Fixed", "--bug", f"B{self.bug}"],
                              capture_output=True, text=True, check=False,
-                             env={**os.environ, "BB_WORKSPACE": str(self.ws), "DASHBOARD_STATE": self.tmp})
+                             env={**os.environ, "AERIE_WORKSPACE": str(self.ws), "DASHBOARD_STATE": self.tmp})
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn(f"- A move lands on a stick ({self.head})", (self.d / "CHANGELOG.md").read_text())
         tie = bugs.payload("p")["changelog"][f"B{self.bug}"][0]

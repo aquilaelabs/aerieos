@@ -63,7 +63,7 @@ def _safe_mode():
     """Safe mode on AerieOS: aeriesafe=1 on the kernel's
     command line, which GRUB's Safe mode entry adds."""
     try:
-        with open(seams.get("BB_CMDLINE") or "/proc/cmdline", encoding="utf-8", errors="replace") as f:
+        with open(seams.get("AERIE_CMDLINE") or "/proc/cmdline", encoding="utf-8", errors="replace") as f:
             return "aeriesafe=1" in f.read().split()
     except OSError:
         return False

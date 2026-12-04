@@ -16,15 +16,15 @@ import { dirname, join } from 'node:path';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BB = join(HERE, '..', '..', 'aerie');
 const FILE = `${DIR}/state/rules.json`;
-const ENV = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
+const ENV = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '',
               DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`,
-              BB_PROJECT: 'alpha' };
+              AERIE_PROJECT: 'alpha' };
 const bb = (...a) => execFileSync(BB, ['rules', ...a], { env: ENV }).toString();
 const read = () => existsSync(FILE)
   ? JSON.parse(readFileSync(FILE, 'utf8')).projects.alpha?.rules || [] : [];
 // A hook, run the way Claude Code runs one: JSON on stdin, stdout to the model.
 const hook = (name, argv, body) => execFileSync(join(HERE, '..', name), argv,
-  { env: { ...ENV, BB_TREE: `${DIR}/ws/alpha` },
+  { env: { ...ENV, AERIE_TREE: `${DIR}/ws/alpha` },
     input: JSON.stringify(body) }).toString();
 
 const browser = await launch();
@@ -285,7 +285,7 @@ await section("while a new file under its files makes bare check run it", async 
   // tree is not checked twice.
   const cache = `${DIR}/cache-check`;
   const stop = body => execFileSync('python3', [join(HERE, '..', 'bb-check-relay'), 'alpha', 'u_test'],
-    { env: { ...ENV, BB_TREE: `${DIR}/ws/alpha`, XDG_CACHE_HOME: cache }, input: JSON.stringify(body) }).toString();
+    { env: { ...ENV, AERIE_TREE: `${DIR}/ws/alpha`, XDG_CACHE_HOME: cache }, input: JSON.stringify(body) }).toString();
   const refused = stop({ stop_hook_active: false });
   ok(/"decision": "block"/.test(refused) && /FAIL  design/.test(refused),
      'the Stop hook refuses the stop with the failing check named');
@@ -295,11 +295,11 @@ await section("while a new file under its files makes bare check run it", async 
   // check that did not run, not one that failed: the stop goes, and nothing
   // is stamped, so the next hand-back checks for real.
   const away = execFileSync('python3', [join(HERE, '..', 'bb-check-relay'), 'alpha', 'u_test'],
-    { env: { ...ENV, BB_TREE: `${DIR}/ws/alpha`, XDG_CACHE_HOME: `${DIR}/cache-away`, AERIE_ROLE: 'node',
-             BB_CONTROLLER: 'http://127.0.0.1:9', BB_TOKEN: 'bbs_nothing',
+    { env: { ...ENV, AERIE_TREE: `${DIR}/ws/alpha`, XDG_CACHE_HOME: `${DIR}/cache-away`, AERIE_ROLE: 'node',
+             AERIE_CONTROLLER: 'http://127.0.0.1:9', AERIE_TOKEN: 'bbs_nothing',
              // Not ninety seconds of waiting out a restart (bbapi): the
              // answer is the same, nobody answered.
-             BB_CONTROLLER_WAIT: '0' },
+             AERIE_CONTROLLER_WAIT: '0' },
       input: JSON.stringify({ stop_hook_active: false }) }).toString();
   ok(away === '' && !existsSync(`${DIR}/cache-away/builderbot/u/_none/project/alpha/checked`),
      `with the controller not answering, the Stop hook lets the stop go and stamps nothing (${away.slice(0, 80)})`);

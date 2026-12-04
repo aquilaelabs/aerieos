@@ -4,7 +4,7 @@ its shown name, as a project AerieOS made is. Refused for a folder that
 is not there, or that the registry already knows (live, trashed or deleted
 for good: a directory is never handed out twice).
 
-The argument is the dashboard directory; BB_ADOPT_DIR and BB_ADOPT_NAME are
+The argument is the dashboard directory; AERIE_ADOPT_DIR and AERIE_ADOPT_NAME are
 the folder and the name, DASHBOARD_STATE and WORKSPACE say where.
 """
 import os
@@ -17,7 +17,7 @@ import registry  # noqa: E402
 
 
 ws = os.environ.get("WORKSPACE", "/workspace")
-folder, name = os.environ["BB_ADOPT_DIR"].strip().strip("/"), os.environ.get("BB_ADOPT_NAME", "").strip()
+folder, name = os.environ["AERIE_ADOPT_DIR"].strip().strip("/"), os.environ.get("AERIE_ADOPT_NAME", "").strip()
 if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", folder):
     sys.exit(f"{SAY} ERROR: {folder!r} is not a folder name under {ws}")
 if not os.path.isdir(os.path.join(ws, folder)):

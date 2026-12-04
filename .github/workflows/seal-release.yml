@@ -142,7 +142,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
-          AERIEOS_RELEASE_KEY: ${{ secrets.AERIEOS_RELEASE_KEY }}
+          AERIE_RELEASE_KEY: ${{ secrets.AERIEOS_RELEASE_KEY }}
           PYTHONPATH: ${{ runner.temp }}/release-lib
         run: |
           # A few minutes' wait for a file still landing; the tool uploads

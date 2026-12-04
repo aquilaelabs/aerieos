@@ -3,7 +3,7 @@ ones that failed again (measured 14 Nov on sixteen cores, a
 quiet machine: eight workers 9m16s with nothing failed, ten 14m21s with
 three suites run again, sixteen 39m54s with ten).
 
-BB_TEST_WORKERS is what a test run on a node may use at most, every core
+AERIE_TEST_WORKERS is what a test run on a node may use at most, every core
 unless the node says, and the harness took all of it: a suite is a server,
 a browser and its node, so the box ran at twice its cores. It takes half
 the cores at most now, and reruns three at a time, each on a port picked
@@ -20,12 +20,12 @@ with open(RUN, encoding="utf-8") as f:
 
 
 def workers(asked, cores, own=""):
-    """What the harness's own lines make of BB_TEST_WORKERS=asked on a
-    machine of `cores`, with BB_TEST_SUITES_AT_ONCE=own: (workers, said)."""
+    """What the harness's own lines make of AERIE_TEST_WORKERS=asked on a
+    machine of `cores`, with AERIE_TEST_SUITES_AT_ONCE=own: (workers, said)."""
     start = SRC.index("    _half=$(( ($(nproc")
     block = SRC[start:SRC.index("    esac\n", start) + len("    esac\n")]
     script = (f"nproc() {{ echo {cores}; }}\nlog() {{ echo \"said: $*\"; }}\n_n={asked}\n"
-              + (f"BB_TEST_SUITES_AT_ONCE={own}\n" if own else "") + block + 'echo "n=$_n"\n')
+              + (f"AERIE_TEST_SUITES_AT_ONCE={own}\n" if own else "") + block + 'echo "n=$_n"\n')
     r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True,
                        env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")})
     out = r.stdout.splitlines()
@@ -37,7 +37,7 @@ class Workers(unittest.TestCase):
         n, said = workers(16, 16)
         self.assertEqual(n, 8)
         self.assertIn("workers: 8, half this machine's cores, of the 16 a test run here may use", said)
-        self.assertIn("BB_TEST_SUITES_AT_ONCE", said)
+        self.assertIn("AERIE_TEST_SUITES_AT_ONCE", said)
         self.assertEqual(workers(10, 16)[0], 8)
         self.assertEqual(workers(4, 4)[0], 2)
         self.assertEqual(workers(3, 3)[0], 2, "half of three cores, rounded up")
@@ -59,9 +59,9 @@ class Reruns(unittest.TestCase):
     def test_they_run_three_at_a_time_each_on_a_port_picked_for_it(self):
         start = SRC.index("    # Once more for each suite that failed, in a world of its own, three at")
         block = SRC[start:SRC.index("    if [ \"${#flaky[@]}\" -gt 0 ]; then", start)]
-        self.assertIn('at_once="${BB_TEST_RERUNS_AT_ONCE:-3}"', block)
+        self.assertIn('at_once="${AERIE_TEST_RERUNS_AT_ONCE:-3}"', block)
         self.assertIn('mapfile -t rports < <(free_ports "${#failed[@]}")', block)
-        self.assertIn('BB_TEST_WORKER=again BB_TEST_AGAIN=1 DASHBOARD_TEST_PORT="${rports[k]}"', block)
+        self.assertIn('AERIE_TEST_WORKER=again AERIE_TEST_AGAIN=1 DASHBOARD_TEST_PORT="${rports[k]}"', block)
         self.assertIn("for ((j = 0; j < ${#failed[@]}; j += at_once)); do", block)
         # Each is waited for by its own pid, so one that fails again is a failure and never lost among the others.
         self.assertIn('if wait "${rpids[k]}"; then', block)
@@ -123,10 +123,10 @@ class Layers(unittest.TestCase):
     def test_nothing_is_doubled_for_workers_or_in_ci_and_ci_runs_once(self):
         run = self.read("scripts", "dashboard", "test", "run.sh")
         # A counted page is a slower page: the one doubling with a reason of its own stays.
-        self.assertEqual(run.count('export BB_TEST_SLOW="${BB_TEST_SLOW:-2}"'), 1)
-        self.assertIn("A counted page is a slower page", run[:run.index('export BB_TEST_SLOW="${BB_TEST_SLOW:-2}"')][-300:])
+        self.assertEqual(run.count('export AERIE_TEST_SLOW="${AERIE_TEST_SLOW:-2}"'), 1)
+        self.assertIn("A counted page is a slower page", run[:run.index('export AERIE_TEST_SLOW="${AERIE_TEST_SLOW:-2}"')][-300:])
         wf = self.read(".github", "workflows", "dashboard.yml")
-        self.assertNotIn("BB_TEST_SLOW", wf.replace("BB_TEST_SLOW=2", "").replace("doubled", ""))
+        self.assertNotIn("AERIE_TEST_SLOW", wf.replace("AERIE_TEST_SLOW=2", "").replace("doubled", ""))
         self.assertEqual(wf.count("bash scripts/dashboard/test/run.sh"), 1)
         self.assertNotIn("first attempt failed", wf)
 

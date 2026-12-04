@@ -78,7 +78,7 @@ class Mounts(unittest.TestCase):
 
         def run(argv, **kw):
             raise extmounts.subprocess.TimeoutExpired(argv, 120)
-        with mock.patch.dict(os.environ, {"BB_OTHER_ROOT": root}), mock.patch.object(extmounts.os, "geteuid", return_value=0), \
+        with mock.patch.dict(os.environ, {"AERIE_OTHER_ROOT": root}), mock.patch.object(extmounts.os, "geteuid", return_value=0), \
                 mock.patch.object(extmounts, "save_state"), mock.patch.object(extmounts.subprocess, "run", side_effect=run), \
                 mock.patch.object(extmounts.os.path, "ismount", return_value=False):
             a.ext_mounts_pass()

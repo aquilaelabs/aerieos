@@ -8,7 +8,7 @@ lent PC; never a command string.
     aerie pc editor-call METHOD PATH [--body JSON] [--why "..."]
                                   one request to the editor's local interface
 
-The auth header is bbapi's own (BB_AUTH_HEADER, from aerie).
+The auth header is bbapi's own (AERIE_AUTH_HEADER, from aerie).
 """
 import sys
 import time

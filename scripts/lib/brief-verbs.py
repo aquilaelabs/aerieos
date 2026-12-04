@@ -5,8 +5,8 @@ The first argument is the verb: show prints the brief waiting in the tree,
 or the one kept after it left; take is bb-tty's, starting a new session,
 and prints the brief this account staged with Build it, which leaves the
 tree as it is taken, or nothing. A take never fails a session's start: any
-error prints nothing. BB_PROJECT is the project. The auth header is bbapi's
-own (BB_AUTH_HEADER, from api_py in aerie).
+error prints nothing. AERIE_PROJECT is the project. The auth header is bbapi's
+own (AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import os
 import sys
@@ -17,7 +17,7 @@ import bbapi
 from say import SAY, need
 
 verb = sys.argv[1] if len(sys.argv) > 1 else "show"
-proj = os.environ["BB_PROJECT"]
+proj = os.environ["AERIE_PROJECT"]
 
 if verb == "take":
     r = bbapi.call("/api/brief", {"action": "take", "project": proj})

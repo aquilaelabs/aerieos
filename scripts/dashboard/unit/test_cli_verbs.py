@@ -160,7 +160,7 @@ class OneWordEach(unittest.TestCase):
         import tempfile
         d = tempfile.mkdtemp()
         os.makedirs(os.path.join(d, "ws", "app"))
-        env = dict(os.environ, AERIE_ROLE="controller", BB_TOKEN="", DASHBOARD_STATE=d, WORKSPACE=os.path.join(d, "ws"), BB_PROJECT="app")
+        env = dict(os.environ, AERIE_ROLE="controller", AERIE_TOKEN="", DASHBOARD_STATE=d, WORKSPACE=os.path.join(d, "ws"), AERIE_PROJECT="app")
         r = subprocess.run(["bash", os.path.join(SCRIPTS, "aerie"), *words], capture_output=True, text=True, env=env, check=False)
         return r.returncode, (r.stdout + r.stderr).strip()
 
@@ -206,7 +206,7 @@ class OneWordEach(unittest.TestCase):
 
         def turned(*argv):
             return subprocess.run(["bash", "-c", script, "aerie", *argv], capture_output=True, text=True, check=True,
-                                  env=dict(os.environ, BB_SCRIPTS=SCRIPTS)).stdout.strip()
+                                  env=dict(os.environ, AERIE_SCRIPTS=SCRIPTS)).stdout.strip()
         self.assertEqual(turned("sign", "key", "add", "upload", "--for", "play"), "sign key new upload --for play")
         self.assertEqual(turned("vm", "add", "box", "--os", "debian"), "vm new box --os debian")
         self.assertEqual(turned("jobs", "list"), "jobs")

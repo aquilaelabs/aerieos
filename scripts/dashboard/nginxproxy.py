@@ -48,7 +48,7 @@ _lock = threading.Lock()
 # newer one arrives as a change to the entry.
 PACK = "nginx"
 # How long after a start the first look at the certificates waits.
-CHECK_DELAY = float(os.environ.get("BB_NGINX_CHECK_DELAY") or 240)
+CHECK_DELAY = float(os.environ.get("AERIE_NGINX_CHECK_DELAY") or 240)
 HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?)*$")
 PATH_RE = re.compile(r"^/[A-Za-z0-9._~/-]*$")
 MAX_ROUTES = 64
@@ -689,7 +689,7 @@ def view(devapp, instance_state):
 # pasted pair is (set_cert) and renewed by renew_loop thirty days before it
 # ends, the result on the bell either way.
 
-ACME_DIRECTORY = seams.get("BB_ACME_DIRECTORY") or "https://acme-v02.api.letsencrypt.org/directory"
+ACME_DIRECTORY = seams.get("AERIE_ACME_DIRECTORY") or "https://acme-v02.api.letsencrypt.org/directory"
 RENEW_BEFORE = 30 * 86400
 RENEW_EVERY = 6 * 3600
 cf_token = None          # () -> the Cloudflare API token, set by the server (settings.secret)

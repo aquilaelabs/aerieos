@@ -82,7 +82,7 @@ def configure(*, write_json, state, tell=None, tmux_name=None, workspace=None,
                      # Where the projects are, for the version stamp below.
                      # bb passes it explicitly; the dashboard too; the
                      # environment is the fallback for whoever forgot.
-                     WORKSPACE=Path(workspace or os.environ.get("BB_WORKSPACE")
+                     WORKSPACE=Path(workspace or os.environ.get("AERIE_WORKSPACE")
                                     or os.environ.get("WORKSPACE") or "/workspace"))
     globals()["FILE"] = Path(state) / "bugs.json"
     # The approval queue (roadmap #27): see roadmap.configure.
@@ -491,7 +491,7 @@ def _image():
     """What the container itself was running, for the environmental half of
     what gets filed: much of it is about the image rather than the
     project, and the image is what moved between "works" and "broken"."""
-    return os.environ.get("BB_VERSION", "").strip() or None
+    return os.environ.get("AERIE_VERSION", "").strip() or None
 
 
 def _next_id(d, project):

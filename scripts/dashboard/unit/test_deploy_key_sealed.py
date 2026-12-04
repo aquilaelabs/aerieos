@@ -37,7 +37,7 @@ class Sealed(unittest.TestCase):
         self.put_key("k" * 64)
         with open(os.path.join(self.run_dir, "install-key.where"), "w") as f:
             f.write(f"{self.key}\n{self.prev}\n")
-        self.env = dict(os.environ, BB_RUN_DIR=self.run_dir, BB_DEPLOY_KEY_STORE=self.store)
+        self.env = dict(os.environ, AERIE_RUN_DIR=self.run_dir, AERIE_DEPLOY_KEY_STORE=self.store)
 
     def put_key(self, text):
         with open(self.key, "w") as f:
@@ -164,7 +164,7 @@ class Sealed(unittest.TestCase):
     def test_it_is_roots_alone_on_the_real_store(self):
         if os.geteuid() == 0:
             self.skipTest("root may")
-        env = {k: v for k, v in self.env.items() if k != "BB_DEPLOY_KEY_STORE"}
+        env = {k: v for k, v in self.env.items() if k != "AERIE_DEPLOY_KEY_STORE"}
         p = subprocess.run(["bash", HELPER, "--list"], capture_output=True, text=True, check=False, env=env)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("must run as root", p.stderr)
@@ -242,11 +242,11 @@ class Boot(unittest.TestCase):
         sock = os.path.join(run_dir, "ssh-agent.sock")
         out = subprocess.run(["ssh-agent", "-a", sock], capture_output=True, text=True, check=True).stdout
         self.addCleanup(subprocess.run, ["kill", out.split("SSH_AGENT_PID=")[1].split(";")[0]], check=False)
-        env = {"BB_RUN_DIR": run_dir, "BB_DEPLOY_KEY_STORE": store, "BB_SECRETS_DIR": secrets, "DASHBOARD_STATE": tempfile.mkdtemp()}
+        env = {"AERIE_RUN_DIR": run_dir, "AERIE_DEPLOY_KEY_STORE": store, "AERIE_SECRETS_DIR": secrets, "DASHBOARD_STATE": tempfile.mkdtemp()}
         self.addCleanup(shutil.rmtree, env["DASHBOARD_STATE"], True)
         helper = os.path.join(SCRIPTS, "deploy-key")
         # A first boot settles the key; a key is made while it runs.
-        self.assertEqual(self.sh("BB_ACCOUNT=$(id -un); install_key_made", env).returncode, 0)
+        self.assertEqual(self.sh("AERIE_ACCOUNT=$(id -un); install_key_made", env).returncode, 0)
         made = subprocess.run(["bash", helper, "make", "app-deploy"], capture_output=True, text=True, check=False, env=dict(os.environ, **env))
         self.assertEqual(made.returncode, 0, made.stderr)
         self.assertEqual(sorted(os.listdir(store)), ["app-deploy.pub", "app-deploy.sealed"])
@@ -256,7 +256,7 @@ class Boot(unittest.TestCase):
         early = subprocess.run(["bash", helper, "--load"], capture_output=True, text=True, check=False, env=dict(os.environ, **env))
         self.assertEqual(early.stdout.strip(), "0", "before the key's place is written there is nothing to open it with")
         self.assertIn("this install's key is not here to open it", early.stderr)
-        self.assertEqual(self.sh("BB_ACCOUNT=$(id -un); install_key_made", env).returncode, 0)
+        self.assertEqual(self.sh("AERIE_ACCOUNT=$(id -un); install_key_made", env).returncode, 0)
         late = subprocess.run(["bash", helper, "--load"], capture_output=True, text=True, check=False, env=dict(os.environ, **env))
         self.assertEqual((late.stdout.strip(), late.stderr.strip()), ("1", ""))
 
@@ -265,7 +265,7 @@ class Boot(unittest.TestCase):
         for d in (run, secrets, state):
             self.addCleanup(shutil.rmtree, d, True)
         where = os.path.join(run, "install-key.where")
-        r = self.sh("BB_ACCOUNT=$(id -un); install_key_made", {"BB_RUN_DIR": run, "BB_SECRETS_DIR": secrets, "DASHBOARD_STATE": state})
+        r = self.sh("AERIE_ACCOUNT=$(id -un); install_key_made", {"AERIE_RUN_DIR": run, "AERIE_SECRETS_DIR": secrets, "DASHBOARD_STATE": state})
         self.assertEqual(r.returncode, 0, r.stderr)
         with open(where) as f:
             self.assertEqual(f.read().splitlines(), [f"{secrets}/install-key/key", f"{secrets}/install-key/key-previous"])
@@ -274,13 +274,13 @@ class Boot(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         body = (f'eval "$(declare -f install_key_file | sed "s#/run/builderbot-key#{d}/key#")"\n'
-                "BB_ACCOUNT=$(id -un); install_key_file")
-        r = self.sh(body, {"BB_RUN_DIR": run, "BB_SECRETS_DIR": "/nonexistent", "INSTALL_KEY": "k" * 32})
+                "AERIE_ACCOUNT=$(id -un); install_key_file")
+        r = self.sh(body, {"AERIE_RUN_DIR": run, "AERIE_SECRETS_DIR": "/nonexistent", "INSTALL_KEY": "k" * 32})
         self.assertEqual(r.returncode, 0, r.stderr)
         with open(where) as f:
             self.assertEqual(f.read().splitlines(), [f"{d}/key", f"{d}/key-previous"])
         # A key too short to seal with: nothing is named.
-        r = self.sh(body, {"BB_RUN_DIR": run, "BB_SECRETS_DIR": "/nonexistent", "INSTALL_KEY": "short"})
+        r = self.sh(body, {"AERIE_RUN_DIR": run, "AERIE_SECRETS_DIR": "/nonexistent", "INSTALL_KEY": "short"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse(os.path.exists(where))
 

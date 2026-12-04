@@ -32,6 +32,7 @@ def python_block():
         f"PREFIX = {t.PREFIX!r}",
         f"EARLIER_PREFIXES = {t.EARLIER_PREFIXES!r}",
         f"RENAMED = {dict(sorted(t.RENAMED.items()))!r}",
+        f"HANDED = {t.HANDED!r}",
     )).replace("'", '"')
 
 
@@ -39,11 +40,15 @@ def shell_block():
     """What a provisioner carries: the same, as a shell's words."""
     t = product
     return "\n".join((
+        "# shellcheck disable=SC2034  # the table's words, whole, whether this script reads each or not",
+        "{",
         f"PRODUCT_SLUG={t.SLUG}",
         f'PRODUCT_EARLIER_SLUGS="{" ".join(t.EARLIER_SLUGS)}"',
         f"PRODUCT_PREFIX={t.PREFIX}",
         f'PRODUCT_EARLIER_PREFIXES="{" ".join(t.EARLIER_PREFIXES)}"',
         f'PRODUCT_RENAMED_VARIABLES="{" ".join(f"{k}={v}" for k, v in sorted(t.RENAMED.items()))}"',
+        f'PRODUCT_HANDED_VARIABLES="{" ".join(t.HANDED)}"',
+        "}",
     ))
 
 

@@ -135,7 +135,7 @@ class Tty(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 bbs.tty(c, ["u:u_0000abcd:sh:2:hello", "tok:bbs_abcdefghij"])
         self.assertEqual(ran["uid"], 99)
-        self.assertNotIn("BB_TTY_GRANT", ran["env"], "bb-tty asks the controller itself, as before the switch")
+        self.assertNotIn("AERIE_TTY_GRANT", ran["env"], "bb-tty asks the controller itself, as before the switch")
 
     def test_the_controller_s_answer_names_the_account_and_nothing_else_does(self):
         c = {"ACCOUNT_USERS": "on", "HOME_ROOT": "/home/builder"}

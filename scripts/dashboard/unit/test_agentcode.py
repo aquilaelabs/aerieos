@@ -163,7 +163,7 @@ class Controller(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump({"name": "@openai/codex", "version": "0.170.1"}, f)
         self.addCleanup(os.unlink, f.name)
-        with mock.patch.dict(os.environ, {"BB_CODEX_LATEST_URL": "file://" + f.name}):
+        with mock.patch.dict(os.environ, {"AERIE_CODEX_LATEST_URL": "file://" + f.name}):
             self.assertEqual(agentcode.check("codex")["version"], "0.170.1")
 
     def test_an_install_queues_the_table_s_job_for_the_latest(self):
@@ -245,7 +245,7 @@ class Controller(unittest.TestCase):
                                  agentcode._recipes.clear(), agentcode._recipes.update(was[2])))
         agentcode._recipes.clear()
         agentcode.fetch_pack = toolpacks.fetch
-        with mock.patch.dict(os.environ, {"BB_TOOLPACKS_FILE_URLS": "1"}):
+        with mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_FILE_URLS": "1"}):
             agentcode.catalog_entry = lambda name: entry if name == "open" else None
             got, where = agentcode.recipe("open")
             self.assertEqual((where, got["rev"], got["bin"]), ("catalog", 7, ".opencode/v2/opencode"))
@@ -433,15 +433,15 @@ class Controller(unittest.TestCase):
 
     def test_the_latest_of_claude_code_is_its_installer_s_plain_file(self):
         with mock.patch.dict(os.environ):
-            os.environ.pop("BB_CLAUDE_LATEST_URL", None)
+            os.environ.pop("AERIE_CLAUDE_LATEST_URL", None)
             self.assertEqual(agentcode.latest_url(agents.get("claude")), "https://downloads.claude.ai/claude-code-releases/latest")
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
             f.write("2.1.306\n")
         self.addCleanup(os.unlink, f.name)
-        with mock.patch.dict(os.environ, {"BB_CLAUDE_LATEST_URL": "file://" + f.name}):
+        with mock.patch.dict(os.environ, {"AERIE_CLAUDE_LATEST_URL": "file://" + f.name}):
             self.assertEqual(agentcode.check("claude")["version"], "2.1.306")
         # What could not be asked is named by where each agent's answer comes from.
-        with mock.patch.dict(os.environ, {"BB_CLAUDE_LATEST_URL": "file:///nonexistent", "BB_CODEX_LATEST_URL": "file:///nonexistent"}):
+        with mock.patch.dict(os.environ, {"AERIE_CLAUDE_LATEST_URL": "file:///nonexistent", "AERIE_CODEX_LATEST_URL": "file:///nonexistent"}):
             self.assertTrue(agentcode.check("claude")["error"].startswith("could not reach the download service: "))
             self.assertTrue(agentcode.check("codex")["error"].startswith("could not reach the registry: "))
 

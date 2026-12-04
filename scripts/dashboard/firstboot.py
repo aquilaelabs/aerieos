@@ -27,7 +27,7 @@ import re
 import time
 from pathlib import Path
 
-RUN = Path(os.environ.get("BB_FIRSTBOOT_RUN", "/var/lib/aerieos-os/firstboot/firstboot.json"))
+RUN = Path(os.environ.get("AERIE_FIRSTBOOT_RUN", "/var/lib/aerieos-os/firstboot/firstboot.json"))
 # ...where an image before it handed it over, in memory.
 RUN_BEFORE = Path("/run/aerieos-os/firstboot/firstboot.json")
 STATE = None

@@ -24,8 +24,8 @@ def _seen(rows):
     own nodes (its node, Also works on, the hosting-only ones) and every
     node only for an owner's or an administrator's seat, as the Nodes page
     narrows them; a person at the controller reads them all."""
-    uid = os.environ.get("BB_ACCOUNT_UID") or ""
-    if os.environ.get("BB_RELAYED") != "1" or not uid:
+    uid = os.environ.get("AERIE_ACCOUNT_UID") or ""
+    if os.environ.get("AERIE_RELAYED") != "1" or not uid:
         return rows
     import json
     state = os.environ["DASHBOARD_STATE"]
@@ -39,7 +39,7 @@ def _seen(rows):
     with contextlib.suppress(Exception):
         prefs = dash.load("prefs", dash.beside(py))
         prefs.configure(state=state, write_json=lambda *a: None)
-        rec = prefs.get(os.environ.get("BB_PROJECT") or "") or {}
+        rec = prefs.get(os.environ.get("AERIE_PROJECT") or "") or {}
         mine = {rec.get("node") or "", *(rec.get("nodes") or []), *(rec.get("hosts") or [])} - {""}
     return [n for n in rows if n["id"] in mine]
 

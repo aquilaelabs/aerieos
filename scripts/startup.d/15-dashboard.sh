@@ -78,7 +78,7 @@ listening() { ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$1\$"; }
 # Without the shielded secrets: the hooks run with them, and the dashboard
 # and every controller terminal it opens would carry them.
 unset_args=()
-for v in ${BB_SHIELDED:-}; do unset_args+=(-u "$v"); done
+for v in ${AERIE_SHIELDED:-}; do unset_args+=(-u "$v"); done
 
 # Through log-split rather than straight into the file: the full stream stays
 # where it was, and the warnings are copied to this hook's own stdout, which is

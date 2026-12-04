@@ -1,5 +1,5 @@
 """bb waits out a restarting controller: a refused connection is asked
-again with backoff for up to BB_CONTROLLER_WAIT seconds, since the request
+again with backoff for up to AERIE_CONTROLLER_WAIT seconds, since the request
 never reached a server; the session's gate is told at once; a hook, at 0,
 is answered at once; and a POST the server may have read is never sent
 twice, where a GET it hung up on is asked again."""
@@ -44,10 +44,10 @@ class Wait(unittest.TestCase):
         self.port = free_port()
         self.home = tempfile.mkdtemp()
         self.env = dict(os.environ)
-        os.environ.update(BB_CONTROLLER=f"http://127.0.0.1:{self.port}", HOME=self.home,
-                          BB_PROJECT="alpha", BB_ACCOUNT_UID="u_1")
+        os.environ.update(AERIE_CONTROLLER=f"http://127.0.0.1:{self.port}", HOME=self.home,
+                          AERIE_PROJECT="alpha", AERIE_ACCOUNT_UID="u_1")
         os.environ.pop("XDG_CACHE_HOME", None)
-        os.environ.pop("BB_CONTROLLER_PIN", None)
+        os.environ.pop("AERIE_CONTROLLER_PIN", None)
         self.steps = bbapi.WAIT_STEPS
         bbapi.WAIT_STEPS = (0.3, 0.3, 0.3, 0.3, 0.3, 0.3)
         self.srv = None
@@ -65,7 +65,7 @@ class Wait(unittest.TestCase):
             return json.load(f)
 
     def test_a_restart_is_waited_out(self):
-        os.environ["BB_CONTROLLER_WAIT"] = "5"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "5"
 
         def up_later():
             time.sleep(0.8)
@@ -78,7 +78,7 @@ class Wait(unittest.TestCase):
 
     def test_the_whole_budget_is_waited_not_only_the_steps(self):
         # The steps add up to 95s, and a longer budget was cut there.
-        os.environ["BB_CONTROLLER_WAIT"] = "2"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "2"
         bbapi.WAIT_STEPS = (0.2, 0.2)
 
         def up_later():
@@ -91,7 +91,7 @@ class Wait(unittest.TestCase):
     def test_no_route_to_the_host_is_waited_out_too(self):
         # The gap while builderbot-dev's container was replaced answered
         # EHOSTUNREACH, and every call in it failed at once.
-        os.environ["BB_CONTROLLER_WAIT"] = "5"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "5"
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), Ok)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         real, tries = bbapi._conn, []
@@ -107,7 +107,7 @@ class Wait(unittest.TestCase):
         self.assertEqual(len(tries), 3)
 
     def test_a_hook_is_answered_at_once(self):
-        os.environ["BB_CONTROLLER_WAIT"] = "0"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "0"
         t = time.time()
         st, got = bbapi.request("/api/status")
         self.assertIsNone(st)
@@ -117,7 +117,7 @@ class Wait(unittest.TestCase):
         self.assertFalse(self.gate()["ok"])
 
     def test_a_post_the_server_hung_up_on_is_not_sent_twice(self):
-        os.environ["BB_CONTROLLER_WAIT"] = "5"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "5"
         seen = []
         lst = socket.socket()
         lst.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -155,8 +155,8 @@ class AgentBehind(unittest.TestCase):
     def setUp(self):
         self.port = free_port()
         self.env = dict(os.environ)
-        os.environ.update(BB_CONTROLLER=f"http://127.0.0.1:{self.port}", BB_CONTROLLER_WAIT="90", BB_PROJECT="")
-        os.environ.pop("BB_CONTROLLER_PIN", None)
+        os.environ.update(AERIE_CONTROLLER=f"http://127.0.0.1:{self.port}", AERIE_CONTROLLER_WAIT="90", AERIE_PROJECT="")
+        os.environ.pop("AERIE_CONTROLLER_PIN", None)
         self.asked = []
         outer = self
 
@@ -192,7 +192,7 @@ class AgentBehind(unittest.TestCase):
         self.assertEqual(len(self.asked), 3)
 
     def test_a_hook_is_told_at_once(self):
-        os.environ["BB_CONTROLLER_WAIT"] = "0"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "0"
         st, got = bbapi.request("/api/devapp", {"action": "rebuild"})
         self.assertEqual(st, 400)
         self.assertTrue(got.get("agent_behind"))

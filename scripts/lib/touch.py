@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Timed touches on the running emulator: `aerie emu touch`, and $BB_TOUCH
+"""Timed touches on the running emulator: `aerie emu touch`, and $AERIE_TOUCH
 inside a capture's --drive script.
 
     touch.py tap X Y
@@ -22,7 +22,7 @@ dials (--speed, --curve, --shake, --overshoot, --dwell, --ms) to set one.
 The touch panel is found with `getevent -p` (the device that reports
 ABS_MT_POSITION_X, and its range), the screen's size with `wm size` and its
 rotation with dumpsys input, so a landscape tap lands where the screenshot
-shows it. BB_CAPTURE_ADB or ADB names adb; BB_TOUCH_DEV names the panel when
+shows it. AERIE_CAPTURE_ADB or ADB names adb; AERIE_TOUCH_DEV names the panel when
 the guess is wrong.
 
 A glide keeps its pace. Each move is a sleep and three sendevent processes
@@ -37,7 +37,7 @@ the stroke took on the device, beside how long it was asked to.
 (the end of a glide before its --hold, or a hold's press), so a capture's
 drive script waits for it rather than guessing a sleep:
 
-    $BB_TOUCH glide 162 1796 918 1796 --hold 3000 --mark "$SP/held" &
+    $AERIE_TOUCH glide 162 1796 918 1796 --hold 3000 --mark "$SP/held" &
     while [ ! -e "$SP/held" ]; do sleep 0.05; done
 
 and the shot is taken while the finger is still down.
@@ -59,7 +59,7 @@ ABS_MT_TOOL_TYPE, ABS_MT_TRACKING_ID, ABS_MT_PRESSURE = 0x37, 0x39, 0x3A
 
 
 def adb():
-    return os.environ.get("BB_CAPTURE_ADB") or os.environ.get("ADB") or shutil.which("adb") or die(
+    return os.environ.get("AERIE_CAPTURE_ADB") or os.environ.get("ADB") or shutil.which("adb") or die(
         "adb is not on this node: aerie emu says what the emulator needs")
 
 
@@ -107,7 +107,7 @@ def _order(dev):
 def panel(a):
     """(device path, x max, y max) of the multi-touch panel: the first one
     reporting ABS_MT_POSITION_X, by device number."""
-    want = os.environ.get("BB_TOUCH_DEV", "")
+    want = os.environ.get("AERIE_TOUCH_DEV", "")
     dev, xs, ys = "", {}, {}
     for line in shell(a, "getevent", "-p").splitlines():
         m = re.match(r"add device \d+: (\S+)", line)
@@ -126,7 +126,7 @@ def panel(a):
         die("the emulator listed no input devices at all: it is not answering, or going down. "
             "aerie emu status says whether it is still up, aerie emu log what it said")
     die("no touch panel found on the emulator (getevent -p reports none with ABS_MT_POSITION_X); "
-        "BB_TOUCH_DEV=/dev/input/eventN names one")
+        "AERIE_TOUCH_DEV=/dev/input/eventN names one")
 
 
 def screen(a):
@@ -136,7 +136,7 @@ def screen(a):
     if not size:
         die("wm size did not say the screen's size")
     w, h = int(size[-1][0]), int(size[-1][1])
-    rot = os.environ.get("BB_TOUCH_ROTATION", "")
+    rot = os.environ.get("AERIE_TOUCH_ROTATION", "")
     if not rot:
         m = re.search(r"SurfaceOrientation:\s*(\d)", shell(a, "dumpsys", "input"))
         rot = m.group(1) if m else "0"

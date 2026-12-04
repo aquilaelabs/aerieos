@@ -176,7 +176,7 @@ _judging = threading.local()
 
 def root(project):
     """The tree a question is asked of: the project directory, or the
-    worktree the caller stands in (BB_VERSION_TREE, which bb sets from its
+    worktree the caller stands in (AERIE_VERSION_TREE, which bb sets from its
     cwd) when that is one of this project's. A session working in a
     worktree asked `aerie version --file` for a package name and was answered
     for the main checkout's HEAD, and shipped nothing rather than a file
@@ -189,7 +189,7 @@ def root(project):
     at = getattr(_judging, "tree", None)
     if at and at[0] == project:
         return at[1]
-    want = os.environ.get("BB_VERSION_TREE") or ""
+    want = os.environ.get("AERIE_VERSION_TREE") or ""
     if want:
         try:
             p = Path(want).resolve()
@@ -724,7 +724,7 @@ def pre_on_head(tags, tgt, comp=""):
     workflow stamped the tag's own words while this said X.Y.Z-dev.N+sha of
     the same commit, and a release candidate's tag read here as a dev build.
     Where HEAD carries several, the one this build was
-    started for (BB_VERSION_TAG, which a tag's workflow sets) is taken, then
+    started for (AERIE_VERSION_TAG, which a tag's workflow sets) is taken, then
     one of this tree's own version, the newest, a named one before a dev
     build's.
     """
@@ -734,7 +734,7 @@ def pre_on_head(tags, tgt, comp=""):
         m = _PRE_TAG.fullmatch(t[len(front):]) if t.startswith(front) else None
         if m:
             ver, label, n = m.group(1), m.group(2), int(m.group(3))
-            found.append((t == os.environ.get("BB_VERSION_TAG", ""), ver == tgt, vkey(ver), label != "dev", n,
+            found.append((t == os.environ.get("AERIE_VERSION_TAG", ""), ver == tgt, vkey(ver), label != "dev", n,
                           f"{ver}-{label}.{n}"))
     return max(found)[-1] if found else ""
 
@@ -2283,7 +2283,7 @@ def one(project, comp="", repo=None, facts=None):
         # What the container is running, which is only a comparison for the
         # project the image is built from. Any other project's tab would be
         # showing it an unrelated number.
-        # Only the project's own line compares against the image: BB_VERSION
+        # Only the project's own line compares against the image: AERIE_VERSION
         # is built from the repo, not from one directory inside it.
         "running": None if comp else _running_here(project),
         "next": {part: (next_version(v["target"], part) if v["target"] else None)
@@ -2312,7 +2312,7 @@ def one(project, comp="", repo=None, facts=None):
 def _running_here(project):
     if not (root(project) / "config/templates/briefing.md").is_file():
         return None
-    return os.environ.get("BB_VERSION", "").strip() or None
+    return os.environ.get("AERIE_VERSION", "").strip() or None
 
 
 def prev_target(project, comp=""):

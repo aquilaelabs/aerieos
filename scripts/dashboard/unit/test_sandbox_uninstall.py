@@ -24,7 +24,7 @@ class Uninstall(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.bin = os.path.join(self.dir, "bin")
         os.mkdir(self.bin)
-        with open(os.environ.get("BB_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
+        with open(os.environ.get("AERIE_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
             text = f.read()
         m = re.search(r"^cat > \"\$BBSANDBOX_TMP\" <<'BBSANDBOX'\n(.*?)^BBSANDBOX$", text, re.S | re.M)
         self.helper = os.path.join(self.dir, "bb-sandbox")
@@ -73,7 +73,7 @@ class Heredocs(unittest.TestCase):
     provisioner's closing words held `sudo bb-sandbox`, and every run ended
     by opening the menu on whatever terminal it had."""
     def test_no_backtick_runs_from_text(self):
-        with open(os.environ.get("BB_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
+        with open(os.environ.get("AERIE_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
             lines = f.read().split("\n")
         inside, found = None, []
         for i, line in enumerate(lines, 1):

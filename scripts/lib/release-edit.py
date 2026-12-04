@@ -11,8 +11,8 @@ Only the API call goes to the controller.
 
 Arguments: the project, then the words after `aerie version`: [--for DIR]
 release --edit --why "..." [--tag TAG] [--notes FILE|-] [--attach FILE]...
-BB_WORKSPACE is where the projects are. The session's credential is bbapi's
-own header (BB_AUTH_HEADER, from api_py in aerie).
+AERIE_WORKSPACE is where the projects are. The session's credential is bbapi's
+own header (AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import os
 import sys
@@ -48,7 +48,7 @@ if "--withdraw" in rest:
         fail("--withdraw needs the release's tag: aerie version release --withdraw v1.2.3-dev.45 --why \"...\"")
     withdraw = rest[i + 1]
     del rest[i:i + 2]
-root = os.path.realpath(os.path.join(os.environ.get("BB_WORKSPACE", "/workspace"), proj))
+root = os.path.realpath(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj))
 while rest:
     flag = rest.pop(0)
     if flag not in ("--why", "--tag", "--notes", "--attach", "--remove") or not rest:

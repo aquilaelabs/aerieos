@@ -33,8 +33,8 @@ await ready(page);
 // six and a half minutes; uniform-b and uniform-c are this file with the
 // part set, and each runs the setup above every section and its own
 // sections, so the three go side by side on the queue. Run alone with
-// BB_UNIFORM_PART unset, this is part a; BB_UNIFORM_PART=all runs them all.
-const PART = process.env.BB_UNIFORM_PART || 'a';
+// AERIE_UNIFORM_PART unset, this is part a; AERIE_UNIFORM_PART=all runs them all.
+const PART = process.env.AERIE_UNIFORM_PART || 'a';
 const runs = p => PART === 'all' || PART === p;
 
 const DRIVERS = {
@@ -2515,8 +2515,8 @@ await section("The Tests view needs rows to be measured on, and one of them a co
     + 'PASS  [+0.1s] ...and a continuation of it, whose follows line is drawn under the name\n'
     + '2 passed, 0 failed in 0.2s\n');
   execFileSync(join(HERE, '..', '..', 'aerie'), ['tests', 'ingest', '.bb-test-run.log'],
-    { cwd: `${DIR}/ws/alpha`, env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
-      DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha' } });
+    { cwd: `${DIR}/ws/alpha`, env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '',
+      DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: 'alpha' } });
 });
 // Measured on the document AND on the document box, because the box scrolls
 // on its own: the page reported no overflow while the Tests tab scrolled

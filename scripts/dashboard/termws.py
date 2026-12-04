@@ -137,7 +137,7 @@ def local(conn, words, *, bbtty, env, cwd, ro, cols, rows, alive):
     """A terminal on this controller: bb-tty with its words in a pty."""
     t = term()
     spec = {"kind": "ro" if ro else "rw", "argv": list(words), "cols": cols, "rows": rows}
-    how = {"argv": [bbtty], "env": dict(env, **({"BB_TTY_RO": "1"} if ro else {})), "who": {}, "cwd": cwd}
+    how = {"argv": [bbtty], "env": dict(env, **({"AERIE_TTY_RO": "1"} if ro else {})), "who": {}, "cwd": cwd}
     try:
         t.relay(conn, Frames(), frame, spec, how, alive=alive)
     except OSError as e:

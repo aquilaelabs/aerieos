@@ -30,7 +30,7 @@ from . import names
 from .base import env_or, write_atomic
 from .stores import path_plain
 
-# Every BB_* read here (env_or) is the agent's own seam: a test's stand-in in
+# Every AERIE_* read here (env_or) is the agent's own seam: a test's stand-in in
 # the agent's environment, its unit's and root's alone, read wherever it runs.
 
 RELEASE_FILE = "/usr/lib/aerieos-os/release"
@@ -111,7 +111,7 @@ SIGNED_BY = {SIG_RELEASE: "AerieOS's release key", SIG_DEV: "the key AerieOS's d
 
 def signers():
     try:
-        with open(env_or("BB_RELEASE_SIGNERS", SIGNERS), encoding="utf-8") as f:
+        with open(env_or("AERIE_RELEASE_SIGNERS", SIGNERS), encoding="utf-8") as f:
             return [ln.strip() for ln in f if ln.strip() and not ln.lstrip().startswith("#")]
     except OSError:
         return []
@@ -331,10 +331,10 @@ def root_seal():
     /dev/mapper/aerieroot), and whether the kernel has met a block of it
     that does not verify since (the device mapper's status for the target:
     V, and C from the first such block until the next boot)."""
-    if not os.path.exists(env_or("BB_OS_ROOT_DEV", ROOT_DEV)):
+    if not os.path.exists(env_or("AERIE_OS_ROOT_DEV", ROOT_DEV)):
         return False, False
     try:
-        r = subprocess.run([env_or("BB_OS_DMSETUP", "dmsetup"), "status", "aerieroot"], capture_output=True, text=True, timeout=10, check=False)
+        r = subprocess.run([env_or("AERIE_OS_DMSETUP", "dmsetup"), "status", "aerieroot"], capture_output=True, text=True, timeout=10, check=False)
     except (OSError, subprocess.SubprocessError):
         return True, False
     words = r.stdout.split()
@@ -345,7 +345,7 @@ def os_work():
     """The folder AerieOS keeps its own in on the data partition: the
     configuration copied before each update, the older versions kept, an
     update's download, /etc's overlay."""
-    return env_or("BB_OS_WORK", "/var/lib/aerieos-os")
+    return env_or("AERIE_OS_WORK", "/var/lib/aerieos-os")
 
 
 def version_key(v):
@@ -376,7 +376,7 @@ def os_release():
     image carries, the slot tool's reading of this boot and the next, and
     whether the root is read through its dm-verity tree and has shown a
     block that does not verify."""
-    path = env_or("BB_OS_RELEASE", RELEASE_FILE)
+    path = env_or("AERIE_OS_RELEASE", RELEASE_FILE)
     if not os.path.isfile(path):
         return {}
     out = {}
@@ -392,7 +392,7 @@ def os_release():
                     out["built"] = v[:24]
     except OSError:
         return {}
-    tool = env_or("BB_OS_SLOT", SLOT_TOOL)
+    tool = env_or("AERIE_OS_SLOT", SLOT_TOOL)
     for key, verb in (("slot", "current"), ("next", "next")):
         try:
             r = subprocess.run(["bash", tool, verb], capture_output=True, text=True, timeout=10, check=False)
@@ -422,7 +422,7 @@ def keep_state_before(say, running):
     """The controller's configuration as it is before an update:
     a copy beside the old slot, so going back to that slot
     boots the configuration it had, and the two newest copies kept."""
-    src = env_or("BB_OS_STATE", "/var/lib/aerieos-controller/config")
+    src = env_or("AERIE_OS_STATE", "/var/lib/aerieos-controller/config")
     if not os.path.isdir(src):
         say("no controller configuration here to copy before the update\n")
         return True
@@ -463,7 +463,7 @@ def kept_dir():
 def kept_boot():
     """The kept version this boot came from, or ""."""
     try:
-        with open(env_or("BB_CMDLINE", "/proc/cmdline"), encoding="utf-8", errors="replace") as f:
+        with open(env_or("AERIE_CMDLINE", "/proc/cmdline"), encoding="utf-8", errors="replace") as f:
             for w in f.read().split():
                 if w.startswith("aeriekept="):
                     return w[len("aeriekept="):][:60]
@@ -493,7 +493,7 @@ def write_kept_menu(esp=None):
     """GRUB's Older versions, from what is kept: grub.cfg sources this file
     (nothing kept, an empty one). The root is on the same disk's data
     partition, the fifth, never another AerieOS disk's."""
-    grub = os.path.join(esp or env_or("BB_OS_ESP", ESP), "grub")
+    grub = os.path.join(esp or env_or("AERIE_OS_ESP", ESP), "grub")
     if not os.path.isdir(grub):
         return
     rows = kept_list()
@@ -525,7 +525,7 @@ def _unname_kept(ver, say):
     named it (slot kept-next, aerie_kept_next in grubenv): GRUB with a default
     its menu no longer has boots its first entry, slot A, whichever slot is in
     use. Read from the environment block itself, cleared by the tool."""
-    envf = os.path.join(env_or("BB_OS_ESP", ESP), "grub", "grubenv")
+    envf = os.path.join(env_or("AERIE_OS_ESP", ESP), "grub", "grubenv")
     try:
         with open(envf, encoding="utf-8", errors="replace") as f:
             named = f"aerie_kept_next={ver}" in (ln.strip() for ln in f)
@@ -534,7 +534,7 @@ def _unname_kept(ver, say):
     if not named:
         return
     try:
-        subprocess.run(["bash", env_or("BB_OS_SLOT", SLOT_TOOL), "kept-next"], capture_output=True, timeout=30, check=False)
+        subprocess.run(["bash", env_or("AERIE_OS_SLOT", SLOT_TOOL), "kept-next"], capture_output=True, timeout=30, check=False)
     except (OSError, subprocess.SubprocessError):
         return
     say(f"{ver} was to boot next, once; it is not kept any more, so the next boot is this version's slot\n")
@@ -638,7 +638,7 @@ def pin_hostid():
     to its own pools like another machine. Once only: the copy kept is what
     every later image shows."""
     kept = os.path.join(os_work(), "etc", "upper", "hostid")
-    hostid = env_or("BB_HOSTID", "/etc/hostid")
+    hostid = env_or("AERIE_HOSTID", "/etc/hostid")
     if not os.path.isdir(os.path.dirname(kept)) or os.path.exists(kept):
         return
     with contextlib.suppress(OSError):
@@ -686,14 +686,14 @@ def release_bases():
     """The addresses a release's files are under, in the order asked: a
     stand-in named in the environment alone, else the site and then where
     the releases are kept."""
-    named = env_or("BB_OS_RELEASE_URL", "")
+    named = env_or("AERIE_OS_RELEASE_URL", "")
     return (named,) if named else (RELEASE_SITE, RELEASE_URL)
 
 
 def attest_urls(repo, digest):
     """The addresses of what attests to the file with this sha256, in the
     order asked."""
-    named = env_or("BB_OS_ATTEST_URL", "")
+    named = env_or("AERIE_OS_ATTEST_URL", "")
     if named:
         return (named.format(repo=repo, digest=digest),)
     far = ATTEST_URL.format(repo=repo, digest=digest)
@@ -742,7 +742,7 @@ def stick_status():
     """A stick boot's state (the system-pool tool's status):
     {stick, pool, ready, on_stick, written_kb, boot_written_kb}, or {} where
     the tool is not here (no AerieOS)."""
-    tool = env_or("BB_OS_POOL", POOL_TOOL)
+    tool = env_or("AERIE_OS_POOL", POOL_TOOL)
     if not os.path.isfile(tool):
         return {}
     try:
@@ -755,7 +755,7 @@ def stick_status():
     # The stick's own partition (/var): how much room it has, since what
     # fills it takes the controller down.
     try:
-        du = shutil.disk_usage(env_or("BB_SP_VAR", "/var"))
+        du = shutil.disk_usage(env_or("AERIE_SP_VAR", "/var"))
         room = {"var_total_mb": du.total >> 20, "var_free_mb": du.free >> 20}
     except OSError:
         room = {}
@@ -790,7 +790,7 @@ def install_asked():
     """Whether this boot is the ISO's Install entry: its word on the
     kernel's command line, which no disk's menu carries."""
     try:
-        with open(env_or("BB_CMDLINE", "/proc/cmdline"), encoding="utf-8", errors="replace") as f:
+        with open(env_or("AERIE_CMDLINE", "/proc/cmdline"), encoding="utf-8", errors="replace") as f:
             return INSTALL_WORD in f.read().split()
     except OSError:
         return False
@@ -801,7 +801,7 @@ def install_disks():
     tool lists them (never the medium, never one in use): [] where it does
     not answer."""
     try:
-        r = subprocess.run([env_or("BB_OS_INSTALL_DISKS", INSTALL_DISKS), "--json"], capture_output=True, text=True, timeout=40, check=False)
+        r = subprocess.run([env_or("AERIE_OS_INSTALL_DISKS", INSTALL_DISKS), "--json"], capture_output=True, text=True, timeout=40, check=False)
         rows = json.loads(r.stdout or "[]")
     except (OSError, subprocess.SubprocessError, ValueError):
         return []
@@ -823,9 +823,9 @@ def install_medium():
     boot, so nothing of it is read or reported there."""
     if not install_asked():
         return {}
-    live = env_or("BB_LIVE_MEDIUM", LIVE_MEDIUM)
+    live = env_or("AERIE_LIVE_MEDIUM", LIVE_MEDIUM)
     try:
-        with open(env_or("BB_CPUINFO", "/proc/cpuinfo"), encoding="utf-8", errors="replace") as f:
+        with open(env_or("AERIE_CPUINFO", "/proc/cpuinfo"), encoding="utf-8", errors="replace") as f:
             virt = bool(re.search(r"^flags\s*:.*\s(vmx|svm)(\s|$)", f.read(), re.M))
     except OSError:
         virt = False
@@ -861,7 +861,7 @@ class OsImageMixin:
     def _apply_os_kept(self, job, cfg):
         """An older version kept: `next` boots it once, `remove` takes
         it away; then a hello."""
-        tool = env_or("BB_OS_SLOT", SLOT_TOOL)
+        tool = env_or("AERIE_OS_SLOT", SLOT_TOOL)
         verb, ver = str(cfg.get("verb") or ""), str(cfg.get("version") or "")
         if not os.path.isfile(tool):
             job.say("refused: this machine does not run AerieOS\n")
@@ -903,12 +903,12 @@ class OsImageMixin:
         if not gh:
             say("refused: no gh here to verify the image's build attestation with: nothing written\n")
             return False
-        repo = env_or("BB_OS_REPO", REPO)
+        repo = env_or("AERIE_OS_REPO", REPO)
         bundle = os.path.join(work, "attestation.jsonl")
         extra = []
         if src:
             have = os.path.join(src, f"{name}.attestation.jsonl")
-            root = env_or("BB_OS_TRUSTED_ROOT", TRUSTED_ROOT)
+            root = env_or("AERIE_OS_TRUSTED_ROOT", TRUSTED_ROOT)
             if not os.path.isfile(have):
                 say(f"refused: {src} holds no {name}.attestation.jsonl, the release's proof of who built the image; "
                     "bring it beside the ISO: nothing written\n")
@@ -985,7 +985,7 @@ class OsImageMixin:
         containerd and libvirt, moves what the stick holds of theirs, of the
         toolchains and of the projects to the pool, keeps the name and binds
         them there at every boot; then a hello says where things are."""
-        tool = env_or("BB_OS_POOL", POOL_TOOL)
+        tool = env_or("AERIE_OS_POOL", POOL_TOOL)
         path = str(cfg.get("path") or "")
         if not os.path.isfile(tool):
             job.say("refused: this machine does not run AerieOS, so it has no stick\n")
@@ -997,7 +997,7 @@ class OsImageMixin:
         # the tool refuses it otherwise, but for the one
         # this controller's restored configuration names as its own.
         adopt = str(cfg.get("adopt_id") or "")
-        pre = ["env", f"BB_SP_ADOPT_ID={adopt}"] if re.fullmatch(r"[0-9a-f]{32,64}", adopt) else []
+        pre = ["env", f"AERIE_SP_ADOPT_ID={adopt}"] if re.fullmatch(r"[0-9a-f]{32,64}", adopt) else []
         rc = self._sh(job, [*pre, "bash", tool, "set", path, *(["--aside"] if cfg.get("aside") is True else [])], timeout=6 * 3600)
         self.hello_again("the system pool was set")
         return ("succeeded", 0) if rc == 0 else ("failed", rc)
@@ -1016,12 +1016,12 @@ class OsImageMixin:
             job.say("refused: this machine was not started from the installer on AerieOS's medium\n")
             return "failed", 77
         disk = str(cfg.get("disk") or "")
-        tool = env_or("BB_OS_INSTALL_DISKS", INSTALL_DISKS)
+        tool = env_or("AERIE_OS_INSTALL_DISKS", INSTALL_DISKS)
         if not re.fullmatch(r"/dev/[A-Za-z0-9/_-]{1,60}", disk) or subprocess.run(
                 [tool, "--check", disk], capture_output=True, timeout=40, check=False).returncode != 0:
             job.say(f"refused: {disk or 'no disk'} is not one AerieOS can be installed onto here: the medium itself and a disk in use are never taken\n")
             return "failed", 64
-        live = os.path.join(env_or("BB_LIVE_MEDIUM", LIVE_MEDIUM), "live")
+        live = os.path.join(env_or("AERIE_LIVE_MEDIUM", LIVE_MEDIUM), "live")
         try:
             sq = sorted(os.path.join(live, f) for f in os.listdir(live) if f.endswith(".squashfs"))
         except OSError:
@@ -1029,7 +1029,7 @@ class OsImageMixin:
         if not sq:
             job.say(f"refused: no root image on the medium ({live})\n")
             return "failed", 66
-        lay = env_or("BB_OS_LAY_DISK", LAY_DISK)
+        lay = env_or("AERIE_OS_LAY_DISK", LAY_DISK)
         job.say(f"laying out {disk}: every partition on it is replaced\n")
         rc = self._sh(job, ["bash", lay, disk, sq[0], os.path.join(live, "vmlinuz"), os.path.join(live, "initrd"),
                             os.path.join(live, "release"), os.path.join(os.path.dirname(lay), "grub.cfg"), "--grow"], timeout=2 * 3600)
@@ -1064,7 +1064,7 @@ class OsImageMixin:
         projects where they are), or let go (`release`): the tool checks it,
         says which of `names` it holds, hands it to the controller's account,
         binds it and restarts the controller on it; then a hello."""
-        tool = env_or("BB_OS_POOL", POOL_TOOL)
+        tool = env_or("AERIE_OS_POOL", POOL_TOOL)
         if not os.path.isfile(tool):
             job.say("refused: this machine does not run AerieOS, so it has no stick\n")
             return "failed", 77
@@ -1096,7 +1096,7 @@ class OsImageMixin:
     def _os_update(self, job, cfg, work):
         say = job.say
         rel = os_release()
-        tool = env_or("BB_OS_SLOT", SLOT_TOOL)
+        tool = env_or("AERIE_OS_SLOT", SLOT_TOOL)
         if not rel or not os.path.isfile(tool):
             say("refused: this machine does not run AerieOS (no image release here), so there is no slot to write\n")
             return "failed", 77
@@ -1254,13 +1254,13 @@ class OsImageMixin:
             say("the root is the one its dm-verity hash names\n")
         else:
             say(f"{ver} was built before roots were sealed: it is written as it is, with no dm-verity tree to hold it to\n")
-        dev = env_or(f"BB_OS_DEV_{other.upper()}", SLOT_DEV[other])
+        dev = env_or(f"AERIE_OS_DEV_{other.upper()}", SLOT_DEV[other])
         if not os.path.exists(dev):
             say(f"slot {other}'s partition is not here ({dev}): nothing written\n")
             return "failed", 70
         # Every AerieOS disk shares its partitions' UUIDs, so with a second
         # one in the machine (a stick) the name could be either.
-        if not env_or(f"BB_OS_DEV_{other.upper()}", ""):
+        if not env_or(f"AERIE_OS_DEV_{other.upper()}", ""):
             uuid = os.path.basename(SLOT_DEV[other])
             r = subprocess.run(["blkid", "-t", f"PARTUUID={uuid}", "-o", "device"], capture_output=True, text=True,
                                timeout=30, check=False)
@@ -1280,13 +1280,13 @@ class OsImageMixin:
             return "failed", 74
         # What the slot holds goes on the boot menu before it is overwritten.
         job.step(f"keeping what slot {other} holds")
-        keep_slot(say, dev, os.path.join(env_or("BB_OS_ESP", ESP), "aerieos", other), cfg.get("keep", KEEP_DEFAULT))
+        keep_slot(say, dev, os.path.join(env_or("AERIE_OS_ESP", ESP), "aerieos", other), cfg.get("keep", KEEP_DEFAULT))
         # The slot's old release named off it before its root is written: a
         # write cut short leaves a slot that reads as empty, never as the
         # old version, which the next update's keep would have taken and
         # put in place of the good copy kept before it.
         try:
-            stale = os.path.join(env_or("BB_OS_ESP", ESP), "aerieos", other, "release")
+            stale = os.path.join(env_or("AERIE_OS_ESP", ESP), "aerieos", other, "release")
             if os.path.exists(stale):
                 os.unlink(stale)
                 fd = os.open(os.path.dirname(stale), os.O_RDONLY)
@@ -1313,7 +1313,7 @@ class OsImageMixin:
                 say(f"slot {other} as written {why}: the next boot stays on slot {cur}, and an update writes it again\n")
                 return "failed", 71
             say(f"slot {other} reads back as the root its dm-verity hash names\n")
-        esp = env_or("BB_OS_ESP", ESP)
+        esp = env_or("AERIE_OS_ESP", ESP)
         where = os.path.join(esp, "aerieos", other)
         try:
             os.makedirs(where, exist_ok=True)

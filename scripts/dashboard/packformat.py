@@ -902,13 +902,13 @@ def _own_prefixes():
                     said[key] = value.strip('"').split()
     except OSError:
         pass
-    return tuple(p + "_" for p in (*said.get("PRODUCT_EARLIER_PREFIXES", ()), "AERIEOS", *said.get("PRODUCT_PREFIX", ())))
+    return tuple(p + "_" for p in (*said.get("PRODUCT_EARLIER_PREFIXES", ()), *said.get("PRODUCT_PREFIX", ())))
 
 
-ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_", "BB_", *_own_prefixes())
+ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_", *_own_prefixes())
 ENV_SAID = ("a name of capitals, digits and underscores, never one a loader, a shell, an interpreter, git, ssh, curl, tar, OpenSSL "
             "or AerieOS reads at its start (PATH, HOME, LD_*, BASH_ENV, PYTHONPATH, NODE_OPTIONS, GIT_SSH*, SSH_*, HTTPS_PROXY, "
-            "SSL_CERT_FILE, XDG_*, AERIE_*, BB_* and their like)")
+            "SSL_CERT_FILE, XDG_*, AERIE_* and their like)")
 
 
 def env_name_ok(name):

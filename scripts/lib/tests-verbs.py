@@ -2,7 +2,7 @@
 through dashboard/testreg.py, the module the notebook's Tests tab uses.
 
 Arguments: testreg.py's path, the project, then the words of the verb
-(list, show, ingest, describe, flagged, accept, ...). BB_TESTS_FILE is the
+(list, show, ingest, describe, flagged, accept, ...). AERIE_TESTS_FILE is the
 run log an ingest reads, as a path; DASHBOARD_STATE says where the
 notebook's files are.
 """
@@ -116,7 +116,7 @@ elif op == "describe" and rest[:1] == ["--from"]:
     # thousand tests in it, where the per-test verb would have been two
     # thousand rewrites of the store.
     import json as _json
-    with open(os.environ.get("BB_TESTS_FILE", ""), encoding="utf-8") as fh:
+    with open(os.environ.get("AERIE_TESTS_FILE", ""), encoding="utf-8") as fh:
         rows = _json.load(fh)
     r = reg.describe_many(proj, rows)
     need(r)
@@ -143,7 +143,7 @@ elif op in ("note", "describe"):
     need(r)
     print(f"described {rest[0]}")
 elif op == "ingest":
-    src = os.environ.get("BB_TESTS_FILE", "")
+    src = os.environ.get("AERIE_TESTS_FILE", "")
     with open(src, encoding="utf-8", errors="replace") as fh:
         r = reg.ingest(proj, fh.read(), by=SESSION)
     need(r)

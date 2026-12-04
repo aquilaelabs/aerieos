@@ -2,7 +2,7 @@
 dashboard was asked over the last SECONDS, from the ring the server keeps
 (server.py trace_since), grouped by endpoint and by who asked, with how many
 times and how long each took. The auth header is bbapi's own
-(BB_AUTH_HEADER, from api_py in aerie).
+(AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import sys
 import time

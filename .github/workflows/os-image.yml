@@ -166,7 +166,7 @@ jobs:
         run: |
           if [ "$SIGNED" = true ]; then
             bash tools/release-lib.sh "$RUNNER_TEMP/release-lib"
-            if [ "$REHEARSAL" = true ]; then export AERIEOS_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub"; fi
+            if [ "$REHEARSAL" = true ]; then export AERIE_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub"; fi
             PYTHONPATH="$RUNNER_TEMP/release-lib" python3 tools/sign-agent.py --check
           else
             echo "not a release's build: the agent ships unsigned, as a branch's does (the release key is read on a v* tag alone)"
@@ -428,7 +428,7 @@ jobs:
           sudo cp "out/$name.vmlinuz" "$k/vmlinuz"
           sudo cp "out/$name.initrd" "$k/initrd"
           sudo cp "out/$name.release" "$k/release"
-          sudo env BB_OS_WORK=/mnt/bbdata/lib/aerieos-os BB_OS_ESP=/mnt/bbesp PYTHONPATH=scripts/agent \
+          sudo env AERIE_OS_WORK=/mnt/bbdata/lib/aerieos-os AERIE_OS_ESP=/mnt/bbesp PYTHONPATH=scripts/agent \
             python3 -c 'from aerieos_agent.osimage import write_kept_menu, kept_list; assert [r["version"] for r in kept_list()] == ["kept-test"]; write_kept_menu()'
           sudo cat /mnt/bbesp/grub/kept.cfg
           sudo umount /mnt/bbdata /mnt/bbesp

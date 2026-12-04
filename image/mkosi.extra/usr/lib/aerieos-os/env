@@ -14,12 +14,12 @@
 # stick's network settings go to /run/aerieos-os/net instead, for the
 # step that writes the network file (net), never the controller's.
 set -euo pipefail
-ESP="${BB_ESP:-/boot/efi}"
-OUT="${BB_OS_RUN:-/run/aerieos-os}/env"
-CMDLINE="${BB_CMDLINE:-/proc/cmdline}"
+ESP="${AERIE_ESP:-/boot/efi}"
+OUT="${AERIE_OS_RUN:-/run/aerieos-os}/env"
+CMDLINE="${AERIE_CMDLINE:-/proc/cmdline}"
 NETOUT="$(dirname "$OUT")/net"
-ALLOW="BB_RELEASE_LINE BB_RELEASE_CHANNEL TZ BB_DATA_MAX"
-NET="BB_HOSTNAME BB_NET_ADDRESS BB_NET_MASK BB_NET_GATEWAY BB_NET_DNS"
+ALLOW="AERIE_RELEASE_LINE AERIE_RELEASE_CHANNEL TZ AERIE_DATA_MAX"
+NET="AERIE_HOSTNAME AERIE_NET_ADDRESS AERIE_NET_MASK AERIE_NET_GATEWAY AERIE_NET_DNS"
 mkdir -p "$(dirname "$OUT")"
 : > "$OUT.new"; : > "$NETOUT.new"
 if [ -r "$ESP/aerieos.env" ]; then
@@ -28,6 +28,12 @@ if [ -r "$ESP/aerieos.env" ]; then
         case "$line" in *=*) ;; *) continue ;; esac
         k="${line%%=*}"; v="${line#*=}"
         k="${k//[[:space:]]/}"
+        # A name written under the prefix these had before is the same name:
+        # a stick's file is edited by hand and kept across updates.
+        case "$k" in
+            AERIE_*) ;;
+            [A-Z]*_*) case " $ALLOW $NET " in *" AERIE_${k#*_} "*) k="AERIE_${k#*_}" ;; esac ;;
+        esac
         case " $ALLOW " in *" $k "*) printf '%s=%s\n' "$k" "${v//[^A-Za-z0-9_./:+-]/}" >> "$OUT.new" ;; esac
         case " $NET " in *" $k "*) printf '%s=%s\n' "$k" "${v//[^A-Za-z0-9.,-]/}" >> "$NETOUT.new" ;; esac
     done < "$ESP/aerieos.env"

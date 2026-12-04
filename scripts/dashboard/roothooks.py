@@ -27,7 +27,7 @@ def _run(argv):
     """(stdout, error) of the helper."""
     installed = str(HELPER).startswith("/opt/aerieos/") and os.geteuid() != 0
     cmd = (["sudo", "-n", str(HELPER)] if installed else ["bash", str(HELPER)]) + list(argv)
-    env = None if installed else dict(os.environ, BB_ROOT_HOOK_STATE=STATE or "/config")
+    env = None if installed else dict(os.environ, AERIE_ROOT_HOOK_STATE=STATE or "/config")
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False, env=env)
     except (OSError, subprocess.SubprocessError) as e:

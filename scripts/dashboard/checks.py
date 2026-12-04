@@ -8,7 +8,7 @@ agents and the vetted index this controller offers), each daily, weekly
 version check (what its store holds against what is out) is that node's
 setting on its page, read by toolchains.node_checks_due. Each loop asks
 due in place of the constant it had; an environment switch that turns a
-check off (BB_IMAGE_AUTOCHECK=0 and the like) still does, for the suite.
+check off (AERIE_IMAGE_AUTOCHECK=0 and the like) still does, for the suite.
 
 What a check last ran at is its own module's to say (last); the release's
 and the catalog's, which kept theirs in memory, are stamped here in

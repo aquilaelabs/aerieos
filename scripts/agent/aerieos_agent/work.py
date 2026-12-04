@@ -665,16 +665,16 @@ class WorkMixin:
                 job.say(f"the controller did not hand over the key: {(k or {}).get('error') or st}\n")
                 return "failed", 69
             ks = keyops.private(work, "key", base64.b64decode(k["keystore"]), who)
-            env.update({"BB_KS_PASS": str(k.get("store_pass") or ""),
-                        "BB_KEY_PASS": str(k.get("key_pass") or k.get("store_pass") or "")})
+            env.update({"AERIE_KS_PASS": str(k.get("store_pass") or ""),
+                        "AERIE_KEY_PASS": str(k.get("key_pass") or k.get("store_pass") or "")})
             # A rotated key: the key it replaced signs first and
             # the proof says the new one takes over, from Android 9 on.
             prev = k.get("previous") if kind == ".apk" and k.get("lineage") else None
             if prev:
                 pks = keyops.private(work, "previous", base64.b64decode(prev.get("keystore") or ""), who)
                 lin = keyops.private(work, "lineage", base64.b64decode(k.get("lineage") or ""), who)
-                env.update({"BB_PREV_KS": str(prev.get("store_pass") or ""),
-                            "BB_PREV_KEY": str(prev.get("key_pass") or prev.get("store_pass") or "")})
+                env.update({"AERIE_PREV_KS": str(prev.get("store_pass") or ""),
+                            "AERIE_PREV_KEY": str(prev.get("key_pass") or prev.get("store_pass") or "")})
             elif k.get("previous"):
                 job.say("a bundle carries no proof of rotation: it is signed with the new key alone, "
                         "and Play upgrades its own key\n")
@@ -698,19 +698,19 @@ class WorkMixin:
                 if step([tools["zipalign"], "-p", "-f", "4", src, aligned], "zipalign") is None:
                     return "failed", 1
                 first = (["--ks", pks, "--ks-key-alias", str(prev.get("alias") or ""),
-                          "--ks-pass", "env:BB_PREV_KS", "--key-pass", "env:BB_PREV_KEY", "--next-signer"]
+                          "--ks-pass", "env:AERIE_PREV_KS", "--key-pass", "env:AERIE_PREV_KEY", "--next-signer"]
                          if prev else [])
                 tail = (["--lineage", lin, "--rotation-min-sdk-version", "28"] if prev else [])
                 if step([tools["apksigner"], "sign", *first, "--ks", ks, "--ks-key-alias", alias,
-                         "--ks-pass", "env:BB_KS_PASS", "--key-pass", "env:BB_KEY_PASS",
+                         "--ks-pass", "env:AERIE_KS_PASS", "--key-pass", "env:AERIE_KEY_PASS",
                          *tail, "--out", out, aligned], "apksigner sign") is None:
                     return "failed", 1
                 said = step([tools["apksigner"], "verify", "--verbose", "--print-certs", out], "apksigner verify")
             else:
                 if step(["cp", "--", src, out], "the copy to sign") is None:
                     return "failed", 1
-                if step([tools["jarsigner"], "-keystore", ks, "-storepass:env", "BB_KS_PASS",
-                         "-keypass:env", "BB_KEY_PASS", out, alias], "jarsigner") is None:
+                if step([tools["jarsigner"], "-keystore", ks, "-storepass:env", "AERIE_KS_PASS",
+                         "-keypass:env", "AERIE_KEY_PASS", out, alias], "jarsigner") is None:
                     return "failed", 1
                 said = step([tools["jarsigner"], "-verify", out], "jarsigner -verify")
             if said is None:

@@ -63,10 +63,10 @@ class DebugMode(unittest.TestCase):
 
 
     def test_a_boot_that_asks_for_the_dev_channel_gets_it(self):
-        # A stick's aerieos.env says BB_RELEASE_CHANNEL=dev.
-        was = os.environ.get("BB_RELEASE_CHANNEL")
-        self.addCleanup(lambda: os.environ.pop("BB_RELEASE_CHANNEL", None) if was is None else os.environ.__setitem__("BB_RELEASE_CHANNEL", was))
-        os.environ["BB_RELEASE_CHANNEL"] = "dev"
+        # A stick's aerieos.env says AERIE_RELEASE_CHANNEL=dev.
+        was = os.environ.get("AERIE_RELEASE_CHANNEL")
+        self.addCleanup(lambda: os.environ.pop("AERIE_RELEASE_CHANNEL", None) if was is None else os.environ.__setitem__("AERIE_RELEASE_CHANNEL", was))
+        os.environ["AERIE_RELEASE_CHANNEL"] = "dev"
         os.environ.pop("DEBUG_MODE", None)
         self.assertTrue(settings.boot_channel())
         self.assertEqual(settings.get("release_channel"), "dev")

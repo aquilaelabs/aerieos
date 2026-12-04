@@ -104,12 +104,12 @@ class OneReader(unittest.TestCase):
         # took the first two and signed.
         self.put(f"{NAME} {mine}\n{NAME} {B}\n{NAME} {C}\n")
         r = subprocess.run([sys.executable, SIGNER], capture_output=True, text=True, timeout=60, check=False,
-                           env=dict(os.environ, AERIEOS_RELEASE_PUB=self.pub, AERIEOS_RELEASE_KEY=k.private_bytes_raw().hex()))
+                           env=dict(os.environ, AERIE_RELEASE_PUB=self.pub, AERIE_RELEASE_KEY=k.private_bytes_raw().hex()))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("it names 3 keys", r.stderr)
         self.assertIn("nothing is signed", r.stderr)
         r = subprocess.run([sys.executable, SIGNER, "--check"], capture_output=True, text=True, timeout=60, check=False,
-                           env=dict(os.environ, AERIEOS_RELEASE_PUB=self.pub))
+                           env=dict(os.environ, AERIE_RELEASE_PUB=self.pub))
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
 
@@ -141,7 +141,7 @@ class HeldByLint(unittest.TestCase):
         self.assertEqual(len(releasepub.read(os.path.join(ROOT, "config", "aerieos-release.pub"))[0]), 2,
                          "the repository names the release key and its spare")
         aerie = open(os.path.join(ROOT, "scripts", "aerie"), encoding="utf-8").read()
-        self.assertIn('python3 "$BB_LIB/lint-checks.py" releasekey || rc=1', aerie)
+        self.assertIn('python3 "$AERIE_LIB/lint-checks.py" releasekey || rc=1', aerie)
 
 
 if __name__ == "__main__":

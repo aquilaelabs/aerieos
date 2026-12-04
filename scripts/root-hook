@@ -28,7 +28,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib/common.sh"
 # The state named by the caller is the unit tests' own, which run as nobody's
 # root; sudo hands this script none of its caller's environment.
-STATE="${BB_ROOT_HOOK_STATE:-$(bb_root_state)}"
+STATE="${AERIE_ROOT_HOOK_STATE:-$(bb_root_state)}"
 HOOKS="$STATE/startup.d"
 DIR="$STATE/.root"
 LIST="$DIR/hooks.approved"

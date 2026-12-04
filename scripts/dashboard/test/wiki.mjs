@@ -102,7 +102,7 @@ ok(zip.status === 200 && zip.pk && /alpha-wiki\.zip/.test(zip.cd), `Export is a 
 const token = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', P, 'test'],
   { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
 const bb = (...a) => aerie(['wiki', ...a], {
-  env: { AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''), BB_TOKEN: token, BB_PROJECT: P,
+  env: { AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''), AERIE_TOKEN: token, AERIE_PROJECT: P,
          XDG_CACHE_HOME: `${DIR}/cache-wiki` } });
 const bbErr = (...a) => { try { bb(...a); return ''; } catch (e) { return String(e.stderr); } };
 const src = `${DIR}/wiki-page.md`;

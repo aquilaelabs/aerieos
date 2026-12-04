@@ -45,11 +45,11 @@ class Worktree(unittest.TestCase):
 
     def test_a_worktree_of_the_project_is_its_tree_and_another_repo_s_is_not(self):
         with mock.patch.object(version, "WORKSPACE", self.ws):
-            with mock.patch.dict(os.environ, {"BB_VERSION_TREE": str(self.inside)}):
+            with mock.patch.dict(os.environ, {"AERIE_VERSION_TREE": str(self.inside)}):
                 self.assertEqual(version.root("proj"), self.inside.resolve())
-            with mock.patch.dict(os.environ, {"BB_VERSION_TREE": str(self.foreign)}):
+            with mock.patch.dict(os.environ, {"AERIE_VERSION_TREE": str(self.foreign)}):
                 self.assertEqual(version.root("proj"), self.ws / "proj")
-            with mock.patch.dict(os.environ, {"BB_VERSION_TREE": ""}):
+            with mock.patch.dict(os.environ, {"AERIE_VERSION_TREE": ""}):
                 self.assertEqual(version.root("proj"), self.ws / "proj")
 
 

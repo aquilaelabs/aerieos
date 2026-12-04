@@ -227,15 +227,15 @@ def _plan(project, instance, action, extra=None):
         # What the copy's env_file lines name (env_to_instance, _plan_spec),
         # on every step, since down and exec load the file as well; the
         # agent puts its directory in for {cdir}.
-        ienv = {"BB_INSTANCE_ENV": "{cdir}/instance.env"}
+        ienv = {"AERIE_INSTANCE_ENV": "{cdir}/instance.env"}
     env = ienv | devapp._dev_data_env(project, instance) | devapp._build_env(project, instance)
     # The commit and the time read where and when the build runs, not when
     # it was queued: a rebuild that waited in the node's queue built the tree
     # as it was then and was stamped with the commit from before.
     # The queued values stay as the fallback, for a source that is no git
     # checkout.
-    stamped = ["sh", "-c", 'r="$(git -C "$1" rev-parse HEAD 2>/dev/null)" && export BB_BUILD_REV="$r"; '
-               'export BB_BUILD_AT="$(date -u +%Y-%m-%dT%H:%MZ)"; shift; exec "$@"', "sh", pdir]
+    stamped = ["sh", "-c", 'r="$(git -C "$1" rev-parse HEAD 2>/dev/null)" && export AERIE_BUILD_REV="$r"; '
+               'export AERIE_BUILD_AT="$(date -u +%Y-%m-%dT%H:%MZ)"; shift; exec "$@"', "sh", pdir]
     # --remove-orphans on both: a service the compose file no longer
     # names, renamed or dropped since it was started, was left running by
     # down and by remove, holding its ports, and the next up failed on them.
@@ -246,7 +246,7 @@ def _plan(project, instance, action, extra=None):
     up = {"name": "starting", "argv": stamped + base + ["up", "-d", "--remove-orphans"]
           + (["--no-build", "--pull", "missing"] if ship else []), "timeout": 1800, "env": env}
     # Every step reads the compose file with the same variables, the build's
-    # and the commit's among them: a file naming its images by BB_BUILD_REV
+    # and the commit's among them: a file naming its images by AERIE_BUILD_REV
     # was pulled as :dev, which no registry has (20 Oct).
     down = {"name": "stopping", "argv": stamped + base + ["down", "--remove-orphans"], "timeout": 180, "env": env}
     build = {"name": "building", "argv": stamped + base + ["build"], "timeout": 3600, "env": env}
@@ -317,7 +317,7 @@ def _plan(project, instance, action, extra=None):
     # `exec` into the service the project builds, with the command the
     # settings dialog recorded and nothing else, and the caller's arguments
     # as positional parameters, never spliced into the command. -T because
-    # there is no terminal on a job; BB_TEST_TIMING so the registry can read
+    # there is no terminal on a job; AERIE_TEST_TIMING so the registry can read
     # the run.
     test = []
     if action == "test" and extra:
@@ -326,15 +326,15 @@ def _plan(project, instance, action, extra=None):
         # otherwise. The first run of AerieOS's suite inside its own
         # instance ran at / and found no scripts/ (15 Sep).
         wd = ["-w", extra["workdir"]] if extra.get("workdir") else []
-        # BB_IN_INSTANCE says this run IS the container's, which is the one
+        # AERIE_IN_INSTANCE says this run IS the container's, which is the one
         # thing a suite cannot work out for itself: the dev instance is a
         # container like any other and the controller is one too. run.sh
         # reads it to tell "tests run here" from "tests were run around me".
-        # BB_TEST_WORKERS, bare, carries the node's test-workers setting
+        # AERIE_TEST_WORKERS, bare, carries the node's test-workers setting
         # from the job's environment into the container: compose
         # exec forwards nothing else of the caller's.
-        argv = base + ["exec", "-T", "-e", "BB_TEST_TIMING=1",
-                       "-e", "BB_IN_INSTANCE=1", "-e", "BB_TEST_WORKERS", *wd, extra["service"],
+        argv = base + ["exec", "-T", "-e", "AERIE_TEST_TIMING=1",
+                       "-e", "AERIE_IN_INSTANCE=1", "-e", "AERIE_TEST_WORKERS", *wd, extra["service"],
                        "sh", "-c", extra["cmd"] + ' "$@"', "test", *extra.get("args", [])]
         test = [{"name": "testing", "argv": argv, "timeout": 3600, "env": ienv}]
     # Stopped and started again in place, its containers kept: what copying
@@ -421,7 +421,7 @@ def _ship_build_spec(project, instance, job_id):
         base += ["-f", "{cdir}/override.yml"]
     if "instance.env" in spec["files"]:
         base += ["--env-file", "{cdir}/instance.env"]
-    env = ({"BB_INSTANCE_ENV": "{cdir}/instance.env"} if "instance.env" in spec["files"] else {}) \
+    env = ({"AERIE_INSTANCE_ENV": "{cdir}/instance.env"} if "instance.env" in spec["files"] else {}) \
         | devapp._dev_data_env(project, instance) | devapp._build_env(project, instance)
     build = {"name": "building", "argv": base + ["build"], "timeout": 3600, "env": env}
     save = {"name": "saving", "argv": ["python3", "-c", SAVE_PY, json.dumps(base), "{cdir}/image.tar", pname],
@@ -560,7 +560,7 @@ def _plan_spec(project, instance, action, extra=None):
         files["instance.env"] = ep.read_text()
         for k in ("docker-compose.yml", "override.yml"):
             if k in files:
-                files[k] = devapp.env_to_instance(files[k], "${BB_INSTANCE_ENV}")
+                files[k] = devapp.env_to_instance(files[k], "${AERIE_INSTANCE_ENV}")
     make, _cannot = devapp.missing_dirs(project, devapp._config(project, instance), instance)
     d = devapp.dev_data_dir(project, instance, make=False)
     return {"project": project, "instance": instance, "action": action,
@@ -1449,7 +1449,7 @@ def _job_rebuild(project, instance, run):
         # an image that cannot be had fails here with the app still up.
         run.step("pulling")
         # With the build's variables, as the build had them: a file naming
-        # its images by BB_BUILD_REV was pulled as :dev otherwise.
+        # its images by AERIE_BUILD_REV was pulled as :dev otherwise.
         r = devapp._run(devapp._compose(project, instance, "pull", "--ignore-buildable", "--policy", "missing"),
                         timeout=1800, env_extra=devapp._dev_data_env(project, instance) | devapp._build_env(project, instance),
                         sink=run.line, hold=run.hold)

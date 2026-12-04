@@ -40,10 +40,10 @@ class Job:
 class World:
     def __init__(self, d):
         self.d = d
-        self.env = {"BB_OS_WORK": os.path.join(d, "work"), "BB_OS_ESP": os.path.join(d, "esp"), "BB_CMDLINE": os.path.join(d, "cmdline")}
+        self.env = {"AERIE_OS_WORK": os.path.join(d, "work"), "AERIE_OS_ESP": os.path.join(d, "esp"), "AERIE_CMDLINE": os.path.join(d, "cmdline")}
         os.makedirs(os.path.join(d, "esp", "grub"))
         os.makedirs(os.path.join(d, "work"))
-        open(self.env["BB_CMDLINE"], "w").write("aerieslot=a\n")
+        open(self.env["AERIE_CMDLINE"], "w").write("aerieslot=a\n")
 
     def slot(self, ver, boots=True, state=False):
         """A slot holding `ver`: the partition's file and its kernel's folder."""
@@ -56,8 +56,8 @@ class World:
             open(os.path.join(where, p), "w").write(p)
         open(os.path.join(where, "release"), "w").write(f"AERIE_OS_VERSION={ver}\n" + ("AERIE_OS_BOOTS_KEPT=1\n" if boots else ""))
         if state:
-            os.makedirs(os.path.join(self.env["BB_OS_WORK"], "before"), exist_ok=True)
-            open(os.path.join(self.env["BB_OS_WORK"], "before", f"{ver}.tar.gz"), "w").write("copy")
+            os.makedirs(os.path.join(self.env["AERIE_OS_WORK"], "before"), exist_ok=True)
+            open(os.path.join(self.env["AERIE_OS_WORK"], "before", f"{ver}.tar.gz"), "w").write("copy")
         return dev, where
 
 
@@ -81,7 +81,7 @@ class Keeping(unittest.TestCase):
         self.assertEqual([(r["version"], r["state"]) for r in rows], [("0.9.1", True)])
         d = os.path.join(av.kept_dir(), "0.9.1")
         self.assertEqual(os.path.getsize(os.path.join(d, "root.squashfs")), 4096, "the squashfs's own bytes, not the partition's")
-        menu = read(self.w.env["BB_OS_ESP"], "grub", "kept.cfg")
+        menu = read(self.w.env["AERIE_OS_ESP"], "grub", "kept.cfg")
         for word in ('submenu "Older versions" --id older', "--id kept-0.9.1", "aeriekept=0.9.1", ",gpt5)", "/lib/aerieos-os/kept/0.9.1/vmlinuz",
                      "root=/dev/loop0", "panic=15", "export aerie_data"):
             self.assertIn(word, menu)
@@ -119,7 +119,7 @@ class Keeping(unittest.TestCase):
         self.assertEqual([r["version"] for r in av.kept_list()], ["0.9.4", "0.9.3", "0.9.2"])
         self.keep("0.9.5", keep=0)
         self.assertEqual(av.kept_list(), [])
-        self.assertEqual(read(self.w.env["BB_OS_ESP"], "grub", "kept.cfg"), "", "an empty menu")
+        self.assertEqual(read(self.w.env["AERIE_OS_ESP"], "grub", "kept.cfg"), "", "an empty menu")
 
     def test_a_pruned_version_named_for_the_next_boot_is_unnamed(self):
         # Boot this next named 0.9.1 (aerie_kept_next in grubenv), then
@@ -127,9 +127,9 @@ class Keeping(unittest.TestCase):
         # longer had and booted slot A, whichever slot was in use.
         tool, log = os.path.join(self.w.d, "slot"), os.path.join(self.w.d, "slot.log")
         open(tool, "w").write(f'#!/bin/sh\necho "$@" >> {log}\n')
-        envf = os.path.join(self.w.env["BB_OS_ESP"], "grub", "grubenv")
+        envf = os.path.join(self.w.env["AERIE_OS_ESP"], "grub", "grubenv")
         open(envf, "w").write("# GRUB Environment Block\naerie_slot=b\naerie_kept_next=0.9.1\n" + "#" * 40 + "\n")
-        with mock.patch.dict(os.environ, {"BB_OS_SLOT": tool}):
+        with mock.patch.dict(os.environ, {"AERIE_OS_SLOT": tool}):
             for i, v in enumerate(("0.9.1", "0.9.2")):
                 self.keep(v)
                 os.utime(os.path.join(av.kept_dir(), v, "root.squashfs"), (1000 + i, 1000 + i))
@@ -145,7 +145,7 @@ class Keeping(unittest.TestCase):
             self.assertEqual([r["version"] for r in av.kept_list()], ["0.9.3"])
             self.assertFalse(os.path.exists(log), "0.9.2 was not the one named")
             with mock.patch.object(av.os, "statvfs", return_value=os.statvfs_result((4096, 4096, 10, 1, 1, 0, 0, 0, 0, 255))):
-                self.assertIn("free some", av._room(self.w.env["BB_OS_WORK"], 1 << 30))
+                self.assertIn("free some", av._room(self.w.env["AERIE_OS_WORK"], 1 << 30))
             self.assertEqual((av.kept_list(), read(log).split()), ([], ["kept-next"]), "0.9.3 gave way and was unnamed")
 
     def test_what_is_not_kept_is_said_and_stops_nothing(self):
@@ -181,7 +181,7 @@ class Keeping(unittest.TestCase):
                 pass
         tool = os.path.join(self.w.d, "slot")
         open(tool, "w").close()
-        with mock.patch.dict(os.environ, {"BB_OS_SLOT": tool}):
+        with mock.patch.dict(os.environ, {"AERIE_OS_SLOT": tool}):
             self.assertEqual(A()._apply_os_kept(Job(), {"verb": "next", "version": "0.9.1"}), ("succeeded", 0))
             self.assertEqual(A.ran[-1][-2:], ["kept-next", "0.9.1"])
             # An update on trial is not spent on a visit.
@@ -189,10 +189,10 @@ class Keeping(unittest.TestCase):
                 self.assertEqual(A()._apply_os_kept(Job(), {"verb": "next", "version": "0.9.1"}), ("failed", 79))
             self.assertEqual(A()._apply_os_kept(Job(), {"verb": "next", "version": "../../etc"}), ("failed", 64))
             self.assertEqual(A()._apply_os_kept(Job(), {"verb": "other", "version": "0.9.1"}), ("failed", 64))
-            open(self.w.env["BB_CMDLINE"], "w").write("aerieslot=a aeriekept=0.9.1\n")
+            open(self.w.env["AERIE_CMDLINE"], "w").write("aerieslot=a aeriekept=0.9.1\n")
             self.assertEqual(av.kept_boot(), "0.9.1")
             self.assertEqual(A()._apply_os_kept(Job(), {"verb": "remove", "version": "0.9.1"}), ("failed", 65), "not the one running")
-            open(self.w.env["BB_CMDLINE"], "w").write("aerieslot=a\n")
+            open(self.w.env["AERIE_CMDLINE"], "w").write("aerieslot=a\n")
             self.assertEqual(A()._apply_os_kept(Job(), {"verb": "remove", "version": "0.9.1"}), ("succeeded", 0))
             self.assertEqual(A.ran[-1][-1], "kept-next", "and no boot of it stays named")
         self.assertEqual(av.kept_list(), [])
@@ -219,7 +219,7 @@ class TheBoot(unittest.TestCase):
             open(os.path.join(d, "cmd"), "w").write("aerieslot=a aeriekept=0.9.1\n")
             slot = os.path.join(d, "slot")
             open(slot, "w").write('#!/bin/sh\necho "trial: slot a, 1 boot(s) so far, back to slot b"\n')
-            env = dict(os.environ, BB_ESP=d, BB_OS_GRUBCFG=os.path.join(d, "new"), BB_CMDLINE=os.path.join(d, "cmd"), BB_OS_SLOT=slot)
+            env = dict(os.environ, AERIE_ESP=d, AERIE_OS_GRUBCFG=os.path.join(d, "new"), AERIE_CMDLINE=os.path.join(d, "cmd"), AERIE_OS_SLOT=slot)
             tool = os.path.join(OS, "boot-menu")
             subprocess.run(["bash", tool], env=env, check=True)
             self.assertEqual(read(d, "grub", "grub.cfg"), "old")
@@ -250,7 +250,7 @@ class TheBoot(unittest.TestCase):
             with tarfile.open(os.path.join(kept, "state.tar.gz"), "w:gz") as t:
                 t.add(os.path.join(d, "old", "config"), arcname="config")
             cmd = os.path.join(d, "cmd")
-            env = dict(os.environ, BB_OS_SLOT=slot, BB_OS_WORK=os.path.join(d, "work"), BB_OS_STATE=state, BB_OS_OPT=opt, BB_OS_RELEASE=rel, BB_CMDLINE=cmd)
+            env = dict(os.environ, AERIE_OS_SLOT=slot, AERIE_OS_WORK=os.path.join(d, "work"), AERIE_OS_STATE=state, AERIE_OS_OPT=opt, AERIE_OS_RELEASE=rel, AERIE_CMDLINE=cmd)
             tool = os.path.join(OS, "restore-before")
             open(cmd, "w").write("aerieslot=a aeriekept=0.9.1\n")
             r = subprocess.run(["bash", tool], env=env, capture_output=True, text=True, check=False)
@@ -299,8 +299,8 @@ class LogsKept(unittest.TestCase):
                 t.add(os.path.join(d, "old", "config"), arcname="config")
             cmd = os.path.join(d, "cmd")
             open(cmd, "w").write("aerieslot=a\n")
-            env = dict(os.environ, PATH=fakes + ":" + os.environ["PATH"], BB_OS_SLOT=slot, BB_OS_WORK=os.path.join(d, "work"),
-                       BB_OS_STATE=state, BB_OS_OPT=opt, BB_OS_RELEASE=rel, BB_CMDLINE=cmd)
+            env = dict(os.environ, PATH=fakes + ":" + os.environ["PATH"], AERIE_OS_SLOT=slot, AERIE_OS_WORK=os.path.join(d, "work"),
+                       AERIE_OS_STATE=state, AERIE_OS_OPT=opt, AERIE_OS_RELEASE=rel, AERIE_CMDLINE=cmd)
             r = subprocess.run(["bash", os.path.join(OS, "restore-before")], env=env, capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(read(state, "state.json"), "before", r.stdout + r.stderr)
@@ -332,8 +332,8 @@ class MenuPick(unittest.TestCase):
                 t.add(os.path.join(d, "old", "config"), arcname="config")
             cmd = os.path.join(d, "cmd")
             open(cmd, "w").write("aerieslot=a\n")
-            env = dict(os.environ, BB_OS_SLOT=slot, BB_OS_WORK=os.path.join(d, "work"), BB_OS_STATE=state, BB_OS_OPT=opt,
-                       BB_OS_RELEASE=rel, BB_CMDLINE=cmd)
+            env = dict(os.environ, AERIE_OS_SLOT=slot, AERIE_OS_WORK=os.path.join(d, "work"), AERIE_OS_STATE=state, AERIE_OS_OPT=opt,
+                       AERIE_OS_RELEASE=rel, AERIE_CMDLINE=cmd)
             r = subprocess.run(["bash", os.path.join(OS, "restore-before")], env=env, capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
             return read(state, "state.json")

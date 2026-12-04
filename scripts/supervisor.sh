@@ -115,7 +115,7 @@ CONTAINER_NAME="${HOST_CONTAINERNAME:-${HOSTNAME:-}}"
 # ...and on a controller installed bare metal there is no container to
 # exec into: the installer's bb on the PATH runs as the controller's account,
 # with its env file, for anybody who may sudo.
-if [ "${BB_INSTALL:-}" = bare-metal ]; then
+if [ "${AERIE_INSTALL:-}" = bare-metal ]; then
     SHELL_HOW="sudo aerie shell"
     SHELL_WHO="the controller's account (${USER:-builderbot})"
 else

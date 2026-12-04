@@ -19,8 +19,8 @@ changes one rule's text (a design rule by its name, a theme's or a page's
 as `aerie design show` names it, `a-dialog/layout`) or one page's notes,
 and saves the record whole as `save` does, printing what changed. `--file`
 on `edit` and `save` writes docs/design-language.md into the repository's
-tree from what was saved. BB_PROJECT is the project. The auth header is
-bbapi's own (BB_AUTH_HEADER, from api_py in aerie).
+tree from what was saved. AERIE_PROJECT is the project. The auth header is
+bbapi's own (AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import difflib
 import json
@@ -40,7 +40,7 @@ import records  # noqa: E402
 # prints, in that form; a design is one record of its pages and themes.
 fmt, argv = dash.format_flag(sys.argv[1:])
 verb = argv[0] if argv else "list"
-proj = os.environ["BB_PROJECT"]
+proj = os.environ["AERIE_PROJECT"]
 USAGE = ("usage: aerie design [list | show [ID|NAME] | file [--from FILE] | json | schema | save FILE [--file] | "
          "edit NAME --text FILE|--append FILE [--file]]")
 # --file on save and edit: docs/design-language.md written into the tree.

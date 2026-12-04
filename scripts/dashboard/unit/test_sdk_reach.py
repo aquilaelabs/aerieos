@@ -75,7 +75,7 @@ class InstallSays(unittest.TestCase):
                 json.dump(json.loads(text), f)
             r = subprocess.run(["bash", "-c", RUN, "run", REPO, os.path.join(d, "store")],
                                capture_output=True, text=True, timeout=60,
-                               env=dict(os.environ, BB_TOOLCHAINS_JSON=cat))
+                               env=dict(os.environ, AERIE_TOOLCHAINS_JSON=cat))
             said = r.stdout + r.stderr
             self.assertEqual(r.returncode, 3, said)
             self.assertIn("go cannot be installed here: nowhere.invalid could not be looked up", said)

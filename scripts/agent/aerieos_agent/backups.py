@@ -31,13 +31,13 @@ OWNER = 0
 
 
 def _state():
-    return read_json(env_or("BB_BACKUPS_STATE", STATE_FILE), {})
+    return read_json(env_or("AERIE_BACKUPS_STATE", STATE_FILE), {})
 
 
 def _state_set(name, **kw):
     s = _state()
     s[name] = {**(s.get(name) or {}), **kw}
-    write_json(env_or("BB_BACKUPS_STATE", STATE_FILE), s, makedirs=True)
+    write_json(env_or("AERIE_BACKUPS_STATE", STATE_FILE), s, makedirs=True)
 
 
 def backups_now(state):

@@ -7,7 +7,7 @@
 # written for the first boot, and a restart. Nothing else is asked: the
 # owner, the network and the name are the dashboard's first page's.
 set -euo pipefail
-LIVE="${BB_LIVE_MEDIUM:-/run/live/medium}"
+LIVE="${AERIE_LIVE_MEDIUM:-/run/live/medium}"
 LIB=/usr/lib/aerieos-os
 # With no questions, where the kernel's command line names the disk
 # (aerie_install_to=/dev/vda, beside bbinstaller=1): for a machine nobody sits

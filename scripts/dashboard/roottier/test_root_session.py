@@ -180,7 +180,7 @@ class TerminalServer(unittest.TestCase):
         os.chown(conf, UID, GID)
         with open(os.path.join(world.DASH, "bb-tty"), encoding="utf-8") as f:
             src = f.read()
-        start = src.index('if [ -n "${BB_TTY_GRANT:-}" ]; then\n    BB_TMUX_OWN=')
+        start = src.index('if [ -n "${AERIE_TTY_GRANT:-}" ]; then\n    AERIE_TMUX_OWN=')
         self.block = src[start:src.index("fi\n", start) + 3].replace("${0%/*}", world.DASH)
 
     def started(self, env):
@@ -203,7 +203,7 @@ class TerminalServer(unittest.TestCase):
     def test_a_line_left_in_the_accounts_tmux_conf_runs_nothing(self):
         self.assertIsNotNone(shutil.which("tmux"), "the root tier needs tmux, which the controller's image carries")
         self.assertTrue(self.started({}), "tmux by itself reads ~/.tmux.conf: the line is real")
-        self.assertFalse(self.started({"BB_TTY_GRANT": json.dumps({"uid": ME})}),
+        self.assertFalse(self.started({"AERIE_TTY_GRANT": json.dumps({"uid": ME})}),
                          "started for an account's own user, it read ~/.tmux.conf")
 
 

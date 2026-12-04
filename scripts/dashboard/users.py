@@ -1374,7 +1374,7 @@ def nt_hash(password):
 def _serves_shares():
     """Only a controller on its own machine serves shares, so only there is the
     NT hash, weaker than the password's own, kept at all."""
-    return os.environ.get("BB_INSTALL", "") == "bare-metal"
+    return os.environ.get("AERIE_INSTALL", "") == "bare-metal"
 
 
 def _smb_follow(u, password, named=False):

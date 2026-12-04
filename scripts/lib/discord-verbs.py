@@ -16,7 +16,7 @@ the space's owner on the bell, auto makes what asks nobody and asks for the
 rest; a change that removes, changes a permission or reaches members waits
 for a person whatever the dial says. The layout sent is this tree's own.
 
-BB_PROJECT is the space; the auth header is bbapi's own (BB_AUTH_HEADER).
+AERIE_PROJECT is the space; the auth header is bbapi's own (AERIE_AUTH_HEADER).
 """
 import os
 import subprocess
@@ -28,7 +28,7 @@ import waits
 import repofiles
 from say import SAY, die
 
-PROJECT = os.environ.get("BB_PROJECT", "")
+PROJECT = os.environ.get("AERIE_PROJECT", "")
 USAGE = """usage: aerie discord [status]
        aerie discord pull
        aerie discord plan

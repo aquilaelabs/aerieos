@@ -29,7 +29,7 @@ class Last(unittest.TestCase):
             f.write("\n".join(lines) + "\n")
         try:
             return subprocess.run(["python3", os.path.join(LIB, "tests-verdict.py")], capture_output=True, text=True,
-                                  env=dict(os.environ, BB_VERDICT_LOG=f.name), timeout=30, check=False)
+                                  env=dict(os.environ, AERIE_VERDICT_LOG=f.name), timeout=30, check=False)
         finally:
             os.unlink(f.name)
 

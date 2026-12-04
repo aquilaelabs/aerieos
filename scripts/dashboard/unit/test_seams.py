@@ -81,20 +81,20 @@ class Seams(unittest.TestCase):
                 self.assertEqual(seams.get(name, "shipped"), "/tmp/planted", name)
                 with mock.patch.object(seams, "IN_TREE", False):
                     self.assertEqual(seams.get(name, "shipped"), "shipped", name)
-        with self.env(BB_CLAUDE_LATEST_URL="file:///tmp/x", BB_COPILOT_CLI_LATEST_URL="file:///tmp/y"):
+        with self.env(AERIE_CLAUDE_LATEST_URL="file:///tmp/x", AERIE_COPILOT_CLI_LATEST_URL="file:///tmp/y"):
             self.assertEqual((seams.latest_url("claude"), seams.latest_url("copilot-cli")), ("file:///tmp/x", "file:///tmp/y"))
             with mock.patch.object(seams, "IN_TREE", False):
                 self.assertEqual(seams.latest_url("claude"), "")
         # What is not a seam is not read through here at all.
         self.assertRaises(KeyError, seams.get, "INSTALL_KEY")
-        self.assertRaises(KeyError, seams.get, "BB_SEAMS")
+        self.assertRaises(KeyError, seams.get, "AERIE_SEAMS")
         for name, what in seams.SEAMS.items():
             self.assertTrue(what, f"{name} says what it stands in for")
 
     def test_the_harness_block_pasted_into_an_install_swaps_no_trust_root(self):
         env = harness_env()
-        for name in ("BB_RELEASE_SIGNERS", "BB_APPS_RELEASES_URL", "BB_IMAGE_DIGESTS_FILE", "BB_DOCKER_BIN", "BB_CLOUDFLARED",
-                     "BB_SERVICE_IMAGES_FILE", "BB_TOOLPACKS_FILE_URLS", "BB_CLAUDE_LATEST_URL", "BB_BIN", "BB_TUNNEL_ROUTE_BASE"):
+        for name in ("AERIE_RELEASE_SIGNERS", "AERIE_APPS_RELEASES_URL", "AERIE_IMAGE_DIGESTS_FILE", "AERIE_DOCKER_BIN", "AERIE_CLOUDFLARED",
+                     "AERIE_SERVICE_IMAGES_FILE", "AERIE_TOOLPACKS_FILE_URLS", "AERIE_CLAUDE_LATEST_URL", "AERIE_BIN", "AERIE_TUNNEL_ROUTE_BASE"):
             self.assertIn(name, env, f"the harness sets {name}")
         import agentcode
         import agents
@@ -124,13 +124,13 @@ class Seams(unittest.TestCase):
                                  "a pack is a git repository's address: https://host/owner/repo")
                 self.assertEqual(toolpacks.fetch_folder("file:///tmp/no-such-pack", commit, sha, "packs/x", ("bbtool.json",)).get("error"),
                                  "a catalog entry is a git repository's address: https://host/owner/repo")
-            with self.env(BB_TOOLPACKS_FILE_URLS="1"):
+            with self.env(AERIE_TOOLPACKS_FILE_URLS="1"):
                 for got in (toolpacks.fetch("file:///tmp/no-such-pack", commit),
                             toolpacks.fetch_folder("file:///tmp/no-such-pack", commit, sha, "packs/x", ("bbtool.json",))):
                     self.assertNotIn("git repository's address", got.get("error", ""), "in the tree its address is taken, and the fetch is what fails")
             # Certificates are asked of Let's Encrypt: an install's
             # environment names no other authority, a test of the tree may.
-            with self.env(**env, BB_ACME_DIRECTORY="https://ca.example/directory"):
+            with self.env(**env, AERIE_ACME_DIRECTORY="https://ca.example/directory"):
                 with mock.patch.object(seams, "IN_TREE", False):
                     importlib.reload(nginxproxy)
                     self.assertEqual(nginxproxy.ACME_DIRECTORY, "https://acme-v02.api.letsencrypt.org/directory")
@@ -148,10 +148,10 @@ class Seams(unittest.TestCase):
                 for seam in seams.SEAMS:
                     self.assertNotRegex(code, rf"(environ|getenv)[^\n]*\b{seam}\b", f"{name} reads {seam} past seams.py")
                 self.assertNotRegex(code, r"(environ|getenv)[^\n]*_LATEST_URL", f"{name} reads an agent's stand-in past seams.py")
-                self.assertNotIn("BB_SEAMS", code, name)
+                self.assertNotIn("AERIE_SEAMS", code, name)
         for path in (os.path.join(DASH, "test", "run.sh"), os.path.join(REPO, "tools", "packs-export.py")):
             with open(path, encoding="utf-8") as f:
-                self.assertNotIn("BB_SEAMS", f.read(), path)
+                self.assertNotIn("AERIE_SEAMS", f.read(), path)
         # And none is a setting an install is told of.
         with open(os.path.join(REPO, "docs", "reference.md"), encoding="utf-8") as f:
             ref = f.read()

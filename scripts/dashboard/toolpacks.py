@@ -57,7 +57,7 @@ NAME = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
 # would never be reached, so none may be (search and
 # install among them); the official packs behind graphics, diagrams and office are the
 # toolchains those words run.
-BB_TOOL_WORDS = frozenset({"graphics", "diagrams", "docs", "office", "sound", "search", "install"})
+AERIE_TOOL_WORDS = frozenset({"graphics", "diagrams", "docs", "office", "sound", "search", "install"})
 NAME_OFFICIAL = re.compile(r"^[a-z][a-z0-9:-]{1,39}$")
 # A shipped layout may name the pack's own root ("") or a place under the
 # store's root (root:android/...), which a person's pack may not.
@@ -883,7 +883,7 @@ def validate(m, shipped=(), official=False):
         errors.append("name is 2 to 40 of a-z, 0-9 and -, starting with a letter")
     elif name in shipped and not official:
         errors.append(f"{name} is a toolchain AerieOS ships; a pack takes a name of its own")
-    elif name in BB_TOOL_WORDS and not official:
+    elif name in AERIE_TOOL_WORDS and not official:
         errors.append(f"{name} is one of aerie tool's own words; a pack takes a name of its own")
     out: dict = {"name": name, "tier": tier, "format": fmt,
            "label": str(m.get("label") or name)[:80],
@@ -1235,10 +1235,10 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
     index as one of AerieOS's own shipped packs (agentcode.recipe), and
     counts only beside that pin's sha256; a request never says it."""
     url = str(url or "").strip()
-    # A suite's pack is a repository on disk (the seam BB_TOOLPACKS_FILE_URLS,
+    # A suite's pack is a repository on disk (the seam AERIE_TOOLPACKS_FILE_URLS,
     # read in the source tree alone: seams.py); a controller
     # only ever fetches one over the network.
-    local = seams.get("BB_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
+    local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
     if not (URL.fullmatch(url) or local):
         return {"error": "a pack is a git repository's address: https://host/owner/repo"}
     if commit and not re.fullmatch(r"[0-9a-f]{40}", commit):
@@ -1291,7 +1291,7 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=
     one named in `maybe` is left out where the folder has none. `top` lets
     the folder be the repository's own top, where a pack with no path is."""
     url = str(url or "").strip()
-    local = seams.get("BB_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
+    local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
     if not (URL.fullmatch(url) or local):
         return {"error": "a catalog entry is a git repository's address: https://host/owner/repo"}
     if not re.fullmatch(r"[0-9a-f]{40}", str(commit or "")) or not re.fullmatch(r"[0-9a-f]{64}", str(sha256 or "")):

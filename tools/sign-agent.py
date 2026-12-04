@@ -23,9 +23,9 @@ first key says what its spare is.
 
     tools/sign-agent.py --keygen
         a new key pair, printed once: the private half for the build's
-        secret (AERIEOS_RELEASE_KEY), the public half for
+        secret (AERIE_RELEASE_KEY), the public half for
         config/aerieos-release.pub, which is committed.
-    AERIEOS_RELEASE_KEY=... tools/sign-agent.py
+    AERIE_RELEASE_KEY=... tools/sign-agent.py
         writes scripts/agent/agent.sig for the agent and the bundle's
         files as this tree holds them, and the release key's
         statement of its spare when the key is the file's first and the
@@ -71,7 +71,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 AGENT = os.path.join(HERE, "..", "scripts", "agent")
 SIG = os.path.join(AGENT, "agent.sig")
 # The committed public key; a test names another file.
-PUB = os.environ.get("AERIEOS_RELEASE_PUB") or os.path.join(HERE, "..", "config", "aerieos-release.pub")
+PUB = os.environ.get("AERIE_RELEASE_PUB") or os.path.join(HERE, "..", "config", "aerieos-release.pub")
 
 
 def _load(name):
@@ -243,7 +243,7 @@ def _builder_sign(args, Ed25519PrivateKey):
         return 2
     pub = key.public_key().public_bytes_raw().hex()
     if pub in public_keys():
-        print("that is a release key, not a builder's: a release's build signs with AERIEOS_RELEASE_KEY", file=sys.stderr)
+        print("that is a release key, not a builder's: a release's build signs with AERIE_RELEASE_KEY", file=sys.stderr)
         return 2
     print(f"signed {_write(key, out)} with this builder's key {pub[:16]}…")
     print(_console(pub))
@@ -271,7 +271,7 @@ def main(argv):
     release = _load("release")
     if argv[:1] == ["--keygen"]:
         key = Ed25519PrivateKey.generate()
-        print("private (the build's secret AERIEOS_RELEASE_KEY; keep it nowhere else):")
+        print("private (the build's secret AERIE_RELEASE_KEY; keep it nowhere else):")
         print("  " + key.private_bytes_raw().hex())
         print("public (one line added to config/aerieos-release.pub, committed: the first line is the key")
         print("the builds sign with, a second is its spare, whose private half is kept apart from the build's):")
@@ -314,14 +314,14 @@ def main(argv):
         return _builder_keygen(argv[1:], Ed25519PrivateKey)
     if argv[:1] == ["--builder"]:
         return _builder_sign(argv[1:], Ed25519PrivateKey)
-    seed = os.environ.get("AERIEOS_RELEASE_KEY", "").strip().lower()
+    seed = os.environ.get("AERIE_RELEASE_KEY", "").strip().lower()
     if not seed:
-        print("no AERIEOS_RELEASE_KEY in the environment: the agent ships unsigned, as a build from a branch does")
+        print("no AERIE_RELEASE_KEY in the environment: the agent ships unsigned, as a build from a branch does")
         return 0
     try:
         key = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(seed))
     except ValueError:
-        print("AERIEOS_RELEASE_KEY is not a release key: 64 hex characters, as --keygen prints", file=sys.stderr)
+        print("AERIE_RELEASE_KEY is not a release key: 64 hex characters, as --keygen prints", file=sys.stderr)
         return 2
     pub = key.public_key().public_bytes_raw().hex()
     # A file that does not parse names no key a node could pin, and the
@@ -330,7 +330,7 @@ def main(argv):
         print(f"{os.path.relpath(PUB)}: {_pub()[1]}, so no node could pin a key from it and nothing is signed", file=sys.stderr)
         return 2
     if pub not in public_keys():
-        print("AERIEOS_RELEASE_KEY is not a key config/aerieos-release.pub names ("
+        print("AERIE_RELEASE_KEY is not a key config/aerieos-release.pub names ("
               + ", ".join(k[:16] + "…" for k in public_keys()) + "): nodes pinned to those would refuse this build, "
               "so nothing is signed", file=sys.stderr)
         return 2

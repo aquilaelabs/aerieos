@@ -179,7 +179,7 @@ jobs:
         run: bash tools/release-lib.sh "$RUNNER_TEMP/release-lib"
       - name: Sign the agent with the release key
         env:
-          AERIEOS_RELEASE_KEY: ${{ secrets.AERIEOS_RELEASE_KEY }}
+          AERIE_RELEASE_KEY: ${{ secrets.AERIEOS_RELEASE_KEY }}
           PYTHONPATH: ${{ runner.temp }}/release-lib
         run: python3 tools/sign-agent.py
       # With no key set the tool says the agent ships unsigned and exits 0,
@@ -191,7 +191,7 @@ jobs:
           PYTHONPATH: ${{ runner.temp }}/release-lib
         run: |
           python3 tools/sign-agent.py --check || {
-            echo "::error::a release's agent must carry the release key's signature and this one does not: AERIEOS_RELEASE_KEY is not set where this job reads it (the release environment's secrets), or it is not a key config/aerieos-release.pub names"
+            echo "::error::a release's agent must carry the release key's signature and this one does not: AERIE_RELEASE_KEY is not set where this job reads it (the release environment's secrets), or it is not a key config/aerieos-release.pub names"
             exit 1
           }
       # A day, the shortest there is: read by the jobs of this run that pack
@@ -334,7 +334,7 @@ jobs:
         run: |
           tag=""
           [ "$GITHUB_REF_TYPE" = tag ] && tag="$GITHUB_REF_NAME"
-          v="$(BB_RELAYED=1 BB_VERSION_TAG="$tag" bash scripts/aerie version --semver)" \
+          v="$(AERIE_RELAYED=1 AERIE_VERSION_TAG="$tag" bash scripts/aerie version --semver)" \
             || { echo "::error::aerie version did not say what this checkout is"; exit 1; }
           if [ -n "$tag" ] && [ "$v" != "${tag#v}" ]; then
             echo "::error::the tag is $tag and aerie version says $v of its commit: the tag's version and the VERSION file disagree, or the tree changed after the checkout"
@@ -521,10 +521,10 @@ jobs:
           NO_CACHE: ${{ inputs.no_cache }}
         run: |
           # The same path the other workflows and `aerie ci-log` resolve:
-          # BB_CI_LOG_DIR from the runner's .env on a node (its data store,
+          # AERIE_CI_LOG_DIR from the runner's .env on a node (its data store,
           # readable by a session there), /config on a controller, the home
           # as the fallback.
-          dir="${BB_CI_LOG_DIR:-}"
+          dir="${AERIE_CI_LOG_DIR:-}"
           if [ -z "$dir" ]; then
             if [ -w /config ]; then dir=/config/ci-logs; else dir="$HOME/ci-logs"; fi
           fi

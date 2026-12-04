@@ -63,8 +63,8 @@ class Clients(unittest.TestCase):
         self.addCleanup(self.srv.shutdown)
 
     def env(self):
-        return {**os.environ, "BB_CONTROLLER": f"http://127.0.0.1:{self.srv.server_address[1]}",
-                "BB_AUTH_HEADER": "Bearer t", "BB_PROJECT": "app",
+        return {**os.environ, "AERIE_CONTROLLER": f"http://127.0.0.1:{self.srv.server_address[1]}",
+                "AERIE_AUTH_HEADER": "Bearer t", "AERIE_PROJECT": "app",
                 "PYTHONPATH": LIB}
 
     def sign(self, *argv):
@@ -88,7 +88,7 @@ class Clients(unittest.TestCase):
         ANSWER["sign"] = sign
         r = subprocess.run([sys.executable, os.path.join(LIB, "sign-verbs.py"), "app.apk", "sideload", "why"],
                            capture_output=True, text=True, timeout=30,
-                           env={**self.env(), "WORKSPACE": ws, "BB_SIGN_POLL_S": "0.1"}, cwd=ws)
+                           env={**self.env(), "WORKSPACE": ws, "AERIE_SIGN_POLL_S": "0.1"}, cwd=ws)
         self.assertEqual(len(calls), 3, r.stderr)
         self.assertIn("not yet on the controller's copy: waiting for it to land", r.stderr)
         self.assertIn("Sign a build is deny", r.stderr + r.stdout)
@@ -98,7 +98,7 @@ class Clients(unittest.TestCase):
         ANSWER["sign"] = (404, {"error": "no app.apk in app's dist/: aerie build puts a build there"})
         r = subprocess.run([sys.executable, os.path.join(LIB, "sign-verbs.py"), "app.apk", "sideload", "why"],
                            capture_output=True, text=True, timeout=30,
-                           env={**self.env(), "WORKSPACE": ws, "BB_SIGN_POLL_S": "0.1"}, cwd=ws)
+                           env={**self.env(), "WORKSPACE": ws, "AERIE_SIGN_POLL_S": "0.1"}, cwd=ws)
         self.assertIn("aerie build puts a build there", r.stderr + r.stdout, "a build that is not here either is refused at once")
         self.assertNotIn("waiting for it to land", r.stderr)
 
@@ -186,7 +186,7 @@ class Clients(unittest.TestCase):
             return subprocess.run([sys.executable, os.path.join(LIB, "version-verbs.py"),
                                    os.path.join(HERE, "..", "version.py"), "app", "release", *words],
                                   capture_output=True, text=True, timeout=30,
-                                  env=self.env() | {"DASHBOARD_STATE": state, "BB_WORKSPACE": state})
+                                  env=self.env() | {"DASHBOARD_STATE": state, "AERIE_WORKSPACE": state})
 
     def test_version_release_carries_without_apk(self):
         ANSWER["release"] = (409, {"error": "v0.7.1's Android APK could not be signed: no sideload key"})

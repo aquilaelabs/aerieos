@@ -73,7 +73,7 @@ captures it takes `--full` (whole page, not just the viewport), `--scale 2`
 (2x pixels, crisp in GitHub's column), `--wait MS` (pages whose async
 fetches settle after networkidle), and `--resize W` (imagemagick downscale,
 in place, so full-size originals never land in a repo). `--auth user:pass`
-falls back to `BB_TOKEN` or a `DASHBOARD_AUTH` you pass for the command. The intended split for a space's docs
+falls back to `AERIE_TOKEN` or a `DASHBOARD_AUTH` you pass for the command. The intended split for a space's docs
 screenshots: the space keeps a script that boots its app into a
 photogenic state (staged data, ready-wait) and ends with one `aerie capture shot`
 line; the Playwright plumbing lives here, once.

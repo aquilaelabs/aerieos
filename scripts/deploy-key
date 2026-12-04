@@ -32,18 +32,18 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib/common.sh"
 
-BB_RUN_DIR="${BB_RUN_DIR:-/run/builderbot}"
+AERIE_RUN_DIR="${AERIE_RUN_DIR:-/run/builderbot}"
 # Under /config so a key survives the container being recreated; root-only,
 # so the dashboard and every session reach it only through this script. A
 # store named by the caller is the caller's own: the unit tests', which are
 # nobody's root (sudo hands this script none of its caller's environment).
 STORE="$(bb_root_state)/deploy-keys"   # /config in the container (R90)
-if [ -n "${BB_DEPLOY_KEY_STORE:-}" ]; then
-    STORE="$BB_DEPLOY_KEY_STORE"
+if [ -n "${AERIE_DEPLOY_KEY_STORE:-}" ]; then
+    STORE="$AERIE_DEPLOY_KEY_STORE"
 else
     [ "$(id -u)" -eq 0 ] || die "must run as root (via sudo)"
 fi
-SOCK="$BB_RUN_DIR/ssh-agent.sock"
+SOCK="$AERIE_RUN_DIR/ssh-agent.sock"
 SEAL="$HERE/lib/sealfile.py"
 
 kind="${1:-}"
@@ -76,8 +76,8 @@ file="$STORE/$name"
 # (boot.sh install_key_file writes the two paths): empty where this install
 # seals nothing.
 KEY="" PREV=""
-if [ -r "$BB_RUN_DIR/install-key.where" ]; then
-    { IFS= read -r KEY; IFS= read -r PREV || true; } < "$BB_RUN_DIR/install-key.where"
+if [ -r "$AERIE_RUN_DIR/install-key.where" ]; then
+    { IFS= read -r KEY; IFS= read -r PREV || true; } < "$AERIE_RUN_DIR/install-key.where"
 fi
 [ -n "$KEY" ] && [ -s "$KEY" ] || KEY=""
 [ -n "$PREV" ] && [ -s "$PREV" ] || PREV=""

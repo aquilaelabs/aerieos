@@ -57,10 +57,10 @@ def post_hook(body, timeout=10):
     counts each one as heard from that session (hooks.verb)."""
     # A hook runs under a timeout of its own: a call here never waits out a
     # restarting controller (bbapi.request), it says so at once.
-    os.environ["BB_CONTROLLER_WAIT"] = "0"
+    os.environ["AERIE_CONTROLLER_WAIT"] = "0"
     import bbapi
-    body = {**body, "agent": os.environ.get("BB_AGENT") or "", "slot": os.environ.get("BB_SLOT") or "1"}
-    r = bbapi.call("/api/v1/hook", body, auth="Bearer " + os.environ.get("BB_TOKEN", ""), timeout=timeout)
+    body = {**body, "agent": os.environ.get("AERIE_AGENT") or "", "slot": os.environ.get("AERIE_SLOT") or "1"}
+    r = bbapi.call("/api/v1/hook", body, auth="Bearer " + os.environ.get("AERIE_TOKEN", ""), timeout=timeout)
     return r if isinstance(r, dict) else {}
 
 

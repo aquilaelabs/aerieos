@@ -31,7 +31,7 @@ _asked = None
 
 def configure(*, nodes, cmdline=None):
     global _asked
-    _deps.update(nodes=nodes, cmdline=cmdline or seams.get("BB_CMDLINE") or "/proc/cmdline")
+    _deps.update(nodes=nodes, cmdline=cmdline or seams.get("AERIE_CMDLINE") or "/proc/cmdline")
     _asked = None
 
 

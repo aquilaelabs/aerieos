@@ -104,8 +104,8 @@ class Case(unittest.TestCase):
         # The controller's half, as test_tokenkeys.py sets it up.
         ctl = os.path.join(self.d, "controller")
         os.makedirs(ctl)
-        os.environ["BB_INSTALL_KEY_PREVIOUS_FILE"] = os.path.join(ctl, "previous")
-        self.addCleanup(os.environ.pop, "BB_INSTALL_KEY_PREVIOUS_FILE", None)
+        os.environ["AERIE_INSTALL_KEY_PREVIOUS_FILE"] = os.path.join(ctl, "previous")
+        self.addCleanup(os.environ.pop, "AERIE_INSTALL_KEY_PREVIOUS_FILE", None)
         tokenkeys.configure(agent_dir=AGENT_DIR)
         tokenkeys._pub_cache.clear()
         self.addCleanup(setattr, signing, "MASTER", signing.MASTER)

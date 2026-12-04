@@ -25,7 +25,7 @@ class AtAStart(unittest.TestCase):
             with open(path, "w") as f:
                 f.write(f"#!/bin/sh\necho {name}\n")
             os.chmod(path, 0o755)
-        self.env = dict(os.environ, DASHBOARD_STATE=self.state, BB_ROOT_HOOK_STATE=self.state)
+        self.env = dict(os.environ, DASHBOARD_STATE=self.state, AERIE_ROOT_HOOK_STATE=self.state)
 
     def may(self, name, folder=None):
         """Whether the start would run the hook: its own question, as root."""

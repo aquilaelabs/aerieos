@@ -39,9 +39,9 @@ class Counted(unittest.TestCase):
         self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
         self.state = tempfile.mkdtemp()
-        self.was = os.environ.get("BB_COUNT_URL")
-        os.environ["BB_COUNT_URL"] = f"http://127.0.0.1:{self.srv.server_address[1]}/cgi-bin/here"
-        self.addCleanup(lambda: os.environ.pop("BB_COUNT_URL", None) if self.was is None else os.environ.__setitem__("BB_COUNT_URL", self.was))
+        self.was = os.environ.get("AERIE_COUNT_URL")
+        os.environ["AERIE_COUNT_URL"] = f"http://127.0.0.1:{self.srv.server_address[1]}/cgi-bin/here"
+        self.addCleanup(lambda: os.environ.pop("AERIE_COUNT_URL", None) if self.was is None else os.environ.__setitem__("AERIE_COUNT_URL", self.was))
         self.on, self.fell, self.version = True, False, "0.9.0-dev.6700+abc1234"
         count.configure(state=self.state, version=lambda: self.version, edition=lambda: "os",
                         on=lambda: self.on, fell_back=lambda: self.fell)
@@ -118,9 +118,9 @@ class Counted(unittest.TestCase):
         count.configure(state=self.state, version=lambda: self.version, edition=lambda: "bare",
                         on=lambda: self.on, fell_back=lambda: False)
         line = os.path.join(self.state, "went-back")
-        was = os.environ.get("BB_WENT_BACK")
-        os.environ["BB_WENT_BACK"] = line
-        self.addCleanup(lambda: os.environ.pop("BB_WENT_BACK", None) if was is None else os.environ.__setitem__("BB_WENT_BACK", was))
+        was = os.environ.get("AERIE_WENT_BACK")
+        os.environ["AERIE_WENT_BACK"] = line
+        self.addCleanup(lambda: os.environ.pop("AERIE_WENT_BACK", None) if was is None else os.environ.__setitem__("AERIE_WENT_BACK", was))
         self.begin()
         count.pass_(now=1000)
         self.assertEqual(count.pass_(now=1500), [], "no line, nothing to say")
@@ -179,7 +179,7 @@ class Counted(unittest.TestCase):
         self.version = "an unstamped build"
         self.assertEqual(count.pass_(now=1000), [])
         self.version = "0.9.0-dev.6700+abc1234"
-        os.environ.pop("BB_COUNT_URL")
+        os.environ.pop("AERIE_COUNT_URL")
         self.assertEqual(count.pass_(now=1000), [])
         self.assertEqual(Site.asks, [])
 

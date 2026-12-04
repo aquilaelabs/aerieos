@@ -191,18 +191,18 @@ class Installed(unittest.TestCase):
         p = subprocess.run([sys.executable, "-c", "import json, sys, sdkmeta; print(sdkmeta._source_urls(json.loads(sys.argv[1])))",
                             json.dumps(tc)], capture_output=True, text=True, check=False, cwd=self.lib,
                            env={"PATH": "/usr/bin:/bin", "PYTHONPATH": self.lib, "SDK_STEP_PATH": f"{self.bin}:/usr/bin:/bin",
-                                "BB_SDK_CACHE_TTL": "0", "HOME": self.d})
+                                "AERIE_SDK_CACHE_TTL": "0", "HOME": self.d})
         self.assertEqual(p.stdout.strip(), "['https://dl.example/thing.zip']", p.stderr)
 
 
 class Seams(Installed):
     ENV = {"AERIE_NET_DEV": "/tmp/planted-net-dev", "AERIE_NETCUT_BIN": "/tmp/planted-netcut", "AERIE_SDK_RUN_DIR": "/tmp/planted-run",
-           "BB_TOOLCHAINS_JSON": "/tmp/planted-catalog.json", "BB_TOOLPACKS_FILE_URLS": "1"}
+           "AERIE_TOOLCHAINS_JSON": "/tmp/planted-catalog.json", "AERIE_TOOLPACKS_FILE_URLS": "1"}
 
     def sh(self, lib, script):
         p = subprocess.run(["bash", "-c", f'set -euo pipefail\n. "{lib}/common.sh"\n. "{lib}/sdk.sh"\n' + script],
                            capture_output=True, text=True, check=False, timeout=60,
-                           env={"PATH": "/usr/bin:/bin", "HOME": self.d, "TMPDIR": self.d, "BB_SCRIPTS": os.path.dirname(lib), **self.ENV})
+                           env={"PATH": "/usr/bin:/bin", "HOME": self.d, "TMPDIR": self.d, "AERIE_SCRIPTS": os.path.dirname(lib), **self.ENV})
         return p.returncode, p.stdout, p.stderr
 
     def test_an_install_s_copy_reads_none_of_them(self):
@@ -242,7 +242,7 @@ class Seams(Installed):
 
     def test_a_row_reaches_an_install_s_copy_as_words(self):
         """held-run.sh in an installed copy: the row on its standard input
-        is the catalog its run reads, whatever BB_TOOLCHAINS_JSON says."""
+        is the catalog its run reads, whatever AERIE_TOOLCHAINS_JSON says."""
         row = {"toolchains": [{"name": "kit", "source": {"kind": "command", "offline": True,
                                                           "fetch": [{"url": "https://127.0.0.1:1/kit.tgz", "sha256": "ab" * 32, "to": "dl/kit.tgz"}],
                                                           "steps": [["tar", "-xzf", "{dir}/dl/kit.tgz"]]}}]}

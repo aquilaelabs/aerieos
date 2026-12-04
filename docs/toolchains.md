@@ -233,7 +233,7 @@ toolchain has been installed here once.
 
 **Nothing installs, updates or removes itself, and no session can do it for
 you.** `aerie toolchains install|update|remove` refuses to run when `CLAUDECODE` or
-`BB_AGENT` is in the environment; one of them is in everything a session runs,
+`AERIE_AGENT` is in the environment; one of them is in everything a session runs,
 whichever agent it is, and
 the dashboard drops it at startup precisely so that this page is never
 mistaken for one, and tells the session to ask instead. It is a guardrail

@@ -5,8 +5,8 @@ this resolves the words and prints what the module returns.
 
 Arguments: version.py's path, the project, then the words (--code, --quad,
 --json, bump PART, init X.Y.Z, unbump, --list, --for DIR, ...).
-BB_WORKSPACE says where the projects are, DASHBOARD_STATE where the
-dashboard's files are, and BB_VERSION_TREE names a worktree when the
+AERIE_WORKSPACE says where the projects are, DASHBOARD_STATE where the
+dashboard's files are, and AERIE_VERSION_TREE names a worktree when the
 question is asked from one.
 """
 import json
@@ -26,7 +26,7 @@ write_json = dash.statefile(_here).write_json
 # in the same commit, so the module that bumps needs the module that rolls.
 changelog = dash.load("changelog", _here)
 
-version.configure(workspace=os.environ.get("BB_WORKSPACE", "/workspace"),
+version.configure(workspace=os.environ.get("AERIE_WORKSPACE", "/workspace"),
                   state=os.environ.get("DASHBOARD_STATE", "/config"),
                   write_json=write_json, changelog_mod=changelog)
 
@@ -446,10 +446,10 @@ if v["sha"]:
     lands_line("  branch            ")
 
 # What this container is running, but only where that is a comparison rather
-# than a coincidence: BB_VERSION is the image's, and the image is built from
+# than a coincidence: AERIE_VERSION is the image's, and the image is built from
 # THIS repo. Beside any other project's version it would be noise.
 own = not comp and (version.root(proj) / "config/templates/briefing.md").is_file()
-running = os.environ.get("BB_VERSION", "").strip()
+running = os.environ.get("AERIE_VERSION", "").strip()
 if own and running:
     print(f"  running here      {running}")
     if forms["semver"] and running != forms["semver"]:

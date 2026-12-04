@@ -66,7 +66,7 @@ class World:
                     f'next) if [ -n "$2" ]; then echo "$2" > {self.nextf}; else cat {self.nextf} 2>/dev/null || echo a; fi;; '
                     f'trial) echo "prev=$2 ver=$3" > {self.trialf};; good) rm -f {self.trialf};; '
                     f'hold) echo {slot} > {self.nextf}; rm -f {self.trialf};; '
-                    f'switch) [ -z "$BB_FAKE_SWITCH_FAILS" ] || exit 1; echo "$2" > {self.nextf}; echo "prev=$3 ver=$4" > {self.trialf};; '
+                    f'switch) [ -z "$AERIE_FAKE_SWITCH_FAILS" ] || exit 1; echo "$2" > {self.nextf}; echo "prev=$3 ver=$4" > {self.trialf};; '
                     f'status) echo "booted: slot {slot}"; [ -f {self.trialf} ] && echo "trial: on";; fell-back) echo no;; esac\n')
         self.state = os.path.join(self.d, "state", "config")
         os.makedirs(self.state)
@@ -84,15 +84,15 @@ class World:
         self.esp = os.path.join(self.d, "esp")
         os.makedirs(os.path.join(self.esp, "aerieos", "a"))
         self.work = os.path.join(self.d, "work")
-        self.env = {"BB_OS_RELEASE": self.release, "BB_OS_SLOT": self.tool, "BB_OS_DEV_A": self.dev["a"], "BB_OS_DEV_B": self.dev["b"],
-                    "BB_OS_ESP": self.esp, "BB_OS_WORK": self.work, "BB_OS_RELEASE_URL": "file://" + os.path.join(self.d, "rel"),
-                    "BB_OS_STATE": self.state, "BB_OS_ATTEST_URL": "file://" + os.path.join(self.d, "attestations.json"),
-                    "BB_OS_TRUSTED_ROOT": os.path.join(self.d, "trusted-root.jsonl"),
+        self.env = {"AERIE_OS_RELEASE": self.release, "AERIE_OS_SLOT": self.tool, "AERIE_OS_DEV_A": self.dev["a"], "AERIE_OS_DEV_B": self.dev["b"],
+                    "AERIE_OS_ESP": self.esp, "AERIE_OS_WORK": self.work, "AERIE_OS_RELEASE_URL": "file://" + os.path.join(self.d, "rel"),
+                    "AERIE_OS_STATE": self.state, "AERIE_OS_ATTEST_URL": "file://" + os.path.join(self.d, "attestations.json"),
+                    "AERIE_OS_TRUSTED_ROOT": os.path.join(self.d, "trusted-root.jsonl"),
                     # An install that names this test's own key as its
                     # release's signer, whatever this machine's own
                     # /opt/aerieos holds: the signed list's rules are
                     # test_release_signing.py's.
-                    "BB_RELEASE_SIGNERS": os.path.join(self.d, "release-signers")}
+                    "AERIE_RELEASE_SIGNERS": os.path.join(self.d, "release-signers")}
         with open(os.path.join(self.d, "trusted-root.jsonl"), "w") as f:
             f.write("{}\n")
         self.key = os.path.join(self.d, "release-key")
@@ -174,8 +174,8 @@ class TheAgent(unittest.TestCase):
             def hello_again(self, why):
                 self.said = why
         self.A = A
-        # A gh that answers as BB_FAKE_GH_RC says, standing in for GitHub's
-        # attestation check; BB_FAKE_NO_GH takes it away.
+        # A gh that answers as AERIE_FAKE_GH_RC says, standing in for GitHub's
+        # attestation check; AERIE_FAKE_NO_GH takes it away.
         real = self.av.shutil.which
         self.ghd = tempfile.mkdtemp()
         gh = os.path.join(self.ghd, "gh")
@@ -183,10 +183,10 @@ class TheAgent(unittest.TestCase):
             # It wants --bundle, a file holding a bundle for the ISO's digest,
             # as the real one checks the bundle against the file.
             f.write('#!/bin/sh\necho "gh $*"\nf="$3"; b="$5"\n[ "$4" = --bundle ] || exit 9\n'
-                    'grep -q "$(sha256sum "$f" | cut -d" " -f1)" "$b" || exit 8\nexit "${BB_FAKE_GH_RC:-0}"\n')
+                    'grep -q "$(sha256sum "$f" | cut -d" " -f1)" "$b" || exit 8\nexit "${AERIE_FAKE_GH_RC:-0}"\n')
         os.chmod(gh, stat.S_IRWXU)
         self.fakegh = mock.patch.object(self.av.shutil, "which", side_effect=lambda n: (
-            None if os.environ.get("BB_FAKE_NO_GH") else gh) if n == "gh" else real(n))
+            None if os.environ.get("AERIE_FAKE_NO_GH") else gh) if n == "gh" else real(n))
         self.fakegh.start()
         self.addCleanup(self.fakegh.stop)
 
@@ -198,11 +198,11 @@ class TheAgent(unittest.TestCase):
 
     def test_the_partitions_are_the_images(self):
         sh = open(os.path.join(ROOT, "image", "partitions.sh")).read()
-        for slot, key in (("a", "BB_PART_ROOT_A"), ("b", "BB_PART_ROOT_B")):
+        for slot, key in (("a", "AERIE_PART_ROOT_A"), ("b", "AERIE_PART_ROOT_B")):
             uuid = re.search(rf"^{key}=([0-9a-f-]+)", sh, re.M).group(1)
             self.assertEqual(self.av.SLOT_DEV[slot], f"/dev/disk/by-partuuid/{uuid}")
-        self.assertEqual(str(self.av.SLOT_MIB), re.search(r"^BB_SIZE_SLOT_MIB=(\d+)", sh, re.M).group(1))
-        self.assertEqual(self.av.DATA_PARTUUID, re.search(r"^BB_PART_DATA=(\S+)", sh, re.M).group(1))
+        self.assertEqual(str(self.av.SLOT_MIB), re.search(r"^AERIE_SIZE_SLOT_MIB=(\d+)", sh, re.M).group(1))
+        self.assertEqual(self.av.DATA_PARTUUID, re.search(r"^AERIE_PART_DATA=(\S+)", sh, re.M).group(1))
 
     def test_the_older_versions_menu_asks_grub_for_what_every_laid_disk_s_grub_has(self):
         """GRUB itself is the one a disk was laid with, never updated: the
@@ -312,7 +312,7 @@ class TheAgent(unittest.TestCase):
         with mock.patch.dict(os.environ, w.env):
             got = self.av.os_release()
         self.assertEqual((got["version"], got["snapshot"], got["slot"], got["next"]), ("0.9.0", "20261020T000000Z", "b", "a"))
-        with mock.patch.dict(os.environ, {"BB_OS_RELEASE": os.path.join(w.d, "none")}):
+        with mock.patch.dict(os.environ, {"AERIE_OS_RELEASE": os.path.join(w.d, "none")}):
             self.assertEqual(self.av.os_release(), {})
 
     def test_a_release_is_written_into_the_other_slot_and_named_for_the_next_boot(self):
@@ -397,7 +397,7 @@ class TheAgent(unittest.TestCase):
     def test_an_image_with_no_attestation_check_writes_nothing(self):
         w = World(slot="a")
         w.publish("0.9.1")
-        for env, said in (({"BB_FAKE_NO_GH": "1"}, "no gh here"), ({"BB_FAKE_GH_RC": "1"}, "did not verify")):
+        for env, said in (({"AERIE_FAKE_NO_GH": "1"}, "no gh here"), ({"AERIE_FAKE_GH_RC": "1"}, "did not verify")):
             with mock.patch.dict(os.environ, env):
                 state, code, text = self.run_update(w, {"release": "v0.9.1"})
             self.assertEqual((state, code), ("failed", 68), text)
@@ -441,7 +441,7 @@ class TheAgent(unittest.TestCase):
     def test_a_trial_not_set_leaves_the_next_boot_here(self):
         w = World(slot="a")
         w.publish("0.9.1")
-        with mock.patch.dict(os.environ, {"BB_FAKE_SWITCH_FAILS": "1"}):
+        with mock.patch.dict(os.environ, {"AERIE_FAKE_SWITCH_FAILS": "1"}):
             state, code, text = self.run_update(w, {"release": "v0.9.1"})
         self.assertEqual((state, code), ("failed", 73), text)
         self.assertEqual(open(w.nextf).read().strip(), "a")
@@ -534,7 +534,7 @@ class TheAgent(unittest.TestCase):
         self.assertEqual((state, code), ("failed", 64))
         state, code, text = self.run_update(w, {})
         self.assertIn("names a release", text)
-        with mock.patch.dict(os.environ, {**w.env, "BB_OS_RELEASE": os.path.join(w.d, "none")}):
+        with mock.patch.dict(os.environ, {**w.env, "AERIE_OS_RELEASE": os.path.join(w.d, "none")}):
             state, code = self.A()._apply_os_update(Job(), {"release": "v0.9.1"})
         self.assertEqual(code, 77)
 
@@ -587,7 +587,7 @@ class HostIdKept(unittest.TestCase):
             with open(hostid, "wb") as f:
                 f.write(b"\xcd\x65\x63\x3e")
             before = os.stat(hostid).st_ino
-            with mock.patch.dict(os.environ, {"BB_OS_WORK": work, "BB_HOSTID": hostid}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_WORK": work, "AERIE_HOSTID": hostid}):
                 self.av.pin_hostid()
                 self.assertNotEqual(os.stat(hostid).st_ino, before, "written, which is what copies it up")
                 with open(hostid, "rb") as f:
@@ -600,7 +600,7 @@ class HostIdKept(unittest.TestCase):
                 self.assertEqual(os.stat(hostid).st_ino, again)
 
     def test_nothing_where_there_is_no_overlay(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"BB_OS_WORK": os.path.join(d, "none"), "BB_HOSTID": os.path.join(d, "hostid")}):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"AERIE_OS_WORK": os.path.join(d, "none"), "AERIE_HOSTID": os.path.join(d, "hostid")}):
             self.av.pin_hostid()
             self.assertFalse(os.path.exists(os.path.join(d, "hostid")))
 

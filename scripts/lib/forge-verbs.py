@@ -5,7 +5,7 @@ controller, which holds the project's token and runs each verb with it
 Arguments: the project, then the words after `aerie forge`: a verb (whoami,
 measure, owed, or a group and an action: pr list, run log ...), its positional
 arguments, and its flags (--title "...", --draft, -f NAME=VALUE ...).
-The session's credential is bbapi's own header (BB_AUTH_HEADER, from api_py
+The session's credential is bbapi's own header (AERIE_AUTH_HEADER, from api_py
 in aerie).
 """
 import json

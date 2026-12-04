@@ -32,5 +32,5 @@ def scope_dir(project, *parts):
     home = os.environ.get("HOME", "")
     base = os.environ.get("XDG_CACHE_HOME") or (home and os.path.join(home, ".cache")) \
         or _own_dir(f"/tmp/bb-scope-{os.getuid()}")
-    return os.path.join(base, "builderbot", "u", os.environ.get("BB_ACCOUNT_UID") or "_none",
+    return os.path.join(base, "builderbot", "u", os.environ.get("AERIE_ACCOUNT_UID") or "_none",
                         "project", project, *parts)

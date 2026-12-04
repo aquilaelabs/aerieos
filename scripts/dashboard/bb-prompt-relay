@@ -37,6 +37,12 @@ import os
 import re
 import sys
 
+# A variable set under a prefix AerieOS had before is taken over under
+# today's as the table's reader loads (lib/product.py), before anything
+# here reads one: a session started before still has only the earlier name.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import product  # noqa: E402, F401
+
 # Long prompts are trimmed rather than dropped: the first part is what says
 # what somebody is doing, and the feed is a glance rather than a transcript.
 MAX = 800
@@ -166,7 +172,7 @@ def main():
     if sys.argv[1:2] == ["--started"]:
         project = (sys.argv[2:3] or [""])[0]
         if project and hooklib().on_node():
-            hooklib().post_hook({"kind": "started", "node": os.environ.get("BB_NODE", "")})
+            hooklib().post_hook({"kind": "started", "node": os.environ.get("AERIE_NODE", "")})
         return
     project, session = (sys.argv[1:3] + ["", ""])[:2]
     try:

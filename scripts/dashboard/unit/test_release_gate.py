@@ -672,19 +672,19 @@ esac
         # checked against it and refused by the committed one, and handed to
         # every job that packs it, the OS image's among them.
         sig = runs(reh["signature"])
-        for part in ('AERIEOS_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py\n', 'rm -f "$keys/seed"',
-                     'AERIEOS_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py --check',
+        for part in ('AERIE_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py\n', 'rm -f "$keys/seed"',
+                     'AERIE_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py --check',
                      'if python3 tools/sign-agent.py --check > /dev/null; then'):
             self.assertIn(part, sig)
         self.assertLess(sig.index('rm -f "$keys/seed"'), sig.index("--check"), "the private half is gone before anything else runs")
         for name in ("image", "bundle", "appliance"):
             self.assertEqual(needs(reh[name]), {"signature"}, name)
         for name in ("image", "bundle"):
-            self.assertIn('AERIEOS_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub"', runs(reh[name]), name)
+            self.assertIn('AERIE_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub"', runs(reh[name]), name)
         self.assertEqual(reh["appliance"]["with"], {"agent-signature": True, "rehearsal-key": True})
         osi = load("os-image.yml")
         self.assertEqual(osi["on"]["workflow_call"]["inputs"]["rehearsal-key"], {"type": "boolean", "default": False})
-        self.assertIn('if [ "$REHEARSAL" = true ]; then export AERIEOS_RELEASE_PUB=', runs(osi["jobs"]["appliance"]))
+        self.assertIn('if [ "$REHEARSAL" = true ]; then export AERIE_RELEASE_PUB=', runs(osi["jobs"]["appliance"]))
         # ...and its image trusts that key in the release key's place, so the
         # boot enrolls on the signed agent; only under both inputs, before the build.
         steps = osi["jobs"]["appliance"]["steps"]
@@ -754,7 +754,7 @@ esac
         step = next(s for s in build["steps"] if s.get("id") == "ver")
         run = step["run"]
         self.assertIn("bash scripts/aerie version --semver", run)
-        self.assertIn('BB_VERSION_TAG="$tag"', run)
+        self.assertIn('AERIE_VERSION_TAG="$tag"', run)
         self.assertNotIn("rev-list", run)
         self.assertNotIn("describe", run)
         self.assertIn('[ "$v" != "${tag#v}" ]', run)
@@ -800,7 +800,7 @@ esac
         self.assertIn("pull_request", wf["on"])
         lint, unit = wf["jobs"]["lint"], wf["jobs"]["unit"]
         step = next(s for s in lint["steps"] if "scripts/aerie lint" in str(s.get("run") or ""))
-        self.assertEqual(step["env"], {"BB_RELAYED": "1", "BB_LINT_STRICT": "1"})
+        self.assertEqual(step["env"], {"AERIE_RELAYED": "1", "AERIE_LINT_STRICT": "1"})
         # No copy of a check kept beside it: the one list is aerie lint's.
         for own in ("shellcheck -x", "hadolint Dockerfile", "ruff check", "actionlint -color", "docker compose --env-file"):
             self.assertNotIn(own, runs(lint))
@@ -816,7 +816,7 @@ esac
             text = f.read()
         need = text[text.index("    need() { # need TOOL"):]
         need = need[:need.index("\n    }\n")]
-        strict = need[need.index("BB_LINT_STRICT"):]
+        strict = need[need.index("AERIE_LINT_STRICT"):]
         self.assertIn("rc=1", strict[:strict.index("on_node")], "said as a failure before any skip is")
 
     def test_the_suites_run_for_everything_they_test_and_cannot_hold_the_runner(self):

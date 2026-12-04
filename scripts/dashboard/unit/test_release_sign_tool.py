@@ -4,7 +4,7 @@ audit of 20 Nov found `sign` wrote SHA256SUMS from the .sha256 files the
 release carries, so whoever replaced a file and its sha256 got the
 signature too. Here against a stand-in for GitHub's API on a local port,
 with real keys and ssh-keygen: `seal` (CI, the release build's key from
-AERIEOS_RELEASE_KEY, the namespace aerieos-dev) refuses a stable tag, a
+AERIE_RELEASE_KEY, the namespace aerieos-dev) refuses a stable tag, a
 release short of a file and a key no install names, and makes a signature
 the verifiers take for a dev build; `sign` (the stable key's holder,
 aerieos-release) hashes each file's bytes and stops at a sha256 file that
@@ -224,7 +224,7 @@ class Seal(Tool):
         # The line the generator writes from config/aerieos-release.pub's hex.
         with open(self.signers, "w") as f:
             f.write(f'# dev builds\naerieos-dev namespaces="aerieos-dev" {gen.ssh_key(pub)}\n')
-        self.env = {"AERIEOS_RELEASE_KEY": self.seed}
+        self.env = {"AERIE_RELEASE_KEY": self.seed}
         self.fake_gh()
         self.fake_apksigner()
 
@@ -294,14 +294,14 @@ class Seal(Tool):
     def test_a_key_no_install_names_leaves_nothing_to_attach(self):
         tag = "v0.9.1-dev.7"
         RELEASES[tag] = release("0.9.1-dev.7")
-        code, said = self.run_tool("seal", tag, "--out", self.out, env={"AERIEOS_RELEASE_KEY": "ab" * 32})
+        code, said = self.run_tool("seal", tag, "--out", self.out, env={"AERIE_RELEASE_KEY": "ab" * 32})
         self.assertEqual(code, 1)
         self.assertIn("is not one config/release-signers names for dev builds", said)
         self.assertFalse(os.path.exists(os.path.join(self.out, "SHA256SUMS.sig")))
         for bad in ("", "nothex"):
-            code, said = self.run_tool("seal", tag, "--out", self.out, env={"AERIEOS_RELEASE_KEY": bad})
+            code, said = self.run_tool("seal", tag, "--out", self.out, env={"AERIE_RELEASE_KEY": bad})
             self.assertEqual(code, 1)
-            self.assertIn("AERIEOS_RELEASE_KEY is not the release build's key", said)
+            self.assertIn("AERIE_RELEASE_KEY is not the release build's key", said)
 
     def test_a_tag_moved_since_the_build_started_is_not_sealed(self):
         tag = "v0.9.1-dev.7"
@@ -454,7 +454,7 @@ class Seal(Tool):
         # What the rehearsal does: a key of its own, the signers file
         # written for it, the files a branch built, and no release read.
         k = Ed25519PrivateKey.generate()
-        env = {"AERIEOS_RELEASE_KEY": k.private_bytes(ser.Encoding.Raw, ser.PrivateFormat.Raw, ser.NoEncryption()).hex()}
+        env = {"AERIE_RELEASE_KEY": k.private_bytes(ser.Encoding.Raw, ser.PrivateFormat.Raw, ser.NoEncryption()).hex()}
         code, line = self.run_tool("signer", env=env)
         self.assertEqual(code, 0, line)
         self.assertRegex(line, r'^aerieos-dev namespaces="aerieos-dev" ssh-ed25519 [A-Za-z0-9+/=]+\n$')

@@ -11,10 +11,10 @@ import { dirname, join } from 'node:path';
 
 const BB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'aerie');
 const bbBug = (...a) => execFileSync(BB, ['bug', ...a],
-  { env: { ...process.env, BB_BUG_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_BUG_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
 const bbRoadmapBatch = (...a) => execFileSync(BB, ['roadmap', ...a],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
 const FILE = `${DIR}/state/bugs.json`;
 const read = () => existsSync(FILE)
@@ -190,7 +190,7 @@ await section("the version it was seen in, and closed in", async () => {
   const N = `${DIR}/ws/eta`;
   execFileSync('git', ['init', '-q', N]);
   execFileSync(BB, ['bug', 'add', 'filed before any commit', '--sev', 'low'],
-    { env: { ...process.env, BB_BUG_PROJECT: 'eta', DASHBOARD_STATE: `${DIR}/state`,
+    { env: { ...process.env, AERIE_BUG_PROJECT: 'eta', DASHBOARD_STATE: `${DIR}/state`,
              WORKSPACE: `${DIR}/ws` } });
   const e = (JSON.parse(readFileSync(FILE, 'utf8')).projects.eta || [])[0];
   ok(e && !('seen_in' in e),
@@ -204,7 +204,7 @@ await section("a report is stamped with the space", async () => {
   execFileSync('git', ['init', '-q', Z], { env: genv });
   execFileSync('git', ['-C', Z, 'commit', '-q', '--allow-empty', '-m', 'one'], { env: genv });
   const bbZ = (...a) => execFileSync(BB, ['bug', ...a],
-    { env: { ...process.env, BB_BUG_PROJECT: 'zeta', DASHBOARD_STATE: `${DIR}/state`,
+    { env: { ...process.env, AERIE_BUG_PROJECT: 'zeta', DASHBOARD_STATE: `${DIR}/state`,
              WORKSPACE: `${DIR}/ws` } }).toString();
   const zread = () => JSON.parse(readFileSync(FILE, 'utf8')).projects.zeta || [];
   bbZ('add', 'stamped on arrival', '--sev', 'low');
@@ -497,7 +497,7 @@ await page.waitForFunction(() => !document.getElementById('bugList').hidden);
 // One search across the whole notebook, for a session: roadmap, bugs and the
 // memory log merged by time, tagged by source.
 const merged = execFileSync(BB, ['history', '--find', 'compose files'],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
 ok(/bugs\s+claude\s+filed/.test(merged),
    'aerie history finds a bug by its words, tagged with which log it came from');

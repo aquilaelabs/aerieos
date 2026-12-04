@@ -21,10 +21,10 @@
 # place this tool writes. Counting a new slot's tries and marking it good is
 # the health check's, on top of this.
 set -euo pipefail
-ESP="${BB_ESP:-/boot/efi}"
+ESP="${AERIE_ESP:-/boot/efi}"
 ENVF="$ESP/grub/grubenv"
-CMDLINE="${BB_CMDLINE:-/proc/cmdline}"
-RELEASE="${BB_OS_RELEASE:-/usr/lib/aerieos-os/release}"
+CMDLINE="${AERIE_CMDLINE:-/proc/cmdline}"
+RELEASE="${AERIE_OS_RELEASE:-/usr/lib/aerieos-os/release}"
 
 current() {
     local w

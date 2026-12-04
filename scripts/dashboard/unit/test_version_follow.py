@@ -33,7 +33,7 @@ class Follow(unittest.TestCase):
             s = d / ".aerie" / "after-release"
             s.write_text("#!/bin/sh\n"
                          f"[ \"${{2:-}}\" = --check ] && {{ echo \"{r} owes $1\"; exit 1; }}\n"
-                         f"echo \"{r} did $1 with $(cat \"$AERIEOS_TREE/VERSION\")\" >> \"{self.ws}/done\"\n"
+                         f"echo \"{r} did $1 with $(cat \"$AERIE_RELEASE_TREE/VERSION\")\" >> \"{self.ws}/done\"\n"
                          f"echo \"{r} did $1\"\n")
             s.chmod(0o755)
             self.git(d, "add", "-A")
@@ -45,7 +45,7 @@ class Follow(unittest.TestCase):
 
     def follow(self, *a):
         env = {**os.environ, **GIT_ENV, "WORKSPACE": str(self.ws), "DASHBOARD_STATE": str(self.state),
-               "BB_PROJECT": "alpha", "BB_VERSION_PROJECT": "alpha", "BB_RELAYED": "1"}
+               "AERIE_PROJECT": "alpha", "AERIE_VERSION_PROJECT": "alpha", "AERIE_RELAYED": "1"}
         return subprocess.run(["bash", str(AERIE), "version", "follow", *a], cwd=str(self.ws / "alpha"),
                               capture_output=True, text=True, env=env, check=False)
 
@@ -69,8 +69,8 @@ class Follow(unittest.TestCase):
         # On a node the space's repositories are the controller's to say; when
         # it gives no answer the verb says that, never ending without a word.
         env = {"PATH": os.environ["PATH"], "HOME": tempfile.mkdtemp(), **GIT_ENV, "WORKSPACE": str(self.ws),
-               "AERIE_ROLE": "node", "BB_PROJECT": "alpha", "BB_VERSION_PROJECT": "alpha",
-               "BB_CONTROLLER": "http://127.0.0.1:1", "BB_CONTROLLER_WAIT": "0"}
+               "AERIE_ROLE": "node", "AERIE_PROJECT": "alpha", "AERIE_VERSION_PROJECT": "alpha",
+               "AERIE_CONTROLLER": "http://127.0.0.1:1", "AERIE_CONTROLLER_WAIT": "0"}
         p = subprocess.run(["bash", str(AERIE), "version", "follow", "v1.0.0", "--check"], cwd=str(self.ws / "alpha"),
                            capture_output=True, text=True, env=env, check=False)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
@@ -82,7 +82,7 @@ class Follow(unittest.TestCase):
         # ends: it used to go on to the controller with no header and wait
         # out its patience (ninety seconds) for a refusal.
         env = {"PATH": os.environ["PATH"], "HOME": tempfile.mkdtemp(), **GIT_ENV, "WORKSPACE": str(self.ws),
-               "AERIE_ROLE": "node", "BB_PROJECT": "alpha", "BB_CONTROLLER": "http://127.0.0.1:1"}
+               "AERIE_ROLE": "node", "AERIE_PROJECT": "alpha", "AERIE_CONTROLLER": "http://127.0.0.1:1"}
         p = subprocess.run(["bash", str(AERIE), "settings", "--json"], cwd=str(self.ws / "alpha"),
                            capture_output=True, text=True, env=env, check=False, timeout=20)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
@@ -91,8 +91,8 @@ class Follow(unittest.TestCase):
 
     def test_the_space_lists_its_repositories_for_the_verb(self):
         p = subprocess.run(["python3", str(HERE.parent.parent / "lib" / "settings-verbs.py"), "show", str(HERE.parent), "alpha"],
-                           env={**os.environ, "DASHBOARD_STATE": str(self.state), "BB_SETTINGS_JSON": "1",
-                                "PYTHONPATH": str(HERE.parent.parent / "lib"), "BB_WORKSPACE": str(self.ws)},
+                           env={**os.environ, "DASHBOARD_STATE": str(self.state), "AERIE_SETTINGS_JSON": "1",
+                                "PYTHONPATH": str(HERE.parent.parent / "lib"), "AERIE_WORKSPACE": str(self.ws)},
                            capture_output=True, text=True, check=False)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(json.loads(p.stdout).get("space_repos"), ["alpha", "beta"])

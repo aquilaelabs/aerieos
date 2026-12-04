@@ -338,7 +338,7 @@ await section("A certificate per domain", async () => {
 
 
 // The image: the one nginx's entry names by its digest (a file of the
-// world's own here, BB_SERVICE_IMAGES_FILE), which the deployed nginx was
+// world's own here, AERIE_SERVICE_IMAGES_FILE), which the deployed nginx was
 // pinned to as it was written. Nothing asks a registry: the entry naming
 // another image is what puts a node behind, said on the tab, on its
 // Containers row and in the bell; Update pins the digest into its compose

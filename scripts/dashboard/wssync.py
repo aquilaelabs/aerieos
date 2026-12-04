@@ -142,7 +142,7 @@ WT_UNIT = re.compile(r"\.worktrees/([A-Za-z0-9][A-Za-z0-9._-]*)/(u_[0-9a-f]{8})(
 
 
 def _worktrees():
-    return Path(os.environ.get("BB_WORKTREES") or str(WORKSPACE / ".worktrees"))
+    return Path(os.environ.get("AERIE_WORKTREES") or str(WORKSPACE / ".worktrees"))
 
 
 def worktree_of(unit):
@@ -465,7 +465,7 @@ def _all_projects():
 # it in their held work request. Before, each node asked `since` for every
 # project every ten seconds and that ask was what scanned: 87 posts a
 # minute at 0.44s each with two synced nodes, most of the server's time.
-LOOK_EVERY = float(os.environ.get("BB_SYNC_LOOK_EVERY") or 10)
+LOOK_EVERY = float(os.environ.get("AERIE_SYNC_LOOK_EVERY") or 10)
 
 
 def held():

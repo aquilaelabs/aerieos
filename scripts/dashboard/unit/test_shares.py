@@ -58,7 +58,7 @@ class TheAgent(unittest.TestCase):
         os.makedirs(os.path.dirname(self.smb)); os.makedirs(os.path.dirname(self.nfs))
         open(self.smb, "w").write(SMB); open(self.nfs, "w").write(NFS)
         self.internal = os.path.join(self.d, "internal.json")
-        self.env = {"BB_SMB_FILE": self.smb, "BB_NFS_FILE": self.nfs, "BB_SMB_MAIN": os.path.join(self.d, "smb.conf"), "BB_SHARES_INTERNAL": self.internal}
+        self.env = {"AERIE_SMB_FILE": self.smb, "AERIE_NFS_FILE": self.nfs, "AERIE_SMB_MAIN": os.path.join(self.d, "smb.conf"), "AERIE_SHARES_INTERNAL": self.internal}
         sm = self.sm
         ran = self.ran = []
 
@@ -175,7 +175,7 @@ class TheAgent(unittest.TestCase):
             raise KeyError(n)
         rows = [{"user": "bbu-0a1b2c3d", "nt": "8846f7eaee8fb117ad06bdd830b7586c"}, {"user": "bbu-deadbeef", "nt": "31D6CFE0D16AE931B73C59D7E0C089C0"},
                 {"user": "root", "nt": "31D6CFE0D16AE931B73C59D7E0C089C0"}, {"user": "bbu-00000000", "nt": "junk"}]
-        with mock.patch.dict(os.environ, {"BB_SMB_USERS_FILE": users_file}), mock.patch.object(sm.shutil, "which", return_value="/usr/bin/pdbedit"), \
+        with mock.patch.dict(os.environ, {"AERIE_SMB_USERS_FILE": users_file}), mock.patch.object(sm.shutil, "which", return_value="/usr/bin/pdbedit"), \
              mock.patch.object(sm.os, "geteuid", return_value=0), mock.patch.object(sm.subprocess, "run", side_effect=run), \
              mock.patch.object(sm, "save_state"), mock.patch("pwd.getpwnam", side_effect=getpwnam), \
              mock.patch.object(self.A, "_out", create=True, return_value="bbu-0a1b2c3d:1001:\nbbu-feedface:1003:\nnobody:65534:\n"):
@@ -225,7 +225,7 @@ class TheAgent(unittest.TestCase):
         main = os.path.join(self.d, "smb.conf")
         with open(main, "w") as f:
             f.write("[global]\n   workgroup = WORKGROUP\n\n[printers]\n   path = /x\n")
-        with mock.patch.dict(os.environ, {"BB_SMB_MAP": "/m/map", "BB_SMB_FILE": "/s/file"}):
+        with mock.patch.dict(os.environ, {"AERIE_SMB_MAP": "/m/map", "AERIE_SMB_FILE": "/s/file"}):
             self.assertTrue(self.sm._samba_hooks(main))
             once = open(main).read()
             self.assertTrue(self.sm._samba_hooks(main))

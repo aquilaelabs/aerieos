@@ -33,15 +33,18 @@ import os
 # newest first. The prefix of every variable the agent reads or hands on,
 # and the ones before it: a unit file, a profile or a build script written
 # then still says an earlier one, so it is taken over at start (takeover)
-# and handed on beside today's (hand). And each variable whose name changed
+# and handed on beside today's (hand). Each variable whose name changed
 # with its prefix, because another of today's already had the plain one:
-# {its whole earlier name: today's without the prefix}.
+# {its whole earlier name: today's without the prefix}. And the whole
+# earlier names what the agent starts is handed beside today's, because a
+# script or a manifest written then reads that one.
 # >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
 SLUG = "aerieos"
 EARLIER_SLUGS = ("builderbot",)
 PREFIX = "AERIE"
-EARLIER_PREFIXES = ("BUILDERBOT",)
-RENAMED = {"BUILDERBOT_NODE": "NODE_ID", "BUILDERBOT_OS_RELEASE": "ETC_OS_RELEASE", "BUILDERBOT_PROJECT": "JOB_PROJECT", "BUILDERBOT_RUN_DIR": "SDK_RUN_DIR", "BUILDERBOT_WORKSPACE": "JOB_WORKSPACE"}
+EARLIER_PREFIXES = ("BUILDERBOT", "BB", "AERIEOS")
+RENAMED = {"AERIEOS_SLOT": "OS_SLOT", "AERIEOS_TAG": "RELEASE_TAG", "AERIEOS_TREE": "RELEASE_TREE", "BB_AERIEOS_SLOT": "OS_SLOT_TOOL", "BUILDERBOT_NODE": "NODE_ID", "BUILDERBOT_OS_RELEASE": "ETC_OS_RELEASE", "BUILDERBOT_PROJECT": "JOB_PROJECT", "BUILDERBOT_RUN_DIR": "SDK_RUN_DIR", "BUILDERBOT_WORKSPACE": "JOB_WORKSPACE"}
+HANDED = ("BUILDERBOT_ROLE", "BUILDERBOT_NODE", "BUILDERBOT_JOB", "BUILDERBOT_WORKSPACE", "BUILDERBOT_PROJECT", "BUILDERBOT_CACHE", "BB_TOKEN", "BB_PROJECT", "BB_CONTROLLER", "BB_CONTROLLER_PIN", "BB_NODE", "BB_ACCOUNT_UID", "BB_ACCOUNT_NAME", "BB_TREE", "BB_AGENT", "BB_SLOT", "BB_LIB", "BB_BUILD_REV", "BB_BUILD_AT", "BB_BUILD_VERSION", "BB_BUILD_TAG", "BB_DEV_DATA", "BB_DEV_DATA_DIR")
 # <<< the end of the product's words
 
 # The name a machine set up before has for each thing, and today's.
@@ -52,10 +55,24 @@ OLD_CMD, NEW_CMD = f"/usr/local/sbin/{OLD_UNIT}", f"/usr/local/sbin/{NEW_UNIT}"
 OLD_SANDBOX, NEW_SANDBOX = "/usr/local/sbin/bb-sandbox", "/usr/local/sbin/aerie-sandbox"
 
 
+def today(old):
+    """Today's whole name of the variable that was `old`, or "" where `old`
+    is not under an earlier prefix."""
+    for p in EARLIER_PREFIXES:
+        if old.startswith(p + "_"):
+            return f"{PREFIX}_{RENAMED.get(old, old[len(p) + 1:])}"
+    return ""
+
+
 def _earlier(name):
-    """Every earlier whole name of the variable that is `name` today."""
-    was = [old for old, new in RENAMED.items() if new == name]
-    return was or [f"{p}_{name}" for p in EARLIER_PREFIXES if f"{p}_{name}" not in RENAMED]
+    """Every earlier whole name the variable that is `name` today may be set under."""
+    return [old for old, new in RENAMED.items() if new == name] + \
+        [f"{p}_{name}" for p in EARLIER_PREFIXES if f"{p}_{name}" not in RENAMED]
+
+
+def _handed(name):
+    """The earlier whole names `name` is handed on under."""
+    return [old for old in HANDED if today(old) == f"{PREFIX}_{name}"]
 
 
 def takeover(environ=None):
@@ -63,18 +80,40 @@ def takeover(environ=None):
     well, where today's is not: a unit file or a profile written before
     still names the earlier one, and everything here reads today's."""
     e = os.environ if environ is None else environ
-    for p in EARLIER_PREFIXES:
-        head = p + "_"
-        for k in [k for k in e if k.startswith(head)]:
-            e.setdefault(f"{PREFIX}_{RENAMED.get(k, k[len(head):])}", e[k])
+    for k in list(e):
+        new = today(k)
+        if new:
+            e.setdefault(new, e[k])
+
+
+def unset(environ, *names):
+    """Each of `names` (without its prefix) out of `environ` under every
+    name it has had: taken out under today's alone, a takeover in what the
+    agent starts would bring it back from an earlier one."""
+    for name in names:
+        for k in (f"{PREFIX}_{name}", *_earlier(name)):
+            environ.pop(k, None)
+    return environ
+
+
+def mirror(environ):
+    """Every variable `environ` holds under today's name that is handed on
+    under an earlier one, set under that as well, where it is not: the last
+    thing done to what a session or a job is started with."""
+    for old in HANDED:
+        new = today(old)
+        if new in environ:
+            environ.setdefault(old, environ[new])
+    return environ
 
 
 def hand(env, name, value, unless_set=False):
     """`name` (without its prefix) set in `env` for what the agent starts: a
-    session, a job, a build script. Under today's prefix and under each
-    earlier name it had, which a script written before still reads.
-    `unless_set` leaves a value that is there already."""
-    for k in (f"{PREFIX}_{name}", *_earlier(name)):
+    session, a job, a build script. Under today's prefix and under the
+    earlier name it is handed on by (the table's list), which a script
+    written before still reads. `unless_set` leaves a value that is there
+    already."""
+    for k in (f"{PREFIX}_{name}", *_handed(name)):
         if not (unless_set and k in env):
             env[k] = value
     return env

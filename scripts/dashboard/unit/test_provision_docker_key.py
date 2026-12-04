@@ -167,7 +167,7 @@ class Installed(unittest.TestCase):
         with open(script, "w", encoding="utf-8") as f:
             f.write("#!/usr/bin/env bash\nset -euo pipefail\n" + pre + docker_functions() + text + "\ndocker_install\necho installed\n")
         p = subprocess.run([shutil.which("bash"), script], capture_output=True, text=True, timeout=60, check=False,
-                           env={"PATH": self.bin, "HOME": self.dir, "BB_OS_RELEASE": os.path.join(self.dir, "no-image")})
+                           env={"PATH": self.bin, "HOME": self.dir, "AERIE_OS_RELEASE": os.path.join(self.dir, "no-image")})
         ran = []
         if os.path.exists(self.log):
             with open(self.log, encoding="utf-8") as f:

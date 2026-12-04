@@ -7,10 +7,10 @@
 // reports a store that is really there. This does, against a controller and a
 // node named in the environment:
 //
-//   BB_LAB_CONTROLLER  the dashboard to ask, e.g. http://controller.lan:7680
-//   BB_LAB_TOKEN       basic-auth credentials for an administrator there,
+//   AERIE_LAB_CONTROLLER  the dashboard to ask, e.g. http://controller.lan:7680
+//   AERIE_LAB_TOKEN       basic-auth credentials for an administrator there,
 //                      "user:password" (the lab's own, never production's)
-//   BB_LAB_NODE        the node to run on, by name or id. A job runs there,
+//   AERIE_LAB_NODE        the node to run on, by name or id. A job runs there,
 //                      so name one you are willing to have that happen to.
 //
 // Skipped in one line without them, like every lab suite: absent is not a
@@ -21,11 +21,11 @@
 // the store. Nothing here installs, removes or starts anything.
 import { ok, done, record } from './lib.mjs';
 
-const CTL = (process.env.BB_LAB_CONTROLLER || '').replace(/\/$/, '');
-const CRED = process.env.BB_LAB_TOKEN || '';
-const WANT = process.env.BB_LAB_NODE || '';
+const CTL = (process.env.AERIE_LAB_CONTROLLER || '').replace(/\/$/, '');
+const CRED = process.env.AERIE_LAB_TOKEN || '';
+const WANT = process.env.AERIE_LAB_NODE || '';
 if (!CTL || !CRED || !WANT){
-  console.log('SKIP  lab-node: BB_LAB_CONTROLLER, BB_LAB_TOKEN and BB_LAB_NODE are not all set');
+  console.log('SKIP  lab-node: AERIE_LAB_CONTROLLER, AERIE_LAB_TOKEN and AERIE_LAB_NODE are not all set');
   process.exit(0);
 }
 
@@ -54,7 +54,7 @@ const wait = async (fn, ms = 120000, every = 3000) => {
 const list = await api('/api/v1/nodes');
 const node = (list.nodes || []).find(n => n.id === WANT || n.name === WANT);
 ok(node && node.kind === 'agent',
-   `the node named in BB_LAB_NODE is enrolled and runs an agent (${
+   `the node named in AERIE_LAB_NODE is enrolled and runs an agent (${
      node ? `${node.name}: ${node.kind}` : `no node called ${WANT}`})`);
 if (!node){ await done(null); process.exit(0); }
 

@@ -13,7 +13,7 @@ const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJ0ZXN0a2V5Zm9ydGhldm1tYW5hZ2V
 
 const browser = await launch();
 // Pictures of the page for a look by eye, where a folder is named for them.
-const shot = async (p, name) => { if (process.env.BB_SHOT_DIR) await p.screenshot({ path: `${process.env.BB_SHOT_DIR}/${name}-${process.env.DASHBOARD_TEST_ENGINE || 'chromium'}.png` }); };
+const shot = async (p, name) => { if (process.env.AERIE_SHOT_DIR) await p.screenshot({ path: `${process.env.AERIE_SHOT_DIR}/${name}-${process.env.DASHBOARD_TEST_ENGINE || 'chromium'}.png` }); };
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
 await page.goto(URL);
 await ready(page);
@@ -214,7 +214,7 @@ ok(/asked to shut down .* still running/.test(ignored) && /Force stop/.test(igno
    `a Stop the VM's system ignored is said on its row, with Force stop named (${(ignored.match(/asked to shut down[^.]*/) || [''])[0]})`);
 
 await shot(page, 'vms-page');
-if (process.env.BB_SHOT_DIR){
+if (process.env.AERIE_SHOT_DIR){
   await page.setViewportSize({ width: 393, height: 852 });
   await page.waitForTimeout(600);
   await shot(page, 'vms-page-393');
@@ -249,7 +249,7 @@ const nvShape = await page.evaluate(() => {
   return { said, seg, list, cards: !v.querySelector('#nvList .tbl') && !!v.querySelector('#nvList [data-vm-key="alpha/db"]'), kept: vmView };
 });
 await shot(page, 'notebook-vms');
-if (process.env.BB_SHOT_DIR){
+if (process.env.AERIE_SHOT_DIR){
   await page.evaluate(() => openNotebook('alpha', 'docker'));
   await page.waitForTimeout(1500);
   await shot(page, 'notebook-docker');

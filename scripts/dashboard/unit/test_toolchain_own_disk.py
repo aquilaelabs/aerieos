@@ -205,7 +205,7 @@ class Leftovers(unittest.TestCase):
         self.assertIn(f"sleep (pid {p.pid})", self.said[0])
 
     def test_a_sessions_process_is_never_ended(self):
-        p = self.running(BB_PROJECT="Sample-TaskBoard")
+        p = self.running(AERIE_PROJECT="Sample-TaskBoard")
         users = tc.tc_users(self.d)
         with mock.patch("os.geteuid", lambda: 0):
             left = tc.tc_end_leftovers(self.d, users, self.said.append)

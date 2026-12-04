@@ -18,7 +18,7 @@ WHO = (UID, GID)
 
 
 def helper(store, *argv, run_dir):
-    env = dict(os.environ, BB_DEPLOY_KEY_STORE=store, BB_RUN_DIR=run_dir)
+    env = dict(os.environ, AERIE_DEPLOY_KEY_STORE=store, AERIE_RUN_DIR=run_dir)
     return subprocess.run(["bash", HELPER, *argv], capture_output=True, text=True, check=False, env=env)
 
 

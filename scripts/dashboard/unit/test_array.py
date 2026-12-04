@@ -39,9 +39,9 @@ class TheAgent(unittest.TestCase):
         self.agent = agentpkg.load("aerieos_agent_array")
         self.am = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".array"]
         self.d = tempfile.mkdtemp()
-        self.env = {"BB_ARRAY_RECORD": os.path.join(self.d, "array.json"), "BB_ARRAY_STATE": os.path.join(self.d, "state.json"),
-                    "BB_ARRAY_FSTAB": os.path.join(self.d, "fstab"), "BB_SNAPRAID_CONF": os.path.join(self.d, "snapraid.conf")}
-        open(self.env["BB_ARRAY_FSTAB"], "w").write("UUID=root / ext4 defaults 0 1\n")
+        self.env = {"AERIE_ARRAY_RECORD": os.path.join(self.d, "array.json"), "AERIE_ARRAY_STATE": os.path.join(self.d, "state.json"),
+                    "AERIE_ARRAY_FSTAB": os.path.join(self.d, "fstab"), "AERIE_SNAPRAID_CONF": os.path.join(self.d, "snapraid.conf")}
+        open(self.env["AERIE_ARRAY_FSTAB"], "w").write("UUID=root / ext4 defaults 0 1\n")
         am = self.am
         ran = self.ran = []
 
@@ -66,7 +66,7 @@ class TheAgent(unittest.TestCase):
         cmd = os.path.join(self.d, "cmdline")
         with open(cmd, "w") as f:
             f.write("BOOT_IMAGE=/vmlinuz aerieslot=a aerietoram=1\n")
-        with mock.patch.dict(os.environ, {"BB_CMDLINE": cmd}):
+        with mock.patch.dict(os.environ, {"AERIE_CMDLINE": cmd}):
             stick = self.am.render_snapraid(REC)
         self.assertNotIn(f"content {self.am.CONTENT}", stick)
         self.assertIn("content /mnt/disks/d1/.aerie-snapraid/.snapraid.content\n", stick)
@@ -87,7 +87,7 @@ class TheAgent(unittest.TestCase):
         with mock.patch.dict(os.environ, self.env):
             self.am.write_fstab(REC)
             self.am.write_fstab(REC)
-            text = open(self.env["BB_ARRAY_FSTAB"]).read()
+            text = open(self.env["AERIE_ARRAY_FSTAB"]).read()
         self.assertEqual(text.count("# builderbot-array"), 4, "written whole each time, the rest of fstab kept")
         self.assertTrue(text.startswith("UUID=root / ext4 defaults 0 1\n"))
 
@@ -108,8 +108,8 @@ class TheAgent(unittest.TestCase):
         with mock.patch.dict(os.environ, self.env):
             if rec is not None:
                 self.am.write_record(rec)
-            elif os.path.exists(self.env["BB_ARRAY_RECORD"]):
-                os.unlink(self.env["BB_ARRAY_RECORD"])
+            elif os.path.exists(self.env["AERIE_ARRAY_RECORD"]):
+                os.unlink(self.env["AERIE_ARRAY_RECORD"])
             with mock.patch.object(self.am, "disks_now", return_value=DISKS), mock.patch.object(self.am.shutil, "which", side_effect=lambda t: f"/usr/bin/{t}"), \
                  mock.patch.object(self.am.os, "geteuid", return_value=0), mock.patch.object(self.am, "by_id", side_effect=lambda n: f"ata-{n}"), \
                  mock.patch.object(self.am, "_out", return_value="uuid-x\n"), mock.patch.object(self.am.os.path, "ismount", return_value=False), \
@@ -131,8 +131,8 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(self.ran[-1], ["/usr/bin/snapraid", "sync"])
         self.assertEqual([(d["slot"], d["id"], d["uuid"]) for d in rec["data"]], [(1, "ata-sda", "uuid-x"), (2, "ata-sdb", "uuid-x")])
         self.assertEqual(rec["policy"], "mfs")
-        self.assertIn("data d2 /mnt/disks/d2/", open(self.env["BB_SNAPRAID_CONF"]).read())
-        self.assertIn("fuse.mergerfs", open(self.env["BB_ARRAY_FSTAB"]).read())
+        self.assertIn("data d2 /mnt/disks/d2/", open(self.env["AERIE_SNAPRAID_CONF"]).read())
+        self.assertIn("fuse.mergerfs", open(self.env["AERIE_ARRAY_FSTAB"]).read())
 
     def test_a_create_that_stops_partway_says_which_disks_it_wrote(self):
         # No record holds them, so the job names them.
@@ -216,12 +216,12 @@ class TheAgent(unittest.TestCase):
             self.assertIn("stopped with the agent; Sync now resumes it", now.get("status", ""))
         content = os.path.join(self.d, "snapraid.content")
         open(content, "w").close()
-        with mock.patch.dict(os.environ, {"BB_SNAPRAID_CONTENT": content}):
+        with mock.patch.dict(os.environ, {"AERIE_SNAPRAID_CONTENT": content}):
             state, code, text, _ = self.run_job({"array": "destroy", "confirm": "array"}, REC)
         self.assertEqual(state, "succeeded", text)
         self.assertFalse(os.path.exists(content), "B704: the next array's sync would read it as this one's")
-        self.assertFalse(os.path.exists(self.env["BB_ARRAY_RECORD"]))
-        self.assertNotIn("builderbot-array", open(self.env["BB_ARRAY_FSTAB"]).read())
+        self.assertFalse(os.path.exists(self.env["AERIE_ARRAY_RECORD"]))
+        self.assertNotIn("builderbot-array", open(self.env["AERIE_ARRAY_FSTAB"]).read())
 
 
     def test_a_parity_check_reads_everything_and_corrects_only_when_asked(self):
@@ -282,10 +282,10 @@ class Takeover(unittest.TestCase):
         self.am = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".array"]
         self.ad = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".adopt"]
         self.d = tempfile.mkdtemp()
-        self.env = {"BB_ARRAY_RECORD": os.path.join(self.d, "array.json"), "BB_ARRAY_STATE": os.path.join(self.d, "state.json"),
-                    "BB_ARRAY_FSTAB": os.path.join(self.d, "fstab"), "BB_SNAPRAID_CONF": os.path.join(self.d, "snapraid.conf"),
-                    "BB_ADOPT_RECORD": os.path.join(self.d, "adopted.json"), "BB_ADOPT_FSTAB": os.path.join(self.d, "fstab")}
-        with open(self.env["BB_ARRAY_FSTAB"], "w") as f:
+        self.env = {"AERIE_ARRAY_RECORD": os.path.join(self.d, "array.json"), "AERIE_ARRAY_STATE": os.path.join(self.d, "state.json"),
+                    "AERIE_ARRAY_FSTAB": os.path.join(self.d, "fstab"), "AERIE_SNAPRAID_CONF": os.path.join(self.d, "snapraid.conf"),
+                    "AERIE_ADOPT_RECORD": os.path.join(self.d, "adopted.json"), "AERIE_ADOPT_FSTAB": os.path.join(self.d, "fstab")}
+        with open(self.env["AERIE_ARRAY_FSTAB"], "w") as f:
             f.write("UUID=root / ext4 defaults 0 1\n")
         self.plan = {"mounts": [{"what": "UUID=aaaa", "where": "/mnt/disk1", "fs": "xfs", "ro": True, "dev": "sdb1"},
                                 {"what": "UUID=bbbb", "where": "/mnt/disk2", "fs": "btrfs", "ro": True, "dev": "sdc1"},
@@ -347,7 +347,7 @@ class Takeover(unittest.TestCase):
         self.assertEqual(state, "succeeded", text)
         made = [a for a in self.ran if a[0].startswith(("mkfs", "wipefs", "sgdisk", "parted", "fdisk", "sfdisk"))]
         self.assertEqual(made, [["mkfs.xfs", "-L", "aerie-p1", "/dev/sdd1"]], "the parity partition alone, never a data disk, never a partition table")
-        self.assertIn(["mount", "-T", self.env["BB_ADOPT_FSTAB"], "/mnt/disk1"], self.ran)
+        self.assertIn(["mount", "-T", self.env["AERIE_ADOPT_FSTAB"], "/mnt/disk1"], self.ran)
         # The first sync is the background's: the job
         # ends once the parity disk is mounted, the sync's progress is the
         # array's state, and its end stamps last_sync.
@@ -363,7 +363,7 @@ class Takeover(unittest.TestCase):
         self.assertEqual(rec["moves"], [{"share": "TV Shows", "land": "cache", "from": "cache", "to": "array"}], "a pool not in front of the disks is left out")
         self.assertIn("TV Shows: new files land on cache; the mover takes them from cache to the array", text)
         # Each share lands where its folder is from now on, at every boot.
-        with open(self.env["BB_ADOPT_FSTAB"]) as f:
+        with open(self.env["AERIE_ADOPT_FSTAB"]) as f:
             user = next(ln for ln in f if " /mnt/user fuse.mergerfs" in ln)
         self.assertIn("category.create=epff", user)
         self.assertTrue(arec["taken"] and arec["writable"])
@@ -414,7 +414,7 @@ class Takeover(unittest.TestCase):
         self.ran.clear()
         self.adopt()
         with mock.patch.dict(os.environ, self.env):
-            os.unlink(self.env["BB_ARRAY_RECORD"])
+            os.unlink(self.env["AERIE_ARRAY_RECORD"])
         state, code, text, rec, arec = self.take({"array": "takeover", "confirm": "parity"})
         self.assertEqual(state, "failed", text)
         self.assertIn("parity disk is not on this machine", text)
@@ -448,7 +448,7 @@ class Takeover(unittest.TestCase):
         self.ran.clear()
         self.adopt()
         with mock.patch.dict(os.environ, self.env):
-            os.unlink(self.env["BB_ARRAY_RECORD"])
+            os.unlink(self.env["AERIE_ARRAY_RECORD"])
         state, code, text, rec, arec = self.take({"array": "takeover", "confirm": "parity"})
         self.assertEqual(state, "failed", "an xfs this did not label is never taken")
         self.assertIn("holds xfs", text)

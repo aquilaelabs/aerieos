@@ -6,8 +6,8 @@ with the jobs and the working Claude sessions there; the load right now is
 read here as well, from /proc/loadavg, which a session's view shares with
 the whole machine, because a heartbeat is up to 25 s old.
 
-Arguments: the verb (busy or wait-quiet), then its options. BB_PROJECT and
-BB_BUSY_NODE come from bb. The auth header is bbapi's own (BB_AUTH_HEADER,
+Arguments: the verb (busy or wait-quiet), then its options. AERIE_PROJECT and
+AERIE_BUSY_NODE come from bb. The auth header is bbapi's own (AERIE_AUTH_HEADER,
 from aerie)."""
 import json
 import os
@@ -18,8 +18,8 @@ import urllib.parse
 import bbapi
 from say import SAY, need
 
-project = os.environ.get("BB_PROJECT", "")
-node = os.environ.get("BB_BUSY_NODE", "")
+project = os.environ.get("AERIE_PROJECT", "")
+node = os.environ.get("AERIE_BUSY_NODE", "")
 RANK = {"quiet": 0, "busy": 1, "saturated": 2, "unknown": 3}
 
 

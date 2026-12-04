@@ -325,17 +325,17 @@ the press: the row names the port and what already has it, read off the
 container list the page already has, and the answer is the per-instance env
 file, which is where a compose written with `${PORT}` takes its ports from. A
 compose that hard-codes them has no answer but a sentence. A compose that
-references `${BB_DEV_DATA}/...` gets its volumes on the cache drive by
+references `${AERIE_DEV_DATA}/...` gets its volumes on the cache drive by
 convention, in a per-instance directory the VM makes itself, so that share is
 mounted over there and needs no mount here at all. By the same convention a
-build sees `BB_BUILD_REV`, `BB_BUILD_AT` and `BB_BUILD_VERSION`: the commit
+build sees `AERIE_BUILD_REV`, `AERIE_BUILD_AT` and `AERIE_BUILD_VERSION`: the commit
 it is from, when, and the space's version, for a compose whose build args
 want a stamp (AerieOS's own passes them to its Dockerfile). An image tag
-takes `BB_BUILD_TAG`, the same version with no `+`, which a tag cannot carry.
-`BB_DOCKER_GID` is the docker group's id on the instance's node, for a
+takes `AERIE_BUILD_TAG`, the same version with no `+`, which a tag cannot carry.
+`AERIE_DOCKER_GID` is the docker group's id on the instance's node, for a
 service that reaches the daemon's socket as a member of that group.
 Every step of a rebuild (the pull, the stop, the start) reads the compose
-file with the same variables, so an image named by `${BB_BUILD_REV}` is the
+file with the same variables, so an image named by `${AERIE_BUILD_REV}` is the
 one pulled and started. AerieOS itself gets the
 row too, as a second container on another machine, never the one you are
 using; expect
@@ -351,7 +351,7 @@ directory and mounting that, so on a host whose root filesystem is RAM, the
 result is an app that starts with no data and loses it again at reboot. It
 reads as a bug in the app. The node's path mapping states it once: the
 same one you made when you mounted the volumes, and AerieOS both hands
-over host paths (that is what `BB_DEV_DATA` carries) and names any of a
+over host paths (that is what `AERIE_DEV_DATA` carries) and names any of a
 compose file's *own* paths the host will not find, on the row, before you
 press Up. Absolute host paths, which is what a working compose here already
 writes, are unaffected. Build contexts are unaffected too: the classic builder

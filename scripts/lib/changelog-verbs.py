@@ -3,8 +3,8 @@ as dashboard/changelog.py reads it, the same module the notebook's
 Changelog view and a version bump use.
 
 Arguments: version.py's path, the project, then the words (--for DIR and
-the verb). BB_WORKSPACE says where the projects are, DASHBOARD_STATE
-where the dashboard's files are, and BB_VERSION_TREE names a worktree
+the verb). AERIE_WORKSPACE says where the projects are, DASHBOARD_STATE
+where the dashboard's files are, and AERIE_VERSION_TREE names a worktree
 when the question is asked from one.
 """
 import os
@@ -23,7 +23,7 @@ bugs = dash.load("bugs", _here)
 # What a record stores for a change a session made (agents.py SESSION_WORD).
 SESSION = bugs.agents.SESSION_WORD
 bugs.configure(write_json=statefile.write_json, state=_state)
-version.configure(workspace=os.environ.get("BB_WORKSPACE", "/workspace"),
+version.configure(workspace=os.environ.get("AERIE_WORKSPACE", "/workspace"),
                   state=_state, write_json=lambda *a: None, bugs_mod=bugs, changelog_mod=changelog)
 # The repository's Releases setting: owed lines refuse or warn.
 try:

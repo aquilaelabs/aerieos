@@ -52,13 +52,13 @@ at all: `aerie tests ingest` parses a run's own output, because a self-reported
 estimate is a guess that ages and reads exactly like a measurement.
 
 ```bash
-BB_TEST_TIMING=1 aerie dashboard test 2>&1 | tee /tmp/run.log
+AERIE_TEST_TIMING=1 aerie dashboard test 2>&1 | tee /tmp/run.log
 aerie tests ingest /tmp/run.log
 ```
 
 How many workers a test run may use on a node is the node's to say: **Test
 workers** in the Sessions section of its page under Nodes, 0 for the
-machine's cores, handed to every test job there as `BB_TEST_WORKERS` for
+machine's cores, handed to every test job there as `AERIE_TEST_WORKERS` for
 the space's own test command to read (`pytest -n`, `--test-concurrency`,
 `--max-workers`) and read by this harness as the most suites it runs at once
 (roadmap R81), which is never more than half the machine's cores: a suite
@@ -67,7 +67,7 @@ a whole run at eight workers took 9 minutes with nothing failed, at ten 14
 with three suites run again, at sixteen 40 with ten. Nor is it more than
 the run's memory holds at about 1.5 GB a suite: what the machine has free,
 or less where the run is held to a share of it, as a node's CI runner is
-(`BB_TEST_SUITES_AT_ONCE=N` is the harness's own number for a run that wants
+(`AERIE_TEST_SUITES_AT_ONCE=N` is the harness's own number for a run that wants
 another). Under that ceiling its workers take suites from one queue,
 longest first, each taking the next only while the run has room (1.5 GB
 of the memory it may take free and a load under one and a half times the

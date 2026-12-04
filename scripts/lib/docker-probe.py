@@ -104,7 +104,7 @@ def mapping_faults(m):
 
 
 def main(argv):
-    path = argv[0] if argv else os.environ.get("BB_DEVAPP", "")
+    path = argv[0] if argv else os.environ.get("AERIE_DEVAPP", "")
     if not path or not os.path.isfile(path):
         print("skip docker daemon: devapp.py was not found beside this")
         return 0

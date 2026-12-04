@@ -30,7 +30,7 @@ class Sealed(unittest.TestCase):
         signing.load_master(str(self.key))
 
     def ask(self, host, protocol="https"):
-        env = {**os.environ, "BB_SIGNING_SECRET_FILE": str(self.key)}
+        env = {**os.environ, "AERIE_SIGNING_SECRET_FILE": str(self.key)}
         r = subprocess.run([gitcreds.HELPER, str(gitcreds.path("web")), "get"], input=f"protocol={protocol}\nhost={host}\n\n",
                            capture_output=True, text=True, env=env, timeout=30)
         return r.stdout

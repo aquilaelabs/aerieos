@@ -43,7 +43,7 @@ EVERY = 24 * 3600
 # showing the old verdict for up to a day, since nothing was due again
 # (3 Oct). Moved whenever what a look finds changes meaning.
 FORMAT = 3
-DELAY = int(os.environ.get("BB_CIWATCH_DELAY", "600"))
+DELAY = int(os.environ.get("AERIE_CIWATCH_DELAY", "600"))
 RELEASE_TTL = 24 * 3600
 PINNED = {"ubuntu": "ubuntu-24.04", "windows": "windows-2025", "macos": "macos-15"}
 _lock = threading.Lock()

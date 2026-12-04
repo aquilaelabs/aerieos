@@ -1300,8 +1300,8 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.ctl = Controller(url, self.state.get("token") or "", pin)
         log(words)
         for kind in (getattr(self, "term_kinds", None) or {}).values():
-            if isinstance(kind.get("env"), dict) and "BB_CONTROLLER" in kind["env"]:
-                kind["env"].update({"BB_CONTROLLER": self.ctl.url, "BB_CONTROLLER_PIN": pin})
+            if isinstance(kind.get("env"), dict) and "AERIE_CONTROLLER" in kind["env"]:
+                kind["env"].update({"AERIE_CONTROLLER": self.ctl.url, "AERIE_CONTROLLER_PIN": pin})
         # Each never fatal: a file that could not be rewritten now is
         # rewritten at the next hello or the next start.
         for step in (self.tty_env_write, self.refresh_session_tool, self.write_session_profile):

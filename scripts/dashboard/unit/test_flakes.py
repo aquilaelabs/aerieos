@@ -164,13 +164,13 @@ class Wired(unittest.TestCase):
 
     def test_the_gate_fails_on_one_and_the_tags_gate_does_not_read_them(self):
         pre = self.read("scripts", "lib", "preflight.sh")
-        at = pre.index('flk="$(python3 "$BB_LIB/flakes.py" of-log "$rl"')
+        at = pre.index('flk="$(python3 "$AERIE_LIB/flakes.py" of-log "$rl"')
         gate = pre[at:pre.index("    local c\n", at)]
         self.assertIn("rc=1", gate)
         self.assertIn("flaky in this gate", gate)
         for wf in ("dashboard.yml", "build-image.yml", "lint.yml"):
             self.assertNotIn("flakes.py", self.read(".github", "workflows", wf), wf)
-        self.assertIn('python3 "$BB_LIB/flakes.py" list --file "${BB_REPO:-$PWD}/.bb-map/flakes.tsv"', self.read("scripts", "aerie"))
+        self.assertIn('python3 "$AERIE_LIB/flakes.py" list --file "${AERIE_REPO:-$PWD}/.bb-map/flakes.tsv"', self.read("scripts", "aerie"))
 
     def test_a_harness_change_fails_only_on_a_flake_the_change_itself_touches(self):
         # When every suite runs only because lib.mjs

@@ -3,10 +3,10 @@ compose file and a reason, which an administrator reads on the
 bell and allows or denies; Allow hands the file to the Containers page's own New
 container path and starts the build.
 
-The first argument is the verb (status or new). For new, BB_PHONE_WHY is the
-reason, BB_PHONE_PROJECT the project asking, BB_C_NAME the container's name,
-BB_C_COMPOSE and BB_C_ENV the files to send, BB_C_NODE the node and BB_C_FOR
-the project it is for. The auth header is bbapi's own (BB_AUTH_HEADER, from
+The first argument is the verb (status or new). For new, AERIE_PHONE_WHY is the
+reason, AERIE_PHONE_PROJECT the project asking, AERIE_C_NAME the container's name,
+AERIE_C_COMPOSE and AERIE_C_ENV the files to send, AERIE_C_NODE the node and AERIE_C_FOR
+the project it is for. The auth header is bbapi's own (AERIE_AUTH_HEADER, from
 api_py in aerie).
 """
 import os
@@ -29,12 +29,12 @@ def status():
 
 def new():
     post = lambda body: bbapi.call("/api/phone", body)  # noqa: E731
-    compose = open(os.environ["BB_C_COMPOSE"], encoding="utf-8", errors="replace").read()
-    env = open(os.environ["BB_C_ENV"], encoding="utf-8", errors="replace").read() if os.environ.get("BB_C_ENV") else ""
-    r = post({"action": "ask", "kind": "container", "why": os.environ["BB_PHONE_WHY"],
-              "name": os.environ["BB_C_NAME"], "compose": compose, "env": env,
-              "node": os.environ.get("BB_C_NODE", ""), "for": os.environ.get("BB_C_FOR", ""),
-              "project": os.environ.get("BB_PHONE_PROJECT", "")})
+    compose = open(os.environ["AERIE_C_COMPOSE"], encoding="utf-8", errors="replace").read()
+    env = open(os.environ["AERIE_C_ENV"], encoding="utf-8", errors="replace").read() if os.environ.get("AERIE_C_ENV") else ""
+    r = post({"action": "ask", "kind": "container", "why": os.environ["AERIE_PHONE_WHY"],
+              "name": os.environ["AERIE_C_NAME"], "compose": compose, "env": env,
+              "node": os.environ.get("AERIE_C_NODE", ""), "for": os.environ.get("AERIE_C_FOR", ""),
+              "project": os.environ.get("AERIE_PHONE_PROJECT", "")})
     need(r)
     if not r.get("id"):
         # Done at once: the setting is auto and it is this project's own.

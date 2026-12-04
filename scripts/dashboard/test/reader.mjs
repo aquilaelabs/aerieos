@@ -153,8 +153,8 @@ await section("Tests, Wiki, Design, Artifacts and Pending", async () => {
   writeFileSync(`${DIR}/ws/alpha/.bb-test-run.log`,
     '[dashboard-test] == shape.mjs ==\nPASS  [+0.1s] a row a reader opens\n1 passed, 0 failed in 0.1s\n');
   execFileSync(join(HERE, '..', 'aerie'), ['tests', 'ingest', '.bb-test-run.log'],
-    { cwd: `${DIR}/ws/alpha`, env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
-      DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha' } });
+    { cwd: `${DIR}/ws/alpha`, env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '',
+      DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: 'alpha' } });
   mkdirSync(`${DIR}/ws/alpha/dist`, { recursive: true });
   writeFileSync(`${DIR}/ws/alpha/dist/rd-app-0.1.0.apk`, 'not really an apk');
   const wk = await api('/api/wiki', { project: 'alpha', action: 'save', name: 'Home', text: 'a page a reader reads', base: '' });

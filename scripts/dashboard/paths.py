@@ -72,10 +72,10 @@ def of(name):
 
 
 def pinned(name):
-    """Why `name` cannot be set here, or "": the logs follow BB_LOG_DIR or a
+    """Why `name` cannot be set here, or "": the logs follow AERIE_LOG_DIR or a
     /logs mount when the container is given one, which wins over this."""
-    if name == "logs" and (os.environ.get("BB_LOG_DIR") or Path("/logs").is_dir()):
-        return "set by the container (BB_LOG_DIR or a /logs mount), which wins over this"
+    if name == "logs" and (os.environ.get("AERIE_LOG_DIR") or Path("/logs").is_dir()):
+        return "set by the container (AERIE_LOG_DIR or a /logs mount), which wins over this"
     return ""
 
 

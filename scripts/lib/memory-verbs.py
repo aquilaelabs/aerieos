@@ -6,8 +6,8 @@ repository moved to another project keeps what was learned about it and a
 session of any agent sees them. `list` prints the index; `show NAME`
 one memory whole; `add NAME --type T --about "..." BODY` writes one and its
 index line; `remove NAME` takes it out (`forget`, its word before, still does). `bb -p REPO memory ...` answers for
-another repository of the project. BB_PROJECT is the repository. The auth
-header is bbapi's own (BB_AUTH_HEADER, from api_py in aerie).
+another repository of the project. AERIE_PROJECT is the repository. The auth
+header is bbapi's own (AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import os
 import sys
@@ -18,7 +18,7 @@ from say import die
 
 argv = sys.argv[1:]
 verb = argv[0] if argv else "list"
-proj = os.environ["BB_PROJECT"]
+proj = os.environ["AERIE_PROJECT"]
 TYPES = ("user", "feedback", "project", "reference")
 
 

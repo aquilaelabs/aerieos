@@ -36,8 +36,8 @@ class Settings(unittest.TestCase):
         self.assertEqual(um.settings_lines({}), [])
         self.assertEqual(um.settings_lines({"dev": True, "hostname": "tower", "tz": "Europe/London", "address": "192.168.1.20",
                                             "mask": "24", "gateway": "192.168.1.1", "dns": "1.1.1.1"}),
-                         ["BB_RELEASE_CHANNEL=dev", "BB_HOSTNAME=tower", "TZ=Europe/London", "BB_NET_ADDRESS=192.168.1.20",
-                          "BB_NET_MASK=24", "BB_NET_GATEWAY=192.168.1.1", "BB_NET_DNS=1.1.1.1"])
+                         ["AERIE_RELEASE_CHANNEL=dev", "AERIE_HOSTNAME=tower", "TZ=Europe/London", "AERIE_NET_ADDRESS=192.168.1.20",
+                          "AERIE_NET_MASK=24", "AERIE_NET_GATEWAY=192.168.1.1", "AERIE_NET_DNS=1.1.1.1"])
 
     def test_a_field_that_is_not_one_is_refused_with_why(self):
         for bad in ({"hostname": "a b"}, {"tz": "London; rm"}, {"address": "192.168.1.20"}, {"address": "x", "mask": "24", "gateway": "1.1.1.1"}):

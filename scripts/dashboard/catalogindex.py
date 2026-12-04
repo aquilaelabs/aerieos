@@ -541,10 +541,10 @@ def fetch(url=None, opener=None):
     returns bytes, for a test to stand in for the network."""
     base = _base(url)
     # A test world's result must not move with what the catalog holds that
-    # day: there (the seam BB_CATALOG_OFFLINE, read in the source tree
+    # day: there (the seam AERIE_CATALOG_OFFLINE, read in the source tree
     # alone) only a catalog on this machine is asked, and any other address
     # answers as one that is down, with what is kept.
-    if not opener and seams.get("BB_CATALOG_OFFLINE") == "1" and not _here(base):
+    if not opener and seams.get("AERIE_CATALOG_OFFLINE") == "1" and not _here(base):
         return {"error": f"the catalog did not answer: {OFFLINE}", "index": _fallback(base)}
     get = opener or _asker()
     try:

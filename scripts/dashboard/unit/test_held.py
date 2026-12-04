@@ -75,7 +75,7 @@ class Held(unittest.TestCase):
             c = os.path.join(d, "cmdline")
             with open(c, "w") as f:
                 f.write("root=/dev/loop0 aerieslot=a aeriesafe=1 quiet\n")
-            with mock.patch.dict(os.environ, {"BB_CMDLINE": c}):
+            with mock.patch.dict(os.environ, {"AERIE_CMDLINE": c}):
                 got = held.boot()
             self.assertTrue(got["held"])
             self.assertIn("Safe mode was chosen at the boot menu", got["why"])
@@ -83,7 +83,7 @@ class Held(unittest.TestCase):
                 f.write("root=/dev/loop0 aerieslot=a quiet\n")
             held.start()
             held.shutdown_clean()
-            with mock.patch.dict(os.environ, {"BB_CMDLINE": c}):
+            with mock.patch.dict(os.environ, {"AERIE_CMDLINE": c}):
                 self.assertFalse(held.boot()["held"], "a boot without Safe mode, after a clean stop, is not held")
 
     def test_a_container_install_holds_nothing(self):

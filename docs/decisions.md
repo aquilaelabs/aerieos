@@ -167,7 +167,7 @@ verb. So a bug in a caller cannot become a freeform docker call. The **compose f
 check on a NAME can bound: a file that says `privileged: true` and mounts `/`
 produces a container named as innocently as any other. So it is read before anything
 starts, and `privileged`, host `pid`/`network_mode`, and bind mounts landing
-outside the project and `${BB_DEV_DATA}` are named on the row and put in a
+outside the project and `${AERIE_DEV_DATA}` are named on the row and put in a
 confirmation. Confirmed once per set rather than per press: an
 acknowledgement given every time is one nobody reads, and asked again the
 moment the file reaches for something new. It warns rather than refuses: a

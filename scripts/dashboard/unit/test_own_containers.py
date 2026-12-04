@@ -61,7 +61,7 @@ class Box(work.WorkMixin):
 SPEC = {"name": "web", "files": {"docker-compose.yml": "services: {}\n"},
         "plan": [{"name": "checking out", "as_job": True, "argv": ["sh", "-c", "git archive"], "env": {}},
                  {"name": "starting", "argv": ["docker", "compose", "-f", "{cdir}/docker-compose.yml", "up"],
-                  "env": {"BB_INSTANCE_ENV": "{cdir}/instance.env"}}]}
+                  "env": {"AERIE_INSTANCE_ENV": "{cdir}/instance.env"}}]}
 
 
 class ComposeHere(unittest.TestCase):
@@ -100,7 +100,7 @@ class ComposeHere(unittest.TestCase):
         self.assertNotIn("/store", up["env"]["PATH"])
         self.assertNotIn("JAVA_HOME", up["env"])
         self.assertEqual(up["env"]["HOME"], "/root")
-        self.assertEqual(up["env"]["BB_INSTANCE_ENV"], os.path.join(self.own, "web", "instance.env"))
+        self.assertEqual(up["env"]["AERIE_INSTANCE_ENV"], os.path.join(self.own, "web", "instance.env"))
 
     def test_a_step_with_no_docker_in_it_stays_the_job_accounts(self):
         _, job = self.run_it(True)

@@ -160,7 +160,7 @@ class Launcher(unittest.TestCase):
     def test_an_accounts_terminal_server_reads_nothing_from_its_home(self):
         with open(os.path.join(ROOT, "scripts", "dashboard", "bb-tty"), encoding="utf-8") as f:
             src = f.read()
-        start = src.index('if [ -n "${BB_TTY_GRANT:-}" ]; then\n    BB_TMUX_OWN=')
+        start = src.index('if [ -n "${AERIE_TTY_GRANT:-}" ]; then\n    AERIE_TMUX_OWN=')
         block = src[start:src.index("fi\n", start) + 3].replace("${0%/*}", "/bundle/scripts/dashboard")
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
@@ -173,7 +173,7 @@ class Launcher(unittest.TestCase):
         path = d + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")
         # Started by the root helper for an account's own user: the grant is in its environment.
         p = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False,
-                           env={"PATH": path, "BB_TTY_GRANT": '{"uid": "u_0123abcd"}'})
+                           env={"PATH": path, "AERIE_TTY_GRANT": '{"uid": "u_0123abcd"}'})
         self.assertEqual(p.returncode, 0, p.stderr)
         lines = p.stdout.splitlines()
         self.assertEqual(lines[0], f"{d}/tmux -f /bundle/scripts/dashboard/../lib/tmux.conf start-server global=unset")

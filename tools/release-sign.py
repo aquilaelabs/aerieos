@@ -19,7 +19,7 @@ so who holds the key:
                                [--apk-signers FILE] [--signers FILE] [--from FOLDER]
         in CI, for a build that publishes by itself: sign in the namespace
         aerieos-dev with the release build's key, the 64 hex characters in
-        AERIEOS_RELEASE_KEY (the Ed25519 seed tools/sign-agent.py reads). A
+        AERIE_RELEASE_KEY (the Ed25519 seed tools/sign-agent.py reads). A
         stable tag is refused: a stable release is signed by its key's
         holder, not by CI. Reads the release with GH_TOKEN, leaves the two
         files in DIR for the job to attach (tools/release-attach.sh), and
@@ -33,7 +33,7 @@ so who holds the key:
         --signers naming the file written for it. The folder is held to no
         list of what a release carries, and nothing made is a release's
     tools/release-sign.py signer
-        the config/release-signers line of the key in AERIEOS_RELEASE_KEY,
+        the config/release-signers line of the key in AERIE_RELEASE_KEY,
         for dev builds: what a rehearsal writes its own key's file with
 
 Either way the list is made from the files themselves: each file of the
@@ -568,10 +568,10 @@ def cmd_sign(a):
 
 def seed():
     """The release build's key as the cryptography library holds it:
-    AERIEOS_RELEASE_KEY's 64 hex characters, an Ed25519 seed."""
-    hexes = (os.environ.get("AERIEOS_RELEASE_KEY") or "").strip()
+    AERIE_RELEASE_KEY's 64 hex characters, an Ed25519 seed."""
+    hexes = (os.environ.get("AERIE_RELEASE_KEY") or "").strip()
     if not re.fullmatch(r"[0-9a-fA-F]{64}", hexes):
-        die("AERIEOS_RELEASE_KEY is not the release build's key (64 hex characters, its secret): nothing is signed")
+        die("AERIE_RELEASE_KEY is not the release build's key (64 hex characters, its secret): nothing is signed")
     try:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: PLC0415
     except ImportError:
@@ -580,7 +580,7 @@ def seed():
 
 
 def seed_key(folder):
-    """The release build's key, AERIEOS_RELEASE_KEY's seed, written into
+    """The release build's key, AERIE_RELEASE_KEY's seed, written into
     `folder` as an OpenSSH private key only its owner reads: its path."""
     key = seed()
     from cryptography.hazmat.primitives import serialization as ser  # noqa: PLC0415
@@ -663,7 +663,7 @@ def cmd_seal(a):
         die(f"ssh-keygen did not sign: {(r.stderr or r.stdout).strip()[-300:]}")
     if not verifies(tool, sums, DEV_NS, signers):
         os.unlink(sums + ".sig")
-        die(f"the key in AERIEOS_RELEASE_KEY is not one {a.signers or 'config/release-signers'} names for dev builds, so no "
+        die(f"the key in AERIE_RELEASE_KEY is not one {a.signers or 'config/release-signers'} names for dev builds, so no "
             "install would take this signature: nothing is left to attach (the secret and config/aerieos-release.pub have "
             "come apart)")
     if a.folder:
@@ -692,7 +692,7 @@ def main(argv=None):
     c.add_argument("--from", dest="folder", help="seal this folder's files and read no release (a rehearsal)")
     c.add_argument("--signers", help="the signers file the signature must verify against (default config/release-signers)")
     c.set_defaults(fn=cmd_seal)
-    g = sub.add_parser("signer", help="print the signers line of the key in AERIEOS_RELEASE_KEY, for dev builds")
+    g = sub.add_parser("signer", help="print the signers line of the key in AERIE_RELEASE_KEY, for dev builds")
     g.set_defaults(fn=cmd_signer)
     for p in (s, c):
         p.add_argument("--commit", help="the commit the tag must name")

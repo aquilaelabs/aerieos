@@ -9,17 +9,17 @@
 // view built by bb-session; then the wall broken on purpose, and bb-session
 // refusing to start a session until it is mended. The VM is removed after.
 //
-//   BB_LAB_CONTROLLER  the dashboard that makes the VMs, e.g. http://controller.lan:7680
-//   BB_LAB_TOKEN       "user:password" for an administrator there (the lab's own)
-//   BB_LAB_VMHOST      the node with VM host installed that makes the VMs
-//   BB_LAB_KEY         an ssh public key for each VM's own account
-//   BB_LAB_SSH         the private half's path ON THE VM HOST, readable by its
+//   AERIE_LAB_CONTROLLER  the dashboard that makes the VMs, e.g. http://controller.lan:7680
+//   AERIE_LAB_TOKEN       "user:password" for an administrator there (the lab's own)
+//   AERIE_LAB_VMHOST      the node with VM host installed that makes the VMs
+//   AERIE_LAB_KEY         an ssh public key for each VM's own account
+//   AERIE_LAB_SSH         the private half's path ON THE VM HOST, readable by its
 //                      job account: the walk reaches a VM through jobs there
-//   BB_LAB_REF         the ref of github.com/aquilaelabs/aerieos to install
-//   BB_LAB_REF_NEXT    a newer ref to update to, optional
+//   AERIE_LAB_REF         the ref of github.com/aquilaelabs/aerieos to install
+//   AERIE_LAB_REF_NEXT    a newer ref to update to, optional
 //                      (the branch under test, pushed)
-//   BB_LAB_PROJECT     a project there to make the VMs in (hello)
-//   BB_LAB_SYSTEMS     the catalog's OS ids, comma-separated (ubuntu-24.04)
+//   AERIE_LAB_PROJECT     a project there to make the VMs in (hello)
+//   AERIE_LAB_SYSTEMS     the catalog's OS ids, comma-separated (ubuntu-24.04)
 //
 // Skipped in one line without them, like every lab suite. Slow by nature:
 // an install is the image's packages and tools, ten to twenty minutes.
@@ -27,18 +27,18 @@ import { ok, done, sleep, record } from './lib.mjs';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const CTL = (process.env.BB_LAB_CONTROLLER || '').replace(/\/$/, '');
-const CRED = process.env.BB_LAB_TOKEN || '';
-const HOST = process.env.BB_LAB_VMHOST || '';
-const KEY = process.env.BB_LAB_KEY || '';
-const SSH = process.env.BB_LAB_SSH || '';
-const REF = process.env.BB_LAB_REF || '';
+const CTL = (process.env.AERIE_LAB_CONTROLLER || '').replace(/\/$/, '');
+const CRED = process.env.AERIE_LAB_TOKEN || '';
+const HOST = process.env.AERIE_LAB_VMHOST || '';
+const KEY = process.env.AERIE_LAB_KEY || '';
+const SSH = process.env.AERIE_LAB_SSH || '';
+const REF = process.env.AERIE_LAB_REF || '';
 if (!CTL || !CRED || !HOST || !KEY || !SSH || !REF){
-  console.log('SKIP  lab-baremetal: BB_LAB_CONTROLLER, BB_LAB_TOKEN, BB_LAB_VMHOST, BB_LAB_KEY, BB_LAB_SSH and BB_LAB_REF are not all set');
+  console.log('SKIP  lab-baremetal: AERIE_LAB_CONTROLLER, AERIE_LAB_TOKEN, AERIE_LAB_VMHOST, AERIE_LAB_KEY, AERIE_LAB_SSH and AERIE_LAB_REF are not all set');
   process.exit(0);
 }
-const PROJECT = process.env.BB_LAB_PROJECT || 'hello';
-const SYSTEMS = (process.env.BB_LAB_SYSTEMS || 'ubuntu-24.04').split(',').map(s => s.trim()).filter(Boolean);
+const PROJECT = process.env.AERIE_LAB_PROJECT || 'hello';
+const SYSTEMS = (process.env.AERIE_LAB_SYSTEMS || 'ubuntu-24.04').split(',').map(s => s.trim()).filter(Boolean);
 // The VM's own account: not builder, which is the node's session account.
 const OWNER = 'labowner';
 const auth = 'Basic ' + Buffer.from(CRED).toString('base64');
@@ -183,9 +183,9 @@ for (const os of SYSTEMS){
     // An update to a newer pushed ref, when one is named: the
     // installer's --update from that ref's tree, the install on the new
     // release and answering. There is no going back by hand.
-    if (process.env.BB_LAB_REF_NEXT){
+    if (process.env.AERIE_LAB_REF_NEXT){
       const before = await inVm(ip, SH + '\nrelease\n');
-      await inVm(ip, SH + '\nstart_update ' + process.env.BB_LAB_REF_NEXT + '\n');
+      await inVm(ip, SH + '\nstart_update ' + process.env.AERIE_LAB_REF_NEXT + '\n');
       const urc = await wait(async () => {
         const out = await inVm(ip, 'cat /root/update.rc 2>/dev/null || true');
         return /^\d+$/m.test(out) ? out.match(/^(\d+)$/m)[1] : null;
@@ -193,16 +193,16 @@ for (const os of SYSTEMS){
       const utail = await inVm(ip, 'tail -8 /root/update.log 2>/dev/null');
       const after = await inVm(ip, SH + '\nrelease\n');
       ok(urc === '0' && after.split('\n')[0] !== before.split('\n')[0],
-         `[${os}] --update from ${process.env.BB_LAB_REF_NEXT} lands on a new release (exit ${urc ?? 'none in 30 minutes'}; ${oneLine(before).slice(0, 80)} to ${oneLine(after).slice(0, 80)}; ${oneLine(utail).slice(-200)})`);
+         `[${os}] --update from ${process.env.AERIE_LAB_REF_NEXT} lands on a new release (exit ${urc ?? 'none in 30 minutes'}; ${oneLine(before).slice(0, 80)} to ${oneLine(after).slice(0, 80)}; ${oneLine(utail).slice(-200)})`);
       const up2 = await inVm(ip, SH + '\nstatus\n');
       ok(/^(200|302)$/m.test(up2) && /^active$/m.test(up2), `[${os}] the new release answers on its port, under its service`);
     }
   } finally {
-    // BB_LAB_KEEP=1 leaves it for a look after a failure; the next walk
+    // AERIE_LAB_KEEP=1 leaves it for a look after a failure; the next walk
     // removes it first.
-    if (process.env.BB_LAB_KEEP !== '1') await api('/api/vms', { action: 'remove', project: PROJECT, name });
+    if (process.env.AERIE_LAB_KEEP !== '1') await api('/api/vms', { action: 'remove', project: PROJECT, name });
   }
 }
 // Walked whole: a line for the lab's record, under the ref it installed.
-record('lab-baremetal', 'controller', `a controller installed bare metal from ${process.env.BB_LAB_REF || 'a ref'}`);
+record('lab-baremetal', 'controller', `a controller installed bare metal from ${process.env.AERIE_LAB_REF || 'a ref'}`);
 await done(null);

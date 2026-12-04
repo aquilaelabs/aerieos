@@ -50,7 +50,7 @@ def _path(home, agent=""):
     """The table's first agent's record where it always was (and the one a
     caller that names no agent means); another agent's beside it, in
     the account's own .claude. Not under .config: on the controller that is
-    one of the box's shared dotfiles (BB_SHARED_DOTFILES), so every account
+    one of the box's shared dotfiles (AERIE_SHARED_DOTFILES), so every account
     read and wrote one file, and a node's report that a second account had
     no Codex login took the first one's away."""
     if agent in ("", agents.default().id):

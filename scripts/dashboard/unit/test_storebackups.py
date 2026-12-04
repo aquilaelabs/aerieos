@@ -52,7 +52,7 @@ class TheAgent(unittest.TestCase):
         self.src, self.dest = os.path.join(self.d, "mnt", "tank", "media"), os.path.join(self.d, "mnt", "other", "usb")
         os.makedirs(self.src); os.makedirs(self.dest)
         open(os.path.join(self.src, "a.txt"), "w").write("hello")
-        self.env = {"BB_BACKUPS_STATE": os.path.join(self.d, "state.json")}
+        self.env = {"AERIE_BACKUPS_STATE": os.path.join(self.d, "state.json")}
         bm = self.bm
         ran = self.ran = []
 
@@ -108,7 +108,7 @@ class TheAgent(unittest.TestCase):
         self.run_job(a, {"name": "media"}, "20261030-040000")
         kept = sorted(d for d in os.listdir(os.path.join(self.dest, "media")) if d[0].isdigit())
         self.assertEqual(kept, ["20261029-040000", "20261030-040000"], "two kept, the oldest pruned")
-        st = json.load(open(self.env["BB_BACKUPS_STATE"]))["media"]
+        st = json.load(open(self.env["AERIE_BACKUPS_STATE"]))["media"]
         self.assertEqual((st["ok"], st["runs"], st["size_mb"]), (True, 2, 1))
         with mock.patch.dict(os.environ, self.env):
             rows = self.bm.backups_now(a.state)
@@ -267,7 +267,7 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(self.run_job(a2, {"name": "media"}, "20261028-050000"), ("failed", 23))
         self.assertFalse(os.path.exists(os.path.join(self.dest, "media", "20261028-050000.partial")))
         self.assertFalse(os.path.exists(os.path.join(self.dest, "media", "20261028-050000")))
-        self.assertEqual(json.load(open(self.env["BB_BACKUPS_STATE"]))["media"]["error"], "rsync exit 23")
+        self.assertEqual(json.load(open(self.env["AERIE_BACKUPS_STATE"]))["media"]["error"], "rsync exit 23")
 
 
 class TheController(unittest.TestCase):

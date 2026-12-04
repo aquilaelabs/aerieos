@@ -3,9 +3,9 @@ the phone's shape applied to root: the reason and the exact
 command in front of a person, Allow runs it on the node, Deny says no.
 
 The first argument is the verb (status or run); for run the rest are the
-command. BB_PHONE_WHY is the sentence an administrator reads,
-BB_PHONE_PROJECT the project asking. The auth header is bbapi's own
-(BB_AUTH_HEADER, from api_py in aerie).
+command. AERIE_PHONE_WHY is the sentence an administrator reads,
+AERIE_PHONE_PROJECT the project asking. The auth header is bbapi's own
+(AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import os
 import sys
@@ -46,10 +46,10 @@ def run():
             sys.exit(f"{SAY} ERROR: {a} is under a directory that is this session's own view; "
                      "the root command runs outside it and would not find the file there, so nobody was "
                      "asked. A path under the space tree is seen by both.")
-    r = post({"action": "ask", "kind": "root", "why": os.environ["BB_PHONE_WHY"], "cmd": sys.argv[2:],
-              "project": os.environ.get("BB_PHONE_PROJECT", ""),
+    r = post({"action": "ask", "kind": "root", "why": os.environ["AERIE_PHONE_WHY"], "cmd": sys.argv[2:],
+              "project": os.environ.get("AERIE_PHONE_PROJECT", ""),
               # A node the project hosts containers on, when named (--node).
-              **({"node": os.environ["BB_PHONE_NODE"]} if os.environ.get("BB_PHONE_NODE") else {})})
+              **({"node": os.environ["AERIE_PHONE_NODE"]} if os.environ.get("AERIE_PHONE_NODE") else {})})
     need(r)
     rid = r["id"]
     print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{rid}) for root on {r.get('node') or 'the node'}, "

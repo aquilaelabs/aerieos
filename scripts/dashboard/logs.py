@@ -72,12 +72,12 @@ def log_dir():
     """Where the logs are: the same three-step answer bb_log_dir gives.
 
     Kept in step with lib/common.sh by having the same priority in the same
-    order: an explicit BB_LOG_DIR, then a mounted /logs share, then inside
+    order: an explicit AERIE_LOG_DIR, then a mounted /logs share, then inside
     /config. Two readers of one path have to agree, and the shell half is the
     one that creates it.
     """
-    if os.environ.get("BB_LOG_DIR"):
-        return Path(os.environ["BB_LOG_DIR"])
+    if os.environ.get("AERIE_LOG_DIR"):
+        return Path(os.environ["AERIE_LOG_DIR"])
     if Path("/logs").is_dir():
         return Path("/logs")
     return paths.of("logs") if paths else STATE / "logs"
@@ -321,7 +321,7 @@ def archive_bytes():
 # they were not in the archive and no retention reached them. Both now do.
 
 def ci_dir():
-    return Path(os.environ.get("BB_CI_LOG_DIR") or f"{os.environ.get('DASHBOARD_STATE') or '/config'}/ci-logs")
+    return Path(os.environ.get("AERIE_CI_LOG_DIR") or f"{os.environ.get('DASHBOARD_STATE') or '/config'}/ci-logs")
 
 
 def _ci_entries():

@@ -48,8 +48,8 @@ ok(gone.every(r => r.status >= 400) && (await call('/api/reports', { action: 'ge
 
 // ---- the verb ------------------------------------------------------------------------
 // As a session on a node runs it: its token, its project, the controller's address.
-const node = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: token('alpha'),
-               BB_PROJECT: 'alpha', XDG_CACHE_HOME: `${DIR}/cache-reports` };
+const node = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: base, AERIE_TOKEN: token('alpha'),
+               AERIE_PROJECT: 'alpha', XDG_CACHE_HOME: `${DIR}/cache-reports` };
 const bb = (args, env, cwd) => spawnSync('bash', [`${REPO}/scripts/aerie`, ...args],
   { encoding: 'utf8', env, cwd: cwd || `${DIR}/ws/alpha`, timeout: 60000 });
 const said = bb(['report', 'aerie map build wrote .bb-map into the tree unignored', '--area', 'aerie map'], node);
@@ -58,8 +58,8 @@ ok(/nothing more is needed/.test(said.stdout), '...and says nothing more is need
 const list = bb(['report'], node);
 ok(list.status !== 0 && /say what went wrong/.test(list.stderr),
    `aerie report alone asks for the words, with no listing of what became of earlier ones (${list.stderr.trim().slice(0, 100)})`);
-const admin = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_AUTH: 'test:test',
-                BB_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
+const admin = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_AUTH: 'test:test',
+                AERIE_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
 
 // ---- where a session is told --------------------------------------------------------
 const p = await call('/api/preamble?project=alpha');
@@ -74,25 +74,25 @@ const bugsNow = () => { try { return (JSON.parse(readFileSync(`${DIR}/state/bugs
                         catch { return 0; } };   // (none filed yet: no file)
 const had = bugsNow();
 const own = bb(['bug', 'add', 'aerie devapp status says the env is the operator\'s'],
-               { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+               { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(own.status !== 0 && own.stderr.startsWith(`${SAY} not filed yet. Send it with aerie report `) && /or add --here/.test(own.stderr)
    && own.stderr.indexOf('aerie report') < 60 && own.stderr.indexOf('--here') < 200 && bugsNow() === had,
    `a bug that names AerieOS, filed in another space, is not filed there, and both ways on are in the first of what it says (${own.stderr.trim().slice(0, 110)})`);
 const colon = bb(['bug', 'add', 'bb: tests preflight runs every suite', '--sev', 'high'],
-                 { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+                 { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(colon.status !== 0 && bugsNow() === had,
    '...however the verb is written (bb: ..., `aerie`, bb-tty), and the severity is not read as words');
 // A repro that uses bb is how a project's own bug is shown, not a sign it is
 // AerieOS's: two of one space's were stopped for one.
 const byRepro = bb(['bug', 'add', 'the dashboard repaints after it loads', '--repro', 'record it with aerie capture reel', '--reproduces', 'once'],
-                   { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+                   { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(byRepro.status === 0 && /filed B\d+/.test(byRepro.stdout) && bugsNow() === had + 1,
    `...and a repro that uses bb does not make it AerieOS's (${(byRepro.stdout + byRepro.stderr).trim().slice(0, 80)})`);
-const helped = bb(['bug', 'add', '-h'], { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+const helped = bb(['bug', 'add', '-h'], { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(helped.status === 0 && /aerie bug/.test(helped.stdout) && bugsNow() === had + 1,
    '...and aerie bug add -h prints the help rather than filing a bug called -h');
 const mine2 = bb(['bug', 'add', 'aerie build fails because this space pins an old compiler', '--here'],
-                 { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+                 { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(mine2.status === 0 && /filed B\d+/.test(mine2.stdout) && bugsNow() === had + 2,
    `...while --here files one that is the space's own (${mine2.stdout.trim().slice(0, 80)})`);
 // ---- off for a project, in its settings -------------------------------------------
@@ -108,7 +108,7 @@ const quiet = (await call('/api/preamble?project=alpha&topic=notebook')).text ||
 ok(/setting Report AerieOS bugs is deny/.test(quiet) && /`aerie bug add --here` files it here/.test(quiet),
    '...and its sessions are told what deny means: the verb refuses, and --here files it in this tracker');
 const noNudge = bb(['bug', 'add', 'aerie devapp status is wrong about the env'],
-                   { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+                   { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(noNudge.status === 0 && !/not filed yet/.test(noNudge.stderr),
    '...and a bug naming AerieOS filed there is not pointed at it');
 ok(prefsOf('alpha').report === 'deny',
@@ -290,7 +290,7 @@ await section("The header's bug is the same dialog about no project in particula
 await section("and only from a project the person works on", async () => {
   execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'add', 'repadmin', '--role', 'admin'],
     { input: 'repadminpass1\nrepadminpass1\n', encoding: 'utf8',
-      env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } });
+      env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } });
   const as = asUser('repadmin', 'repadminpass1');
   const send = async p => { const r = await fetch(URL.replace(/\/$/, '') + '/api/reports', { method: 'POST', headers: as,
     body: JSON.stringify({ action: 'add', project: p, text: 'seen from outside', area: 'Something else' }) }); return { status: r.status, body: await r.json() }; };

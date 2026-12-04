@@ -95,9 +95,9 @@ jobs:
           os.write(fd, key.private_bytes_raw().hex().encode())
           os.close(fd)
           PY
-          AERIEOS_RELEASE_KEY="$(cat "$keys/seed")" AERIEOS_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py
+          AERIE_RELEASE_KEY="$(cat "$keys/seed")" AERIE_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py
           rm -f "$keys/seed"
-          AERIEOS_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py --check
+          AERIE_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py --check
           # ...and no install takes it: the committed key does not.
           if python3 tools/sign-agent.py --check > /dev/null; then
             echo "::error::a key made in this job signed an agent the committed release key takes"
@@ -159,7 +159,7 @@ jobs:
       - name: Derive the version
         id: ver
         run: |
-          v="$(BB_RELAYED=1 bash scripts/aerie version --semver)" \
+          v="$(AERIE_RELAYED=1 bash scripts/aerie version --semver)" \
             || { echo "::error::aerie version did not say what this checkout is"; exit 1; }
           echo "built $v"
           echo "v=$v" >> "$GITHUB_OUTPUT"
@@ -177,7 +177,7 @@ jobs:
         shell: bash
         run: |
           bash tools/release-lib.sh "$RUNNER_TEMP/release-lib"
-          AERIEOS_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub" PYTHONPATH="$RUNNER_TEMP/release-lib" \
+          AERIE_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub" PYTHONPATH="$RUNNER_TEMP/release-lib" \
             python3 tools/sign-agent.py --check
       - name: Build, pushed nowhere
         id: build
@@ -226,14 +226,14 @@ jobs:
         shell: bash
         run: |
           bash tools/release-lib.sh "$RUNNER_TEMP/release-lib"
-          AERIEOS_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub" PYTHONPATH="$RUNNER_TEMP/release-lib" \
+          AERIE_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub" PYTHONPATH="$RUNNER_TEMP/release-lib" \
             python3 tools/sign-agent.py --check
       - name: Pack the tree as the release packs it
         id: pack
         shell: bash
         run: |
           set -euo pipefail
-          ver="$(BB_RELAYED=1 bash scripts/aerie version --file)"
+          ver="$(AERIE_RELAYED=1 bash scripts/aerie version --file)"
           name="$(bash tools/release-pack.sh HEAD "$ver")"
           tar -tzf "$name" | grep -qx "builderbot-${ver}/scripts/agent/agent.sig" \
             || { echo "::error::the bundle carries no agent signature"; exit 1; }
@@ -248,7 +248,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          v="$(BB_RELAYED=1 bash scripts/aerie version --semver)"
+          v="$(AERIE_RELAYED=1 bash scripts/aerie version --semver)"
           tag="v${v%%+*}"
           git tag -f "$tag" HEAD
           bash tools/release-notes.sh "$tag" "$GITHUB_REPOSITORY" > notes.md
@@ -415,8 +415,8 @@ jobs:
           find out rel -maxdepth 1 -type f ! -name notes.md -exec ln -s -t "$dry/files" "$PWD"/{} \;
           # A key of this run's own, never the release's: 64 hex characters
           # as the secret is, in this step's environment and nowhere else.
-          AERIEOS_RELEASE_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
-          export AERIEOS_RELEASE_KEY
+          AERIE_RELEASE_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+          export AERIE_RELEASE_KEY
           python3 tools/release-sign.py signer > "$dry/release-signers"
           # A dev build's tag by its shape; nothing is looked up by it.
           tag="v$(head -1 VERSION | tr -d '[:space:]')-dev.0"

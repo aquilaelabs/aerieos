@@ -42,8 +42,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agentids  # noqa: E402
 
 KINDS = ("emulator", "gpu", "gradle", "browser", "server", "tmp")
-TMP = os.environ.get("BB_TIDY_TMP", "/tmp")
-PROC = os.environ.get("BB_TIDY_PROC", "/proc")
+TMP = os.environ.get("AERIE_TIDY_TMP", "/tmp")
+PROC = os.environ.get("AERIE_TIDY_PROC", "/proc")
 # The programs a session's coding agent runs as, whichever agent (the
 # table's rows and the packs' adapters say).
 AGENTS = agentids.commands(os.path.dirname(os.path.abspath(__file__)))
@@ -191,11 +191,11 @@ def suite_running(tmp=None):
 
 def held_on_purpose(pid, root=None):
     """Whether a run outlives its launcher on purpose: a kept fixture
-    (aerie tests keep starts it detached) or one started BB_TEST_DETACHED."""
+    (aerie tests keep starts it detached) or one started AERIE_TEST_DETACHED."""
     with contextlib.suppress(OSError):
         with open(os.path.join(root or PROC, str(pid), "environ"), "rb") as f:
             env = f.read().split(b"\0")
-        return b"BB_TEST_HOLD=1" in env or b"BB_TEST_DETACHED=1" in env
+        return b"AERIE_TEST_HOLD=1" in env or b"AERIE_TEST_DETACHED=1" in env
     return False
 
 
@@ -329,7 +329,7 @@ SPARE_PHONE_DAYS = 14
 
 def phones_dir():
     """This project's phones, where aerie emu keeps them."""
-    project = os.environ.get("BB_PROJECT", "")
+    project = os.environ.get("AERIE_PROJECT", "")
     if not project or "/" in project:
         return ""
     d = os.environ.get("ANDROID_AVD_HOME") or os.path.join(os.path.expanduser("~"), ".android",

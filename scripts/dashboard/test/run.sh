@@ -13,9 +13,9 @@
 #
 #   aerie dashboard test            # every *.mjs in this directory
 #   aerie dashboard test cards      # just cards.mjs
-#   BB_TEST_TIMING=1 ...         # seconds between results, to find the slow part
-#   BB_TEST_WORKERS=3 ...        # three suites at once, each in a world of its own
-#                                # (at most half the machine's cores; BB_TEST_SUITES_AT_ONCE=N for another number)
+#   AERIE_TEST_TIMING=1 ...         # seconds between results, to find the slow part
+#   AERIE_TEST_WORKERS=3 ...        # three suites at once, each in a world of its own
+#                                # (at most half the machine's cores; AERIE_TEST_SUITES_AT_ONCE=N for another number)
 #
 # One run at a time: a second one is refused while the first is alive. The
 # workers of one run are that run: they share its lock and none of anything
@@ -32,19 +32,19 @@ set -euo pipefail
 while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep -E '^GIT_CONFIG_(COUNT|KEY_[0-9]+|VALUE_[0-9]+)$' || true)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # Which engines (every suite in all
-# three): --engine NAME, again for more, or BB_TEST_ENGINES; else every
+# three): --engine NAME, again for more, or AERIE_TEST_ENGINES; else every
 # engine the store carries (test_engines below). Taken off the arguments
 # here, so the rest sees suite names alone.
 _args=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        --engine)   BB_TEST_ENGINES="${BB_TEST_ENGINES:+$BB_TEST_ENGINES }${2:-}"; shift 2 ;;
-        --engine=*) BB_TEST_ENGINES="${BB_TEST_ENGINES:+$BB_TEST_ENGINES }${1#--engine=}"; shift ;;
+        --engine)   AERIE_TEST_ENGINES="${AERIE_TEST_ENGINES:+$AERIE_TEST_ENGINES }${2:-}"; shift 2 ;;
+        --engine=*) AERIE_TEST_ENGINES="${AERIE_TEST_ENGINES:+$AERIE_TEST_ENGINES }${1#--engine=}"; shift ;;
         *)          _args+=("$1"); shift ;;
     esac
 done
 set -- ${_args[@]+"${_args[@]}"}
-export BB_TEST_ENGINES
+export AERIE_TEST_ENGINES
 # Its own: the harness sources nothing of bb's, and the sentence a failed copy
 # meant to say ended as "die: command not found".
 die() { printf '[dashboard-test] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -55,19 +55,25 @@ die() { printf '[dashboard-test] ERROR: %s\n' "$*" >&2; exit 1; }
 # scripts/aerie` a test makes then relays to the real controller with no
 # token, or reads a node's home. The suite drives the checkout's aerie as the
 # CONTROLLER's, against its own server; the tests that mean a node say so in
-# their own env. BB_EMU_LOCAL says "already on the node's store": aerie emu
+# their own env. AERIE_EMU_LOCAL says "already on the node's store": aerie emu
 # would run here.
-SCRUB=(AERIE_ROLE BB_CONTROLLER BB_CONTROLLER_PIN BB_NODE AERIE_NODE_ID
-       BB_ACCOUNT_NAME BB_ACCOUNT_UID BB_PROJECT BB_TREE BB_TREE_OWNER BB_CI_LOG_DIR
-       BB_NODE_TOOLCHAINS BB_EMU_LOCAL)
-# ...and the role and the node's id under every name each had before (the
-# table's): a session an agent from before started sets those, and the
-# checkout's aerie would take them over.
+SCRUB=(AERIE_ROLE AERIE_CONTROLLER AERIE_CONTROLLER_PIN AERIE_NODE AERIE_NODE_ID
+       AERIE_ACCOUNT_NAME AERIE_ACCOUNT_UID AERIE_PROJECT AERIE_TREE AERIE_TREE_OWNER AERIE_CI_LOG_DIR
+       AERIE_NODE_TOOLCHAINS AERIE_EMU_LOCAL)
+# ...and each of them under every name it had before (the table's): a session
+# an agent from before started sets those, and the checkout's aerie would
+# take them over under today's.
 # shellcheck source=../../lib/names
 . "$HERE/../../lib/names" 2>/dev/null || true
-for _p in ${PRODUCT_EARLIER_PREFIXES:-}; do SCRUB+=("${_p}_ROLE"); done
-for _pair in ${PRODUCT_RENAMED_VARIABLES:-}; do [ "${_pair#*=}" != NODE_ID ] || SCRUB+=("${_pair%%=*}"); done
-unset _p _pair
+_more=()
+for _v in "${SCRUB[@]}"; do
+    _n="${_v#"${PRODUCT_PREFIX:-AERIE}"_}"
+    [ "$_n" != "$_v" ] || continue
+    for _p in ${PRODUCT_EARLIER_PREFIXES:-}; do _more+=("${_p}_$_n"); done
+    for _pair in ${PRODUCT_RENAMED_VARIABLES:-}; do [ "${_pair#*=}" != "$_n" ] || _more+=("${_pair%%=*}"); done
+done
+SCRUB+=(${_more[@]+"${_more[@]}"})
+unset _more _v _n _p _pair
 # The root tier is the one thing here that is root's to run:
 # what the root agent does in a folder an account controls. `aerie devapp test
 # root-tier` reaches it through the space's test command inside its dev
@@ -95,7 +101,7 @@ test_engines() {
     local have want e
     have="$(bash "$HERE/../../aerie" capture browsers 2>/dev/null | tr '\n' ' ')"
     [ -n "$have" ] || have="chromium"
-    want="${BB_TEST_ENGINES:-$have}"
+    want="${AERIE_TEST_ENGINES:-$have}"
     for e in $want; do
         case " $have " in *" $e "*) ;; *) die "no $e in the Playwright store here: the engines are $have" ;; esac
     done
@@ -115,7 +121,7 @@ suite_why() { head -40 "$1" | sed -n 's|^// engines: *[a-z ]*[:,(-]* *||p' | hea
 PW_BROWSERS="$(bash "$HERE/../../aerie" capture shot --print-browsers-path 2>/dev/null || true)"
 
 # ---- a kept fixture ------------------------------------
-# `aerie tests keep` runs this script with BB_TEST_HOLD=1: the whole set-up, then
+# `aerie tests keep` runs this script with AERIE_TEST_HOLD=1: the whole set-up, then
 # instead of suites it writes its address to $KEEPF and waits to be stopped.
 # Any run after that ATTACHES: no copy, no fixtures, no server, just the
 # named suite or probe against the fixture that is up: half the time of a
@@ -140,9 +146,9 @@ chmod 700 "$KEEPD"
 KEEPF="$KEEPD/keep"
 # A worker never attaches: its parent decided that a fresh world per file is
 # what this run gets, and one kept world cannot be three workers' worlds. Nor
-# does a house rule's check or the pre-push gate (BB_TEST_FRESH): a
+# does a house rule's check or the pre-push gate (AERIE_TEST_FRESH): a
 # verdict is on the change, not on whatever a probe left in the kept world.
-if [ -z "${BB_TEST_HOLD:-}" ] && [ -z "${BB_TEST_WORKER:-}" ] && [ -z "${BB_TEST_FRESH:-}" ] && [ -f "$KEEPF" ]; then
+if [ -z "${AERIE_TEST_HOLD:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ] && [ -z "${AERIE_TEST_FRESH:-}" ] && [ -f "$KEEPF" ]; then
     # shellcheck source=/dev/null
     . "$KEEPF"
     # A fixture kept from another tree (a worktree, another session's
@@ -165,10 +171,10 @@ if [ -z "${BB_TEST_HOLD:-}" ] && [ -z "${BB_TEST_WORKER:-}" ] && [ -z "${BB_TEST
         # Not our own pid: on an NFS tree this script takes the lock, then
         # execs its copy under the same pid, which read the lock back as a
         # competitor that had started 00:00 ago and refused itself.
-        if [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -f "$ALOCK" ]; then
+        if [ -z "${AERIE_TEST_CONCURRENT:-}" ] && [ -f "$ALOCK" ]; then
             other="$(cat "$ALOCK" 2>/dev/null || true)"
             if [ -n "$other" ] && [ "$other" != "$$" ] && [ -d "/proc/$other" ]; then
-                die "another dashboard test run is going (pid $other, attached to the kept fixture, started $(ps -o etime= -p "$other" 2>/dev/null | tr -d ' ') ago). One at a time on this box; wait for it, or set BB_TEST_CONCURRENT=1"
+                die "another dashboard test run is going (pid $other, attached to the kept fixture, started $(ps -o etime= -p "$other" 2>/dev/null | tr -d ' ') ago). One at a time on this box; wait for it, or set AERIE_TEST_CONCURRENT=1"
             fi
         fi
         ( umask 000; mkdir -p "${ALOCK%/*}"; rm -f "$ALOCK"; printf '%s' "$$" > "$ALOCK" ) 2>/dev/null \
@@ -198,7 +204,7 @@ if [ -z "${BB_TEST_HOLD:-}" ] && [ -z "${BB_TEST_WORKER:-}" ] && [ -z "${BB_TEST
                     TMUX_TMPDIR="$KEEP_S/tmux" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$KEEP_S/gitconfig" \
                     DASHBOARD_TEST_URL="$KEEP_URL" DASHBOARD_TEST_CHROME="$KEEP_CHROME" \
                     DASHBOARD_TEST_ENGINE="$e" PLAYWRIGHT_BROWSERS_PATH="$PW_BROWSERS" \
-                    BB_TEST_ORIGIN="${KEEP_ORIGIN:-$_here_root}" \
+                    AERIE_TEST_ORIGIN="${KEEP_ORIGIN:-$_here_root}" \
                     DASHBOARD_TEST_DIR="$KEEP_S" timeout --kill-after=10 "${SUITE_TIMEOUT:-1500}" node "$f" || rc=1
             done
             case "$f" in */_probe-*) rm -f "$f" ;; esac
@@ -249,7 +255,7 @@ sweep_leftovers() {
         fi
     done
 }
-[ -n "${BB_TEST_WORKER:-}" ] || sweep_leftovers
+[ -n "${AERIE_TEST_WORKER:-}" ] || sweep_leftovers
 # Every run is from a copy of the tree, wherever the tree is. A run in place
 # serves the page's scripts from disk on every load while its server keeps
 # the python it started with, so an edit made during the run (a session
@@ -257,27 +263,27 @@ sweep_leftovers() {
 # verdict about nothing. On NFS the copy also spares the suite's own waits,
 # and a covered run rewrites the files it runs. Since every
 # node holds its projects on its own disk nothing else made a copy.
-# BB_TEST_INPLACE=1 runs from the checkout for anyone debugging this, and
+# AERIE_TEST_INPLACE=1 runs from the checkout for anyone debugging this, and
 # then nothing under the dashboard is edited until it ends.
-# A run on a commit: --at REF, or BB_TEST_AT=REF, copies the tree as
+# A run on a commit: --at REF, or AERIE_TEST_AT=REF, copies the tree as
 # that commit has it (git archive) rather than the working tree, so a
 # before-and-after needs no stash; the map the plan reads comes along as
 # ever. A copy without the repository (a test node's snapshot) cannot.
-_at="${BB_TEST_AT:-}"
+_at="${AERIE_TEST_AT:-}"
 _args=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --at) [ $# -ge 2 ] || { printf '[dashboard-test] ERROR: --at needs a commit\n' >&2; exit 2; }; _at="$2"; shift 2 ;;
         --at=*) _at="${1#--at=}"; shift ;;
-        --loaded) export BB_TEST_LOADED=1; shift ;;
+        --loaded) export AERIE_TEST_LOADED=1; shift ;;
         *) _args+=("$1"); shift ;;
     esac
 done
 set -- "${_args[@]}"
-if [ -n "$_at" ] && { [ -n "${BB_TEST_COPY:-}" ] || [ -n "${BB_TEST_INPLACE:-}" ]; }; then
+if [ -n "$_at" ] && { [ -n "${AERIE_TEST_COPY:-}" ] || [ -n "${AERIE_TEST_INPLACE:-}" ]; }; then
     printf '[dashboard-test] ERROR: --at makes its own copy, and this run is already one (or runs in place)\n' >&2; exit 2
 fi
-if [ -z "${BB_TEST_COPY:-}" ] && [ -z "${BB_TEST_INPLACE:-}" ]; then
+if [ -z "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_INPLACE:-}" ]; then
     _src="$(cd "$HERE/../../.." && pwd)"
     _sha=""
     if [ -n "$_at" ]; then
@@ -308,19 +314,19 @@ if [ -z "${BB_TEST_COPY:-}" ] && [ -z "${BB_TEST_INPLACE:-}" ]; then
     rm -f "$_skip"
     printf '[dashboard-test] running from %s, a copy, so an edit to the tree meanwhile does not reach this run\n' "$_dst" >&2
     fi
-    BB_TEST_COPY="$_dst" BB_TEST_ORIGIN="$_src" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
+    AERIE_TEST_COPY="$_dst" AERIE_TEST_ORIGIN="$_src" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
 fi
 DASH="$(dirname "$HERE")"
 # Function coverage, under `aerie tests coverage`: the page files
 # of THIS copy are rewritten to count every function body they enter (never
-# the tree: with no copy, BB_TEST_INPLACE, it is refused), the server
+# the tree: with no copy, AERIE_TEST_INPLACE, it is refused), the server
 # records the functions it enters, and the counts are merged into the
 # tree's .bb-map/coverage.json when the run ends.
 #
 # Once: a worker runs from the copy its parent already instrumented, and a
 # counter counted twice is a function that ran twice.
-if [ -n "${BB_COVERAGE:-}" ] && [ -z "${BB_TEST_WORKER:-}" ]; then
-    [ -n "${BB_TEST_COPY:-}" ] || { printf '[dashboard-test] ERROR: coverage instruments the run copy, and BB_TEST_INPLACE runs without one\n' >&2; exit 1; }
+if [ -n "${AERIE_COVERAGE:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ]; then
+    [ -n "${AERIE_TEST_COPY:-}" ] || { printf '[dashboard-test] ERROR: coverage instruments the run copy, and AERIE_TEST_INPLACE runs without one\n' >&2; exit 1; }
     python3 "$DASH/../lib/codemap.py" instrument "$DASH" >&2 || exit 1
 fi
 # shellcheck source=/dev/null
@@ -383,7 +389,7 @@ PORT="${DASHBOARD_TEST_PORT:-$(free_port)}"
 # A port a person pinned is theirs; one the run picked for a worker, or here,
 # may be picked again if it is taken before the server binds it.
 PORT_PINNED=""
-[ -n "${DASHBOARD_TEST_PORT:-}" ] && [ -z "${BB_TEST_WORKER:-}" ] && PORT_PINNED=1
+[ -n "${DASHBOARD_TEST_PORT:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ] && PORT_PINNED=1
 [ -n "$PORT" ] || die "could not find a free port for the test server"
 # Refuse a port we do not own, before doing anything else. An interrupted run
 # (SIGKILL, or the session that launched it dying) leaves a server holding this
@@ -407,7 +413,7 @@ fi
 # second run by accident; picking a free one removed that stop, and three
 # suites then ran side by side on a box that also serves the live dashboard
 # the contention bug #13 describes, made to order. A pid lock says so
-# instead, with how long the other has been going. BB_TEST_CONCURRENT=1
+# instead, with how long the other has been going. AERIE_TEST_CONCURRENT=1
 # overrides it for whoever knows what they are doing.
 #
 # The other run may be ANOTHER ACCOUNT'S: on a node the CI runner shares the
@@ -431,10 +437,10 @@ LOCK="$LOCKDIR/lock"
 # take it FROM the parent: the pid in the file is what the next run reads,
 # and a worker's is gone before the parent is. It keeps the path for its
 # cleanup, which only ever removes a lock that carries its own pid.
-if [ -z "${BB_TEST_WORKER:-}" ]; then
+if [ -z "${AERIE_TEST_WORKER:-}" ]; then
 # A run still on the previous layout holds the old path; for one release
 # both are read for a LIVE pid, and only the new one is written.
-# BB_TEST_WAIT_LOCK=SECONDS waits that long for a run that holds it to end
+# AERIE_TEST_WAIT_LOCK=SECONDS waits that long for a run that holds it to end
 # rather than refusing at once: a preflight started in the background met
 # the hand-back hook's own check run, which ends in minutes, and stopped
 # having run nothing. Fifteen minutes by default for every run, not
@@ -442,9 +448,9 @@ if [ -z "${BB_TEST_WORKER:-}" ]; then
 # hook's check the same way and was refused; 0 refuses at once.
 waited=0
 for l in "$LOCK" "${TMPDIR:-/tmp}/dashboard-test.lock"; do
-    [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -f "$l" ] || continue
+    [ -z "${AERIE_TEST_CONCURRENT:-}" ] && [ -f "$l" ] || continue
     other="$(cat "$l" 2>/dev/null || true)"
-    while [ -n "$other" ] && [ -d "/proc/$other" ] && [ "$waited" -lt "${BB_TEST_WAIT_LOCK:-900}" ]; do
+    while [ -n "$other" ] && [ -d "/proc/$other" ] && [ "$waited" -lt "${AERIE_TEST_WAIT_LOCK:-900}" ]; do
         if [ "$waited" -eq 0 ]; then
             # A kept fixture holds it until it is stopped, which no wait ends:
             # said, with how.
@@ -459,7 +465,7 @@ for l in "$LOCK" "${TMPDIR:-/tmp}/dashboard-test.lock"; do
     done
     if [ -n "$other" ] && [ -d "/proc/$other" ]; then
         owner="$(stat -c %U "$l" 2>/dev/null || echo somebody)"
-        die "another dashboard test run is going (pid $other, ${owner}'s, started $(ps -o etime= -p "$other" 2>/dev/null | tr -d ' ') ago). One at a time on this box, and the CI runner counts; wait for it, or set BB_TEST_CONCURRENT=1"
+        die "another dashboard test run is going (pid $other, ${owner}'s, started $(ps -o etime= -p "$other" 2>/dev/null | tr -d ' ') ago). One at a time on this box, and the CI runner counts; wait for it, or set AERIE_TEST_CONCURRENT=1"
     fi
 done
 # Taken over by unlinking first: a stale lock another account wrote is
@@ -475,8 +481,8 @@ rm -f "$LOCK" 2>/dev/null || true
 # a lock on it is the kernel's, so it goes with its holder however that
 # ends. It is held by a process of its own beside this one, so the suites'
 # servers do not inherit it: one left behind would hold it for good.
-NODE_LOCK="${BB_TEST_NODE_LOCK:-/run/builderbot-test.lock}"
-if [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -w "$NODE_LOCK" ] && command -v flock >/dev/null 2>&1; then
+NODE_LOCK="${AERIE_TEST_NODE_LOCK:-/run/builderbot-test.lock}"
+if [ -z "${AERIE_TEST_CONCURRENT:-}" ] && [ -w "$NODE_LOCK" ] && command -v flock >/dev/null 2>&1; then
     node_held="$(mktemp "${TMPDIR:-/tmp}/dashboard-test-node.XXXXXX")"
     node_who="$(id -un)"; [ -z "${GITHUB_ACTIONS:-}" ] || node_who="the CI runner ($node_who)"
     _run_pid=$$
@@ -484,7 +490,7 @@ if [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -w "$NODE_LOCK" ] && command -v flock >
         exec 9<>"$NODE_LOCK"
         if ! flock -n 9; then
             echo "[dashboard-test] waiting for the run already going on this machine: $(tr -cd '[:print:]' < "$NODE_LOCK" | head -c 160)" >&2
-            flock -w "${BB_TEST_WAIT_LOCK:-900}" 9 || { echo busy > "$node_held"; exit 1; }
+            flock -w "${AERIE_TEST_WAIT_LOCK:-900}" 9 || { echo busy > "$node_held"; exit 1; }
         fi
         printf '%s, since %s' "$node_who" "$(date '+%H:%M')" > "$NODE_LOCK" 2>/dev/null || true
         echo held > "$node_held"
@@ -493,44 +499,44 @@ if [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -w "$NODE_LOCK" ] && command -v flock >
     while [ ! -s "$node_held" ] && kill -0 $! 2>/dev/null; do sleep 0.2; done
     if [ "$(cat "$node_held" 2>/dev/null)" != held ]; then
         rm -f "$node_held"
-        die "another dashboard test run is going on this machine ($(tr -cd '[:print:]' < "$NODE_LOCK" | head -c 160)). One at a time on a machine, other sessions' and the CI runner's included; wait for it, or set BB_TEST_CONCURRENT=1"
+        die "another dashboard test run is going on this machine ($(tr -cd '[:print:]' < "$NODE_LOCK" | head -c 160)). One at a time on a machine, other sessions' and the CI runner's included; wait for it, or set AERIE_TEST_CONCURRENT=1"
     fi
     rm -f "$node_held"
 fi
 fi
 S="$(mktemp -d "${TMPDIR:-/tmp}/dashboard-test.XXXXXX")"
 # The images AerieOS's own services run, as the tree names them, in a file
-# of the world's own (BB_SERVICE_IMAGES_FILE): a suite moves an entry by
+# of the world's own (AERIE_SERVICE_IMAGES_FILE): a suite moves an entry by
 # writing it, which is all an update of AerieOS does to one.
 cp "$DASH/service-images.json" "$S/service-images.json"
 # Where each suite's seconds are kept for the run's queue (run_file, the
 # queue's order): beside the code map in the tree the run was made from, which
 # is this node's own and gitignored; workers inherit the path.
 if [ -z "${SUITE_TIMES:-}" ]; then
-    _o="${BB_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}"
+    _o="${AERIE_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}"
     mkdir -p "$_o/.bb-map" 2>/dev/null && export SUITE_TIMES="$_o/.bb-map/suite-times.tsv"
 fi
 echo $$ > "$S/.bb-run-pid"
-if [ -n "${BB_COVERAGE:-}" ]; then
+if [ -n "${AERIE_COVERAGE:-}" ]; then
     # A worker counts into its parent's directory, which is where the one
     # merge at the end of the run reads; a directory per worker would be a
     # merge per worker, and one merge into the tree at a time is the rule.
-    if [ -z "${BB_TEST_WORKER:-}" ] || [ -z "${BB_COVERAGE_DIR:-}" ]; then
-        export BB_COVERAGE_DIR="$S/coverage"
+    if [ -z "${AERIE_TEST_WORKER:-}" ] || [ -z "${AERIE_COVERAGE_DIR:-}" ]; then
+        export AERIE_COVERAGE_DIR="$S/coverage"
     fi
-    mkdir -p "$BB_COVERAGE_DIR"
+    mkdir -p "$AERIE_COVERAGE_DIR"
     # A counted page is a slower page, and the suites' waits are budgets
     # for the real one: every patience gets twice the time here.
-    export BB_TEST_SLOW="${BB_TEST_SLOW:-2}"
+    export AERIE_TEST_SLOW="${AERIE_TEST_SLOW:-2}"
 fi
 coverage_merge() {
     # Into the tree the copy was made from: the counts name the copy's
     # paths, which the merge strips.
-    local origin="${BB_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}" n
-    n="$(ls "$BB_COVERAGE_DIR"/*.json 2>/dev/null | wc -l)"
+    local origin="${AERIE_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}" n
+    n="$(ls "$AERIE_COVERAGE_DIR"/*.json 2>/dev/null | wc -l)"
     [ "$n" -gt 0 ] || { warn "coverage: no counts were written"; return; }
     python3 "$DASH/../lib/codemap.py" --root "$origin" coverage-ingest \
-        --strip "${BB_TEST_COPY:-$origin}/" "$BB_COVERAGE_DIR"/*.json >&2 || warn "coverage: the merge failed"
+        --strip "${AERIE_TEST_COPY:-$origin}/" "$AERIE_COVERAGE_DIR"/*.json >&2 || warn "coverage: the merge failed"
     log "coverage from $n file(s) merged into $origin/.bb-map/coverage.json; aerie map coverage reads it"
 }
 # Every suite but the library and the lab's: a lab-*.mjs runs against a
@@ -543,8 +549,8 @@ default_suites() {
 }
 
 # ---- N workers at once ----------------------------------------
-# BB_TEST_WORKERS=N, N above one, runs the suites across N children of this
-# process at once. A worker is this same script with BB_TEST_WORKER set: it
+# AERIE_TEST_WORKERS=N, N above one, runs the suites across N children of this
+# process at once. A worker is this same script with AERIE_TEST_WORKER set: it
 # skips what the parent did once (the copy to local disk, the coverage
 # instrumentation, the lock, the policy check) and builds everything else
 # for itself, because everything else is what suites collide on: the
@@ -581,9 +587,9 @@ stream_log() {
 # under is its launcher gone, and it ends as a TERM ends it, its cleanup
 # with it. A worker's launcher is the run, so a run ended any way ends its
 # workers too. A kept fixture outlives its launcher on purpose, and
-# BB_TEST_DETACHED=1 says a run means to.
+# AERIE_TEST_DETACHED=1 says a run means to.
 launcher_watch() {
-    [ -z "${BB_TEST_HOLD:-}" ] && [ -z "${BB_TEST_DETACHED:-}" ] || return 0
+    [ -z "${AERIE_TEST_HOLD:-}" ] && [ -z "${AERIE_TEST_DETACHED:-}" ] || return 0
     # Its launcher as bash read it at the start, so one gone before this
     # line runs is gone too, not taken for the launcher.
     local me=$$ was="$PPID"
@@ -598,13 +604,13 @@ workers_cleanup() {
     # The workers' counts were all written by the time each one exited (its
     # server is stopped and polled dead before it does), so the merge is
     # one, here, into the tree.
-    if [ -n "${BB_COVERAGE_DIR:-}" ]; then coverage_merge; fi
-    [ -n "${BB_TEST_KEEP:-}" ] && log "workers' logs kept at $S" || rm -rf "$S"
+    if [ -n "${AERIE_COVERAGE_DIR:-}" ]; then coverage_merge; fi
+    [ -n "${AERIE_TEST_KEEP:-}" ] && log "workers' logs kept at $S" || rm -rf "$S"
     [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"
-    if [ -n "${BB_TEST_COPY:-}" ] && [ -z "${BB_TEST_KEEP:-}" ]; then
-        cd / && rm -rf "$BB_TEST_COPY"
-    elif [ -n "${BB_TEST_COPY:-}" ]; then
-        log "the tree it ran from is kept at $BB_TEST_COPY"
+    if [ -n "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_KEEP:-}" ]; then
+        cd / && rm -rf "$AERIE_TEST_COPY"
+    elif [ -n "${AERIE_TEST_COPY:-}" ]; then
+        log "the tree it ran from is kept at $AERIE_TEST_COPY"
     fi
 }
 # The machine's load as a run ends, the one-minute and five-minute
@@ -629,7 +635,7 @@ run_workers() {
     local names=("$@") t f i rc=0 wrc tp tf
     local ports=() pids=() logs=() bucket=() failed=() flaky=()
     [ -z "${DASHBOARD_TEST_PORT:-}" ] \
-        || die "DASHBOARD_TEST_PORT pins one port and BB_TEST_WORKERS=$n asks for $n servers; unset one of them"
+        || die "DASHBOARD_TEST_PORT pins one port and AERIE_TEST_WORKERS=$n asks for $n servers; unset one of them"
     trap 'workers_cleanup' EXIT
     trap 'exit 130' TERM INT HUP
     launcher_watch
@@ -680,8 +686,8 @@ QUEUE
         # Its own port, its own account of what failed, and the rest of the
         # environment as this process has it: the copy, the timing flag,
         # the coverage directory, all inherited; its suites from the queue.
-        BB_TEST_WORKER="$((i + 1))" DASHBOARD_TEST_PORT="${ports[i]}" \
-        BB_TEST_WORKER_OUT="$S/failed-$((i + 1))" BB_TEST_QUEUE="$S/queue" \
+        AERIE_TEST_WORKER="$((i + 1))" DASHBOARD_TEST_PORT="${ports[i]}" \
+        AERIE_TEST_WORKER_OUT="$S/failed-$((i + 1))" AERIE_TEST_QUEUE="$S/queue" \
             bash "$0" > "${logs[i]}" 2>&1 &
         pids[i]=$!
         WORKER_PIDS+=("$!")
@@ -747,7 +753,7 @@ QUEUE
         | awk '/^[0-9]+ passed, [0-9]+ failed/ { p += $1; f += $3 } END { print p + 0, f + 0 }')
     log "workers: $tp passed, $tf failed across $n workers, ${#names[@]} suites${failed[*]:+; failed in the run: ${failed[*]}}"
     # Once more for each suite that failed, in a world of its own, three at
-    # a time (BB_TEST_RERUNS_AT_ONCE says otherwise). One at a
+    # a time (AERIE_TEST_RERUNS_AT_ONCE says otherwise). One at a
     # time, each built its world while the rest of the box sat idle: 23 of a
     # run's 40 minutes at its worst. Three worlds on a machine that
     # ran eight beside each other with nothing failed are alone as far as a
@@ -755,7 +761,7 @@ QUEUE
     # load and passed without it. Each on a port picked for it here, since
     # three choosing their own at one moment could choose the same; their
     # output in the order they were asked for.
-    local again_failed=() at_once="${BB_TEST_RERUNS_AT_ONCE:-3}" j k
+    local again_failed=() at_once="${AERIE_TEST_RERUNS_AT_ONCE:-3}" j k
     local rports=() rlogs=() rpids=() beside=()
     case "$at_once" in ''|*[!0-9]*|0) at_once=3 ;; esac
     if [ "${#failed[@]}" -gt 0 ]; then
@@ -766,7 +772,7 @@ QUEUE
     for ((j = 0; j < ${#failed[@]}; j += at_once)); do
         for ((k = j; k < j + at_once && k < ${#failed[@]}; k++)); do
             rlogs[k]="$S/again-$((k + 1)).log"
-            BB_TEST_WORKER=again BB_TEST_AGAIN=1 DASHBOARD_TEST_PORT="${rports[k]}" \
+            AERIE_TEST_WORKER=again AERIE_TEST_AGAIN=1 DASHBOARD_TEST_PORT="${rports[k]}" \
                 bash "$0" "${failed[k]}" > "${rlogs[k]}" 2>&1 &
             rpids[k]=$!
             WORKER_PIDS+=("$!")
@@ -789,7 +795,7 @@ QUEUE
     # that fails then is a failure.
     for t in "${beside[@]}"; do
         log "$(basename "${t%.mjs}").mjs failed again beside the other reruns: once more, by itself"
-        if BB_TEST_WORKER=again BB_TEST_AGAIN=1 bash "$0" "$t"; then
+        if AERIE_TEST_WORKER=again AERIE_TEST_AGAIN=1 bash "$0" "$t"; then
             flaky+=("$(basename "${t%.mjs}").mjs")
         else
             again_failed+=("$(basename "${t%.mjs}").mjs")
@@ -814,16 +820,16 @@ QUEUE
     # ...and said: the run's wall, how busy the workers were, the worker and
     # the suite that set the floor, the reruns' share and the load, then the
     # one thing that would make it faster.
-    BB_PLAN="$(cat "$S/queue.ran" 2>/dev/null)" BB_HELD="$(cat "$S/queue.held" 2>/dev/null | paste -sd+ | bc 2>/dev/null || echo 0)" BB_T0="$t_start" BB_T1="$t_phase" BB_TIMES="${SUITE_TIMES:-}" BB_FROM="$times_from" \
-    BB_N="$n" BB_LOGS="${logs[*]}" BB_RERUNS="${failed[*]}" BB_AGAIN="${again_failed[*]}" BB_LOAD="$S/load.samples" \
-    BB_OUT="$(dirname "${SUITE_TIMES:-$S/x}")/last-run-bound.json" python3 - "$S/bound.json" <<'BOUND' && python3 "$DASH/../lib/bottleneck.py" "$S/bound.json" || true
+    AERIE_PLAN="$(cat "$S/queue.ran" 2>/dev/null)" AERIE_HELD="$(cat "$S/queue.held" 2>/dev/null | paste -sd+ | bc 2>/dev/null || echo 0)" AERIE_T0="$t_start" AERIE_T1="$t_phase" AERIE_TIMES="${SUITE_TIMES:-}" AERIE_FROM="$times_from" \
+    AERIE_N="$n" AERIE_LOGS="${logs[*]}" AERIE_RERUNS="${failed[*]}" AERIE_AGAIN="${again_failed[*]}" AERIE_LOAD="$S/load.samples" \
+    AERIE_OUT="$(dirname "${SUITE_TIMES:-$S/x}")/last-run-bound.json" python3 - "$S/bound.json" <<'BOUND' && python3 "$DASH/../lib/bottleneck.py" "$S/bound.json" || true
 import json, os, sys, time
 e = os.environ
 suites = {}
 try:
-    with open(e["BB_TIMES"]) as f:
+    with open(e["AERIE_TIMES"]) as f:
         for i, line in enumerate(f):
-            if i < int(e["BB_FROM"] or 0):
+            if i < int(e["AERIE_FROM"] or 0):
                 continue
             name, _, secs = line.rstrip("\n").partition("\t")
             try:
@@ -833,26 +839,26 @@ try:
 except (OSError, KeyError):
     pass
 plan = {}
-for line in (e.get("BB_PLAN") or "").splitlines():
+for line in (e.get("AERIE_PLAN") or "").splitlines():
     name, _, b = line.partition("\t")
     if b:
         plan[os.path.basename(name).removesuffix(".mjs")] = b
 ends = {}
-for i, log in enumerate((e.get("BB_LOGS") or "").split()):
+for i, log in enumerate((e.get("AERIE_LOGS") or "").split()):
     try:
         ends[str(i)] = os.path.getmtime(log)
     except OSError:
         pass
 try:
-    load = [float(x) for x in open(e["BB_LOAD"]).read().split()]
+    load = [float(x) for x in open(e["AERIE_LOAD"]).read().split()]
 except (OSError, ValueError, KeyError):
     load = []
-json.dump({"workers": int(e["BB_N"]), "cores": os.cpu_count(), "start": float(e["BB_T0"]),
-           "phase_end": float(e["BB_T1"]), "end": time.time(), "suites": suites, "plan": plan,
-           "worker_end": ends, "load": load, "held_s": float(e.get("BB_HELD") or 0),
-           "reruns": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("BB_RERUNS") or "").split()],
-           "again": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("BB_AGAIN") or "").split()],
-           "out": e.get("BB_OUT") if e.get("BB_TIMES") else ""}, open(sys.argv[1], "w"))
+json.dump({"workers": int(e["AERIE_N"]), "cores": os.cpu_count(), "start": float(e["AERIE_T0"]),
+           "phase_end": float(e["AERIE_T1"]), "end": time.time(), "suites": suites, "plan": plan,
+           "worker_end": ends, "load": load, "held_s": float(e.get("AERIE_HELD") or 0),
+           "reruns": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("AERIE_RERUNS") or "").split()],
+           "again": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("AERIE_AGAIN") or "").split()],
+           "out": e.get("AERIE_OUT") if e.get("AERIE_TIMES") else ""}, open(sys.argv[1], "w"))
 BOUND
     load_line
     [ "$rc" = 0 ] && log "dashboard tests: all passed" || warn "dashboard tests: FAILURES above"
@@ -862,10 +868,10 @@ BOUND
 # gate has here, the suite first and the longest of the rest beside it,
 # stopped once it has a verdict, so a suite that fails only in a gate fails
 # on demand.
-if [ -n "${BB_TEST_LOADED:-}" ] && [ -z "${BB_TEST_WORKER:-}" ] && [ -z "${BB_TEST_HOLD:-}" ]; then
+if [ -n "${AERIE_TEST_LOADED:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ] && [ -z "${AERIE_TEST_HOLD:-}" ]; then
     [ $# -eq 1 ] || die "--loaded runs one suite beside a whole run's load: name one suite"
     [ -z "${DASHBOARD_TEST_PORT:-}" ] || die "--loaded starts a server a worker, and DASHBOARD_TEST_PORT pins one port"
-    _n="${BB_TEST_SUITES_AT_ONCE:-$(( ($(nproc 2>/dev/null || echo 2) + 1) / 2 ))}"
+    _n="${AERIE_TEST_SUITES_AT_ONCE:-$(( ($(nproc 2>/dev/null || echo 2) + 1) / 2 ))}"
     case "$_n" in ''|*[!0-9]*|0|1) _n=2 ;; esac
     LOADED_SUITE="$(basename "${1%.mjs}")"
     mapfile -t _names < <(default_suites | grep -vxF -- "$LOADED_SUITE")
@@ -875,33 +881,33 @@ fi
 # about 1.5 GB together, and a run takes no more of them than the room it
 # has holds (mem_room_mb, common.sh: the machine's, or its share of it).
 SUITE_MB=1536
-if [ "${BB_TEST_WORKERS:-1}" -gt 1 ] 2>/dev/null && [ -z "${BB_TEST_WORKER:-}" ] && [ -z "${BB_TEST_HOLD:-}" ]; then
+if [ "${AERIE_TEST_WORKERS:-1}" -gt 1 ] 2>/dev/null && [ -z "${AERIE_TEST_WORKER:-}" ] && [ -z "${AERIE_TEST_HOLD:-}" ]; then
     if [ $# -gt 0 ]; then _names=("$@"); else mapfile -t _names < <(default_suites); fi
     # No more workers than suites, and one suite is the single path below.
-    _n="$BB_TEST_WORKERS"
+    _n="$AERIE_TEST_WORKERS"
     # ...and no more than half the machine's cores. A suite
     # is a server, a browser and its node beside each other, so a worker a
     # core runs the box at twice its cores and the suites time each other
     # out. Measured on sixteen cores, a quiet machine, the whole run:
     # eight workers 9m16s with nothing failed; ten 14m21s, three
     # suites failed under load and run again; sixteen 39m54s, ten of them.
-    # BB_TEST_WORKERS is what a test run here may use at most (the node's
-    # setting, every core unless it says); BB_TEST_SUITES_AT_ONCE is this
+    # AERIE_TEST_WORKERS is what a test run here may use at most (the node's
+    # setting, every core unless it says); AERIE_TEST_SUITES_AT_ONCE is this
     # harness's own number for one who knows better.
     _half=$(( ($(nproc 2>/dev/null || echo 2) + 1) / 2 ))
-    case "${BB_TEST_SUITES_AT_ONCE:-}" in
+    case "${AERIE_TEST_SUITES_AT_ONCE:-}" in
         ''|*[!0-9]*|0)
             if [ "$_n" -gt "$_half" ]; then
-                log "workers: $_half, half this machine's cores, of the $_n a test run here may use: a suite is a server, a browser and its node (BB_TEST_SUITES_AT_ONCE=N for another number)"
+                log "workers: $_half, half this machine's cores, of the $_n a test run here may use: a suite is a server, a browser and its node (AERIE_TEST_SUITES_AT_ONCE=N for another number)"
                 _n="$_half"
             fi ;;
-        *) _n="$BB_TEST_SUITES_AT_ONCE" ;;
+        *) _n="$AERIE_TEST_SUITES_AT_ONCE" ;;
     esac
     # ...and no more than the room here holds, a suite's 1.5 GB each, at
     # least one: the run's own servers, browsers and doctors are what
     # filled a node beside a session's build. Each next suite waits for its
     # room as well (room_wait), so a build that starts meanwhile is given it.
-    if [ -z "${BB_TEST_SUITES_AT_ONCE:-}" ]; then
+    if [ -z "${AERIE_TEST_SUITES_AT_ONCE:-}" ]; then
         _room="$(mem_room_mb)"; _fit=$(( _room / SUITE_MB ))
         [ "$_fit" -ge 1 ] || _fit=1
         if [ "$_n" -gt "$_fit" ]; then
@@ -911,11 +917,11 @@ if [ "${BB_TEST_WORKERS:-1}" -gt 1 ] 2>/dev/null && [ -z "${BB_TEST_WORKER:-}" ]
     fi
     [ "$_n" -le "${#_names[@]}" ] || _n="${#_names[@]}"
     # Beside each other the suites wait as they do alone: every
-    # wait was doubled here (BB_TEST_SLOW=2), from when four on four cores
+    # wait was doubled here (AERIE_TEST_SLOW=2), from when four on four cores
     # timed out a dozen checks a day that passed alone. At
     # half the cores, with the suites waiting on what they check, a whole
     # run with nothing doubled flaked no more than one with.
-    # BB_TEST_SLOW is still read, for a machine that wants every wait longer.
+    # AERIE_TEST_SLOW is still read, for a machine that wants every wait longer.
     [ "$_n" -le 1 ] || run_workers "$_n" "${_names[@]}"
 fi
 # Every tmux call from here on (ours and the server's) talks to a private
@@ -941,7 +947,7 @@ renice -n 19 -p $$ >/dev/null 2>&1 || true
 command -v heavy_first >/dev/null 2>&1 && heavy_first
 command -v ionice >/dev/null 2>&1 && ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || true
 # Same reasoning, for the credential. This script is usually run FROM a Claude
-# session, which is given BB_TOKEN, a token scoped to ONE project with `user`
+# session, which is given AERIE_TOKEN, a token scoped to ONE project with `user`
 # rights and a twelve-hour life. `aerie` prefers it over DASHBOARD_AUTH, so every
 # test that shells out to `aerie` was quietly using the outer session's
 # credential instead of the harness's: it worked while that token was fresh
@@ -967,9 +973,9 @@ command -v ionice >/dev/null 2>&1 && ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || t
 #
 # And once: a worker's parent asked, and a worker that asked again would be
 # one relay per worker for an answer that cannot have changed.
-if [ -z "${BB_IN_INSTANCE:-}" ] && [ -z "${CI:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${BB_TEST_WORKER:-}" ]; then
-    _proj="${BB_PROJECT:-$(basename "$(cd "$HERE/../../.." && pwd)")}"
-    _only="$(BB_PROJECT="$_proj" BB_SETTINGS_JSON=1 aerie settings --json 2>/dev/null         | python3 -c 'import json,sys
+if [ -z "${AERIE_IN_INSTANCE:-}" ] && [ -z "${CI:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ]; then
+    _proj="${AERIE_PROJECT:-$(basename "$(cd "$HERE/../../.." && pwd)")}"
+    _only="$(AERIE_PROJECT="$_proj" AERIE_SETTINGS_JSON=1 aerie settings --json 2>/dev/null         | python3 -c 'import json,sys
 try: print("only" if json.load(sys.stdin).get("devtest") else "")
 except Exception: print("")' 2>/dev/null || true)"
     if [ "$_only" = only ]; then
@@ -979,9 +985,12 @@ except Exception: print("")' 2>/dev/null || true)"
     fi
 fi
 
-unset BB_TOKEN
+unset AERIE_TOKEN
 # And the role, with the rest of what a node's session carries (SCRUB).
 unset "${SCRUB[@]}"
+# ...and every variable under a prefix from before: taken over already where
+# this run reads one, and a world of today's names alone otherwise.
+! declare -F product_forget >/dev/null || product_forget
 export TMUX_TMPDIR="$S/tmux"
 mkdir -p "$TMUX_TMPDIR"
 # git's global and system config are the suite's own, not the machine's. The
@@ -1017,7 +1026,7 @@ cleanup() {
     # The server's counts are written on its way out, so the merge waits for
     # it before reading the directory. A worker's parent merges for all of
     # them, once, when the last of them is done.
-    if [ -n "${BB_COVERAGE_DIR:-}" ] && [ -z "${BB_TEST_WORKER:-}" ]; then sleep 1; coverage_merge; fi
+    if [ -n "${AERIE_COVERAGE_DIR:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ]; then sleep 1; coverage_merge; fi
     [ -n "$agent_pid" ] && kill "$agent_pid" 2>/dev/null || true
     [ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null || true
     [ -n "${PIDF:-}" ] && rm -f "$PIDF"
@@ -1031,23 +1040,23 @@ cleanup() {
     for sock in "$S"/tmux/*/*; do
         [ -S "$sock" ] && tmux -S "$sock" kill-server 2>/dev/null || true
     done
-    # BB_TEST_KEEP=1 leaves the scratch dir behind: the server log, the stub
+    # AERIE_TEST_KEEP=1 leaves the scratch dir behind: the server log, the stub
     # agent's log and the state dir are the only account of what a failure
     # inside them looked like, and they used to go with the run that made it.
-    [ -n "${BB_TEST_KEEP:-}" ] && log "scratch kept at $S" || rm -rf "$S"
+    [ -n "${AERIE_TEST_KEEP:-}" ] && log "scratch kept at $S" || rm -rf "$S"
     [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"
     for f in "${probes[@]}"; do rm -f "$f"; done
     [ "${KEEP_MINE:-}" = 1 ] && rm -f "$KEEPF"
     # ...and the local copy this run was made from, if it was made from one.
     # cd out of it first: this script is inside what it is removing. Kept with
-    # the scratch dir under BB_TEST_KEEP, since a failure in the copy is read
+    # the scratch dir under AERIE_TEST_KEEP, since a failure in the copy is read
     # in the copy. A worker leaves it: the others are still running from it,
     # and it is the parent's to remove.
-    [ -z "${BB_TEST_WORKER:-}" ] || return 0
-    if [ -n "${BB_TEST_COPY:-}" ] && [ -z "${BB_TEST_KEEP:-}" ]; then
-        cd / && rm -rf "$BB_TEST_COPY"
-    elif [ -n "${BB_TEST_COPY:-}" ]; then
-        log "the tree it ran from is kept at $BB_TEST_COPY"
+    [ -z "${AERIE_TEST_WORKER:-}" ] || return 0
+    if [ -n "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_KEEP:-}" ]; then
+        cd / && rm -rf "$AERIE_TEST_COPY"
+    elif [ -n "${AERIE_TEST_COPY:-}" ]; then
+        log "the tree it ran from is kept at $AERIE_TEST_COPY"
     fi
 }
 
@@ -1092,7 +1101,7 @@ echo '{"delta": {"by": "u_0000aaaa", "admin": true}}' > "$S/state/locked-project
 cp "$HERE/catalog-apps.json" "$S/state/sideapps.json"
 # The world's vetted catalog: an index kept in its state, read a moment
 # ago and holding nothing, and no catalog asked over the network (the seam
-# BB_CATALOG_OFFLINE below). A run's result then never moves with what the
+# AERIE_CATALOG_OFFLINE below). A run's result then never moves with what the
 # real catalog holds that day; a suite that wants an entry writes this file
 # with it, as the Library keeps what it last read. It says the address it
 # is the default's, as a kept index does, so a suite that names another
@@ -1210,7 +1219,7 @@ cat > "$S/bin/aerie" <<'EOF'
 # `aerie toolchains` that makes and removes directories instead of downloading
 # gigabytes, which is enough for the Library to watch a toolchain
 # appear and disappear.
-if [ "${1:-}" = doctor ]; then cat "${BB_DOCTOR_FIXTURE:?}"; fi
+if [ "${1:-}" = doctor ]; then cat "${AERIE_DOCTOR_FIXTURE:?}"; fi
 # The emulator's system images: the index of what could be added (with
 # --available) and what is on disk, one of each plus one that is both, so the
 # picker has something to leave out.
@@ -1653,7 +1662,7 @@ case "$1" in
         exit 0 ;;
       build)
         echo "BUILDKIT=${DOCKER_BUILDKIT:-unset}" >> "$ST/docker.log"
-        echo "BB_BUILD_REV=${BB_BUILD_REV:-unset} BB_BUILD_AT=${BB_BUILD_AT:-unset}" >> "$ST/docker.log"
+        echo "AERIE_BUILD_REV=${AERIE_BUILD_REV:-unset} AERIE_BUILD_AT=${AERIE_BUILD_AT:-unset}" >> "$ST/docker.log"
         [ -f "$ST/build.fail" ] && { echo "stub build exploded"; exit 1; }
         # A build that takes its time and says so, for the two properties a
         # fast one cannot show: that its output arrives WHILE it runs, and
@@ -1828,7 +1837,7 @@ open(sys.argv[3], "w").write(json.dumps({u: ws} if u else {}))' "$S/state/users.
 fresh
 
 # ---- server ----------------------------------------------------------------
-# BB_DEV_DATA_DIR belongs in here with the rest: devapp.py defaults the
+# AERIE_DEV_DATA_DIR belongs in here with the rest: devapp.py defaults the
 # dev-data root to /devdata, and everything else was redirected while that
 # was not, so the ep.silon fixture's instance did an mkdir in the operator's
 # REAL /devdata, which this suite's whole story is that it cannot do. It is
@@ -1867,36 +1876,36 @@ start_server() {
 # running an agent "newer than its number".
 rm -rf "$S/agentsrc"; cp -r "$DASH/../agent" "$S/agentsrc"
 ( env WORKSPACE="$S/ws" DASHBOARD_PORT="$PORT" BUILDER_HOME="$S/home" \
-    BB_AGENT_DIR="$S/agentsrc" \
-    BB_BIN="$S/bin/aerie" SDK_TEST_ROOT="$S/sdk" ANDROID_HOME="$S/androidsdk" \
-    TC_AUTOCHECK=0 BB_NODE_POLL=3 \
+    AERIE_AGENT_DIR="$S/agentsrc" \
+    AERIE_BIN="$S/bin/aerie" SDK_TEST_ROOT="$S/sdk" ANDROID_HOME="$S/androidsdk" \
+    TC_AUTOCHECK=0 AERIE_NODE_POLL=3 \
     SSH_AUTH_SOCK="$S/ssh-agent.sock" \
     FINDINGS_DIR="$S/reports" DASHBOARD_STATE="$S/state" \
-    BB_DOCTOR_FIXTURE="$S/doctor.txt" CLAUDE_AUTH_FIXTURE="$S/auth.json" \
-    BB_IMAGE_REV=abc1234def5678901234567890abcdef12345678 \
-    BB_IMAGE_BUILT=2026-08-21T19:30Z \
-    BB_VERSION=0.4.0-dev.390+abc1234 \
+    AERIE_DOCTOR_FIXTURE="$S/doctor.txt" CLAUDE_AUTH_FIXTURE="$S/auth.json" \
+    AERIE_IMAGE_REV=abc1234def5678901234567890abcdef12345678 \
+    AERIE_IMAGE_BUILT=2026-08-21T19:30Z \
+    AERIE_VERSION=0.4.0-dev.390+abc1234 \
     CLAUDE_AUTH_IN="$S/auth-in.json" \
-    BB_LOGIN_DONE="$S/login-finished" \
-    PATH="$S/bin:$PATH" BB_WEBEXT_BIN="$S/bin/web-ext" BB_ADB_BIN="$S/bin/adb" \
-    BB_DOCKER_BIN="$S/bin/docker" DOCKER_STUB_STATE="$S/dockerstate" \
-    BB_DEV_DATA_DIR="$S/devdata" \
-    BB_COVERAGE_OUT="${BB_COVERAGE_DIR:+$BB_COVERAGE_DIR/server-$RANDOM.json}" \
-    BB_COVERAGE_SUITE="${BB_COVERAGE_SUITE:-server}" \
-    BB_ARCHIVE_SPOOL="$S/spool" \
-    BB_CLAUDE_LATEST_URL="file://$S/claude-latest" BB_CLAUDE_CHECK_DELAY=3600 \
-    BB_CODEX_LATEST_URL="file://$S/codex-latest.json" BB_COPILOT_LATEST_URL="file://$S/copilot-latest.json" \
-    BB_SERVICE_IMAGES_FILE="$S/service-images.json" BB_NGINX_CHECK_DELAY=3600 \
-    BB_APPS_RELEASES_URL="file://$S/releases.json" BB_APPS_BOOT_DELAY=3600 \
-    BB_RELEASE_SIGNERS="$S/release-signers" \
-    BB_TOOLPACKS_FILE_URLS=1 BB_CATALOG_OFFLINE=1 \
-    BB_IMAGE_DIGESTS_FILE="$S/image-digests.json" BB_IMAGE_CHECK_DELAY=3600 \
+    AERIE_LOGIN_DONE="$S/login-finished" \
+    PATH="$S/bin:$PATH" AERIE_WEBEXT_BIN="$S/bin/web-ext" AERIE_ADB_BIN="$S/bin/adb" \
+    AERIE_DOCKER_BIN="$S/bin/docker" DOCKER_STUB_STATE="$S/dockerstate" \
+    AERIE_DEV_DATA_DIR="$S/devdata" \
+    AERIE_COVERAGE_OUT="${AERIE_COVERAGE_DIR:+$AERIE_COVERAGE_DIR/server-$RANDOM.json}" \
+    AERIE_COVERAGE_SUITE="${AERIE_COVERAGE_SUITE:-server}" \
+    AERIE_ARCHIVE_SPOOL="$S/spool" \
+    AERIE_CLAUDE_LATEST_URL="file://$S/claude-latest" AERIE_CLAUDE_CHECK_DELAY=3600 \
+    AERIE_CODEX_LATEST_URL="file://$S/codex-latest.json" AERIE_COPILOT_LATEST_URL="file://$S/copilot-latest.json" \
+    AERIE_SERVICE_IMAGES_FILE="$S/service-images.json" AERIE_NGINX_CHECK_DELAY=3600 \
+    AERIE_APPS_RELEASES_URL="file://$S/releases.json" AERIE_APPS_BOOT_DELAY=3600 \
+    AERIE_RELEASE_SIGNERS="$S/release-signers" \
+    AERIE_TOOLPACKS_FILE_URLS=1 AERIE_CATALOG_OFFLINE=1 \
+    AERIE_IMAGE_DIGESTS_FILE="$S/image-digests.json" AERIE_IMAGE_CHECK_DELAY=3600 \
     AERIE_IDLE_UNIT=1 \
-    BB_COMPAT_SWEEP=1 \
-    BB_CLOUDFLARED="$DASH/test/cloudflared-stub.sh" \
-    BB_TUNNEL_ROUTE_BASE="http://127.0.0.1:$PORT" \
-    BB_DISCORD_API="http://127.0.0.1:${DISCORD_PORT:-9}" \
-    AERIE_ROLE=controller BB_TOKEN= \
+    AERIE_COMPAT_SWEEP=1 \
+    AERIE_CLOUDFLARED="$DASH/test/cloudflared-stub.sh" \
+    AERIE_TUNNEL_ROUTE_BASE="http://127.0.0.1:$PORT" \
+    AERIE_DISCORD_API="http://127.0.0.1:${DISCORD_PORT:-9}" \
+    AERIE_ROLE=controller AERIE_TOKEN= \
     DEBUG_MODE=1 \
     python3 "$DASH/server.py" >> "$S/server.log" 2>&1 &
   echo $! > "$PIDF" )
@@ -1922,7 +1931,7 @@ for _ in $(seq 40); do
     sleep 0.25
 done
 }
-# Discord's API, stood in for: the controller's BB_DISCORD_API. Its
+# Discord's API, stood in for: the controller's AERIE_DISCORD_API. Its
 # server is a file under the world, put back with the rest before each
 # suite, and read on every call, so the stand-in runs once for the run.
 DISCORD_PORT="$(free_port)"
@@ -2066,11 +2075,11 @@ restore_world() {
 # Up and dialed in: the stub says hello the moment it starts, and a file that
 # opens on the node's row must not meet it still marked as not answering.
 wait_stub() {
-    # Ten seconds, stretched as the suites' waits are (BB_TEST_SLOW): one
+    # Ten seconds, stretched as the suites' waits are (AERIE_TEST_SLOW): one
     # worker's server among eight on a loaded box answered after it, and the
     # worker ended without running its suites.
     local since="$1" _ tries
-    tries="$(awk -v s="${BB_TEST_SLOW:-1}" 'BEGIN { printf "%d", 40 * (s > 1 ? s : 1) }')"
+    tries="$(awk -v s="${AERIE_TEST_SLOW:-1}" 'BEGIN { printf "%d", 40 * (s > 1 ? s : 1) }')"
     for _ in $(seq "$tries"); do
         curl -fs -u test:test "http://127.0.0.1:$PORT/api/v1/nodes" 2>/dev/null \
             | python3 -c 'import json,sys; since=float(sys.argv[1]); d=json.load(sys.stdin)
@@ -2081,11 +2090,11 @@ sys.exit(0 if n and float((n[0].get("agent") or {}).get("last_seen") or 0) >= si
     done
     warn "the stub agent did not dial in again within $(( tries / 4 )) seconds"
 }
-# BB_TEST_PHASES=1 says what each part of a suite's set-up cost, which is
+# AERIE_TEST_PHASES=1 says what each part of a suite's set-up cost, which is
 # the time no check measures: a suite's own seconds are its checks', and
 # roles and bugs measured 91 s of checks in 182 s of run (30 Sep).
 phase() {
-    [ -n "${BB_TEST_PHASES:-}" ] || { "$@"; return; }
+    [ -n "${AERIE_TEST_PHASES:-}" ] || { "$@"; return; }
     local t0 rc=0; t0="$(date +%s%N)"
     "$@" || rc=$?
     log "phase $1: $(( ($(date +%s%N) - t0) / 1000000 )) ms"
@@ -2119,12 +2128,12 @@ stop_world
 snapshot_world
 
 # ---- kept: the world is up; wait for aerie tests keep stop --------------------
-if [ -n "${BB_TEST_HOLD:-}" ]; then
+if [ -n "${AERIE_TEST_HOLD:-}" ]; then
     fresh_world
     fresh
     KEEP_MINE=1
     printf 'KEEP_PID=%s\nKEEP_URL=%s\nKEEP_S=%s\nKEEP_HERE=%s\nKEEP_CHROME=%s\nKEEP_SINCE=%s\nKEEP_ORIGIN=%s\n' \
-        "$$" "http://127.0.0.1:$PORT/" "$S" "$HERE" "$CHROME" "$(date +%s)" "${BB_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}" > "$KEEPF"
+        "$$" "http://127.0.0.1:$PORT/" "$S" "$HERE" "$CHROME" "$(date +%s)" "${AERIE_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}" > "$KEEPF"
     log "fixture kept at http://127.0.0.1:$PORT/ (test:test); aerie dashboard test SUITE and aerie tests probe FILE attach to it; aerie tests keep stop ends it"
     while :; do sleep 3600 & wait $! || true; done
 fi
@@ -2176,8 +2185,8 @@ run_engine() {
     # The suite's name, for the server's coverage counts to carry:
     # the server is started fresh for every file, so its counts are that
     # file's and the map can say which suite reached a handler.
-    BB_COVERAGE_SUITE="$(basename "${1%.mjs}")"
-    export BB_COVERAGE_SUITE
+    AERIE_COVERAGE_SUITE="$(basename "${1%.mjs}")"
+    export AERIE_COVERAGE_SUITE
     local t0 rc=0
     t0="$(date +%s)"
     fresh_world
@@ -2227,10 +2236,10 @@ failed_names=()
 # than every worker crowding it.
 queue_take() {
     local got
-    exec 9>>"$BB_TEST_QUEUE.lock"
+    exec 9>>"$AERIE_TEST_QUEUE.lock"
     flock 9
-    got="$(head -n 1 "$BB_TEST_QUEUE" 2>/dev/null)"
-    [ -n "$got" ] && sed -i 1d "$BB_TEST_QUEUE"
+    got="$(head -n 1 "$AERIE_TEST_QUEUE" 2>/dev/null)"
+    [ -n "$got" ] && sed -i 1d "$AERIE_TEST_QUEUE"
     flock -u 9
     exec 9>&-
     [ -n "$got" ] && printf '%s' "$got"
@@ -2253,10 +2262,10 @@ room_wait() {
         [ "$waited" -lt 300 ] || { room=0; break; }
         sleep 5; waited=$((waited + 5))
     done
-    [ "$waited" -gt 0 ] && printf '%s\n' "$waited" >> "$BB_TEST_QUEUE.held"
+    [ "$waited" -gt 0 ] && printf '%s\n' "$waited" >> "$AERIE_TEST_QUEUE.held"
     [ "$room" = 1 ] || [ "${mem:-0}" -gt "$SUITE_MB" ]
 }
-if [ -n "${BB_TEST_QUEUE:-}" ]; then
+if [ -n "${AERIE_TEST_QUEUE:-}" ]; then
     took=0
     while :; do
         # The first suite goes at once: the load a run's own start raises is
@@ -2264,32 +2273,32 @@ if [ -n "${BB_TEST_QUEUE:-}" ]; then
         # A worker that waited and still has no memory to start one stands
         # down, its suites left to the others; the first never does, so the
         # run ends whatever the machine is doing.
-        if [ "$took" != 0 ] && ! room_wait && [ "${BB_TEST_WORKER:-1}" != 1 ]; then
-            log "worker $BB_TEST_WORKER: stands down, no memory to start another suite after five minutes; the others take the rest"
+        if [ "$took" != 0 ] && ! room_wait && [ "${AERIE_TEST_WORKER:-1}" != 1 ]; then
+            log "worker $AERIE_TEST_WORKER: stands down, no memory to start another suite after five minutes; the others take the rest"
             break
         fi
         t="$(queue_take)" || break
         took=1
-        printf '%s\t%s\n' "$t" "$((BB_TEST_WORKER - 1))" >> "$BB_TEST_QUEUE.ran"
+        printf '%s\t%s\n' "$t" "$((AERIE_TEST_WORKER - 1))" >> "$AERIE_TEST_QUEUE.ran"
         r=0
         run_file "$HERE/${t%.mjs}.mjs" || { r=$?; failed+=("$HERE/${t%.mjs}.mjs"); failed_names+=("$t"); }
-        printf '%s\t%s\n' "$t" "$r" >> "$BB_TEST_QUEUE.done"
+        printf '%s\t%s\n' "$t" "$r" >> "$AERIE_TEST_QUEUE.done"
     done
 else
 for i in "${!tests[@]}"; do
-    # A worker sent to run one suite again (BB_TEST_AGAIN) banners it as a
+    # A worker sent to run one suite again (AERIE_TEST_AGAIN) banners it as a
     # single run's rerun does, so the readers of the log know it for one.
-    run_file "${tests[i]}" ${BB_TEST_AGAIN:+again} \
+    run_file "${tests[i]}" ${AERIE_TEST_AGAIN:+again} \
         || { failed+=("${tests[i]}"); failed_names+=("${names[i]}"); }
 done
 fi
 # A worker stops here: what failed goes to its parent by name, and the
 # parent reruns those alone once every worker is done, so the reruns are
 # one at a time on an otherwise idle box, as a single run's are.
-if [ -n "${BB_TEST_WORKER:-}" ]; then
+if [ -n "${AERIE_TEST_WORKER:-}" ]; then
     stop_world
-    [ -z "${BB_TEST_WORKER_OUT:-}" ] \
-        || printf '%s\n' "${failed_names[@]}" | sed '/^$/d' > "$BB_TEST_WORKER_OUT"
+    [ -z "${AERIE_TEST_WORKER_OUT:-}" ] \
+        || printf '%s\n' "${failed_names[@]}" | sed '/^$/d' > "$AERIE_TEST_WORKER_OUT"
     [ "${#failed[@]}" = 0 ] && exit 0 || exit 1
 fi
 # Once more, alone, for each file that failed, in a world of its own like

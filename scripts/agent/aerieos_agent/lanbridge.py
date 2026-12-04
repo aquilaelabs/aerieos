@@ -88,8 +88,8 @@ def mac_of(iface, sys_net=None):
 
 def stick_path():
     """The stick's own static settings (usr/lib/aerieos-os/net, from
-    BB_NET_ADDRESS in its builderbot.env), for every wired card."""
-    return os.path.join(_env("BB_NETWORK_RUN_DIR", "/run/systemd/network"), "10-aerieos-stick.network")
+    AERIE_NET_ADDRESS in its builderbot.env), for every wired card."""
+    return os.path.join(_env("AERIE_NETWORK_RUN_DIR", "/run/systemd/network"), "10-aerieos-stick.network")
 
 
 def static_of(text):

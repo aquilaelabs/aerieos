@@ -16,18 +16,23 @@
 # Sourced as root by host-boot.sh and as the controller's account by bb; it
 # reads two files root owns and writes nothing.
 
-BB_CONTROLLER_ENV="${BB_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
+AERIE_CONTROLLER_ENV="${AERIE_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
 
 set -a
 # shellcheck disable=SC1091
 [ -r /opt/aerieos/build.env ] && . /opt/aerieos/build.env
 # shellcheck disable=SC1090
-[ -r "$BB_CONTROLLER_ENV" ] && . "$BB_CONTROLLER_ENV"
+[ -r "$AERIE_CONTROLLER_ENV" ] && . "$AERIE_CONTROLLER_ENV"
 set +a
+# An env file or a stamp written before sets its variables under an earlier
+# prefix: taken over under today's here, before anything below gives one a
+# default (an empty default would stand where the file's value should).
+# shellcheck source=lib/takeover.sh
+. /opt/aerieos/scripts/lib/takeover.sh
 
 # What kind of install this is, as the installer wrote it in the env file
-# (BB_INSTALL=bare-metal): read by the dashboard and the supervisor, never guessed.
-export BB_INSTALL="${BB_INSTALL:-}"
+# (AERIE_INSTALL=bare-metal): read by the dashboard and the supervisor, never guessed.
+export AERIE_INSTALL="${AERIE_INSTALL:-}"
 export LANG="${LANG:-C.UTF-8}" LC_ALL="${LC_ALL:-C.UTF-8}"
 export TZ="${TZ:-Etc/UTC}"
 export NPM_CONFIG_FUND=false PIP_DISABLE_PIP_VERSION_CHECK=1 PYTHONDONTWRITEBYTECODE=1

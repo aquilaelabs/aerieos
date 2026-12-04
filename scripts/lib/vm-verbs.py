@@ -5,8 +5,8 @@ administrators on their bell, auto does it now. A new VM is made from an OS
 in the catalog (aerie vm os) and lets in the session's own ssh key, made here
 when the session has none.
 
-BB_PROJECT is the project; the rest is argv: the verb, then its words. The
-auth header is bbapi's own (BB_AUTH_HEADER, from aerie).
+AERIE_PROJECT is the project; the rest is argv: the verb, then its words. The
+auth header is bbapi's own (AERIE_AUTH_HEADER, from aerie).
 """
 import os
 import re
@@ -18,7 +18,7 @@ import bbapi
 import waits
 from say import SAY, die
 
-PROJECT = os.environ.get("BB_PROJECT", "")
+PROJECT = os.environ.get("AERIE_PROJECT", "")
 USAGE = """usage: aerie vm [list]
        aerie vm os
        aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE]

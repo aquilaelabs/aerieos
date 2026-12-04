@@ -61,11 +61,11 @@ class World:
         self.laid = os.path.join(self.d, "laid")
         disks = json.dumps([{"name": "/dev/vda", "size": 24 * 2**30, "model": "QEMU", "tran": "virtio", "holds": []}])
         self.env = {
-            "BB_CMDLINE": os.path.join(self.d, "cmdline"), "BB_LIVE_MEDIUM": os.path.join(self.d, "medium"),
-            "BB_CPUINFO": os.path.join(self.d, "cpuinfo"),
-            "BB_OS_INSTALL_DISKS": script(os.path.join(self.d, "install-disks"),
+            "AERIE_CMDLINE": os.path.join(self.d, "cmdline"), "AERIE_LIVE_MEDIUM": os.path.join(self.d, "medium"),
+            "AERIE_CPUINFO": os.path.join(self.d, "cpuinfo"),
+            "AERIE_OS_INSTALL_DISKS": script(os.path.join(self.d, "install-disks"),
                                           f"case \"$1\" in --json) echo '{disks}';; --check) [ \"$2\" = /dev/vda ];; esac\n"),
-            "BB_OS_LAY_DISK": script(os.path.join(self.d, "lay-disk"), f'echo "$@" > {self.laid}\nexit "${{BB_FAKE_LAY_FAILS:-0}}"\n')}
+            "AERIE_OS_LAY_DISK": script(os.path.join(self.d, "lay-disk"), f'echo "$@" > {self.laid}\nexit "${{AERIE_FAKE_LAY_FAILS:-0}}"\n')}
 
 
 class TheAgent(unittest.TestCase):
@@ -110,10 +110,10 @@ class TheAgent(unittest.TestCase):
 
     def test_a_list_that_names_something_other_than_a_device_is_not_passed_on(self):
         w = World()
-        script(w.env["BB_OS_INSTALL_DISKS"], "echo '[{\"name\": \"/dev/vda; reboot\"}, {\"name\": \"/etc/passwd\"}, 7, {\"name\": \"/dev/vdb\", \"holds\": [3]}]'\n")
+        script(w.env["AERIE_OS_INSTALL_DISKS"], "echo '[{\"name\": \"/dev/vda; reboot\"}, {\"name\": \"/etc/passwd\"}, 7, {\"name\": \"/dev/vdb\", \"holds\": [3]}]'\n")
         with mock.patch.dict(os.environ, w.env):
             self.assertEqual([d["name"] for d in self.av.install_disks()], ["/dev/vdb"])
-        script(w.env["BB_OS_INSTALL_DISKS"], "echo not json\n")
+        script(w.env["AERIE_OS_INSTALL_DISKS"], "echo not json\n")
         with mock.patch.dict(os.environ, w.env):
             self.assertEqual(self.av.install_disks(), [])
 
@@ -147,7 +147,7 @@ class TheAgent(unittest.TestCase):
 
     def test_a_medium_with_no_root_image_and_a_layout_that_fails_install_nothing(self):
         w = World()
-        (state, code), said = self.run_job(w, {"disk": "/dev/vda"}, extra={"BB_FAKE_LAY_FAILS": "3"})
+        (state, code), said = self.run_job(w, {"disk": "/dev/vda"}, extra={"AERIE_FAKE_LAY_FAILS": "3"})
         self.assertEqual((state, code), ("failed", 3))
         self.assertIn("nothing is installed", said)
         self.assertNotIn("AerieOS is on", said)
@@ -165,7 +165,7 @@ class TheAgent(unittest.TestCase):
 
 LSBLK = {"blockdevices": [
     {"name": "/dev/sda", "size": 8 * 10**9, "model": "Flash_Drive", "tran": "usb", "type": "disk", "mountpoints": [None],
-     "children": [{"name": "/dev/sda1", "size": 8 * 10**9, "fstype": "iso9660", "label": "AERIEOS_OS", "type": "part", "mountpoints": ["/run/live/medium"]}]},
+     "children": [{"name": "/dev/sda1", "size": 8 * 10**9, "fstype": "iso9660", "label": "AERIE_OS", "type": "part", "mountpoints": ["/run/live/medium"]}]},
     {"name": "/dev/sdb", "size": 500 * 10**9, "model": "WDC  WD5000", "tran": "sata", "type": "disk", "mountpoints": [None],
      "children": [{"name": "/dev/sdb1", "size": 499 * 10**9, "fstype": "ntfs", "label": "Data", "type": "part", "mountpoints": [None]}]},
     {"name": "/dev/sdc", "size": 10**12, "model": None, "tran": "sata", "type": "disk", "mountpoints": [None],

@@ -26,7 +26,7 @@ from say import SAY
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tidy  # noqa: E402  (proc_info, ancestors: the same reading of /proc)
 
-PROC = os.environ.get("BB_PROC_ROOT", tidy.PROC)
+PROC = os.environ.get("AERIE_PROC_ROOT", tidy.PROC)
 
 
 def started(pid):

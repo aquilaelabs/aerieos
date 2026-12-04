@@ -18,10 +18,10 @@ from say import SAY
 
 import bbapi
 
-auth = os.environ.get("BB_AUTH_HEADER", "")
-project = os.environ.get("BB_PROJECT", "")
-want = os.environ.get("BB_TEST_NODE_WANT", "")
-here = os.environ.get("BB_NODE", "")
+auth = os.environ.get("AERIE_AUTH_HEADER", "")
+project = os.environ.get("AERIE_PROJECT", "")
+want = os.environ.get("AERIE_TEST_NODE_WANT", "")
+here = os.environ.get("AERIE_NODE", "")
 if not want or want == here:
     sys.exit(0)
 nodes = bbapi.call("/api/v1/nodes", auth=auth).get("nodes") or []

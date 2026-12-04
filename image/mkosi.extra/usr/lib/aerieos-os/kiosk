@@ -17,8 +17,8 @@
 # It runs on a terminal of its own (the unit's), so the console's login on
 # the first one is never taken: Ctrl+Alt+F1 is the way there.
 set -euo pipefail
-ENV="${BB_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
-DRM="${BB_DRM_DIR:-/sys/class/drm}"
+ENV="${AERIE_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
+DRM="${AERIE_DRM_DIR:-/sys/class/drm}"
 
 display() {
     local s

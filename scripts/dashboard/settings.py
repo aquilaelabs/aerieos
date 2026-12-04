@@ -215,11 +215,11 @@ def reset_debug():
 
 
 def boot_channel():
-    """The release channel a boot asked for (BB_RELEASE_CHANNEL, from a
+    """The release channel a boot asked for (AERIE_RELEASE_CHANNEL, from a
     stick's aerieos.env), taken at start: dev picks the dev
     channel, so a stick made for it follows the pre-releases from its first
     start. Nothing for any other word. Whether it moved anything."""
-    if os.environ.get("BB_RELEASE_CHANNEL", "").strip() != "dev":
+    if os.environ.get("AERIE_RELEASE_CHANNEL", "").strip() != "dev":
         return False
     with _lock:
         d = load()

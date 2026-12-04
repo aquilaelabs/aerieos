@@ -16,7 +16,7 @@ pointed elsewhere by a working directory. A person's credential (an
 operator at a node's console) is held to the same rule the page holds them
 to: a project on their list.
 
-WHAT IT RUNS. Only the verbs bb itself relays (BB_RELAY_VERBS in
+WHAT IT RUNS. Only the verbs bb itself relays (AERIE_RELAY_VERBS in
 scripts/aerie, read from the same file as VERBS below): the notebook, the
 settings, the registry, the version and changelog, the findings. Not `sdk`,
 `emu`, `run`, `build`: those answer for the machine the session is on, and
@@ -52,11 +52,11 @@ HERE = Path(__file__).resolve().parent
 VERBS = frozenset((HERE.parent / "lib" / "relay-verbs").read_text().split())
 
 # The variables a verb's own override of its project rides in, beside
-# BB_PROJECT: the relayed aerie is handed the project in every one. The
-# list is BB_PROJECT_VARS in scripts/aerie, which `aerie -p` sets and
+# AERIE_PROJECT: the relayed aerie is handed the project in every one. The
+# list is AERIE_PROJECT_VARS in scripts/aerie, which `aerie -p` sets and
 # bb_relay reads on the node's side: a name added there is added here.
-PROJECT_VARS = ("BB_ROADMAP_PROJECT", "BB_BUG_PROJECT", "BB_VERSION_PROJECT",
-                "BB_TESTS_PROJECT", "BB_CILOG_PROJECT", "BB_FINDINGS_PROJECT")
+PROJECT_VARS = ("AERIE_ROADMAP_PROJECT", "AERIE_BUG_PROJECT", "AERIE_VERSION_PROJECT",
+                "AERIE_TESTS_PROJECT", "AERIE_CILOG_PROJECT", "AERIE_FINDINGS_PROJECT")
 
 # How many relayed bb verbs run at once, across every session.
 _SLOTS = threading.BoundedSemaphore(8)
@@ -329,17 +329,17 @@ def run(me, req, project):
                                  "you want done with it"}, 403
     env = {k: v for k, v in os.environ.items() if k != "DASHBOARD_AUTH"}
     env.update(dict.fromkeys(PROJECT_VARS, project))
-    env.update({"BB_PROJECT": project,
+    env.update({"AERIE_PROJECT": project,
                 "DASHBOARD_STATE": str(STATE), "WORKSPACE": str(WORKSPACE),
                 # ...for the account the session works for: minted with
                 # none, every gate that asks whose a call is (the
                 # diagnostics' debug grant, a person's own token) found
                 # nobody behind it and refused, or took nobody's.
-                "BB_TOKEN": users.mint_session(project, uid=users.whose(me)), "BB_RELAYED": "1",
+                "AERIE_TOKEN": users.mint_session(project, uid=users.whose(me)), "AERIE_RELAYED": "1",
                 # The session API the asking command speaks (none said is
                 # 1): a verb whose answer changed with a number answers an
                 # older command as it did.
-                "BB_CLI_API": str(req.get("api") if isinstance(req.get("api"), int) and not isinstance(req.get("api"), bool) and 0 < req.get("api") < 1000 else 1),
+                "AERIE_CLI_API": str(req.get("api") if isinstance(req.get("api"), int) and not isinstance(req.get("api"), bool) and 0 < req.get("api") < 1000 else 1),
                 f"{product.PREFIX}_ROLE": "controller"})
     # Which seat the caller sits in, so a node's session is the same one
     # here: it is what says whether the roadmap has moved since that
@@ -347,21 +347,21 @@ def run(me, req, project):
     # Only for a session token: a person at a node's console writes as a
     # person, and a person's writes are news to every session.
     if users.seat_of(me):
-        env["BB_ACCOUNT_UID"] = users.seat_of(me)
+        env["AERIE_ACCOUNT_UID"] = users.seat_of(me)
     else:
-        env.pop("BB_ACCOUNT_UID", None)
+        product.unset(env, "ACCOUNT_UID")
     if field(req, "from") == "session":
         env["CLAUDECODE"] = "1"
         # Which agent's session asked, for what its record names:
         # one of the agent table's, or none.
         ag = agents.get(field(req, "agent"))
         if ag:
-            env["BB_AGENT"] = ag.id
+            env["AERIE_AGENT"] = ag.id
         else:
-            env.pop("BB_AGENT", None)
+            product.unset(env, "AGENT")
     else:
         env.pop("CLAUDECODE", None)
-        env.pop("BB_AGENT", None)
+        product.unset(env, "AGENT")
     # git's network half never runs in the tree a session can write:
     # the controller does it in a repository of its own and
     # hands the tree's half back to the node's bb as `apply`.

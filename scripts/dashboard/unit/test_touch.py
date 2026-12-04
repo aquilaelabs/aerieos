@@ -69,14 +69,14 @@ class Panel(unittest.TestCase):
                       f'  name:     "virtio_input_multi_touch_{n - 1}"',
                       "    0035  : value 0, min 0, max 32767",
                       "    0036  : value 0, min 0, max 32767"]
-        was, was_env = touch.shell, os.environ.pop("BB_TOUCH_DEV", None)
+        was, was_env = touch.shell, os.environ.pop("AERIE_TOUCH_DEV", None)
         touch.shell = lambda a, *w: "\n".join(lines)
         try:
             self.assertEqual(touch.panel("adb")[0], "/dev/input/event2")
         finally:
             touch.shell = was
             if was_env is not None:
-                os.environ["BB_TOUCH_DEV"] = was_env
+                os.environ["AERIE_TOUCH_DEV"] = was_env
 
 
 class Root(unittest.TestCase):
@@ -133,7 +133,7 @@ class Pace(unittest.TestCase):
     def run_touch(self, *args):
         lib = os.path.join(os.path.dirname(__file__), "..", "..", "lib", "touch.py")
         return subprocess.run([sys.executable, lib, *args], capture_output=True, text=True, timeout=60,
-                              env={**os.environ, "BB_CAPTURE_ADB": self.adb})
+                              env={**os.environ, "AERIE_CAPTURE_ADB": self.adb})
 
     def test_the_stroke_keeps_its_pace_and_says_how_long_it_took(self):
         mark = os.path.join(self.tmp, "held")

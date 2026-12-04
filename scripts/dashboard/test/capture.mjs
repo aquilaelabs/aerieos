@@ -22,7 +22,7 @@ mkdirSync(S, { recursive: true });
 // dist/ and the scratch apart: the sheet and frames.json land under
 // dist/reel/NAME, the recording and the frames under the scratch, and the
 // record names who asked.
-const env = { ...process.env, BB_CAPTURE_OUT: `${S}/dist/reel`, BB_CAPTURE_SCRATCH: `${S}/scratch`, BB_ACCOUNT_NAME: 'tester' };
+const env = { ...process.env, AERIE_CAPTURE_OUT: `${S}/dist/reel`, AERIE_CAPTURE_SCRATCH: `${S}/scratch`, AERIE_ACCOUNT_NAME: 'tester' };
 const reel = (...a) => spawnSync('python3', [`${REPO}/scripts/lib/reel.py`, ...a], { encoding: 'utf8', env });
 const cap = (...a) => spawnSync('python3', [`${REPO}/scripts/lib/capture.py`, ...a], { encoding: 'utf8', env });
 
@@ -177,7 +177,7 @@ exit 0
     writeFileSync(`${A}/windows.txt`, windows);
     writeFileSync(`${A}/log`, '');
     const r = spawnSync('python3', [`${REPO}/scripts/lib/capture.py`, 'shot', '--emu', 'dev.x', '--now', `${A}/${name}.png`],
-                        { encoding: 'utf8', env: { ...env, BB_CAPTURE_ADB: `${A}/adb` } });
+                        { encoding: 'utf8', env: { ...env, AERIE_CAPTURE_ADB: `${A}/adb` } });
     return { r, launched: readFileSync(`${A}/log`, 'utf8').trim() };
   };
   const front = shot('front', '  mCurrentFocus=Window{1a2b u0 dev.x/dev.x.Main}\n');
@@ -214,7 +214,7 @@ exit 0
   const touch = (...a) => {
     writeFileSync(`${A}/log`, '');
     const r = spawnSync('python3', [`${REPO}/scripts/lib/touch.py`, ...a],
-                        { encoding: 'utf8', env: { ...env, BB_CAPTURE_ADB: `${A}/adb` } });
+                        { encoding: 'utf8', env: { ...env, AERIE_CAPTURE_ADB: `${A}/adb` } });
     // The gesture is the last shell it is handed; a glide's first is the
     // measure of what one move costs, which this adb cannot time.
     return { r, sent: readFileSync(`${A}/log`, 'utf8').trim().split('\n').at(-1).split(';') };
@@ -424,7 +424,7 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
   }
   const heard = () => { const t = existsSync(log) ? readFileSync(log, 'utf8') : ''; writeFileSync(log, ''); return t; };
   heard();
-  const as = controller => ({ ...process.env, BB_TOKEN: 'bbs_dGVzdA', BB_CONTROLLER: controller, DASHBOARD_PORT: String(port) });
+  const as = controller => ({ ...process.env, AERIE_TOKEN: 'bbs_dGVzdA', AERIE_CONTROLLER: controller, DASHBOARD_PORT: String(port) });
   const url = `http://127.0.0.1:${port}/`;
   const away = spawnSync('bash', [`${REPO}/scripts/aerie`, 'capture', 'shot', url, `${S}/heard-away.png`, '--now'],
     { encoding: 'utf8', env: as('http://127.0.0.2:7680') });

@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import time
+from . import names
 from .base import (
     APK_BIN,
     APT_CACHE_BIN,
@@ -233,7 +234,7 @@ def tc_verbs(store, name, entry, action):
 def tc_users(path, limit=8):
     """The processes using anything under `path`: as their program, a
     library or a jar they have open, or the directory they run in. Each as
-    {pid, what, project}, the project from the BB_PROJECT a session's
+    {pid, what, project}, the project from the AERIE_PROJECT a session's
     processes carry. Read from /proc, which an agent that is root sees
     whole; one that is not sees its own account's, and says no more than it
     can (an update under a running build is refused,
@@ -262,9 +263,11 @@ def tc_users(path, limit=8):
                 what = f.read().strip()
             project = ""
             with contextlib.suppress(OSError), open(f"{base}/environ", "rb") as f:
-                for kv in f.read().split(b"\0"):
-                    if kv.startswith(b"BB_PROJECT="):
-                        project = kv[len(b"BB_PROJECT="):].decode("utf-8", "replace")[:80]
+                # Under today's name or one a session started before still has.
+                said = dict(kv.split(b"=", 1) for kv in f.read().split(b"\0") if b"=" in kv)
+                for key in names.keys("PROJECT"):
+                    if key.encode() in said:
+                        project = said[key.encode()].decode("utf-8", "replace")[:80]
                         break
         except (OSError, ValueError):
             continue
@@ -708,11 +711,11 @@ def sdk_env(state, who=None, layout_env=True):
     env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "LANG": "C.UTF-8"}
     if store:
         android = os.path.join(store, "android")
-        env.update({"SDK_ROOT": store, "BUILDER_HOME": store, "BB_NODE_TOOLCHAINS": "1",
+        env.update({"SDK_ROOT": store, "BUILDER_HOME": store, "AERIE_NODE_TOOLCHAINS": "1",
                     # The scope bb scopes by (common.sh sdk_scope), so a aerie run
                     # here installs into and reads this node's own directory
                     # rather than the platform's shared one.
-                    "BB_SDK_SCOPE": tc_scope(),
+                    "AERIE_SDK_SCOPE": tc_scope(),
                     "ANDROID_HOME": android, "ANDROID_SDK_ROOT": android})
         front = []
         for entry in store_layout(state):
@@ -739,17 +742,17 @@ def sdk_env(state, who=None, layout_env=True):
         env["PATH"] = ":".join(front + [env["PATH"]])
     env["ANDROID_AVD_HOME"] = os.path.join(stores.get("data") or "/tmp", "avd")
     # Where CI logs are archived on this node (roadmap #24, step 4). The
-    # workflows honor BB_CI_LOG_DIR and so does `aerie ci-log`; without it the
+    # workflows honor AERIE_CI_LOG_DIR and so does `aerie ci-log`; without it the
     # runner kept them under its own home, 0700, where a session on the node
     # (a different account) could not read them. The data store is the
     # one directory both accounts see, and the runner's .env (written by
     # _apply_runner) names the same path, so the archive and the reader
     # agree without either being configured by hand.
-    env["BB_CI_LOG_DIR"] = ci_log_dir(state)
+    env["AERIE_CI_LOG_DIR"] = ci_log_dir(state)
     # How many workers a test run here may use: the node's setting,
     # else its cores. A project's test command reads it as it likes;
     # AerieOS's own harness shards its suites across it.
-    env["BB_TEST_WORKERS"] = str(state.get("test_workers") or os.cpu_count() or 1)
+    env["AERIE_TEST_WORKERS"] = str(state.get("test_workers") or os.cpu_count() or 1)
     return env
 
 
@@ -760,7 +763,7 @@ def ci_log_dir(state):
 def runner_env_text(state):
     """The runner's .env: the SAME environment sdk_env hands every other job
     on this node, one KEY=VALUE per line, which the runner reads into every
-    job it runs. It carried only BB_CI_LOG_DIR until 8 Sep, so a CI job's
+    job it runs. It carried only AERIE_CI_LOG_DIR until 8 Sep, so a CI job's
     PATH was the bare system's, with no node, no Playwright and no store, while a
     session or a bb job on the same machine had the toolchain. The browser
     suite then skipped with exit 0 and every 'dashboard tests' run on

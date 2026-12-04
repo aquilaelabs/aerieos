@@ -33,7 +33,7 @@ bbUsers(['add', 'twofb', '--role', 'user'], 'twofbpass22\ntwofbpass22\n');
 const browser = await launch();
 async function signIn(user, pw, { host = BASE } = {}){
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => { window.BB_NO_TOUR = true; });
+  await ctx.addInitScript(() => { window.AERIE_NO_TOUR = true; });
   const page = await ctx.newPage();
   page.dialogs = [];
   await page.goto(host + '/login');

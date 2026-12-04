@@ -78,7 +78,7 @@ def main(argv):
         return app.main()
     cmd, rest = argv[0], argv[1:]
     if cmd == "signin" and len(rest) >= 2:
-        return signin(rest[0], rest[1], os.environ.get("BB_COMPANION_PASSWORD"))
+        return signin(rest[0], rest[1], os.environ.get("AERIE_COMPANION_PASSWORD"))
     if cmd == "add" and len(rest) == 2:
         s = settings.load()
         s["picked"][rest[0]] = os.path.abspath(rest[1])

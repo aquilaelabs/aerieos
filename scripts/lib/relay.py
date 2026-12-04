@@ -5,7 +5,7 @@ here, with its exit code. A git verb's network half ran there, in a
 repository of its own, and what this tree needs from it is applied
 here, as this session.
 
-Arguments: the auth header, then the bb words. BB_RELAY_PROJECT is the
+Arguments: the auth header, then the bb words. AERIE_RELAY_PROJECT is the
 project they are about.
 """
 import os
@@ -16,8 +16,8 @@ import bbapi
 
 
 auth, *argv = sys.argv[1:]
-auth = auth or os.environ.get("BB_AUTH_HEADER", "")
-project = os.environ.get("BB_RELAY_PROJECT", "")
+auth = auth or os.environ.get("AERIE_AUTH_HEADER", "")
+project = os.environ.get("AERIE_RELAY_PROJECT", "")
 # A verb that reads or changes the project's tree, which on the controller is
 # its own copy: on a node holding a synced copy, what was saved here
 # goes up first, and what the verb changed comes back down before it is used.
@@ -41,10 +41,10 @@ if tree:
                  "of this space, and git there would act on the older tree. Nothing was sent; the copy "
                  "goes on catching up by itself, so run the same command again in a few minutes")
 # The tree a tree verb is about: where the caller stands, or, standing in the
-# project's own directory, the tree BB_REPO names, as preflight and the test
+# project's own directory, the tree AERIE_REPO names, as preflight and the test
 # runner read it.
 here = os.getcwd()
-_repo = os.environ.get("BB_REPO", "")
+_repo = os.environ.get("AERIE_REPO", "")
 if tree and _repo and os.path.isdir(_repo) and os.path.realpath(here) == os.path.realpath(
         os.path.join(os.environ.get("WORKSPACE", "/workspace"), project)):
     here = _repo
@@ -73,10 +73,10 @@ r = bbapi.call("/api/v1/bb", {"argv": argv, "project": project,
                               **({"stdin": stdin} if stdin is not None else {}),
                               # A session of any coding agent: Claude
                               # Code sets CLAUDECODE, bb-tty's launcher sets
-                              # BB_AGENT for every agent, and which one rides
+                              # AERIE_AGENT for every agent, and which one rides
                               # along for the record to name.
-                              "from": "session" if os.environ.get("CLAUDECODE") or os.environ.get("BB_AGENT") else "operator",
-                              "agent": os.environ.get("BB_AGENT", "")},
+                              "from": "session" if os.environ.get("CLAUDECODE") or os.environ.get("AERIE_AGENT") else "operator",
+                              "agent": os.environ.get("AERIE_AGENT", "")},
                # Past the controller's own limit for the verb (bbrelay.relay_limit),
                # so its sentence comes back rather than this side's timeout.
                auth=auth, timeout=WAIT_LONG_S if argv[:1] == ["version"] and any(a in ("release", "rehearse") for a in argv[1:]) else WAIT_S)

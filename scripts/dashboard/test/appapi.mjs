@@ -92,9 +92,9 @@ await section('an app from before the window is told so', async () => {
 // Each list the notebook or the tree fills gets a row here, through the verbs
 // a session or a person uses; the world is put back before the next file.
 await section("a row in each list the app reads", async () => {
-  const ENV = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
-                WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha', BB_ROADMAP_PROJECT: 'alpha', BB_BUG_PROJECT: 'alpha',
-                BB_TESTS_PROJECT: 'alpha' };
+  const ENV = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+                WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: 'alpha', AERIE_ROADMAP_PROJECT: 'alpha', AERIE_BUG_PROJECT: 'alpha',
+                AERIE_TESTS_PROJECT: 'alpha' };
   const bb = (...a) => execFileSync(join(REPO, 'scripts', 'aerie'), a, { env: ENV, encoding: 'utf8' });
   const post = async (p, b) => (await fetch(base + p, { method: 'POST', headers: H, body: JSON.stringify(b) })).json();
   bb('roadmap', 'add', 'a row the contract types', '--step', 'and a step');

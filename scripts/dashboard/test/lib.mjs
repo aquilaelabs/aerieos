@@ -33,9 +33,9 @@ const CREDS = { username: 'test', password: 'test' };
 let pass = 0, fail = 0;
 // Where a suite spends its time, on request. A file that runs real jobs
 // against a real agent is minutes long, and until this existed the only way
-// to find the slow part was to guess: BB_TEST_TIMING=1 prefixes each result
+// to find the slow part was to guess: AERIE_TEST_TIMING=1 prefixes each result
 // with the seconds since the last one, so the gaps name themselves.
-const TIMING = process.env.BB_TEST_TIMING === '1';
+const TIMING = process.env.AERIE_TEST_TIMING === '1';
 const startedAt = Date.now();
 let lastAt = startedAt;
 export const ok = (cond, name) => {
@@ -171,7 +171,7 @@ export async function leaveNotebooks(p){
 // .bb-map/coverage.json. Nothing here does anything without the directory
 // the harness names.
 export async function flushCoverage(p){
-  const dir = process.env.BB_COVERAGE_DIR;
+  const dir = process.env.AERIE_COVERAGE_DIR;
   if (!dir) return;
   try {
     const counts = await p.evaluate(() => (typeof __bbcovc === 'undefined' ? null : __bbcovc));
@@ -215,13 +215,13 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
     ...opts });
   // The first-use tour would stand over every page a suite looks at:
   // off unless the suite asks for it.
-  if (!tour) await ctx.addInitScript(() => { window.BB_NO_TOUR = true; });
+  if (!tour) await ctx.addInitScript(() => { window.AERIE_NO_TOUR = true; });
   const page = await ctx.newPage();
   // Every wait in this suite is a guess about how long a poll, a subprocess and
   // a repaint take on THIS box, and this box also runs CI, the live dashboard
   // and whatever the operator is doing. Rather than re-guess at two hundred
   // call sites, the default is set here and the explicit ones are stretched by
-  // the same multiple below: BB_TEST_SLOW=2 doubles them, which is what the CI
+  // the same multiple below: AERIE_TEST_SLOW=2 doubles them, which is what the CI
   // job sets. A wait that is too long costs seconds on a failure; one that is
   // too short costs a red run that was never about the code (bug #13).
   page.setDefaultTimeout(patience(30000));
@@ -692,13 +692,13 @@ export async function animatedDuring(page, act){
 // take on THIS machine, and this machine also runs CI, an emulator and the
 // operator's sessions. A full suite has gone red three times in a day on three
 // different waits, each of which passed alone seconds later (bug #13), so the
-// honest fix is not another guess but a multiplier: BB_TEST_SLOW=2 doubles
+// honest fix is not another guess but a multiplier: AERIE_TEST_SLOW=2 doubles
 // every wait that goes through here, and a run under load can afford it.
 //
 // Slow by default is deliberate. A wait that is too long only costs seconds
 // on the rare failure; one that is too short costs a red run that is not
 // about the code, and then an hour proving that.
-export const SLOW = Number(process.env.BB_TEST_SLOW || 1) || 1;
+export const SLOW = Number(process.env.AERIE_TEST_SLOW || 1) || 1;
 export const patience = ms => Math.round(ms * SLOW);
 // Until `fn` answers something true, looked at every `every` ms, for `ms`
 // at most (stretched as every wait here is): what a fixed sleep was a guess

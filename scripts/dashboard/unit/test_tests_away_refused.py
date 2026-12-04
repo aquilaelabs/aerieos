@@ -39,7 +39,7 @@ class Refused(unittest.TestCase):
                 set -euo pipefail
                 bb_auth_or_die() { echo "Bearer x"; }
                 """) + function("tests_away_node") + function("tests_go_away") + textwrap.dedent(f"""\
-                BB_LIB={d}
+                AERIE_LIB={d}
                 if tests_go_away alpha; then echo away; else echo here; fi
                 echo after
                 """)

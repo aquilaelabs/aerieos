@@ -300,7 +300,7 @@ class Index(unittest.TestCase):
             asked.append(u)
             raise OSError("nobody home")
         with mock.patch.object(catalogindex.urllib.request, "urlopen", urlopen):
-            with mock.patch.dict(os.environ, {"BB_CATALOG_OFFLINE": "1"}):
+            with mock.patch.dict(os.environ, {"AERIE_CATALOG_OFFLINE": "1"}):
                 for url in (None, "https://example.com/catalog/", "http://192.0.2.1/c/"):
                     got = catalogindex.fetch(url)
                     self.assertEqual((got["error"], got["index"]["packs"][0]["name"]), ("the catalog did not answer: " + catalogindex.OFFLINE, "ghidra"), url)
@@ -310,7 +310,7 @@ class Index(unittest.TestCase):
                 self.assertEqual(asked, ["http://127.0.0.1:9/index.json"])
                 self.assertIn("handed", catalogindex.fetch("https://example.com/catalog/", lambda u: (_ for _ in ()).throw(OSError("handed")))["error"])
             # Without the seam the catalog is asked.
-            os.environ.pop("BB_CATALOG_OFFLINE", None)
+            os.environ.pop("AERIE_CATALOG_OFFLINE", None)
             self.assertIn("nobody home", catalogindex.fetch("https://example.com/catalog/")["error"])
             self.assertEqual(len(asked), 2)
 

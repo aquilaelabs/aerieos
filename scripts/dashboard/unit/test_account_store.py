@@ -147,7 +147,7 @@ class Store(unittest.TestCase):
         self.assertEqual(unlocks.uses(UID)[0]["by"], "")
 
     def helper(self, argv, host="github.com"):
-        env = {**os.environ, "BB_SIGNING_SECRET_FILE": str(self.d / "key")}
+        env = {**os.environ, "AERIE_SIGNING_SECRET_FILE": str(self.d / "key")}
         (self.d / "key").write_bytes(KEY)
         r = subprocess.run([sys.executable, str(HERE.parent / "git-credential-bb"), *argv],
                            input=f"protocol=https\nhost={host}\n", capture_output=True, text=True, env=env, timeout=30)

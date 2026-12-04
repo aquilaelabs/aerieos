@@ -2,8 +2,8 @@
 MACHINE's own log, read through the controller, which decides whether the
 asking session may see it.
 
-BB_LOG_NODE is the node, BB_LOG_STREAM which of its logs, and BB_LOG_LINES
-how many lines. The auth header is bbapi's own (BB_AUTH_HEADER, from api_py
+AERIE_LOG_NODE is the node, AERIE_LOG_STREAM which of its logs, and AERIE_LOG_LINES
+how many lines. The auth header is bbapi's own (AERIE_AUTH_HEADER, from api_py
 in aerie).
 """
 import os
@@ -14,9 +14,9 @@ from say import SAY, need
 
 
 d = bbapi.call("/api/nodelog",
-               {"node": os.environ["BB_LOG_NODE"],
-                "stream": os.environ["BB_LOG_STREAM"],
-                "lines": int(os.environ["BB_LOG_LINES"])},
+               {"node": os.environ["AERIE_LOG_NODE"],
+                "stream": os.environ["AERIE_LOG_STREAM"],
+                "lines": int(os.environ["AERIE_LOG_LINES"])},
                timeout=180)
 need(d)
 sys.stdout.write(d.get("out") or "")

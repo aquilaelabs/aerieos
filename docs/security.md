@@ -32,7 +32,7 @@ tab, Report a vulnerability.
 
 ## What each store protects, and what it does not
 
-**The install key** (`BB_SECRETS_DIR/install-key`, or `/config/.install-key`
+**The install key** (`AERIE_SECRETS_DIR/install-key`, or `/config/.install-key`
 where there is no secrets folder; made at the first start, changed from the
 Keys page). The secrets folder is root's: the controller's account may pass
 through it to its own key folder (mode 0710, the account's group), and may
@@ -692,8 +692,8 @@ holds, never one that arrives with the thing itself:
 | What is checked | The public half an install holds | Where the private half is |
 |---|---|---|
 | The catalog's index | `config/catalog.pub`, shipped in the release | the secret `CATALOG_SIGNING_KEY` of the catalog repository's environment `sign`, used by its `sign` workflow |
-| A node's agent update and the files of the bundle it fetches (root's tools among them) | `config/aerieos-release.pub`, pinned by the node when it enrolls | the release build's secret `AERIEOS_RELEASE_KEY`, read by two jobs on a `v*` tag alone ([versions.md](versions.md#the-release-key-on-github)) |
-| A release's list of its files (`SHA256SUMS`), for a dev build | `config/release-signers`, its `aerieos-dev` lines: the release key and its spare again, as OpenSSH keys | the release build's secret `AERIEOS_RELEASE_KEY` |
+| A node's agent update and the files of the bundle it fetches (root's tools among them) | `config/aerieos-release.pub`, pinned by the node when it enrolls | the release build's secret `AERIE_RELEASE_KEY`, read by two jobs on a `v*` tag alone ([versions.md](versions.md#the-release-key-on-github)) |
+| A release's list of its files (`SHA256SUMS`), for a dev build | `config/release-signers`, its `aerieos-dev` lines: the release key and its spare again, as OpenSSH keys | the release build's secret `AERIE_RELEASE_KEY` |
 | A release's list of its files, for a stable release | `config/release-signers`, its `aerieos-release` line | offline, on the stable key holder's own machine |
 
 The third and fourth rows are one file, which the image carries and a

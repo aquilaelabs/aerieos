@@ -426,8 +426,8 @@ await section("A choice nobody made promises nothing", async () => {
   // of its own: it read no design store and said "empty" of every designed
   // project, while the Briefing tab, asking the server, said otherwise.
   const told = execFileSync('bash', [`${REPO}/scripts/aerie`, 'preamble'], { encoding: 'utf8',
-    env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
-           WORKSPACE: `${DIR}/ws`, BB_PROJECT: P } });
+    env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+           WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: P } });
   ok(/something out of step with the rest of the space[^.]*: an inconsistency, not a choice of theirs\), fix it everywhere it stands and read the design for it/.test(told)
      && /one page to differ on purpose, that is a rule of that page's own: save it under the page in the design/.test(told),
      `a session on a space with a design is told what an inconsistency ends in (the design's rule, followed or written) and what a page's wanted difference does (that page's own rule)`);
@@ -468,7 +468,7 @@ ok(/^# The design language/.test(written) && /\| `--accent` \| `#ff8800` \|/.tes
 const token = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', P, 'test'],
   { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
 const bb = (...a) => aerie(['design', ...a], {
-  env: { AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''), BB_TOKEN: token, BB_PROJECT: P,
+  env: { AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''), AERIE_TOKEN: token, AERIE_PROJECT: P,
          XDG_CACHE_HOME: `${DIR}/cache-design` } });
 ok(/Default \(dark\), Paper \(light and dark\); system sans/.test(bb()) && /1  the home dashboard  \(android app, phone, 6 blocks\)/.test(bb()),
    `aerie design lists the language and the pages, a theme with another half said so (${bb().split('\n')[0].trim()})`);
@@ -647,7 +647,7 @@ await section("a session writes one", async () => {
 // briefing whole. aerie rules show reads it like any rule; aerie design show too.
 await section("the design's rules reach a session the way house rules do", async () => {
   const rulesOut = execFileSync('bash', [`${REPO}/scripts/aerie`, 'rules', '--effective'], { encoding: 'utf8',
-    env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: P } });
+    env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: P } });
   const eff = JSON.parse(rulesOut);
   ok(eff.some(r => r.name === 'lists' && r.design && r.words.join() === 'list,paging'),
      'a design rule is among the rules a session works under, marked as the design\'s, with its triggers');
@@ -718,7 +718,7 @@ await section("the design's rules reach a session the way house rules do", async
      && /at most 100, a color name once per theme/.test(bb('schema')) && /RULE is \{ "name"/.test(bb('schema')),
      'aerie design schema prints the shape with its limits');
   const help = execFileSync('bash', [`${REPO}/scripts/aerie`, 'design', 'save', '-h'], { encoding: 'utf8',
-    env: { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''), BB_TOKEN: token, BB_PROJECT: P, XDG_CACHE_HOME: `${DIR}/cache-design` } });
+    env: { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''), AERIE_TOKEN: token, AERIE_PROJECT: P, XDG_CACHE_HOME: `${DIR}/cache-design` } });
   ok(/^aerie design save FILE/.test(help) && /The record aerie design save takes/.test(help), 'aerie design save -h is help, not a file called -h');
 
   // ---- what sessions on other projects met, 29 Sep ------------------------------------------
@@ -870,7 +870,7 @@ await section("the design's rules reach a session the way house rules do", async
   await pickPage('p1');
   await page.waitForSelector(`${NB} [data-dspage="p1"]`, { timeout: 5000 });
   const dials = execFileSync('bash', [`${REPO}/scripts/aerie`, 'settings'], { encoding: 'utf8',
-    env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: P }, cwd: `${DIR}/ws/${P}` });
+    env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: P }, cwd: `${DIR}/ws/${P}` });
   ok(['Add to roadmap', 'File bugs', 'Add rules', 'Fill in build and test', 'Add to the design', 'Run its container', 'Report AerieOS bugs']
        .every(d => new RegExp(`Agents may: ${d}\\s+(auto|ask|deny)`).test(dials)),
      `aerie settings lists every dial as it stands, Add to the design among them (${(dials.match(/Agents may: [^\n]+/g) || []).length} of 7)`);
@@ -915,7 +915,7 @@ await section("the design's rules reach a session the way house rules do", async
      && own.pages[0].rules?.[0]?.name === 'first-read' && own.pages[0].rules[0].paths.length === 0,
      `a rule typed under a theme saves with the theme, and one under a page with the page (${JSON.stringify(own.language.themes[1].rules)})`);
   const eff2 = JSON.parse(execFileSync('bash', [`${REPO}/scripts/aerie`, 'rules', '--effective'], { encoding: 'utf8',
-    env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: P } }));
+    env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: P } }));
   ok(eff2.some(r => r.name === 'day/hull' && r.design && /^For the Day theme\. Day alone/.test(r.text))
      && eff2.some(r => r.name === 'the-home-dashboard/first-read' && /^For the home dashboard\. The chart/.test(r.text)),
      'both reach a session as rules named under their holder, the text saying whose they are');

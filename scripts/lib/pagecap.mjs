@@ -12,7 +12,7 @@
 //   node pagecap.mjs reel JSON           a recording; prints the video's path
 //
 // NODE_PATH names the Playwright the store carries, PLAYWRIGHT_BROWSERS_PATH
-// its browsers, BB_CAPTURE_CHROME the Chromium aerie found (its own launcher
+// its browsers, AERIE_CAPTURE_CHROME the Chromium aerie found (its own launcher
 // in the store, where there is one).
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -26,8 +26,8 @@ catch { console.error("no Playwright here: it is a toolchain the Library install
 // Where an engine's program is, or "" when it is not installed: Playwright's
 // own answer, and for Chromium the one aerie found first.
 function programOf(name){
-  if (name === "chromium" && process.env.BB_CAPTURE_CHROME && fs.existsSync(process.env.BB_CAPTURE_CHROME))
-    return process.env.BB_CAPTURE_CHROME;
+  if (name === "chromium" && process.env.AERIE_CAPTURE_CHROME && fs.existsSync(process.env.AERIE_CAPTURE_CHROME))
+    return process.env.AERIE_CAPTURE_CHROME;
   try { const exe = pw[name].executablePath(); return exe && fs.existsSync(exe) ? exe : ""; }
   catch { return ""; }
 }
@@ -88,7 +88,7 @@ function contextFor(engine, o){
 // URLs it was named with.
 async function opened(engine, o, urls, extra = {}){
   const exe = programOf(engine);
-  const b = await pw[engine].launch(engine === "chromium" && exe === process.env.BB_CAPTURE_CHROME ? { executablePath: exe } : {});
+  const b = await pw[engine].launch(engine === "chromium" && exe === process.env.AERIE_CAPTURE_CHROME ? { executablePath: exe } : {});
   const auth = o.auth || "", trust = o.trust || "";
   // Either shape of credential. A session holds a bearer token rather than a
   // password (bug #16), and splitting on ":" produced no credential at all

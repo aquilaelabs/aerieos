@@ -124,11 +124,11 @@ def commands(here=None):
 
 def packs_file(here):
     """The tool packs this bundle carries, beside its catalog, or the file
-    BB_TOOLPACKS_JSON names. `here` is the caller's own folder, two below
+    AERIE_TOOLPACKS_JSON names. `here` is the caller's own folder, two below
     the bundle's root, as the caller reads its own path: login-list.py as it
     was started, bb-agent-hook with its links followed, since a hook may be
     reached through one and the bundle is where the link leads."""
-    return os.environ.get("BB_TOOLPACKS_JSON") or os.path.join(here, "..", "..", "config", "toolpacks.json")
+    return os.environ.get("AERIE_TOOLPACKS_JSON") or os.path.join(here, "..", "..", "config", "toolpacks.json")
 
 
 def pack_rows(here):

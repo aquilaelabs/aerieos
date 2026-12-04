@@ -61,7 +61,7 @@ class AVerbHeld(unittest.TestCase):
         with open(os.path.join(state, "claude-prefs.json"), "w") as f:
             json.dump({"projects": {"app": {"gate": {"settings": gate}}}}, f)
         return subprocess.run([sys.executable, os.path.join(LIB, "settings-verbs.py"), "set", DASH, "app"],
-                              env=dict(os.environ, DASHBOARD_STATE=state, PYTHONPATH=LIB, BB_SET_FIELD="test", BB_SET_VALUE="make test"),
+                              env=dict(os.environ, DASHBOARD_STATE=state, PYTHONPATH=LIB, AERIE_SET_FIELD="test", AERIE_SET_VALUE="make test"),
                               capture_output=True, text=True, check=False)
 
     def test_done_held_and_refused_are_three_codes(self):

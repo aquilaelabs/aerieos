@@ -45,8 +45,8 @@ class Names(unittest.TestCase):
     def plan(self, d, c):
         a = {"project": "app", "account": self.account, "home": f"{d}/home/builder/users/{self.account}", "cwd": f"{d}/workspace/app"}
         base = {"SESSION_USER": ME, "WORKSPACE": f"{d}/workspace", "HOME_ROOT": f"{d}/home/builder", "HIDE": "", "TOOLCHAINS_STORE": ""}
-        env = {"BB_SESSION_ROOT": d, "BB_SESSION_MOUNTS": "/nonexistent/mounts", "BB_SESSION_WALL": "/nonexistent/wall",
-               "BB_SESSION_MARKS": "/nonexistent/x"}
+        env = {"AERIE_SESSION_ROOT": d, "AERIE_SESSION_MOUNTS": "/nonexistent/mounts", "AERIE_SESSION_WALL": "/nonexistent/wall",
+               "AERIE_SESSION_MARKS": "/nonexistent/x"}
         with mock.patch.dict(os.environ, env):
             return session.plan(dict(base, **c), a, None)
 
@@ -91,11 +91,11 @@ class Names(unittest.TestCase):
             f.write("SESSION_USER=builder\n")
         os.chmod(conf, 0o644)
         for there, want in ((("/a", "/b"), "/a"), ((f"{d}/nowhere", f"{d}/var/lib/aerieos"), f"{d}/var/lib/aerieos")):
-            with mock.patch.dict(os.environ, {"BB_SESSION_CONF": conf}), mock.patch.object(session, "AGENT_DIRS", there):
+            with mock.patch.dict(os.environ, {"AERIE_SESSION_CONF": conf}), mock.patch.object(session, "AGENT_DIRS", there):
                 self.assertEqual(session.conf()["STATE_DIR"], want)
         with open(conf, "a") as f:
             f.write("STATE_DIR=/somewhere/said\n")
-        with mock.patch.dict(os.environ, {"BB_SESSION_CONF": conf}):
+        with mock.patch.dict(os.environ, {"AERIE_SESSION_CONF": conf}):
             self.assertEqual(session.conf()["STATE_DIR"], "/somewhere/said")
 
 

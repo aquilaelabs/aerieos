@@ -29,28 +29,28 @@ IN_TREE = os.path.isfile(os.path.join(_TOP, "Dockerfile")) and os.path.isdir(os.
 
 # Every seam, with what it stands in for.
 SEAMS = {
-    "BB_TOOLPACKS_FILE_URLS": "a pack fetched from a repository on disk (file://), where a controller fetches one over https alone",
-    "BB_SERVICE_IMAGES_FILE": "the services' images read from another file than the shipped service-images.json",
-    "BB_RELEASE_SIGNERS": "who may sign a release's files: another file than the shipped config/release-signers",
-    "BB_APPS_RELEASES_URL": "where AerieOS's releases are asked for, GitHub's API in an install's place",
-    "BB_WENT_BACK": "the line a bare-metal update that went back leaves for the controller (count.py), in /etc/aerieos-controller/went-back's place",
-    "BB_CATALOG_OFFLINE": "the vetted catalog asked nowhere but on this machine (catalogindex.py): a test world reads the index kept in its "
+    "AERIE_TOOLPACKS_FILE_URLS": "a pack fetched from a repository on disk (file://), where a controller fetches one over https alone",
+    "AERIE_SERVICE_IMAGES_FILE": "the services' images read from another file than the shipped service-images.json",
+    "AERIE_RELEASE_SIGNERS": "who may sign a release's files: another file than the shipped config/release-signers",
+    "AERIE_APPS_RELEASES_URL": "where AerieOS's releases are asked for, GitHub's API in an install's place",
+    "AERIE_WENT_BACK": "the line a bare-metal update that went back leaves for the controller (count.py), in /etc/aerieos-controller/went-back's place",
+    "AERIE_CATALOG_OFFLINE": "the vetted catalog asked nowhere but on this machine (catalogindex.py): a test world reads the index kept in its "
                           "state, or one a suite serves itself, never the network's",
-    "BB_COUNT_URL": "where an install's count is asked (count.py), AerieOS's site in an install's place; unset, the source tree counts nowhere",
-    "BB_IMAGE_DIGESTS_FILE": "the digests a registry would answer for an image, read from a file",
-    "BB_DOCKER_BIN": "the docker program a dev instance and a container run with",
-    "BB_CLOUDFLARED": "the cloudflared program the home tunnel runs",
-    "BB_TUNNEL_ROUTE_BASE": "where a tunnel's name is asked whether it reaches this controller",
-    "BB_BIN": "the aerie program the toolchain worker runs",
-    "BB_AGENT_DIR": "the agent's sources a test world's controller ships, a copy of its own in the tree's place",
-    "BB_ACME_DIRECTORY": "the ACME directory certificates are asked of (a staging one), Let's Encrypt's in an install's place",
-    "BB_RELEASE_IMAGE": "AerieOS's own image as a registry names it, held to the signed release's digest",
-    "BB_SECRETS_CARRY": "the root helper a move asks for root's secrets, run with no sudo and on any machine",
-    "BB_CMDLINE": "the kernel's command line Safe mode and the installer's word are read from, /proc/cmdline's in an install's place",
+    "AERIE_COUNT_URL": "where an install's count is asked (count.py), AerieOS's site in an install's place; unset, the source tree counts nowhere",
+    "AERIE_IMAGE_DIGESTS_FILE": "the digests a registry would answer for an image, read from a file",
+    "AERIE_DOCKER_BIN": "the docker program a dev instance and a container run with",
+    "AERIE_CLOUDFLARED": "the cloudflared program the home tunnel runs",
+    "AERIE_TUNNEL_ROUTE_BASE": "where a tunnel's name is asked whether it reaches this controller",
+    "AERIE_BIN": "the aerie program the toolchain worker runs",
+    "AERIE_AGENT_DIR": "the agent's sources a test world's controller ships, a copy of its own in the tree's place",
+    "AERIE_ACME_DIRECTORY": "the ACME directory certificates are asked of (a staging one), Let's Encrypt's in an install's place",
+    "AERIE_RELEASE_IMAGE": "AerieOS's own image as a registry names it, held to the signed release's digest",
+    "AERIE_SECRETS_CARRY": "the root helper a move asks for root's secrets, run with no sudo and on any machine",
+    "AERIE_CMDLINE": "the kernel's command line Safe mode and the installer's word are read from, /proc/cmdline's in an install's place",
 }
 # ...and one a coding agent: where its newest release is asked, a file://
-# stand-in for its registry's answer (BB_CLAUDE_LATEST_URL and the like).
-LATEST = re.compile(r"BB_[A-Z0-9_]+_LATEST_URL")
+# stand-in for its registry's answer (AERIE_CLAUDE_LATEST_URL and the like).
+LATEST = re.compile(r"AERIE_[A-Z0-9_]+_LATEST_URL")
 
 
 def get(name, default=""):
@@ -63,4 +63,4 @@ def get(name, default=""):
 
 def latest_url(agent_id):
     """A coding agent's stand-in for where its newest release is asked, or ""."""
-    return get("BB_" + re.sub(r"[^A-Z0-9]", "_", str(agent_id).upper()) + "_LATEST_URL")
+    return get("AERIE_" + re.sub(r"[^A-Z0-9]", "_", str(agent_id).upper()) + "_LATEST_URL")

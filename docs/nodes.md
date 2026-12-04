@@ -689,7 +689,7 @@ finding in somebody's report.
 A node's toolchain store is the operator's setting: a share, or a directory
 of the node's own, and the node's toolchains live one level down, under
 `<store>/<node id>` (R196, the operator, 12 Oct: `stores.tc_scope()` in the
-agent, and `sdk_scope` in `scripts/lib/common.sh` from the `BB_SDK_SCOPE`
+agent, and `sdk_scope` in `scripts/lib/common.sh` from the `AERIE_SDK_SCOPE`
 the agent sets in every job's, session's and runner's environment).
 Everything else: the layout, the probes, the census, the bundle under `.bb`:
 is relative to that root (`tc_root()`, `sdk_root`); an agent with no id yet
@@ -958,7 +958,7 @@ store and `aerie toolchains`, operator-gated; that has to generalize without for
 *Amended 18 September:* there are **five** stores, with `appdata` joining
 them (roadmap R17 step 2): what a dev instance KEEPS on this node, its
 databases and uploads and the caches its containers write, under
-`<appdata>/<project>/<instance>`. It was `BB_DEV_DATA_DIR` on the CONTROLLER
+`<appdata>/<project>/<instance>`. It was `AERIE_DEV_DATA_DIR` on the CONTROLLER
 with an optional `/devdata` mount beside it, which is a fact about a node
 kept on the wrong machine: the node reports its path and its headroom now,
 and the Storage section edits it there. An agent from before the store
@@ -2231,7 +2231,7 @@ Modes `lan` and `funnel`; the `route` record shaped for `public`.
 **Phase 9: device hosts.** Required, not optional, since §18.
 
 *Where phase 9 landed it:* `aerie emu` goes to the space's node when it has
-one (`BB_EMU_LOCAL=1` keeps a verb on a box that still carries its own
+one (`AERIE_EMU_LOCAL=1` keeps a verb on a box that still carries its own
 emulator): the verb is an exec job whose spec carries `aerie` argv instead of
 a command, and the agent runs this very `aerie` from the bundle in
 `<data>/emu/<project>` with the node's store as its SDK, so `sdk_env()`:

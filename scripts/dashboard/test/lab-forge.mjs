@@ -7,7 +7,7 @@
 // a plain-http scheme, the refusal of a repository that is not empty, and the
 // refusal to create under somebody else's name.
 //
-// Skipped in one line without BB_LAB_GITEA: a lab suite never runs in CI and
+// Skipped in one line without AERIE_LAB_GITEA: a lab suite never runs in CI and
 // never fails for the service being absent. `aerie tests lab` sets it and
 // runs this.
 //
@@ -19,17 +19,17 @@ import { launch, newPage, ok, done, ready, record, URL, DIR } from './lib.mjs';
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-const GITEA = (process.env.BB_LAB_GITEA || '').replace(/\/$/, '');
+const GITEA = (process.env.AERIE_LAB_GITEA || '').replace(/\/$/, '');
 if (!GITEA){
-  console.log('SKIP  lab-forge: BB_LAB_GITEA is not set (aerie tests lab sets it)');
+  console.log('SKIP  lab-forge: AERIE_LAB_GITEA is not set (aerie tests lab sets it)');
   process.exit(0);
 }
 // Which catalog entry the link names: gitea, or forgejo for the lab's
-// Forgejo (BB_LAB_FORGE), which answers the same API under its own name.
-const FORGE = process.env.BB_LAB_FORGE || 'gitea';
+// Forgejo (AERIE_LAB_FORGE), which answers the same API under its own name.
+const FORGE = process.env.AERIE_LAB_FORGE || 'gitea';
 const NAME = { gitea: 'Gitea', forgejo: 'Forgejo' }[FORGE] || FORGE;   // as the catalog names it, in notes and on the version block
-const USER = process.env.BB_LAB_USER || 'labadmin';
-const PASS = process.env.BB_LAB_PASS || 'labpassword';
+const USER = process.env.AERIE_LAB_USER || 'labadmin';
+const PASS = process.env.AERIE_LAB_PASS || 'labpassword';
 const HOST = GITEA.replace(/^https?:\/\//, '');
 const SCHEME = GITEA.startsWith('https://') ? 'https' : 'http';
 const stamp = Date.now().toString(36);

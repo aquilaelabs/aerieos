@@ -28,7 +28,7 @@ const BBTTY = join(import.meta.dirname, '..', 'bb-tty');
 // that is not there, and the view section further down installs its own
 // stand-in and names that explicitly. Set on process.env because every spawn
 // here spreads it.
-process.env.BB_SESSION_BIN = join(DIR, 'no-bb-session-here');
+process.env.AERIE_SESSION_BIN = join(DIR, 'no-bb-session-here');
 const LAUNCHER = join(DIR, 'home', '.cache', 'builderbot', 'u', '_none', 'project', 'alpha', 'claude-run.sh');
 
 
@@ -85,7 +85,7 @@ if len(parts) == 3 and len(parts[1].encode()) > SHARE:
 t = "\\n\\n".join(parts)
 print(json.dumps({"text": t, "bytes": len(t.encode()), "parts": [], "notes": notes,
                   "name": "Alpha-Shown", "id": "P7"}))' ;;
-  settings) [ "\${2:-}" = --json ] && printf '{"git_name":"Pat Tester","git_email":"pat@example.invalid","toolchains_off":[%s],"git_ready":%s}\\n' "$(if [ -n "\${FAKE_TC_OFF:-}" ]; then printf '"%s"' "\${FAKE_TC_OFF}"; elif [ "\${BB_PROJECT:-}" = alpha ]; then echo '"hexkit","flutter"'; fi)" "$([ "\${FAKE_GIT_READY:-1}" = 0 ] && echo false || echo true)" ;;
+  settings) [ "\${2:-}" = --json ] && printf '{"git_name":"Pat Tester","git_email":"pat@example.invalid","toolchains_off":[%s],"git_ready":%s}\\n' "$(if [ -n "\${FAKE_TC_OFF:-}" ]; then printf '"%s"' "\${FAKE_TC_OFF}"; elif [ "\${AERIE_PROJECT:-}" = alpha ]; then echo '"hexkit","flutter"'; fi)" "$([ "\${FAKE_GIT_READY:-1}" = 0 ] && echo false || echo true)" ;;
   # A brief staged with Build it, taken once, the way the controller hands
   # it over (brief.py): the file is the stage, and taking it clears it.
   brief) if [ "\${2:-}" = take ] && [ -n "\${FAKE_BRIEF:-}" ] && [ -f "$FAKE_BRIEF" ]; then
@@ -211,8 +211,8 @@ ok(genv('GIT_CONFIG_COUNT') === 'GIT_CONFIG_COUNT=4'
    `...and git's user.name and user.email are the same author, every tree its own (${genv('GIT_CONFIG_VALUE_2') || 'unset'})`);
 // ...and the toolchains its project's settings switch off, which bb
 // reads as not there and the view leaves out.
-ok(genv('BB_TOOLCHAINS_OFF') === 'BB_TOOLCHAINS_OFF=hexkit flutter',
-   `the session carries the toolchains its space switches off (${genv('BB_TOOLCHAINS_OFF') || 'unset'})`);
+ok(genv('AERIE_TOOLCHAINS_OFF') === 'AERIE_TOOLCHAINS_OFF=hexkit flutter',
+   `the session carries the toolchains its space switches off (${genv('AERIE_TOOLCHAINS_OFF') || 'unset'})`);
 const cmd = paneCmd();
 ok(cmd.length < 200 && /project\/alpha\/claude-run\.sh$/.test(cmd),
    '...because tmux was handed a launcher, not the command');
@@ -224,7 +224,7 @@ ok(launcher().length < 40000 && prefFile().length > 40000,
 // pick it up. A session outlives its twelve-hour token; the launcher is
 // rewritten on every connection but a running claude keeps the environment
 // it started with, so this file is the only way back for one that has been
-// going longer than that (bb_token_now prefers it once BB_TOKEN is dead).
+// going longer than that (bb_token_now prefers it once AERIE_TOKEN is dead).
 const TOKFILE = join(DIR, 'home', '.cache', 'builderbot', 'u', '_none', 'project', 'alpha', 'token');
 const tokWritten = existsSync(TOKFILE) ? readFileSync(TOKFILE, 'utf8').trim() : '';
 ok(/^bbs_/.test(tokWritten) && (statSync(TOKFILE).mode & 0o077) === 0,
@@ -233,7 +233,7 @@ ok(/^bbs_/.test(tokWritten) && (statSync(TOKFILE).mode & 0o077) === 0,
 ok(launcher().includes(tokWritten),
    '...and it is the same one the launcher exports, not a second grant');
 await section("What bb does with it", async () => {
-  // What bb does with it: a BB_TOKEN that has expired falls through to this
+  // What bb does with it: a AERIE_TOKEN that has expired falls through to this
   // file, and a live one is left alone.
   const BBBIN = new globalThis.URL('../../aerie', import.meta.url).pathname;
   const dead = 'bbs_' + Buffer.from('alpha|1000000000|u_0badf00d|deadbeef')
@@ -241,14 +241,14 @@ await section("What bb does with it", async () => {
   const ask = (env) => execFileSync('bash', ['-c',
     'eval "$(sed -n "/^bb_scope_dir()/,/^}/p" "$(dirname "$1")/lib/common.sh")"; eval "$(sed -n "/^bb_token_fields()/,/^}/p;/^bb_token_exp()/,/^}/p;/^bb_token_project()/,/^}/p;/^bb_token_dead()/,/^}/p;/^bb_token_kept()/,/^}/p;/^bb_token_now()/,/^}/p" "$1")"; bb_token_now',
     'sh', BBBIN],
-    { encoding: 'utf8', env: { ...process.env, HOME: join(DIR, 'home'), BB_PROJECT: 'alpha', ...env } }).trim();
-  ok(ask({ BB_TOKEN: dead }) === tokWritten,
+    { encoding: 'utf8', env: { ...process.env, HOME: join(DIR, 'home'), AERIE_PROJECT: 'alpha', ...env } }).trim();
+  ok(ask({ AERIE_TOKEN: dead }) === tokWritten,
      'bb reaches for that file the moment the token it started with has expired');
-  ok(ask({ BB_TOKEN: tokWritten }) === tokWritten,
+  ok(ask({ AERIE_TOKEN: tokWritten }) === tokWritten,
      '...and leaves a live one alone');
-  // `bb -p NAME` repoints BB_PROJECT at the project being read; the
+  // `bb -p NAME` repoints AERIE_PROJECT at the project being read; the
   // kept copy is still found by the project the token was minted for.
-  ok(ask({ BB_TOKEN: dead, BB_PROJECT: 'beta' }) === tokWritten,
+  ok(ask({ AERIE_TOKEN: dead, AERIE_PROJECT: 'beta' }) === tokWritten,
      '...and finds it under bb -p too, by the space the token names, not the one being read');
   // ...and `aerie token keep` is how a token gets INTO that file for a session
   // nobody is typing in. A session that is talking slides its own forward on
@@ -262,7 +262,7 @@ await section("What bb does with it", async () => {
     { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: join(DIR, 'state'),
                                WORKSPACE: join(DIR, 'ws') } }).trim();
   execFileSync('bash', [BBBIN, 'token', 'keep'],
-    { env: { ...process.env, BUILDER_HOME: keepHome, BB_ACCOUNT_UID: '', BB_TOKEN: fresh } });
+    { env: { ...process.env, BUILDER_HOME: keepHome, AERIE_ACCOUNT_UID: '', AERIE_TOKEN: fresh } });
   const landed = join(keepHome, '.cache', 'builderbot', 'u', '_none', 'project', 'alpha', 'token');
   ok(existsSync(landed) && readFileSync(landed, 'utf8').trim() === fresh
      && (statSync(landed).mode & 0o077) === 0,
@@ -270,8 +270,8 @@ await section("What bb does with it", async () => {
   ok(execFileSync('bash', ['-c',
        'eval "$(sed -n "/^bb_scope_dir()/,/^}/p" "$(dirname "$1")/lib/common.sh")"; eval "$(sed -n "/^bb_token_fields()/,/^}/p;/^bb_token_exp()/,/^}/p;/^bb_token_project()/,/^}/p;/^bb_token_dead()/,/^}/p;/^bb_token_kept()/,/^}/p;/^bb_token_now()/,/^}/p" "$1")"; bb_token_now',
        'sh', BBBIN],
-       { encoding: 'utf8', env: { ...process.env, HOME: keepHome, BB_PROJECT: 'alpha',
-                                  BB_TOKEN: dead } }).trim() === fresh,
+       { encoding: 'utf8', env: { ...process.env, HOME: keepHome, AERIE_PROJECT: 'alpha',
+                                  AERIE_TOKEN: dead } }).trim() === fresh,
      '...and a session whose own token has died reaches for exactly that');
 });
 const argv = existsSync(argvOut) ? readFileSync(argvOut, 'utf8') : '';
@@ -662,7 +662,7 @@ sleep 60
          && !/\["aerie", "(run|gpu|shell|browser|-p)"|"probe"/.test(cxRules),
          `...the aerie verbs that need no asking are allowed in Codex's rules file, and none that runs a command of the session's own (${cxRules.split('\n').length} lines)`);
       const cxRun = readFileSync(join(HOMEDIR, '.cache', 'builderbot', 'u', ownerUid, 'project', proj, 'codex-run.sh'), 'utf8');
-      ok(/export BB_AGENT=codex/.test(cxRun) && /export BB_AGENT_WHO=/.test(cxRun),
+      ok(/export AERIE_AGENT=codex/.test(cxRun) && /export AERIE_AGENT_WHO=/.test(cxRun),
          '...and the launcher names the agent and the account its hooks act for');
       // The model and effort picked at Start ride the argument, each held
       // to Codex's own list.
@@ -715,8 +715,8 @@ sleep 60
       ok(alive(`codex-${proj}`) && alive(`codex-${proj}~2`) && tmuxFmt(`codex-${proj}~2`, '#{pane_start_path}') === cwt2
          && /refs\/heads\/codex\/[^\n]*-2\n/.test(wts + '\n'),
          `a second Codex session on the space is its own slot: codex-${proj}~2 beside the first, in ${cwt2} on a codex/NAME-2 branch`);
-      ok(existsSync(cx2Run) && /export BB_SLOT=2/.test(readFileSync(cx2Run, 'utf8'))
-         && /export BB_SLOT=1/.test(readFileSync(join(HOMEDIR, '.cache', 'builderbot', 'u', ownerUid, 'project', proj, 'codex-run.sh'), 'utf8'))
+      ok(existsSync(cx2Run) && /export AERIE_SLOT=2/.test(readFileSync(cx2Run, 'utf8'))
+         && /export AERIE_SLOT=1/.test(readFileSync(join(HOMEDIR, '.cache', 'builderbot', 'u', ownerUid, 'project', proj, 'codex-run.sh'), 'utf8'))
          && /codex-2-run\.sh$/.test(tmuxFmt(`codex-${proj}~2`, '#{pane_start_command}')),
          '...through a launcher of its own that names its slot to its hooks, the first slot\'s left as it was');
       ok(alive(`claude-${proj}~2`) && tmuxFmt(`claude-${proj}~2`, '#{pane_start_path}') === clt2
@@ -815,14 +815,14 @@ sleep 60
         const gmArgv = join(bin, 'gemini-argv');
         writeFileSync(join(bin, 'agy'), `#!/usr/bin/env bash
 printf '%s\\0' "$@" > "${gmArgv}"
-printf '%s' "\${BB_BRIEFING_FILE:-}" > "${gmArgv}.env"
+printf '%s' "\${AERIE_BRIEFING_FILE:-}" > "${gmArgv}.env"
 sleep 60
 `, { mode: 0o755 });
         const gmHooks = join(HOMEDIR, '.gemini', 'config', 'hooks.json');
         mkdirSync(dirname(gmHooks), { recursive: true });
         writeFileSync(gmHooks, JSON.stringify({ mine: { Stop: [{ type: 'command', command: './bell.sh' }] } }));
         tmuxKill(`gemini-${proj}`);
-        const gmSaid = shell(`u:${ownerUid}:gemini:${proj}:b:${boot}`, { BB_TOOLPACKS_JSON: packs });
+        const gmSaid = shell(`u:${ownerUid}:gemini:${proj}:b:${boot}`, { AERIE_TOOLPACKS_JSON: packs });
         await until(() => wrote(`${gmArgv}.env`, runOf('gemini')));
         const gm = existsSync(gmArgv) ? readFileSync(gmArgv, 'utf8').split('\0').filter(Boolean) : [];
         const gmBrief = existsSync(`${gmArgv}.env`) ? readFileSync(`${gmArgv}.env`, 'utf8') : '';
@@ -845,8 +845,8 @@ sleep 60
           try {
             return JSON.parse(execFileSync(startHook[0], startHook.slice(1), {
               encoding: 'utf8', input: JSON.stringify({ conversationId: 'ec33ebf9-0cba-4100-8142-c61503f6c587' }),
-              env: { ...process.env, HOME: HOMEDIR, BB_TOOLPACKS_JSON: packs, BB_BRIEFING_FILE: gmBrief,
-                     BB_PROJECT: proj, BB_AGENT_WHO: ownerUid } }) || '{}');
+              env: { ...process.env, HOME: HOMEDIR, AERIE_TOOLPACKS_JSON: packs, AERIE_BRIEFING_FILE: gmBrief,
+                     AERIE_PROJECT: proj, AERIE_AGENT_WHO: ownerUid } }) || '{}');
           } catch (e) { return { error: String(e.message).slice(0, 120) }; }
         };
         const handed = hookSays();
@@ -869,7 +869,7 @@ sleep 60
           // them, outside the store this test names, and the session
           // started from there (the rehearsal of 14 Nov).
           const rest = (process.env.PATH || '').split(':').filter(d => d && !existsSync(join(d, 'agy'))).join(':');
-          const env = { BB_TOOLPACKS_JSON: packs, SDK_ROOT: sdk, PATH: `${bin}:${join(sdk, 'gemini', 'bin')}:${rest}` };
+          const env = { AERIE_TOOLPACKS_JSON: packs, SDK_ROOT: sdk, PATH: `${bin}:${join(sdk, 'gemini', 'bin')}:${rest}` };
           const offSaid = shell(`u:${ownerUid}:gemini:${proj}:b:${boot}`, { ...env, FAKE_TC_OFF: 'gemini' });
           ok(/Gemini is switched off for/.test(offSaid) && /settings, Toolchains/.test(offSaid) && !/not installed/.test(offSaid) && !alive(`gemini-${proj}`),
              `a pack's agent whose pack is off for the space is refused in those words, never as not installed (${
@@ -901,7 +901,7 @@ printf '%s\\0' "$@" > "${dnArgv}"
 printf '%s|%s' "\${DUNLIN_TELEMETRY:-}" "\${DUNLIN_STATE_DIR:-}" > "${dnArgv}.env"
 sleep 60
 `, { mode: 0o755 });
-        const env = { BB_TOOLPACKS_JSON: packs };
+        const env = { AERIE_TOOLPACKS_JSON: packs };
         const dnHome = join(HOMEDIR, '.dunlin');
         rmSync(dnHome, { recursive: true, force: true });
         tmuxKill(`dunlin-${proj}`);
@@ -1001,7 +1001,7 @@ sleep 60
     // ...and the memory of its own tree allowed, which Claude Code keeps
     // outside the tree: a session asked the person to approve reading a
     // memory it was updating.
-    // The rest are the project's other repositories (BB_WORK_DIRS), which
+    // The rest are the project's other repositories (AERIE_WORK_DIRS), which
     // this fixture has: they were never seen while the scope failed to be
     // written for a project of several.
     const mem = scope.permissions.additionalDirectories || [];
@@ -1036,7 +1036,7 @@ sleep 60
     writeFileSync(join(wt2, 'only-theirs.txt'), 'x\n');
     const work = execFileSync('bash', [`${REPO}/scripts/aerie`, 'work'], {
       encoding: 'utf8',
-      env: { ...process.env, BB_PROJECT: proj, DASHBOARD_STATE: join(DIR, 'state'),
+      env: { ...process.env, AERIE_PROJECT: proj, DASHBOARD_STATE: join(DIR, 'state'),
              WORKSPACE: join(DIR, 'ws') } });
     ok(/2 working trees/.test(work),
        `aerie work sees both trees (${work.split('\n')[0]})`);
@@ -1052,14 +1052,14 @@ sleep 60
         tool_input: { file_path: join(src, 'm.py'), old_string } }),
       encoding: 'utf8',
       env: { ...process.env, DASHBOARD_STATE: join(DIR, 'state'),
-             WORKSPACE: join(DIR, 'ws'), BB_TREE: src } });
+             WORKSPACE: join(DIR, 'ws'), AERIE_TREE: src } });
     hook('u_aaaaaaaa', '    return 2');
     const second = execFileSync('python3', [note, proj, 'u_bbbbbbbb'], {
       input: JSON.stringify({ tool_name: 'Edit',
         tool_input: { file_path: join(src, 'm.py'), old_string: '    return 2' } }),
       encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, DASHBOARD_STATE: join(DIR, 'state'),
-             WORKSPACE: join(DIR, 'ws'), BB_TREE: src } });
+             WORKSPACE: join(DIR, 'ws'), AERIE_TREE: src } });
     ok(/additionalContext/.test(second) && /u_aaaaaaaa/.test(second),
        'the hook tells the second session who else has that file open');
     ok(!/permissionDecision/.test(second),
@@ -1128,7 +1128,7 @@ sleep 60
   // and no key to mint one with; and a project's directory is never worked
   // in directly: every session gets a worktree.
   {
-    const node = { AERIE_ROLE: 'node', BB_CI_LOG_DIR: '/x/ci-logs', BB_CONTROLLER: URL };
+    const node = { AERIE_ROLE: 'node', AERIE_CI_LOG_DIR: '/x/ci-logs', AERIE_CONTROLLER: URL };
     // A node's bb-tty asks the controller whose terminal it is, so
     // what rides in on these URLs is real: tokens minted by the harness's own
     // server, for the owner and for two accounts made here and removed at the
@@ -1192,8 +1192,8 @@ print(uid)`);
       } catch { return ''; } };
       ok(alive(`${otherUid}~shell-wtproj-12`) && !alive(`${ownerUid}~shell-wtproj-12`),
          `...and one whose URL names the owner, with another account's token, opens as the token's account (${claimed.trim().slice(0, 60) || 'opened'})`);
-      ok(envOf12('BB_ACCOUNT_NAME') === 'BB_ACCOUNT_NAME=wt.user' && !/=1/.test(envOf12('BB_TREE_OWNER')),
-         `...named by the controller and not made the owner by owner:1 on the URL (${envOf12('BB_ACCOUNT_NAME')}, ${envOf12('BB_TREE_OWNER') || 'no owner'})`);
+      ok(envOf12('AERIE_ACCOUNT_NAME') === 'AERIE_ACCOUNT_NAME=wt.user' && !/=1/.test(envOf12('AERIE_TREE_OWNER')),
+         `...named by the controller and not made the owner by owner:1 on the URL (${envOf12('AERIE_ACCOUNT_NAME')}, ${envOf12('AERIE_TREE_OWNER') || 'no owner'})`);
       tmuxKill(`${otherUid}~shell-wtproj-12`);
       const across = shOut(`u:${ownerUid}:sh:12:viewproj`, [`tok:${ownerTok}`]);
       ok(/was refused/.test(across) && /this token is for wtproj/.test(across)
@@ -1272,9 +1272,9 @@ print(uid)`);
       return execFileSync('tmux', ['show-environment', '-t', `${ownerUid}~claude-${proj}`, k],
         { encoding: 'utf8', env: process.env }).trim();
     } catch { return ''; } };
-    ok(envOf('BB_TOKEN') === `BB_TOKEN=${ownerTok}`,
-       'the session token from the URL is the session\'s BB_TOKEN');
-    ok(envOf('BB_ACCOUNT_NAME') === 'BB_ACCOUNT_NAME=test',
+    ok(envOf('AERIE_TOKEN') === `AERIE_TOKEN=${ownerTok}`,
+       'the session token from the URL is the session\'s AERIE_TOKEN');
+    ok(envOf('AERIE_ACCOUNT_NAME') === 'AERIE_ACCOUNT_NAME=test',
        '...and the name in its environment is the controller\'s for that account, not the one the URL said');
     // ...and nowhere ps can show it: a tmux server started by new-session
     // keeps that command's argv, -e list and all, for as long as it runs.
@@ -1289,11 +1289,11 @@ print(uid)`);
     const genv = k => { try {
       return execFileSync('tmux', ['show-environment', '-g', k], { encoding: 'utf8', env: process.env }).trim();
     } catch { return ''; } };
-    ok(genv('BB_CI_LOG_DIR') === 'BB_CI_LOG_DIR=/x/ci-logs' && !/bbs_/.test(genv('BB_TOKEN')),
-       `the tmux server's environment is brought up to date before each session, the token excepted (${genv('BB_TOKEN') || 'no BB_TOKEN'})`);
+    ok(genv('AERIE_CI_LOG_DIR') === 'AERIE_CI_LOG_DIR=/x/ci-logs' && !/bbs_/.test(genv('AERIE_TOKEN')),
+       `the tmux server's environment is brought up to date before each session, the token excepted (${genv('AERIE_TOKEN') || 'no AERIE_TOKEN'})`);
     const launcher = readFileSync(join(HOMEDIR, 'users', ownerUid, '.cache', 'builderbot',
                                        'u', ownerUid, 'project', proj, 'claude-run.sh'), 'utf8');
-    ok(/aerie settings --json/.test(launcher) && launcher.includes(`BB_TOKEN=${ownerTok}`),
+    ok(/aerie settings --json/.test(launcher) && launcher.includes(`AERIE_TOKEN=${ownerTok}`),
        'the launcher asks aerie settings for the model when the prefs file is not here, and carries the token');
 
     // ---- a session's view ----------------------------------------------
@@ -1319,7 +1319,7 @@ print(uid)`);
       const runView = target => { try {
         return execFileSync('bash', [BBTTY, target, `tok:${viewTok}`, 'name:the.owner'], {
           encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-          env: { ...process.env, PATH: `${vb}:${bin}:${process.env.PATH}`, BB_SESSION_BIN: helper,
+          env: { ...process.env, PATH: `${vb}:${bin}:${process.env.PATH}`, AERIE_SESSION_BIN: helper,
                  WORKSPACE: join(DIR, 'ws'), HOME: HOMEDIR, BUILDER_HOME: HOMEDIR,
                  DASHBOARD_STATE: join(DIR, 'state'), ...node } });
       } catch (e) { return `${e.stdout || ''}${e.stderr || ''}`; } };
@@ -1334,7 +1334,7 @@ print(uid)`);
          && vcmd.endsWith(`${vcache}/claude-run.sh`),
          `on a node that builds a session's view, the Claude session starts inside it through sudo and bb-session (${vcmd.slice(0, 90)})`);
       const envRaw = existsSync(envf) ? readFileSync(envf, 'utf8') : '';
-      ok(envRaw.split('\0').includes(`BB_TOKEN=${viewTok}`) && (statSync(envf).mode & 0o777) === 0o600
+      ok(envRaw.split('\0').includes(`AERIE_TOKEN=${viewTok}`) && (statSync(envf).mode & 0o777) === 0o600
          && /^check$/m.test(readFileSync(calls, 'utf8')) && new RegExp(`^plan --project ${vproj} `, 'm').test(readFileSync(calls, 'utf8')),
          '...having asked the helper whether this node builds one and planned it first, with the environment in a file only the account reads');
       // The file is what the session runs with, so the project's own Gradle
@@ -1373,8 +1373,8 @@ print(uid)`);
         ok(rcmd.includes(` --cwd ${join(DIR, 'ws', vproj)} --reads alpha --env `)
            && !deny.includes(`Read(${join(DIR, 'ws', 'alpha')}/**)`) && deny.includes(`Edit(${join(DIR, 'ws', 'alpha')}/**)`)
            && deny.includes(`Read(${join(DIR, 'ws', 'beta')}/**)`),
-           `a space the session reads goes to the helper as --reads and stays a wall to Edit alone (${rcmd.slice(rcmd.indexOf('--cwd'), rcmd.indexOf('--cwd') + 160)}; BB_READS ${
-             readFileSync(envf, 'utf8').split('\0').find(l => l.startsWith('BB_READS=')) || 'unset'}; deny ${deny.filter(d => /alpha|beta/.test(d)).join(' ')})`);
+           `a space the session reads goes to the helper as --reads and stays a wall to Edit alone (${rcmd.slice(rcmd.indexOf('--cwd'), rcmd.indexOf('--cwd') + 160)}; AERIE_READS ${
+             readFileSync(envf, 'utf8').split('\0').find(l => l.startsWith('AERIE_READS=')) || 'unset'}; deny ${deny.filter(d => /alpha|beta/.test(d)).join(' ')})`);
         tmuxKill(`${ownerUid}~claude-${vproj}`);
         setReads([]);
         // The places on the node it is shown (prefs.sees) ride the grant
@@ -1660,15 +1660,15 @@ esac
   ok(/cannot reach docker on this machine, or alpha-db-1 is gone/.test(gone) && !alive('ctr-alpha-db-1'),
      '...and one docker cannot inspect says so rather than opening an empty session');
   tmuxKill('ctr-alpha-app-1');
-  // The container terminal's mode (BB_TTY_CTR, the agent's ctr kind, as the
+  // The container terminal's mode (AERIE_TTY_CTR, the agent's ctr kind, as the
   // docker account): a node's and nowhere else's, and nothing
   // opens there without the controller's grant for the token that came in.
   const ctrMode = (role, arg) => {
     try {
       return execFileSync('bash', [BBTTY, arg], {
         encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, PATH: `${dbin}:${bin}:${process.env.PATH}`, BB_TTY_CTR: '1',
-               AERIE_ROLE: role, BB_CONTROLLER: URL, HOME: join(DIR, 'home'), DASHBOARD_STATE: join(DIR, 'state') } });
+        env: { ...process.env, PATH: `${dbin}:${bin}:${process.env.PATH}`, AERIE_TTY_CTR: '1',
+               AERIE_ROLE: role, AERIE_CONTROLLER: URL, HOME: join(DIR, 'home'), DASHBOARD_STATE: join(DIR, 'state') } });
     } catch (e) { return `${e.stdout || ''}${e.stderr || ''}`; }
   };
   const here = ctrMode('controller', 'ctr:alpha:main:alpha-app-1');

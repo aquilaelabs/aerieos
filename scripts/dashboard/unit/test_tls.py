@@ -472,8 +472,8 @@ class Own(unittest.TestCase):
         def doctor(key):
             with open(secret, "wb") as f:
                 f.write(key)
-            env = dict(os.environ, DASHBOARD_STATE=self.tmp, BB_SIGNING_SECRET_FILE=secret,
-                       BB_INSTALL_KEY_PREVIOUS_FILE=os.path.join(self.tmp, "none"))
+            env = dict(os.environ, DASHBOARD_STATE=self.tmp, AERIE_SIGNING_SECRET_FILE=secret,
+                       AERIE_INSTALL_KEY_PREVIOUS_FILE=os.path.join(self.tmp, "none"))
             r = subprocess.run([sys.executable, probes, "tlskey", os.path.join(os.path.dirname(__file__), "..", "tls.py")],
                                capture_output=True, text=True, timeout=60, check=False, env=env)
             return r.returncode, r.stdout, r.stderr

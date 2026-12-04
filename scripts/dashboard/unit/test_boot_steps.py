@@ -101,9 +101,9 @@ class Steps(unittest.TestCase):
             os.mkdir(run)
             with open(os.path.join(run, "secrets.env"), "w") as f:
                 f.write("NPM_TOKEN=left-by-an-older-start\n")
-            r = sh('stash_secrets; ls "$BB_RUN_DIR"; grep -c REDACTED "$BB_RUN_DIR/redact.sed"; '
-                   'grep -c abcdefghijklmnopqrstu "$BB_RUN_DIR/redact.sed"; stat -c %a "$BB_RUN_DIR" "$BB_RUN_DIR/redact.sed"',
-                   {"BB_SECRETS_DIR": sec, "BB_RUN_DIR": run})
+            r = sh('stash_secrets; ls "$AERIE_RUN_DIR"; grep -c REDACTED "$AERIE_RUN_DIR/redact.sed"; '
+                   'grep -c abcdefghijklmnopqrstu "$AERIE_RUN_DIR/redact.sed"; stat -c %a "$AERIE_RUN_DIR" "$AERIE_RUN_DIR/redact.sed"',
+                   {"AERIE_SECRETS_DIR": sec, "AERIE_RUN_DIR": run})
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("secrets: loaded 1 value(s) [NPM_TOKEN]", r.stdout)
             self.assertNotIn("secrets.env", r.stdout, "the values are written nowhere, and an older start's file goes")
@@ -126,8 +126,8 @@ class Steps(unittest.TestCase):
         # the rule stopped at its first dot, and the eyJ rule never saw the rest.
         with tempfile.TemporaryDirectory() as d:
             run = os.path.join(d, "run")
-            r = sh('stash_secrets; echo "pulled with ghs_eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiIxMjM0NSJ9.abcDEF-ghi_JKLmnoPQRstuVWX done" | sed -f "$BB_RUN_DIR/redact.sed"',
-                   {"BB_SECRETS_DIR": os.path.join(d, "none"), "BB_RUN_DIR": run})
+            r = sh('stash_secrets; echo "pulled with ghs_eyJhbGciOiJFUzI1NiJ9.eyJpc3MiOiIxMjM0NSJ9.abcDEF-ghi_JKLmnoPQRstuVWX done" | sed -f "$AERIE_RUN_DIR/redact.sed"',
+                   {"AERIE_SECRETS_DIR": os.path.join(d, "none"), "AERIE_RUN_DIR": run})
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("pulled with [REDACTED] done", r.stdout)
             self.assertNotIn("eyJ", r.stdout)
@@ -153,7 +153,7 @@ class Steps(unittest.TestCase):
                         f"BARE=a;touch {mark}3\n")
             r = sh('stash_secrets; echo "got:$NPM_TOKEN|$UV_PUBLISH_TOKEN|$SIGNING_SECRET|$OTHER_SETTING|'
                    '${INSTALL_KEY:-unset}|${INSTALL_KEY_PREVIOUS:-unset}|${BARE:-unset}|$(command -v chmod)"',
-                   {"BB_SECRETS_DIR": sec, "BB_RUN_DIR": run})
+                   {"AERIE_SECRETS_DIR": sec, "AERIE_RUN_DIR": run})
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("got:npm_abcdefghijklmnopqrstu|pypi-AgEI with spaces|words, in double quotes|plain!value#mid*ok|unset|unset|unset|/",
                           r.stdout)
@@ -167,7 +167,7 @@ class Steps(unittest.TestCase):
 
     def test_no_folder_is_said(self):
         with tempfile.TemporaryDirectory() as d:
-            r = sh("stash_secrets", {"BB_SECRETS_DIR": os.path.join(d, "nope"), "BB_RUN_DIR": d + "/run"})
+            r = sh("stash_secrets", {"AERIE_SECRETS_DIR": os.path.join(d, "nope"), "AERIE_RUN_DIR": d + "/run"})
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn(f"no {d}/nope and no secret variables set", r.stdout)
 
@@ -200,16 +200,16 @@ class Steps(unittest.TestCase):
             self.assertIn("the start went on", r.stdout)
 
     def test_logs_and_ledger_follow_the_state(self):
-        r = sh("bb_log_dir; echo; bb_image_log", {"DASHBOARD_STATE": "/var/lib/x/config", "BB_LOG_DIR": ""})
+        r = sh("bb_log_dir; echo; bb_image_log", {"DASHBOARD_STATE": "/var/lib/x/config", "AERIE_LOG_DIR": ""})
         self.assertEqual(r.stdout.split("\n")[:2], ["/var/lib/x/config/logs", "/var/lib/x/config/image-log.tsv"])
         r = sh("bb_log_dir; echo; bb_image_log", {"DASHBOARD_STATE": ""})
         self.assertEqual(r.stdout.split("\n")[:2], ["/config/logs", "/config/image-log.tsv"])
 
     def test_as_account_is_setpriv_or_gosu(self):
         stub = 'setpriv() { echo "setpriv $*"; }; gosu() { echo "gosu $*"; }; '
-        r = sh(stub + "as_account true", {"BB_DROP": "setpriv", "BB_ACCOUNT": "builderbot", "PGID": "990"})
+        r = sh(stub + "as_account true", {"AERIE_DROP": "setpriv", "AERIE_ACCOUNT": "builderbot", "PGID": "990"})
         self.assertEqual(r.stdout.strip(), "setpriv --reuid=builderbot --regid=990 --init-groups true")
-        r = sh(stub + "as_account true", {"BB_DROP": "", "BB_ACCOUNT": ""})
+        r = sh(stub + "as_account true", {"AERIE_DROP": "", "AERIE_ACCOUNT": ""})
         self.assertEqual(r.stdout.strip(), "gosu builder true")
 
     def test_the_command_handed_off(self):
@@ -225,22 +225,22 @@ class RootState(unittest.TestCase):
         return p
 
     def test_the_container_without_an_env_file(self):
-        r = sh("bb_root_state", {"BB_CONTROLLER_ENV": "/nonexistent/controller.env"})
+        r = sh("bb_root_state", {"AERIE_CONTROLLER_ENV": "/nonexistent/controller.env"})
         self.assertEqual(r.stdout, "/config")
 
     def test_an_env_file_root_does_not_own_is_not_believed(self):
         with tempfile.TemporaryDirectory() as d:
             p = self.env_file(d, "DASHBOARD_STATE=/elsewhere\n")
-            r = sh("bb_root_state", {"BB_CONTROLLER_ENV": p})
+            r = sh("bb_root_state", {"AERIE_CONTROLLER_ENV": p})
             self.assertEqual(r.stdout, "/config")
 
     def test_one_root_owns_and_nobody_else_writes(self):
         with tempfile.TemporaryDirectory() as d:
             p = self.env_file(d, "# a comment\nDASHBOARD_STATE=\"/var/lib/aerieos-controller/config\"\n")
             stat = 'stat() { case "$2" in %u) echo 0 ;; %a) echo "${MODE}" ;; esac; }; '
-            r = sh(stat + "bb_root_state", {"BB_CONTROLLER_ENV": p, "MODE": "640"})
+            r = sh(stat + "bb_root_state", {"AERIE_CONTROLLER_ENV": p, "MODE": "640"})
             self.assertEqual(r.stdout, "/var/lib/aerieos-controller/config")
-            r = sh(stat + "bb_root_state", {"BB_CONTROLLER_ENV": p, "MODE": "664"})
+            r = sh(stat + "bb_root_state", {"AERIE_CONTROLLER_ENV": p, "MODE": "664"})
             self.assertEqual(r.stdout, "/config")
 
     def test_the_root_helpers_read_it(self):
@@ -266,14 +266,14 @@ class DashboardShielded(unittest.TestCase):
     secrets the hooks run with: its own lines, run here."""
     def test_the_dashboard_starts_without_them(self):
         hook = open(os.path.join(SCRIPTS, "startup.d", "15-dashboard.sh"), encoding="utf-8").read()
-        lines = [ln for ln in hook.splitlines() if ln.startswith(("unset_args=", "for v in ${BB_SHIELDED"))]
+        lines = [ln for ln in hook.splitlines() if ln.startswith(("unset_args=", "for v in ${AERIE_SHIELDED"))]
         self.assertEqual(len(lines), 2, lines)
         self.assertIn('nohup env "${unset_args[@]}" DASHBOARD_PORT=', hook)
         r = sh("\n".join(lines) + '\nenv "${unset_args[@]}" env', {"NPM_TOKEN": "npm_" + "x" * 20, "INSTALL_KEY": "k" * 32})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("NPM_TOKEN=", r.stdout)
         self.assertNotIn("INSTALL_KEY=", r.stdout)
-        self.assertIn("BB_SHIELDED=", r.stdout)
+        self.assertIn("AERIE_SHIELDED=", r.stdout)
 
 
 class InstallKey(unittest.TestCase):
@@ -282,7 +282,7 @@ class InstallKey(unittest.TestCase):
     def run_it(self, env):
         d = tempfile.mkdtemp()
         body = (f'eval "$(declare -f install_key_file | sed "s#/run/builderbot-key#{d}/key#")"\n'
-                'BB_ACCOUNT=$(id -un); install_key_file; ls ' + d)
+                'AERIE_ACCOUNT=$(id -un); install_key_file; ls ' + d)
         return sh(body, env), d
 
     def test_a_key_and_no_previous(self):
@@ -301,9 +301,9 @@ class MadeKey(unittest.TestCase):
     when it can write there, else beside the state, and moves it into the
     secrets folder once that can take it; a second start keeps it."""
     def run_it(self, secrets, state):
-        body = ('BB_ACCOUNT=$(id -un); install_key_made; '
-                'echo "$BB_INSTALL_KEY_IN $BB_INSTALL_KEY_DIR $BB_SIGNING_SECRET_FILE"')
-        r = sh(body, {"BB_SECRETS_DIR": secrets, "DASHBOARD_STATE": state})
+        body = ('AERIE_ACCOUNT=$(id -un); install_key_made; '
+                'echo "$AERIE_INSTALL_KEY_IN $AERIE_INSTALL_KEY_DIR $AERIE_SIGNING_SECRET_FILE"')
+        r = sh(body, {"AERIE_SECRETS_DIR": secrets, "DASHBOARD_STATE": state})
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.splitlines()[-1].split()
 
@@ -344,8 +344,8 @@ class MadeKey(unittest.TestCase):
         os.makedirs(sec)
         os.makedirs(st)
         open(os.path.join(sec, ".aerieos-held"), "w").close()
-        r = sh('BB_ACCOUNT=$(id -un); install_key_made; echo "in=${BB_INSTALL_KEY_IN:-}"',
-               {"BB_SECRETS_DIR": sec, "DASHBOARD_STATE": st})
+        r = sh('AERIE_ACCOUNT=$(id -un); install_key_made; echo "in=${AERIE_INSTALL_KEY_IN:-}"',
+               {"AERIE_SECRETS_DIR": sec, "DASHBOARD_STATE": st})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.splitlines()[-1], "in=")
         self.assertIn("waits for the system pool", r.stdout + r.stderr)
@@ -365,8 +365,8 @@ class MadeKey(unittest.TestCase):
     def adopt(self, sec, env):
         d = tempfile.mkdtemp()
         body = (f'eval "$(declare -f install_key_file | sed "s#/run/builderbot-key#{d}/key#")"\n'
-                'BB_ACCOUNT=$(id -un); install_key_file; echo "$BB_INSTALL_KEY_IN $BB_INSTALL_KEY_ADOPTED"')
-        r = sh(body, {"BB_SECRETS_DIR": sec, "DASHBOARD_STATE": d, **env})
+                'AERIE_ACCOUNT=$(id -un); install_key_file; echo "$AERIE_INSTALL_KEY_IN $AERIE_INSTALL_KEY_ADOPTED"')
+        r = sh(body, {"AERIE_SECRETS_DIR": sec, "DASHBOARD_STATE": d, **env})
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.splitlines()[-1].split()
 
@@ -376,8 +376,8 @@ class MadeKey(unittest.TestCase):
         self.assertEqual(open(os.path.join(sec, "install-key", "key")).read(), "k" * 32)
         self.assertEqual(open(os.path.join(sec, "install-key", "key-previous")).read(), "p" * 32)
         # Taken out of the environment, the next start carries on with it.
-        r = sh('BB_ACCOUNT=$(id -un); install_key_made; echo "$BB_INSTALL_KEY_IN"',
-               {"BB_SECRETS_DIR": sec, "DASHBOARD_STATE": tempfile.mkdtemp()})
+        r = sh('AERIE_ACCOUNT=$(id -un); install_key_made; echo "$AERIE_INSTALL_KEY_IN"',
+               {"AERIE_SECRETS_DIR": sec, "DASHBOARD_STATE": tempfile.mkdtemp()})
         self.assertEqual(r.stdout.splitlines()[-1], "secrets")
         self.assertEqual(open(os.path.join(sec, "install-key", "key")).read(), "k" * 32)
 
@@ -394,8 +394,8 @@ class MadeKey(unittest.TestCase):
     def test_a_set_key_makes_none(self):
         d = tempfile.mkdtemp()
         body = (f'eval "$(declare -f install_key_file | sed "s#/run/builderbot-key#{d}/key#")"\n'
-                'BB_ACCOUNT=$(id -un); install_key_file; echo "$BB_INSTALL_KEY_IN"; ls ' + d)
-        r = sh(body, {"INSTALL_KEY": "k" * 32, "BB_SECRETS_DIR": os.path.join(d, "no-secrets"), "DASHBOARD_STATE": d})
+                'AERIE_ACCOUNT=$(id -un); install_key_file; echo "$AERIE_INSTALL_KEY_IN"; ls ' + d)
+        r = sh(body, {"INSTALL_KEY": "k" * 32, "AERIE_SECRETS_DIR": os.path.join(d, "no-secrets"), "DASHBOARD_STATE": d})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.split()[-2:], ["env", "key"])
 

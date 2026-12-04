@@ -77,7 +77,7 @@ class TheLoop(unittest.TestCase):
             nginx[0] = True
 
     def test_it_runs_on_a_controllers_own_machine_alone(self):
-        with mock.patch.dict(os.environ, {"BB_OWN_NODE_MARK": "/nonexistent/own-node"}):
+        with mock.patch.dict(os.environ, {"AERIE_OWN_NODE_MARK": "/nonexistent/own-node"}):
             self.assertFalse(h.start())
 
 

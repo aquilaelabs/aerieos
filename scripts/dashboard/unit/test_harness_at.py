@@ -56,7 +56,7 @@ class At(unittest.TestCase):
         self.assertIn("running commit", r.stderr)
 
     def test_the_environment_says_it_too(self):
-        r, dst, _ = self.run_block("cards", env={"BB_TEST_AT": "HEAD"})
+        r, dst, _ = self.run_block("cards", env={"AERIE_TEST_AT": "HEAD"})
         self.assertEqual(self.read(dst), "committed\n", r.stderr)
 
     def test_without_it_the_working_tree(self):
@@ -96,7 +96,7 @@ class LauncherGone(unittest.TestCase):
         self.assertEqual(self.watch(), "ended")
 
     def test_a_kept_run_outlives_it(self):
-        self.assertEqual(self.watch({"BB_TEST_HOLD": "1"}), "outlived")
+        self.assertEqual(self.watch({"AERIE_TEST_HOLD": "1"}), "outlived")
 
 
 if __name__ == "__main__":

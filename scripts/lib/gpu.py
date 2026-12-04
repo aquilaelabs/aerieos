@@ -16,7 +16,7 @@ each fit alone fail together with "out of memory" halfway through; `run`
 takes a lease first (one heavy job at a time per node), waits for its turn
 and for the memory it says it needs, then runs the command and lets go.
 
-Whether this session may compute on the card is BB_GPU, which bb-tty sets
+Whether this session may compute on the card is AERIE_GPU, which bb-tty sets
 from the node's switch and the project's setting: "on", or "node" or
 "project" for who said no. Off, CUDA_VISIBLE_DEVICES is empty and the
 session's view covers the device CUDA needs, so a program finds no card
@@ -33,10 +33,10 @@ import time
 
 from say import SAY, die
 
-SYS_ROOT = os.environ.get("BB_SYS_ROOT", "/sys")
+SYS_ROOT = os.environ.get("AERIE_SYS_ROOT", "/sys")
 # The lease: a lock every session on the node can reach. /run/lock is the
 # machine's own, world-writable and sticky, and the same in every view.
-LOCK_DIR = os.environ.get("BB_GPU_LOCK_DIR") or ("/run/lock" if os.access("/run/lock", os.W_OK) else "/tmp")
+LOCK_DIR = os.environ.get("AERIE_GPU_LOCK_DIR") or ("/run/lock" if os.access("/run/lock", os.W_OK) else "/tmp")
 LOCK = os.path.join(LOCK_DIR, "builderbot-gpu.lock")
 NOTE = os.path.join(LOCK_DIR, "builderbot-gpu.holder")
 
@@ -74,7 +74,7 @@ def smi(*query):
 
 def may():
     """("" when this session may compute on the card, else why not)."""
-    who = os.environ.get("BB_GPU", "on")
+    who = os.environ.get("AERIE_GPU", "on")
     if who == "project":
         return "this space's settings say the node's GPU is not for it (The node's GPU)"
     if who == "node":
@@ -241,12 +241,12 @@ def run(argv):
                 said = True
             time.sleep(5)
         try:
-            _write_note({"project": os.environ.get("BB_PROJECT") or os.path.basename(os.getcwd()),
+            _write_note({"project": os.environ.get("AERIE_PROJECT") or os.path.basename(os.getcwd()),
                          "since": int(time.time()), "cmd": " ".join(cmd)[:200]})
         except OSError:
             pass
         try:
-            return subprocess.run(cmd, env=dict(os.environ, BB_GPU_TURN="1"), check=False).returncode
+            return subprocess.run(cmd, env=dict(os.environ, AERIE_GPU_TURN="1"), check=False).returncode
         except FileNotFoundError:
             die(f"no such command: {cmd[0]}")
         except KeyboardInterrupt:

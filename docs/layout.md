@@ -66,10 +66,11 @@ scripts/
   lib/sdk.sh                     the toolchain manager: `aerie toolchains`, sourced by aerie
   lib/held-run.sh                one entry's steps run from what the entry declares and nothing else: the row read from standard input, its downloads fetched and held by sdk.sh's own mechanism, then the steps, cut from the network unless it says online, in one run or, where a root agent makes the cut for the session account, in two (--fetch, then --run inside the cut); how a node installs a coding agent from the recipe it is handed
   lib/preflight.sh               `aerie tests preflight`, sourced by aerie
-  lib/bbapi.py                   the controller's API from aerie: one client, the loopback or BB_CONTROLLER, pinned https
+  lib/bbapi.py                   the controller's API from aerie: one client, the loopback or AERIE_CONTROLLER, pinned https
   lib/say.py                     the command's own `ERROR:` line a helper ends on with exit code 1, and the check of an answer for one
   lib/names                      the product's names, said once: the name shown, the command, the word its own lines start with, the variables' prefix, the slug of paths and units, the addresses, and the earlier names still answered to; a shell sources it (lib/common.sh), lib/product.py reads it
   lib/product.py                 the names table's reader for python: NAME, COMMAND, said and the rest, and env(), a variable under today's prefix or an earlier one
+  lib/takeover.sh                a shell's half of the names: the table read, a variable set under an earlier prefix taken over under today's, and product_unset, product_mirror, product_today and product_forget; sourced by lib/common.sh and lib/host-env.sh
   lib/cmdmatch.py                which commands a shell line runs, read as a shell splits it, for a rule that refuses (R200)
   lib/rulehook.py                what a session's hooks keep about the house rules: what fired, the guard list, a refusal's words (R200); and what the hooks share, the node test, the word to the controller's hook endpoint and the stores' writer
   lib/owndir.py                  a folder of the user's own at a path known in advance: made 0700, refused where the name is a link, a file or another user's (bb_own_dir in common.sh is the shell's)
@@ -90,7 +91,7 @@ scripts/
   lib/capture.py                 `aerie capture`: the sources anything that draws gives (a page, the emulator, an X display) and a shot at rest
   lib/reel.py                    `aerie capture reel`: the frames of a recording that changed, stamped and tiled
   lib/pagecap.mjs                a page opened for a shot or a reel: the browsers installed, a device or a size, and the credential to the trusted origins alone
-  lib/touch.py                   `aerie emu touch` and a drive script's $BB_TOUCH: a tap, hold or glide with its timing kept, through sendevent
+  lib/touch.py                   `aerie emu touch` and a drive script's $AERIE_TOUCH: a tap, hold or glide with its timing kept, through sendevent
   lib/hand.py                    a finger's path through points for a glide (curved, eased, overshooting, wobbling, by seed), played by `aerie emu touch` and `aerie phone touch`
   lib/sound.py                   `aerie tool sound`: sound effects from sfxr's presets and plain tones, into dist/sound/ as OGG with a waveform and a spectrogram (ffmpeg)
   lib/cilog-hosted.py            `aerie ci-log` for a project on GitHub's own runners: the runs and a run's failed jobs, from the controller

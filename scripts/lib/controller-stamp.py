@@ -1,11 +1,11 @@
 """Behind the build lines of `aerie status` on a node (bb_stamps in aerie):
 which image the controller is on, asked over /api/meta, said softly, and
-the node's agent. A session is always on a node, where BB_IMAGE_REV and
-BB_VERSION are empty, and the which-build rule sends it to aerie status to
+the node's agent. A session is always on a node, where AERIE_IMAGE_REV and
+AERIE_VERSION are empty, and the which-build rule sends it to aerie status to
 learn the build, so this has to work there. A controller that is down, or a
 session with no token, is a state the line reports rather than dies on.
 
-BB_NODE_ID is the node. The auth header is bbapi's own (BB_AUTH_HEADER, from
+AERIE_NODE_ID is the node. The auth header is bbapi's own (AERIE_AUTH_HEADER, from
 api_py in aerie). Two lines, the second the agent's or empty, the last with
 no newline.
 """
@@ -26,7 +26,7 @@ import bbapi
 # line of its own, this node's agent with when it was built, or
 # nothing after the newline when it cannot be had. aerie status ran this
 # twice, two pythons and two requests.
-NODE = os.environ.get("BB_NODE_ID", "")
+NODE = os.environ.get("AERIE_NODE_ID", "")
 try:
     st, m = bbapi.request("/api/meta" + (f"?node={urllib.parse.quote(NODE)}" if NODE else ""),
                           timeout=5)

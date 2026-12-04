@@ -85,10 +85,10 @@ class BackupFolder(unittest.TestCase):
         env = os.path.join(tempfile.mkdtemp(), "controller.env")
         me = pwd.getpwuid(os.getuid()).pw_name
         with open(env, "w") as f:
-            f.write(f'BB_ACCOUNT="{me}"\n')
-        with mock.patch.dict(os.environ, {"BB_CONTROLLER_ENV": env}):
+            f.write(f'AERIE_ACCOUNT="{me}"\n')
+        with mock.patch.dict(os.environ, {"AERIE_CONTROLLER_ENV": env}):
             self.assertEqual(self.pm.controller_account(), (os.getuid(), os.getgid()))
-        with mock.patch.dict(os.environ, {"BB_CONTROLLER_ENV": env + ".none"}):
+        with mock.patch.dict(os.environ, {"AERIE_CONTROLLER_ENV": env + ".none"}):
             self.assertIsNone(self.pm.controller_account(), "no controller here: nothing to give")
 
 
@@ -147,7 +147,7 @@ class TheAgent(unittest.TestCase):
             got = self.pm.importable_now()
         self.assertEqual(got, [{"name": "nas", "id": "1234567890", "state": "online", "said": "The pool can be imported using its name or numeric identifier.", "elsewhere": False}])
         rec = os.path.join(tempfile.mkdtemp(), "imported.json")
-        with mock.patch.dict(os.environ, {"BB_POOLS_IMPORTED": rec}):
+        with mock.patch.dict(os.environ, {"AERIE_POOLS_IMPORTED": rec}):
             state, code, text = self.run_job({"pool": "import", "name": "nas", "id": "1234567890"})
             self.assertEqual(state, "succeeded", text)
             self.assertEqual(self.ran[-1], ["/usr/sbin/zpool", "import", "-o", "altroot=/mnt", "-o", "cachefile=none", "1234567890", "nas"])

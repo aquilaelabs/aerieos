@@ -65,7 +65,7 @@ def _build(name):
         # The build keeps .bb-map/ out of git itself (codemap.exclude).
         # A test-only pause, so a suite can see the gate up: the build of a
         # fixture project is over in a tenth of a second otherwise.
-        slow = float(os.environ.get("BB_MAP_SLOW") or 0)
+        slow = float(os.environ.get("AERIE_MAP_SLOW") or 0)
         if slow:
             time.sleep(slow)
         r = subprocess.run([sys.executable, str(CODEMAP), "--root", str(dest), "build"],

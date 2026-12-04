@@ -1548,7 +1548,7 @@ def agent_newer(n):
 # appeared) once per turn of this loop, so a test
 # that watches for any of it waits a poll window per thing it watches, and
 # three of them were the slowest intervals in the suite. Nothing else sets it.
-POLL_S = int(os.environ.get("BB_NODE_POLL") or 25)
+POLL_S = int(os.environ.get("AERIE_NODE_POLL") or 25)
 # What a held poll waits on: a lock of its own, not the
 # store's. It was a condition on the store's one lock, so each poll scanned
 # the queue holding it, and every wake had every node's poll scan in turn
@@ -1856,7 +1856,7 @@ def _c_docker_ip(c, out):
 
 
 def _c_docker_gid(c, out):
-    # ...and its docker group's id, passed to a compose as BB_DOCKER_GID.
+    # ...and its docker group's id, passed to a compose as AERIE_DOCKER_GID.
     g = c.get("docker_gid")
     out["docker_gid"] = g if isinstance(g, int) and not isinstance(g, bool) and 0 <= g < 2**31 else None
 
@@ -3195,7 +3195,7 @@ def session_net_nudge():
 def node_test_workers(principal, node_id, n):
     """How many workers a test run on this node may use: 0 means the
     node's own core count. Handed to every test job there as
-    BB_TEST_WORKERS, for the project's test command and AerieOS's own
+    AERIE_TEST_WORKERS, for the project's test command and AerieOS's own
     harness to read. An administrator's, like the rest of the config plane;
     the node hears it by a fresh hello."""
     node_ = node(node_id)
@@ -5573,7 +5573,7 @@ def node_controller_update(principal, node_id, release=""):
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
-    if os.environ.get("BB_INSTALL", "") != "bare-metal" or not own_machine(n):
+    if os.environ.get("AERIE_INSTALL", "") != "bare-metal" or not own_machine(n):
         return {"error": "updating from here is for a controller installed bare metal, on its own machine's node; "
                          "the container edition is updated by pulling its image"}
     rep = n.get("reported") or {}
@@ -6177,7 +6177,7 @@ def hello(nid, census, addr, version="", digest="", running=None, keep=None, rot
         if isinstance(running, list):
             jobs_reconcile(nid, [str(j) for j in running])
             ag["held"] = jobs_held(nid, [str(j) for j in running])
-        agent_built(ag, str(digest)[:80], agent_file()["digest"], os.environ.get("BB_IMAGE_BUILT", ""))
+        agent_built(ag, str(digest)[:80], agent_file()["digest"], os.environ.get("AERIE_IMAGE_BUILT", ""))
         ag.update({"version": str(version)[:40], "digest": str(digest)[:80],
                    "addr": addr, "last_seen": int(time.time()),
                    })
@@ -8653,12 +8653,12 @@ def job_counts():
 # the agent file: served to nodes, and the digest hello compares against
 
 # The agent's sources, beside the dashboard; a test world's own copy where
-# the harness names one (BB_AGENT_DIR), so a suite that makes its controller
+# the harness names one (AERIE_AGENT_DIR), so a suite that makes its controller
 # ship a newer agent changes only its own world's, not the copy every worker
 # of a whole run serves from. A controller's seam, read
 # only in the source tree (seams.get): the agent every node runs as root is
 # never another folder an install's environment names.
-AGENT_DIR = Path(seams.get("BB_AGENT_DIR") or HERE.parent / "agent")
+AGENT_DIR = Path(seams.get("AERIE_AGENT_DIR") or HERE.parent / "agent")
 AGENT_VERSION_PY = AGENT_DIR / "aerieos_agent" / "__init__.py"
 _agent_cache = {}
 

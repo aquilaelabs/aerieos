@@ -14,7 +14,7 @@ space's Set schedules dial and the action's own: deny refuses, ask waits
 for the space's owner on the bell, auto makes it; each run is held to both
 again at its minute.
 
-BB_PROJECT is the space; the auth header is bbapi's own (BB_AUTH_HEADER).
+AERIE_PROJECT is the space; the auth header is bbapi's own (AERIE_AUTH_HEADER).
 """
 import os
 import sys
@@ -24,7 +24,7 @@ import bbapi
 import waits
 from say import SAY, die
 
-PROJECT = os.environ.get("BB_PROJECT", "")
+PROJECT = os.environ.get("AERIE_PROJECT", "")
 USAGE = """usage: aerie schedule [list]
        aerie schedule add NAME "MIN HOUR DAY MONTH WEEKDAY" [--why "what it is for"] -- ACTION [ARGS]
            ACTION is rebuild [CONTAINER] or deploy ENV [BRANCH|TAG|COMMIT]

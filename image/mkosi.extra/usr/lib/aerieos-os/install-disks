@@ -18,7 +18,7 @@ import os
 import subprocess
 import sys
 
-LIVE = os.environ.get("BB_LIVE_MEDIUM", "/run/live/medium")
+LIVE = os.environ.get("AERIE_LIVE_MEDIUM", "/run/live/medium")
 
 
 def _out(cmd):

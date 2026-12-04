@@ -140,7 +140,7 @@ class AgentDir(unittest.TestCase):
         import seams
         tree = os.path.normpath(os.path.join(HERE, "..", "..", "agent"))
         try:
-            with mock.patch.dict(os.environ, {"BB_AGENT_DIR": "/tmp/planted-agent"}):
+            with mock.patch.dict(os.environ, {"AERIE_AGENT_DIR": "/tmp/planted-agent"}):
                 with mock.patch.object(seams, "IN_TREE", False):
                     importlib.reload(nodes)
                     self.assertEqual(os.path.normpath(str(nodes.AGENT_DIR)), tree)

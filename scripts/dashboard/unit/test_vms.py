@@ -621,7 +621,7 @@ class Agent(unittest.TestCase):
         from unittest import mock
         with tempfile.TemporaryDirectory() as d:
             wall = os.path.join(d, "wall")
-            with mock.patch.dict(os.environ, {"BB_WALL_FILE": wall}):
+            with mock.patch.dict(os.environ, {"AERIE_WALL_FILE": wall}):
                 self.assertFalse(self.av.own_here())
                 open(wall, "w").close()
                 self.assertTrue(self.av.own_here())

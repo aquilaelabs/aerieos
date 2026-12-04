@@ -309,7 +309,7 @@ def entry_at(root, folder, commit, was=None, tier="", url="", topics=None):
     # The checkout is read in a pack's place, which the controller's fetch
     # allows in the source tree alone (scripts/dashboard/seams.py): this
     # tool runs from one.
-    os.environ.update(BB_TOOLPACKS_FILE_URLS="1")
+    os.environ.update(AERIE_TOOLPACKS_FILE_URLS="1")
     pin, own, why = catalogentry.said_at("file://" + os.path.abspath(root), commit, hashlib.sha256(tar.stdout).hexdigest(), folder, kind,
                                          official=tier == "official")
     if why:

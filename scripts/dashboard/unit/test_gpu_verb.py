@@ -38,8 +38,8 @@ class GpuVerb(unittest.TestCase):
         os.chmod(f, os.stat(f).st_mode | stat.S_IEXEC)
 
     def go(self, *args, gpu="on", timeout=30):
-        env = {"PATH": self.bin, "BB_SYS_ROOT": os.path.join(self.dir, "sys"), "BB_GPU_LOCK_DIR": self.lock,
-               "BB_GPU": gpu, "BB_PROJECT": "alpha"}
+        env = {"PATH": self.bin, "AERIE_SYS_ROOT": os.path.join(self.dir, "sys"), "AERIE_GPU_LOCK_DIR": self.lock,
+               "AERIE_GPU": gpu, "AERIE_PROJECT": "alpha"}
         return subprocess.run([sys.executable, GPU, *args], capture_output=True, text=True, env=env,
                               timeout=timeout, check=False)
 
@@ -75,7 +75,7 @@ class GpuVerb(unittest.TestCase):
         self.smi()
         self.assertEqual(self.go("run", "--", "true").returncode, 0)
         self.assertEqual(self.go("run", "--", "false").returncode, 1)
-        self.assertEqual(self.go("run", "--", "printenv", "BB_GPU_TURN").stdout.strip(), "1")
+        self.assertEqual(self.go("run", "--", "printenv", "AERIE_GPU_TURN").stdout.strip(), "1")
 
     def test_more_memory_than_the_card_has_is_refused_at_once(self):
         self.card()
@@ -87,8 +87,8 @@ class GpuVerb(unittest.TestCase):
     def test_a_second_job_waits_for_the_first_ones_turn(self):
         self.card()
         self.smi()
-        env = {"PATH": self.bin, "BB_SYS_ROOT": os.path.join(self.dir, "sys"), "BB_GPU_LOCK_DIR": self.lock,
-               "BB_GPU": "on", "BB_PROJECT": "alpha"}
+        env = {"PATH": self.bin, "AERIE_SYS_ROOT": os.path.join(self.dir, "sys"), "AERIE_GPU_LOCK_DIR": self.lock,
+               "AERIE_GPU": "on", "AERIE_PROJECT": "alpha"}
         first = subprocess.Popen([sys.executable, GPU, "run", "--", "sleep", "1"], env=env,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(first.kill)

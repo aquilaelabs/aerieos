@@ -5,16 +5,21 @@
     product.DOMAIN, product.MAKER, product.REPOSITORY, product.IMAGE
     product.EARLIER_COMMANDS, product.EARLIER_PREFIXES, product.EARLIER_SLUGS
     product.said, product.unsaid(line)
-    product.takeover(), product.hand(env, NAME, value), product.env(NAME)
+    product.takeover(), product.env(NAME), product.unset(env, NAME)
+    product.hand(env, NAME, value), product.mirror(env)
 
 A name is never spelled where it is used: it is read here, so a rename is
 an edit to the table. `said` is the bracketed word the command's own lines
 start with, unsaid() takes it off a line whichever word the line was
 written under (a log is kept longer than a name). Variables: takeover()
 sets, under today's prefix, each one that is set only under an earlier
-prefix (an entry point calls it once, and everything after reads today's
-name alone), hand() sets one for something this starts under today's name
-and the earlier ones, and env() reads one without a takeover. Standard library only, and no import of its own: the command's
+prefix (it runs as this module is first imported, so everything after
+reads today's name alone), env() reads one without a takeover, and unset() takes one out
+under every name it has had, so that a takeover further down does not
+bring it back. hand() sets one for something this starts under today's
+name and under the earlier name a script written then reads (the table's
+handed list, nothing else), and mirror() does that for everything already
+set in an environment. Standard library only, and no import of its own: the command's
 helpers, the dashboard and a node's bundle all carry it beside the table.
 """
 import os
@@ -58,6 +63,8 @@ EARLIER_SAYS = tuple(_T.get("EARLIER_SAYS", "").split())
 # {a variable's whole earlier name: today's without the prefix}, where the
 # name changed with the prefix.
 RENAMED = dict(pair.split("=", 1) for pair in _T.get("RENAMED_VARIABLES", "").split() if "=" in pair)
+# The whole earlier names something this starts is handed beside today's.
+HANDED = tuple(_T.get("HANDED_VARIABLES", "").split())
 # The head of every line the command says of its own.
 said = f"[{SAY}]"
 # ...and every head such a line has had, today's first.
@@ -77,10 +84,25 @@ def unsaid(line):
     return False, line
 
 
+def today(old):
+    """Today's whole name of the variable that was `old`, or "" where `old`
+    is not under an earlier prefix."""
+    for p in EARLIER_PREFIXES:
+        if old.startswith(p + "_"):
+            return f"{PREFIX}_{RENAMED.get(old, old[len(p) + 1:])}"
+    return ""
+
+
 def _earlier(name):
-    """Every earlier whole name of the variable that is `name` today."""
-    was = [old for old, new in RENAMED.items() if new == name]
-    return was or [f"{p}_{name}" for p in EARLIER_PREFIXES if f"{p}_{name}" not in RENAMED]
+    """Every earlier whole name the variable that is `name` today may be
+    set under."""
+    return [old for old, new in RENAMED.items() if new == name] + \
+        [f"{p}_{name}" for p in EARLIER_PREFIXES if f"{p}_{name}" not in RENAMED]
+
+
+def _handed(name):
+    """The earlier whole names `name` is handed on under."""
+    return [old for old in HANDED if today(old) == f"{PREFIX}_{name}"]
 
 
 def env(name, default="", environ=None):
@@ -100,18 +122,44 @@ def takeover(environ=None):
     well, where today's is not: an .env, a unit file or a script written
     before still names the earlier one, and the code reads today's."""
     e = os.environ if environ is None else environ
-    for p in EARLIER_PREFIXES:
-        head = p + "_"
-        for k in [k for k in e if k.startswith(head)]:
-            e.setdefault(f"{PREFIX}_{RENAMED.get(k, k[len(head):])}", e[k])
+    for k in list(e):
+        new = today(k)
+        if new:
+            e.setdefault(new, e[k])
+
+
+def unset(environ, *names):
+    """Each of `names` (without its prefix) out of `environ` under every
+    name it has had: taken out under today's alone, a takeover in what this
+    starts would bring it back from an earlier one."""
+    for name in names:
+        for k in (f"{PREFIX}_{name}", *_earlier(name)):
+            environ.pop(k, None)
+    return environ
 
 
 def hand(environ, name, value, unless_set=False):
     """`name` (without its prefix) set in `environ` for something this
     starts whose scripts may be older than the name: under today's prefix
-    and under each earlier name it had. `unless_set` leaves a value that is
-    there already."""
-    for k in (f"{PREFIX}_{name}", *_earlier(name)):
+    and under the earlier name it is handed on by (the table's list).
+    `unless_set` leaves a value that is there already."""
+    for k in (f"{PREFIX}_{name}", *_handed(name)):
         if not (unless_set and k in environ):
             environ[k] = value
     return environ
+
+
+def mirror(environ):
+    """Every variable `environ` holds under today's name that is handed on
+    under an earlier one, set under that as well, where it is not: the last
+    thing done to what a session, a job or a build is started with."""
+    for old in HANDED:
+        new = today(old)
+        if new in environ:
+            environ.setdefault(old, environ[new])
+    return environ
+
+
+# Whatever imports this reads today's names from here on: a hook, a helper
+# or the dashboard started by something that still sets an earlier one.
+takeover()

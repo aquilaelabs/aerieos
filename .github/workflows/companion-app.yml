@@ -14,7 +14,7 @@
 # build on every push kept as an artifact is what filled the account's
 # Actions storage once already (B669). Signed where the run is a tag's and
 # the windows-signing environment holds a code-signing certificate
-# (BB_WIN_CERT_PFX_B64 and BB_WIN_CERT_PASSWORD): the Windows job names that
+# (AERIE_WIN_CERT_PFX_B64 and AERIE_WIN_CERT_PASSWORD): the Windows job names that
 # environment on a tag's ref alone, and the environment admits v* tags and
 # nothing else, so a run by hand from a branch, a rehearsal, or a branch's
 # own rewrite of this file is handed no certificate. Built unsigned and said
@@ -92,7 +92,7 @@ jobs:
         id: name
         run: |
           set -eo pipefail
-          v="${TAG#v}"; [ -n "$v" ] || v="$(BB_RELAYED=1 bash scripts/aerie version --file)"
+          v="${TAG#v}"; [ -n "$v" ] || v="$(AERIE_RELAYED=1 bash scripts/aerie version --file)"
           [ -n "$v" ] || { echo "::error::no version to name the files for"; exit 1; }
           echo "v=$v" >> "$GITHUB_OUTPUT"
 
@@ -223,17 +223,17 @@ jobs:
 
       - name: Sign it where a tag's run is handed the certificate
         env:
-          BB_WIN_CERT_PFX_B64: ${{ secrets.BB_WIN_CERT_PFX_B64 }}
-          BB_WIN_CERT_PASSWORD: ${{ secrets.BB_WIN_CERT_PASSWORD }}
+          AERIE_WIN_CERT_PFX_B64: ${{ secrets.BB_WIN_CERT_PFX_B64 }}
+          AERIE_WIN_CERT_PASSWORD: ${{ secrets.BB_WIN_CERT_PASSWORD }}
         run: |
           set -eo pipefail
-          if [ -z "$BB_WIN_CERT_PFX_B64" ]; then
+          if [ -z "$AERIE_WIN_CERT_PFX_B64" ]; then
             echo "no code-signing certificate for this run (a tag's run reads it from the windows-signing environment): the .exe is unsigned, and Windows says so on first run"
             exit 0
           fi
-          printf '%s' "$BB_WIN_CERT_PFX_B64" | base64 -d > "$RUNNER_TEMP/cert.pfx"
+          printf '%s' "$AERIE_WIN_CERT_PFX_B64" | base64 -d > "$RUNNER_TEMP/cert.pfx"
           signtool="$(find "/c/Program Files (x86)/Windows Kits/10/bin" -path '*/x64/signtool.exe' | sort | tail -1)"
-          "$signtool" sign //f "$RUNNER_TEMP/cert.pfx" //p "$BB_WIN_CERT_PASSWORD" //fd sha256 \
+          "$signtool" sign //f "$RUNNER_TEMP/cert.pfx" //p "$AERIE_WIN_CERT_PASSWORD" //fd sha256 \
             //tr http://timestamp.digicert.com //td sha256 "$EXE" "$USBEXE"
           rm -f "$RUNNER_TEMP/cert.pfx"
 

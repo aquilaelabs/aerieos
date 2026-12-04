@@ -595,7 +595,7 @@ await section("the two meanings of SDK_ROOT", async () => {
     if (loaded){ mkdirSync(`${sysr}/module/nvidia`, { recursive: true }); wf(`${sysr}/module/nvidia/version`, loaded + '\n'); }
     wf(`${fbin}/modinfo`, inst ? `#!/bin/sh\necho ${inst}\n` : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     return execFileSync('bash', ['-c', `. ${JSON.stringify(LIB)}; . ${JSON.stringify(SDK)}; sdk_nvidia_line`],
-      { encoding: 'utf8', env: { ...process.env, BB_SYS_ROOT: sysr, PATH: `${fbin}:${process.env.PATH}` } }).trim();
+      { encoding: 'utf8', env: { ...process.env, AERIE_SYS_ROOT: sysr, PATH: `${fbin}:${process.env.PATH}` } }).trim();
   };
   const lines = [nv('nouveau', '', ''), nv('nouveau', '580.95.05', ''), nv('nvidia', '580.95.05', '580.95.05'),
                  nv('nvidia', '580.95.05', '575.64'), nv('nvidia', '', '580.95.05')];
@@ -611,7 +611,7 @@ await section("the two meanings of SDK_ROOT", async () => {
     ln(execFileSync('bash', ['-c', `command -v ${t}`], { encoding: 'utf8' }).trim(), `${kbin}/${t}`);
   const bash = execFileSync('bash', ['-c', 'command -v bash'], { encoding: 'utf8' }).trim();
   const kit = () => execFileSync(bash, ['-c', `. ${JSON.stringify(SDK)}; sdk_nvidia_container_line`],
-    { encoding: 'utf8', env: { ...process.env, BB_SYS_ROOT: sysr, PATH: kbin } }).trim();
+    { encoding: 'utf8', env: { ...process.env, AERIE_SYS_ROOT: sysr, PATH: kbin } }).trim();
   const nokit = kit();
   wf(`${kbin}/nvidia-ctk`, '#!/bin/sh\necho "NVIDIA Container Toolkit CLI version 1.17.8"\necho "commit: abc"\n', { mode: 0o755 });
   const haskit = kit();
@@ -678,7 +678,7 @@ await section("the versions a project pins are cards on its node's Library", asy
 // An administrator looks at a pack by its repository, reads what it would
 // download and run, adds it at that commit, finds it among the Library's
 // cards as sideloaded, and removes it. The repository is on disk, which the
-// harness lets the server fetch (BB_TOOLPACKS_FILE_URLS). The dialog opens
+// harness lets the server fetch (AERIE_TOOLPACKS_FILE_URLS). The dialog opens
 // from the Library's Add your own and from a pack card's Edit.
 await section("tool packs (R77)", async () => {
   const { execFileSync } = await import('node:child_process');

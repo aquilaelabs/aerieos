@@ -35,7 +35,7 @@ class InUse(unittest.TestCase):
 
     def test_a_process_running_from_it_is_named_with_its_project(self):
         d = os.path.join(self.store, "jdk")
-        p = subprocess.Popen(["sleep", "30"], cwd=d, env={**os.environ, "BB_PROJECT": "Sample-TaskBoard"})
+        p = subprocess.Popen(["sleep", "30"], cwd=d, env={**os.environ, "AERIE_PROJECT": "Sample-TaskBoard"})
         self.addCleanup(p.kill)
         time.sleep(0.2)
         users = agent.tc_users(d)

@@ -419,10 +419,10 @@ class Signer(unittest.TestCase):
             f.write("".join(f"aerieos-release-ed25519 {k}\n" for k in keys))
 
     def signer(self, *args, key=None):
-        env = {**os.environ, "AERIEOS_RELEASE_PUB": self.named}
-        env.pop("AERIEOS_RELEASE_KEY", None)
+        env = {**os.environ, "AERIE_RELEASE_PUB": self.named}
+        env.pop("AERIE_RELEASE_KEY", None)
         if key is not None:
-            env["AERIEOS_RELEASE_KEY"] = key.private_bytes_raw().hex()
+            env["AERIE_RELEASE_KEY"] = key.private_bytes_raw().hex()
         return subprocess.run([sys.executable, os.path.join(self.t, "tools", "sign-agent.py"), *args],
                               capture_output=True, text=True, env=env, timeout=120, check=False)
 

@@ -123,7 +123,7 @@ sdk_meta() {{
 {fake}{body}
 """
         p = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False,
-                           env={**os.environ, "BB_TOOLPACKS_FILE_URLS": "1",
+                           env={**os.environ, "AERIE_TOOLPACKS_FILE_URLS": "1",
                                 "AERIE_NETCUT_BIN": os.path.join(self.root, "no-helper"), **(env or {})})
         return p.returncode, p.stdout + p.stderr
 
@@ -172,7 +172,7 @@ sdk_meta() {{
         bin_ = os.path.join(self.root, "bin")
         os.makedirs(bin_)
         tool = os.path.join(self.root, "bb-netcut")
-        told = "BB_NETCUT_RUN=covered " if covers else ""
+        told = "AERIE_NETCUT_RUN=covered " if covers else ""
         for path, text in ((tool, f'#!/bin/sh\nVIA=helper {told}exec env "$@"\n'),
                            (os.path.join(bin_, "sudo"),
                             '#!/bin/sh\n[ "$1" = -n ] && shift\n' + ('exec env -i PATH=/usr/bin:/bin "$@"\n' if sudo_ok else 'exit 1\n'))):

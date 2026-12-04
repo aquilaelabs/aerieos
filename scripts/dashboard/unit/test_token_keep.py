@@ -20,12 +20,12 @@ def tok(project="alpha"):
 class Keep(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp()
-        self.env = dict(os.environ, HOME=self.home, BB_ACCOUNT_UID="u_12345678")
+        self.env = dict(os.environ, HOME=self.home, AERIE_ACCOUNT_UID="u_12345678")
         self.env.pop("XDG_CACHE_HOME", None)
 
     def run_keep(self, token):
         return subprocess.run([sys.executable, os.path.join(LIB, "token-verbs.py"), "keep"],
-                              env=dict(self.env, BB_TOKEN=token, PYTHONPATH=LIB),
+                              env=dict(self.env, AERIE_TOKEN=token, PYTHONPATH=LIB),
                               capture_output=True, text=True, check=False)
 
     def test_kept_where_bb_reads_it(self):

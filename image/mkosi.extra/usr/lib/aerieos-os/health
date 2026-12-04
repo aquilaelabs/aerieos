@@ -5,8 +5,8 @@
 # never gets here is counted by GRUB, and the second such boot goes back to
 # the slot before. Says nothing when no trial is on.
 set -euo pipefail
-SLOT="${BB_OS_SLOT:-/usr/lib/aerieos-os/slot}"
-WORK="${BB_OS_WORK:-/var/lib/aerieos-os}"
+SLOT="${AERIE_OS_SLOT:-/usr/lib/aerieos-os/slot}"
+WORK="${AERIE_OS_WORK:-/var/lib/aerieos-os}"
 # A boot that GRUB brought back to the slot before: said in a
 # file the census reports until the next update, and the mark cleared.
 if [ "$(bash "$SLOT" fell-back 2>/dev/null)" = yes ]; then
@@ -46,7 +46,7 @@ said="not healthy within ten minutes: the dashboard answered '${code:-nothing}',
 if bash "$SLOT" status 2>/dev/null | grep -q '^trial:' \
         && [ "$(bash "$SLOT" current 2>/dev/null)" = "$(bash "$SLOT" next 2>/dev/null)" ]; then
     echo "$said; slot $(bash "$SLOT" current) is on trial, so this machine restarts and GRUB counts the boot" >&2
-    [ -n "${BB_HEALTH_NO_REBOOT:-}" ] || systemctl reboot
+    [ -n "${AERIE_HEALTH_NO_REBOOT:-}" ] || systemctl reboot
     exit 1
 fi
 echo "$said" >&2

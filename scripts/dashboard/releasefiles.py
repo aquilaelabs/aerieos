@@ -46,11 +46,11 @@ write_json = None
 # then .release-files where it was before (lib/repofiles.py's, said here
 # because a tag is read through git, not from the tree).
 MANIFESTS = (".aerie/release-files", ".release-files")
-WAIT_S = int(os.environ.get("BB_RELEASEFILES_WAIT", str(3 * 3600)))
+WAIT_S = int(os.environ.get("AERIE_RELEASEFILES_WAIT", str(3 * 3600)))
 GIVE_UP_S = 3 * 86400
 # How often a release past GIVE_UP_S whose row still stands is asked after.
 GONE_S = 86400
-TICK_S = int(os.environ.get("BB_RELEASEFILES_TICK", "180"))
+TICK_S = int(os.environ.get("AERIE_RELEASEFILES_TICK", "180"))
 # The signed Android app is the controller's own to attach, within a look or
 # two of the release being made: missing alone, and not failed, it is waited
 # for this long after the runs end before it is said.

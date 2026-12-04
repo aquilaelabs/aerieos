@@ -166,7 +166,7 @@ class WhatTheMachineSays(unittest.TestCase):
             node = os.path.join(d, "aerieroot")
             if dev:
                 open(node, "w").close()
-            with mock.patch.dict(os.environ, {"BB_OS_ROOT_DEV": node, "BB_OS_DMSETUP": tool}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_ROOT_DEV": node, "AERIE_OS_DMSETUP": tool}):
                 return av.root_seal()
 
     def test_a_root_opened_through_its_tree_is_sealed_and_one_block_gone_wrong_is_damage(self):

@@ -24,7 +24,7 @@ class VersionRoot(unittest.TestCase):
             (self.ws / d).mkdir(parents=True)
 
     def at(self, tree):
-        with mock.patch.dict(os.environ, {"BB_VERSION_TREE": str(self.ws / tree) if tree else ""}):
+        with mock.patch.dict(os.environ, {"AERIE_VERSION_TREE": str(self.ws / tree) if tree else ""}):
             return version.root("app")
 
     def test_the_project_its_worktrees_and_its_agents_worktrees(self):

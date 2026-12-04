@@ -56,10 +56,10 @@ class TheImage(unittest.TestCase):
             f.write("aerieslot=a aerietoram=1\n" if stick else "aerieslot=a\n")
         with open(os.path.join(d, "env"), "w") as f:
             f.write(f"SDK_ROOT={d}/sdk\nWORKSPACE={d}/ws\n")
-        env = dict(os.environ, BB_OS_WORK=f"{d}/work", BB_OS_RUN=f"{d}/run", BB_CMDLINE=f"{d}/cmd", BB_CONTROLLER_ENV=f"{d}/env",
-                   BB_SP_DOCKER=f"{d}/docker", BB_SP_CONTAINERD=f"{d}/containerd", BB_SP_LIBVIRT=f"{d}/libvirt",
-                   BB_SP_HOME=f"{d}/home", BB_SP_WORKSPACE=f"{d}/workspace", BB_SP_SECRETS=f"{d}/secrets",
-                   BB_SP_NO_SYSTEMCTL="1")
+        env = dict(os.environ, AERIE_OS_WORK=f"{d}/work", AERIE_OS_RUN=f"{d}/run", AERIE_CMDLINE=f"{d}/cmd", AERIE_CONTROLLER_ENV=f"{d}/env",
+                   AERIE_SP_DOCKER=f"{d}/docker", AERIE_SP_CONTAINERD=f"{d}/containerd", AERIE_SP_LIBVIRT=f"{d}/libvirt",
+                   AERIE_SP_HOME=f"{d}/home", AERIE_SP_WORKSPACE=f"{d}/workspace", AERIE_SP_SECRETS=f"{d}/secrets",
+                   AERIE_SP_NO_SYSTEMCTL="1")
         return subprocess.run(["bash", TOOL, *argv], capture_output=True, text=True, env=env, check=False)
 
     def test_the_tool_says_what_is_on_the_stick_and_refuses_what_it_cannot_take(self):
@@ -98,7 +98,7 @@ class TheImage(unittest.TestCase):
                 f.write("#!/bin/sh\nexit 0\n")
             for p in ("findmnt", "umount", "mount"):
                 os.chmod(f"{fakes}/{p}", 0o755)
-            env = {"PATH": fakes + ":" + os.environ["PATH"], "BB_SP_MOUNTED": "1", "BB_SP_NO_MOUNT": "1"}
+            env = {"PATH": fakes + ":" + os.environ["PATH"], "AERIE_SP_MOUNTED": "1", "AERIE_SP_NO_MOUNT": "1"}
             with open(f"{d}/stacked", "w") as f:
                 f.write("2\n")
             with open(f"{d}/stuck", "w") as f:
@@ -133,7 +133,7 @@ class TheImage(unittest.TestCase):
                 with open(f"{fakes}/{p}", "w") as f:
                     f.write(body)
                 os.chmod(f"{fakes}/{p}", 0o755)
-            env = {"PATH": fakes + ":" + os.environ["PATH"], "BB_SP_MOUNTED": "1", "BB_SP_NO_MOUNT": "1"}
+            env = {"PATH": fakes + ":" + os.environ["PATH"], "AERIE_SP_MOUNTED": "1", "AERIE_SP_NO_MOUNT": "1"}
             with mock.patch.dict(os.environ, env):
                 for mark in (None, "someone-else"):
                     if mark:
@@ -152,9 +152,9 @@ class TheImage(unittest.TestCase):
                 old = "a" * 32
                 with open(f"{d}/pool5/aerieos-system/.aerieos-install", "w") as f:
                     f.write(old)
-                with mock.patch.dict(os.environ, {"BB_SP_ADOPT_ID": "b" * 32}):
+                with mock.patch.dict(os.environ, {"AERIE_SP_ADOPT_ID": "b" * 32}):
                     self.assertEqual(self.tool(d, "set", f"{d}/pool5").returncode, 3, "an id it does not carry: refused")
-                with mock.patch.dict(os.environ, {"BB_SP_ADOPT_ID": old}):
+                with mock.patch.dict(os.environ, {"AERIE_SP_ADOPT_ID": old}):
                     r = self.tool(d, "set", f"{d}/pool5")
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertIn("taken back as it is", r.stdout)
@@ -188,7 +188,7 @@ class TheImage(unittest.TestCase):
                 # A pool in memory (the stick's own root, a tmpfs) is never one.
                 os.makedirs(f"{d}/pool3")
                 for fst in ("tmpfs", "overlay"):
-                    with mock.patch.dict(os.environ, {"BB_SP_FSTYPE": fst}):
+                    with mock.patch.dict(os.environ, {"AERIE_SP_FSTYPE": fst}):
                         r = self.tool(d, "set", f"{d}/pool3")
                     self.assertEqual(r.returncode, 2, fst)
                     self.assertIn("is not on a disk", r.stderr)
@@ -197,7 +197,7 @@ class TheImage(unittest.TestCase):
     def test_the_projects_are_held_until_they_have_a_place_on_the_disks(self):
         # Never on the stick, on any stick.
         with tempfile.TemporaryDirectory() as d:
-            with mock.patch.dict(os.environ, {"BB_SP_NO_MOUNT": "1"}):
+            with mock.patch.dict(os.environ, {"AERIE_SP_NO_MOUNT": "1"}):
                 r = self.tool(d, "apply")
                 self.assertIn("the spaces are held", r.stdout)
                 self.assertEqual(json.loads(self.tool(d, "status").stdout)["projects_home"], "held")
@@ -218,7 +218,7 @@ class TheImage(unittest.TestCase):
                 with open(f"{fakes}/{p}", "w") as f:
                     f.write("#!/bin/sh\nexit 0\n")
                 os.chmod(f"{fakes}/{p}", 0o755)
-            with mock.patch.dict(os.environ, {"BB_SP_NO_MOUNT": "1", "BB_SP_MOUNTED": "1", "PATH": fakes + ":" + os.environ["PATH"]}):
+            with mock.patch.dict(os.environ, {"AERIE_SP_NO_MOUNT": "1", "AERIE_SP_MOUNTED": "1", "PATH": fakes + ":" + os.environ["PATH"]}):
                 r = self.tool(d, "set", f"{d}/pool")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue(os.path.exists(f"{d}/pool/aerieos-system/home/ada/.signin"), r.stdout)
@@ -231,7 +231,7 @@ class TheImage(unittest.TestCase):
             with open(f"{fakes}/{p}", "w") as f:
                 f.write("#!/bin/sh\nexit 0\n")
             os.chmod(f"{fakes}/{p}", 0o755)
-        return {"BB_SP_NO_MOUNT": "1", "BB_SP_MOUNTED": "1", "PATH": fakes + ":" + os.environ["PATH"]}
+        return {"AERIE_SP_NO_MOUNT": "1", "AERIE_SP_MOUNTED": "1", "PATH": fakes + ":" + os.environ["PATH"]}
 
     def test_the_secrets_go_to_the_pool_and_off_the_stick(self):
         # The stick alone opens nothing the controller
@@ -299,7 +299,7 @@ class TheImage(unittest.TestCase):
             os.makedirs(f"{d}/ws/left")
             was = 0o775
             os.chmod(share, was)
-            env = {"BB_SP_NO_MOUNT": "1"}
+            env = {"AERIE_SP_NO_MOUNT": "1"}
 
             def run(*argv, stick=True):
                 with mock.patch.dict(os.environ, env):
@@ -352,13 +352,13 @@ class TheAgent(unittest.TestCase):
             fake = os.path.join(d, "system-pool")
             with open(fake, "w") as f:
                 f.write('echo \'{"stick": true, "pool": "/mnt/fast", "ready": true, "on_stick": ["projects"], "written_kb": 2048, "boot_written_kb": 12}\'\n')
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": fake}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": fake}):
                 got = self.av.stick_status()
             # The stick's own partition's room rides along, measured here.
             self.assertTrue(isinstance(got.pop("var_total_mb"), int) and isinstance(got.pop("var_free_mb"), int))
             self.assertEqual(got, {"stick": True, "pool": "/mnt/fast", "ready": True, "on_stick": ["projects"], "written_kb": 2048, "boot_written_kb": 12,
                                    "projects": "", "projects_bound": False, "projects_home": "", "others": [], "install_id": "", "other_marks": {}})
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": os.path.join(d, "none")}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": os.path.join(d, "none")}):
                 self.assertEqual(self.av.stick_status(), {})
 
     def test_the_job_refuses_a_machine_without_the_tool_and_a_relative_path(self):
@@ -372,11 +372,11 @@ class TheAgent(unittest.TestCase):
             def hello_again(self, why):
                 self.said = why
         with tempfile.TemporaryDirectory() as d:
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": os.path.join(d, "none")}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": os.path.join(d, "none")}):
                 self.assertEqual(A()._apply_system_pool(Job(), {"path": "/mnt/fast"}), ("failed", 77))
             with open(os.path.join(d, "tool"), "w"):
                 pass
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": os.path.join(d, "tool")}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": os.path.join(d, "tool")}):
                 self.assertEqual(A()._apply_system_pool(Job(), {"path": "mnt"}), ("failed", 64))
                 a = A()
                 self.assertEqual(a._apply_system_pool(Job(), {"path": "/mnt/fast"}), ("succeeded", 0))
@@ -405,7 +405,7 @@ class TheAgentsProjectsFolder(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "tool"), "w"):
                 pass
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": os.path.join(d, "tool")}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": os.path.join(d, "tool")}):
                 self.assertEqual(A()._apply_projects_folder(Job(), {"path": "mnt"}), ("failed", 64))
                 a = A()
                 self.assertEqual(a._apply_projects_folder(Job(), {"path": "/mnt/user/projects", "names": ["alpha", "../x", ".hidden", 3]}),

@@ -5,7 +5,7 @@ the dashboard writes it with.
 Arguments: bugs.py's path, the project, then the words of the verb
 (list, show N, add TEXT, note, fix, close, reopen, rm, begin, commit,
 revert, pending, history, ...). DASHBOARD_STATE says where the notebook's
-files are, BB_WORKSPACE where the projects are, and BB_ACCOUNT_UID which
+files are, AERIE_WORKSPACE where the projects are, and AERIE_ACCOUNT_UID which
 seat this session sits in.
 """
 import os
@@ -258,12 +258,12 @@ elif op == "add":
     # A diagnostics report taken into this tracker: its words,
     # area, repro and whether it reproduces come across unless given here,
     # and the note says where it came from. bb read it through aerie diag, the
-    # diagnostics' own gate, into BB_BUG_REPORTS.
+    # diagnostics' own gate, into AERIE_BUG_REPORTS.
     if flags.get("report"):
         import json
         want = str(flags.pop("report")).lstrip("#")
         try:
-            got = json.loads(os.environ.get("BB_BUG_REPORTS") or "{}").get("reports") or []
+            got = json.loads(os.environ.get("AERIE_BUG_REPORTS") or "{}").get("reports") or []
         except ValueError:
             got = []
         rep = next((x for x in got if str(x.get("id")) == want), None)
@@ -303,7 +303,7 @@ elif op == "add":
     import re
     import prefs
     if not here and prefs.get(proj).get("report") != "deny" \
-            and not builderbot_tree(os.path.join(os.environ.get("BB_WORKSPACE", "/workspace"), proj)) \
+            and not builderbot_tree(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj)) \
             and re.search(r"\bbuilder ?bot\b|\baerie(?: ?os)?\b|\bbb\b", said, re.I):
         print(f"{SAY} not filed yet. Send it with aerie report \"what happened\" [--area A] "
               f"[--repro \"...\"] if it is a problem with AerieOS itself, or add --here if it is "

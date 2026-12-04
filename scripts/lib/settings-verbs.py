@@ -4,10 +4,10 @@ and the three a session may set (build, test, outputs), which go through
 the approval queue.
 
 The first argument is the verb, `set` or `show`, then the dashboard
-directory and the project. For `set`, BB_SET_FIELD and BB_SET_VALUE are
-the field and its value; for `show`, BB_SETTINGS_JSON=1 asks for the
+directory and the project. For `set`, AERIE_SET_FIELD and AERIE_SET_VALUE are
+the field and its value; for `show`, AERIE_SETTINGS_JSON=1 asks for the
 record as JSON. DASHBOARD_STATE says where the dashboard's files are and
-BB_ACCOUNT_UID which seat this session sits in.
+AERIE_ACCOUNT_UID which seat this session sits in.
 """
 import contextlib
 import json
@@ -69,7 +69,7 @@ def set_field():
     _w = statefile.write_json
     prefs.configure(state=os.environ["DASHBOARD_STATE"], write_json=_w)
     pending.configure(state=os.environ["DASHBOARD_STATE"], write_json=_w)
-    field, value = os.environ["BB_SET_FIELD"], os.environ["BB_SET_VALUE"]
+    field, value = os.environ["AERIE_SET_FIELD"], os.environ["AERIE_SET_VALUE"]
     r = prefs.session_set(proj, **{field: value})
     if r.get("error"):
         print(f"{SAY} ERROR: " + r["error"], file=sys.stderr); raise SystemExit(1)
@@ -148,9 +148,9 @@ def show():
             rec["reads"] = list(dict.fromkeys(t for n in rec["reads"] for t in (_members(n) if _is(n) else [n])))
     # The model, the effort and any commit-author override are the ACCOUNT's on
     # this project, not the project's (prefs.for_user): two people on one project
-    # are two authors on two models. BB_ACCOUNT_UID names the seat; no seat means
+    # are two authors on two models. AERIE_ACCOUNT_UID names the seat; no seat means
     # nothing set, which is claude's own default.
-    _mine = prefs.for_user(os.environ.get("BB_ACCOUNT_UID", ""), proj) if proj else {}
+    _mine = prefs.for_user(os.environ.get("AERIE_ACCOUNT_UID", ""), proj) if proj else {}
     rec["model"], rec["effort"] = _mine.get("model", ""), _mine.get("effort", "")
     # ...and each other agent's pair, which its launcher reads
     # at exec as Claude's reads these two.
@@ -166,7 +166,7 @@ def show():
     # project from before there were owners, who is also the seat with no
     # uid of its own.
     rec["locked"] = isinstance(lk, dict) and (bool(lk.get("admin")) or (
-        os.environ.get("BB_ACCOUNT_UID", "") or _bb_owner(state)) != _owner_of(state, proj))
+        os.environ.get("AERIE_ACCOUNT_UID", "") or _bb_owner(state)) != _owner_of(state, proj))
     rec["project"] = proj
     # The toolchains this project's sessions may not use, whole: the
     # shipped ones switched off here, and every tool pack not switched on.
@@ -179,7 +179,7 @@ def show():
     # ...and a pack that does not fit this AerieOS, which is switched off
     # for every space until one that does is kept (toolpacks.disabled says
     # the same of it: its works_with does not name this build's line).
-    m = re.match(r"^v?(\d+)\.(\d+)", os.environ.get("BB_VERSION", "").strip())
+    m = re.match(r"^v?(\d+)\.(\d+)", os.environ.get("AERIE_VERSION", "").strip())
     line = f"{m.group(1)}.{m.group(2)}" if m else ""
     unfit = {n for n, r in held.items() if line and isinstance(r, dict)
              and ((r.get("manifest") or {}).get("works_with") or []) and line not in r["manifest"]["works_with"]}
@@ -194,7 +194,7 @@ def show():
     # error, late. Read from the files, never by running git's network half.
     rec["push"] = push_state(state, proj)
     # The commit identity is the ACCOUNT's (users.py's git_identity), for bb-tty
-    # to put in a session's environment: BB_ACCOUNT_UID names the seat, and no
+    # to put in a session's environment: AERIE_ACCOUNT_UID names the seat, and no
     # seat means the owner's. Read from the store directly rather than through
     # users.py, which wants the dashboard's configure(); the shape is two fields.
     def _identity(uid):
@@ -214,7 +214,7 @@ def show():
                 return (str(pr.get("git_name") or pr.get("full_name") or ""),
                         str(pr.get("git_email") or pr.get("email") or ""), True)
         return "", "", False
-    rec["git_name"], rec["git_email"], _found = _identity(os.environ.get("BB_ACCOUNT_UID", ""))
+    rec["git_name"], rec["git_email"], _found = _identity(os.environ.get("AERIE_ACCOUNT_UID", ""))
     # ...with this project's override ahead of it, field by field, the way
     # users.identity_over resolves it. So somebody whose Profile carries no email
     # can still commit here, which is the whole point of the override.
@@ -226,7 +226,7 @@ def show():
         _found = True
     if _found:
         rec["git_ready"] = bool(rec["git_name"] and rec["git_email"])
-    if os.environ.get("BB_SETTINGS_JSON") == "1":
+    if os.environ.get("AERIE_SETTINGS_JSON") == "1":
         print(json.dumps(as_json(rec)))
         raise SystemExit(0)
     print(f"{proj}:")
@@ -298,7 +298,7 @@ def set_node():
     prefs.pin_instances = lambda name: []
     prefs.end_agents = lambda name: {}
     prefs.net_nudge = lambda: None
-    want = os.environ["BB_SET_VALUE"].strip()
+    want = os.environ["AERIE_SET_VALUE"].strip()
     with contextlib.suppress(OSError, ValueError):
         if (json.load(open(os.path.join(state, "devapps.json"))) or {}).get(proj):
             sys.exit(f"{SAY} ERROR: {proj} has containers: change its node on its Settings page, "

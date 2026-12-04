@@ -31,9 +31,9 @@ class Rows(unittest.TestCase):
         os.utime(p, (1_700_000_000 - age, 1_700_000_000 - age))
 
     def listed(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("BB_ACCOUNT_UID", "BB_PROJECT", "BB_READS", "BB_CILOG_PROJECT")}
+        env = {k: v for k, v in os.environ.items() if k not in ("AERIE_ACCOUNT_UID", "AERIE_PROJECT", "AERIE_READS", "AERIE_CILOG_PROJECT")}
         p = subprocess.run(["bash", AERIE, "ci-log", "--list", "--project", "cirows"], cwd=ROOT, capture_output=True,
-                           text=True, check=False, env=dict(env, BB_RELAYED="1", BB_CI_LOG_DIR=self.d))
+                           text=True, check=False, env=dict(env, AERIE_RELAYED="1", AERIE_CI_LOG_DIR=self.d))
         self.assertEqual(p.returncode, 0, p.stderr)
         return {ln.split()[0]: ln for ln in p.stdout.splitlines() if ln.startswith("  ")}
 

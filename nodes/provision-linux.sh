@@ -45,11 +45,15 @@ set -euo pipefail
 # variable set under an earlier prefix is taken over under today's, which is
 # what is read below.
 # >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
+# shellcheck disable=SC2034  # the table's words, whole, whether this script reads each or not
+{
 PRODUCT_SLUG=aerieos
 PRODUCT_EARLIER_SLUGS="builderbot"
 PRODUCT_PREFIX=AERIE
-PRODUCT_EARLIER_PREFIXES="BUILDERBOT"
-PRODUCT_RENAMED_VARIABLES="BUILDERBOT_NODE=NODE_ID BUILDERBOT_OS_RELEASE=ETC_OS_RELEASE BUILDERBOT_PROJECT=JOB_PROJECT BUILDERBOT_RUN_DIR=SDK_RUN_DIR BUILDERBOT_WORKSPACE=JOB_WORKSPACE"
+PRODUCT_EARLIER_PREFIXES="BUILDERBOT BB AERIEOS"
+PRODUCT_RENAMED_VARIABLES="AERIEOS_SLOT=OS_SLOT AERIEOS_TAG=RELEASE_TAG AERIEOS_TREE=RELEASE_TREE BB_AERIEOS_SLOT=OS_SLOT_TOOL BUILDERBOT_NODE=NODE_ID BUILDERBOT_OS_RELEASE=ETC_OS_RELEASE BUILDERBOT_PROJECT=JOB_PROJECT BUILDERBOT_RUN_DIR=SDK_RUN_DIR BUILDERBOT_WORKSPACE=JOB_WORKSPACE"
+PRODUCT_HANDED_VARIABLES="BUILDERBOT_ROLE BUILDERBOT_NODE BUILDERBOT_JOB BUILDERBOT_WORKSPACE BUILDERBOT_PROJECT BUILDERBOT_CACHE BB_TOKEN BB_PROJECT BB_CONTROLLER BB_CONTROLLER_PIN BB_NODE BB_ACCOUNT_UID BB_ACCOUNT_NAME BB_TREE BB_AGENT BB_SLOT BB_LIB BB_BUILD_REV BB_BUILD_AT BB_BUILD_VERSION BB_BUILD_TAG BB_DEV_DATA BB_DEV_DATA_DIR"
+}
 # <<< the end of the product's words
 for _p in $PRODUCT_EARLIER_PREFIXES; do
     eval 'for _v in "${!'"$_p"'_@}"; do
@@ -324,12 +328,12 @@ remove_if_asked() {
     exit 0
 }
 
-# Sourced for its core (BB_PROVISION_LIB=1) by nodes/install-controller.sh:
+# Sourced for its core (AERIE_PROVISION_LIB=1) by nodes/install-controller.sh:
 # the family, the init, the services, the pre-flight and the package
 # helpers are defined and the machine is read, and nothing is asked of the
 # options, nothing is checked against root and nothing is installed; the
 # installer does those itself. Run, it is the whole provisioner, as always.
-if [ "${BB_PROVISION_LIB:-0}" != 1 ]; then
+if [ "${AERIE_PROVISION_LIB:-0}" != 1 ]; then
 # No arguments: the help, and nothing changed. Provisioning a machine is
 # what the options ask for, not what a bare invocation should do.
 if [ $# -eq 0 ]; then
@@ -945,7 +949,7 @@ in_container() {
     [ -f /.dockerenv ] || [ -f /run/.containerenv ] \
         || grep -qs -E '(docker|lxc|containerd)' /proc/1/cgroup 2>/dev/null
 }
-if [ "${BB_PROVISION_LIB:-0}" != 1 ] && in_container; then
+if [ "${AERIE_PROVISION_LIB:-0}" != 1 ] && in_container; then
     warn "this is a container, and this script provisions a VM."
     if [ -d /opt/aerieos ]; then
         printf '   You are inside AerieOS. It is the thing that TALKS to the\n'
@@ -961,7 +965,7 @@ if [ "${BB_PROVISION_LIB:-0}" != 1 ] && in_container; then
     exit 1
 fi
 
-[ "${BB_PROVISION_LIB:-0}" = 1 ] || [ "$(id -u)" -eq 0 ] || { echo "run this with sudo" >&2; exit 1; }
+[ "${AERIE_PROVISION_LIB:-0}" = 1 ] || [ "$(id -u)" -eq 0 ] || { echo "run this with sudo" >&2; exit 1; }
 ID=""; ID_LIKE=""; PRETTY_NAME=""; VERSION_ID=""; VERSION_CODENAME=""; UBUNTU_CODENAME=""
 [ -r /etc/os-release ] && . /etc/os-release
 : "$VERSION_ID" "$VERSION_CODENAME" "$UBUNTU_CODENAME"   # the family file's to read
@@ -1130,7 +1134,7 @@ EOF
             # Staged into an image being built (install-controller.sh
             # --stage): no systemd runs there, so the unit is enabled for the
             # first boot and nothing is started.
-            if [ "${BB_SVC_NO_START:-0}" = 1 ]; then
+            if [ "${AERIE_SVC_NO_START:-0}" = 1 ]; then
                 systemctl enable "$name" >/dev/null 2>&1
             else
                 systemctl daemon-reload
@@ -1525,7 +1529,7 @@ docker_suite() {
 
 # Sourced for the core: everything above is defined and read, and nothing
 # below runs.
-if [ "${BB_PROVISION_LIB:-0}" = 1 ]; then
+if [ "${AERIE_PROVISION_LIB:-0}" = 1 ]; then
     return 0
 fi
 
@@ -2200,9 +2204,9 @@ else
             printf '%s\n' "# Written by AerieOS's provision-linux.sh. A session on this node, at a console." \
                 'case "$(id -un)" in' "    ${SESSION_NAME})" \
                 "        export ${PRODUCT_PREFIX}_ROLE=node$(printf ' %s_ROLE=node' $PRODUCT_EARLIER_PREFIXES) WORKSPACE=/workspace" \
-                '        export BB_NODE="$(hostname)"'
-            [ -z "$prof_ctl" ] || printf "        export BB_CONTROLLER='%s'\n" "$prof_ctl"
-            [ -z "$prof_ctl" ] || [ -z "$CTL_KEY" ] || printf "        export BB_CONTROLLER_PIN='%s'\n" "$CTL_KEY"
+                '        export AERIE_NODE="$(hostname)"'
+            [ -z "$prof_ctl" ] || printf "        export AERIE_CONTROLLER='%s'\n" "$prof_ctl"
+            [ -z "$prof_ctl" ] || [ -z "$CTL_KEY" ] || printf "        export AERIE_CONTROLLER_PIN='%s'\n" "$CTL_KEY"
             [ -z "$prof_store" ] || printf '        [ -d '\''%s/.bb/current/scripts'\'' ] \\\n            && PATH='\''%s/.bb/current/scripts'\'':"$PATH"\n' "$prof_store" "$prof_store"
             printf '%s\n' '        PATH="$HOME/.local/bin:$PATH"' '        ;;' 'esac'
         } > /etc/profile.d/builderbot-session.sh
@@ -2587,16 +2591,16 @@ cmd_remove() {
 # the controller keeps across every machine that shares this store (one
 # install at a time, or two unpackings land in one directory), so those are
 # refused with the place that does it properly.
-BB_READONLY_VERBS="status root list versions images flavors env plan"
+AERIE_READONLY_VERBS="status root list versions images flavors env plan"
 
 cmd_sdk() {
     local verb="${1:-status}" store user bb newest
-    case " $BB_READONLY_VERBS " in
+    case " $AERIE_READONLY_VERBS " in
         *" $verb "*) ;;
         *) die "bb-sandbox sdk reads; it does not install. '$verb' changes the store, and
    doing it from here would go around the one-install-at-a-time rule the
    controller keeps across every machine sharing it. Use the dashboard's
-   Library, with this node picked. Readable: $BB_READONLY_VERBS" ;;
+   Library, with this node picked. Readable: $AERIE_READONLY_VERBS" ;;
     esac
     [ -r "$NODE_JSON" ] || die "this machine is not enrolled ($NODE_JSON is not readable): there is no store to read"
     store="$(python3 -c 'import json,sys
@@ -2612,7 +2616,7 @@ print(json.load(open(sys.argv[1])).get("user") or "")' "$NODE_JSON" 2>/dev/null)
    something from the dashboard's Library and it will be here."
     bb="$newest"
     local -a env=(env
-        "SDK_ROOT=$store" "BUILDER_HOME=$store" "BB_NODE_TOOLCHAINS=1"
+        "SDK_ROOT=$store" "BUILDER_HOME=$store" "AERIE_NODE_TOOLCHAINS=1"
         "ANDROID_HOME=$store/android" "ANDROID_SDK_ROOT=$store/android"
         "JAVA_HOME=$store/jdk"
         "PATH=$store/jdk/bin:$store/android/cmdline-tools/latest/bin:$store/android/platform-tools:$store/android/emulator:$PATH")
@@ -3981,7 +3985,7 @@ UNIT
 # extlinux or systemd-boot the machine boots by, and taken out the same way;
 # the marker names the way so a remove undoes exactly that. The kernel
 # reads it at the next boot, which is the person's to ask for.
-AERIEOS_SLOT="${BB_AERIEOS_SLOT:-/usr/lib/aerieos-os/slot}"
+AERIE_OS_SLOT="${AERIE_OS_SLOT_TOOL:-/usr/lib/aerieos-os/slot}"
 feature_iommu() {
     local vendor args marker="$FEATURES_DIR/iommu" way="" f
     case "$1" in
@@ -3997,9 +4001,9 @@ feature_iommu() {
             install -d -m 0755 "$FEATURES_DIR"
             # AerieOS's GRUB ends every entry with aerie_args from its
             # environment block, which its slot tool sets.
-            if [ -x "$AERIEOS_SLOT" ] && bash "$AERIEOS_SLOT" current >/dev/null 2>&1; then
+            if [ -x "$AERIE_OS_SLOT" ] && bash "$AERIE_OS_SLOT" current >/dev/null 2>&1; then
                 # shellcheck disable=SC2086 # the arguments, one word each
-                bash "$AERIEOS_SLOT" args $args || die "the boot's arguments could not be written to GRUB's environment"
+                bash "$AERIE_OS_SLOT" args $args || die "the boot's arguments could not be written to GRUB's environment"
                 way=aerieos
             elif have grubby; then
                 grubby --update-kernel=ALL --args="$args" || die "grubby did not take the arguments"
@@ -4030,7 +4034,7 @@ feature_iommu() {
             case "$way" in
                 aerieos)
                     # shellcheck disable=SC2046,SC2086 # the names, one word each
-                    bash "$AERIEOS_SLOT" args-off $(printf '%s\n' $args | sed 's/=.*//') || warn "GRUB's environment did not take them off" ;;
+                    bash "$AERIE_OS_SLOT" args-off $(printf '%s\n' $args | sed 's/=.*//') || warn "GRUB's environment did not take them off" ;;
                 grubby) grubby --update-kernel=ALL --remove-args="$args" || warn "grubby did not take them off" ;;
                 grub) sed -i '/^# builderbot-iommu-begin$/,/^# builderbot-iommu-end$/d' /etc/default/grub; grub_regen || warn "GRUB's configuration did not regenerate" ;;
                 extlinux) sed -i "s/ $args//" /etc/update-extlinux.conf; update-extlinux >/dev/null 2>&1 || warn "update-extlinux did not take it" ;;

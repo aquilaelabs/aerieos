@@ -28,7 +28,7 @@ class TokenKeys(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.prev = os.path.join(self.d, "previous")
-        os.environ["BB_INSTALL_KEY_PREVIOUS_FILE"] = self.prev
+        os.environ["AERIE_INSTALL_KEY_PREVIOUS_FILE"] = self.prev
         tokenkeys.configure(agent_dir=AGENT)
         termws.configure(agent_dir=AGENT)
         tokenkeys._pub_cache.clear()
@@ -39,7 +39,7 @@ class TokenKeys(unittest.TestCase):
 
     def tearDown(self):
         signing.MASTER = self.was
-        os.environ.pop("BB_INSTALL_KEY_PREVIOUS_FILE", None)
+        os.environ.pop("AERIE_INSTALL_KEY_PREVIOUS_FILE", None)
 
     def node_seals(self, pub, data=b'{"claudeAiOauth": "x"}', named=True):
         blob = self.ts.seal(pub, data, {"agent": "claude"})

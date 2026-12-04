@@ -2,7 +2,7 @@
 sections or as the JSON they came as.
 
 Arguments: the sections wanted, or none for all of them. The auth header
-is bbapi's own (BB_AUTH_HEADER, from api_py in aerie) and BB_DIAG_JSON is
+is bbapi's own (AERIE_AUTH_HEADER, from api_py in aerie) and AERIE_DIAG_JSON is
 "1" for the JSON.
 """
 import json
@@ -14,15 +14,15 @@ import bbapi
 
 
 body = {"sections": sys.argv[1:]} if sys.argv[1:] else {}
-# The log section's own, from aerie diag log's options (BB_DIAG_LINES and
+# The log section's own, from aerie diag log's options (AERIE_DIAG_LINES and
 # the rest, set only when given).
-for key, env in (("lines", "BB_DIAG_LINES"), ("grep", "BB_DIAG_GREP"), ("stream", "BB_DIAG_STREAM"), ("boot", "BB_DIAG_BOOT")):
+for key, env in (("lines", "AERIE_DIAG_LINES"), ("grep", "AERIE_DIAG_GREP"), ("stream", "AERIE_DIAG_STREAM"), ("boot", "AERIE_DIAG_BOOT")):
     if os.environ.get(env):
         body[key] = os.environ[env]
 d = bbapi.call("/api/diag", body, timeout=60)
 if d.get("error") and len(d) == 1:
     sys.exit(f"{SAY} ERROR: {d['error']}")
-if os.environ["BB_DIAG_JSON"] == "1":
+if os.environ["AERIE_DIAG_JSON"] == "1":
     # A document with its format number, as --json is on every verb.
     print(json.dumps({"format": 1, "kind": "diag", **d}, indent=2))
     raise SystemExit(0)

@@ -118,7 +118,7 @@ def own_here():
     between the controller and the sessions is in force here, and a VM job
     runs as the agent itself (root) rather than the jobs account, which is
     kept out of libvirt's group on that machine."""
-    return os.path.exists(os.environ.get("BB_WALL_FILE") or WALL_FILE)
+    return os.path.exists(os.environ.get("AERIE_WALL_FILE") or WALL_FILE)
 
 
 def vms_other():

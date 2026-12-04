@@ -143,7 +143,7 @@ await firstRun(false);
 // The container's first run needs a node the person enrolls; a controller
 // installed bare metal has one already, its own machine, enrolled by the
 // installer, and Finish waits for that one and for no other.
-// Told by the install's marker in its env file, BB_INSTALL. Each
+// Told by the install's marker in its env file, AERIE_INSTALL. Each
 // on a controller of its own, from a fresh state, beside the harness's.
 await section("a bare-metal install's first run", async () => {
   const DASH = fileURLToPath(new globalThis.URL('..', import.meta.url));
@@ -166,7 +166,7 @@ await section("a bare-metal install's first run", async () => {
     const env = { ...process.env, DASHBOARD_STATE: `${w}/config`, WORKSPACE: `${w}/workspace` };
     // Nobody's yet when asked (a move's destination).
     if (!noOwner) execFileSync('python3', [`${LIB}/users-verbs.py`, 'claim', `${DASH}/users.py`, OWNER.username],
-                               { env: { ...env, BB_USERS_PW: OWNER.password } });
+                               { env: { ...env, AERIE_USERS_PW: OWNER.password } });
     // The port is free when asked for and taken by the server only once it
     // starts, and under a whole run's load an outgoing connection can take
     // it in that gap: the server then ends on Address already in use.
@@ -179,12 +179,12 @@ await section("a bare-metal install's first run", async () => {
       const out = openSync(`${w}/server.log`, 'a');
       proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', out, out], env: {
         ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`,
-        BB_DOCTOR_FIXTURE: `${DIR}/doctor.txt`, TC_AUTOCHECK: '0', BB_NODE_POLL: '3',
-        BB_CLAUDE_LATEST_URL: 'file:///nonexistent', BB_CLAUDE_CHECK_DELAY: '3600',
-        BB_NGINX_CHECK_DELAY: '3600', BB_APPS_RELEASES_URL: 'file:///nonexistent', BB_APPS_BOOT_DELAY: '3600',
-        BB_RELEASE_BOOT_DELAY: '3600',
-        BB_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '',
-        ...(kind === 'bare' ? { BB_INSTALL: 'bare-metal' } : {}) } });
+        AERIE_DOCTOR_FIXTURE: `${DIR}/doctor.txt`, TC_AUTOCHECK: '0', AERIE_NODE_POLL: '3',
+        AERIE_CLAUDE_LATEST_URL: 'file:///nonexistent', AERIE_CLAUDE_CHECK_DELAY: '3600',
+        AERIE_NGINX_CHECK_DELAY: '3600', AERIE_APPS_RELEASES_URL: 'file:///nonexistent', AERIE_APPS_BOOT_DELAY: '3600',
+        AERIE_RELEASE_BOOT_DELAY: '3600',
+        AERIE_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', AERIE_TOKEN: '', AERIE_COVERAGE_OUT: '',
+        ...(kind === 'bare' ? { AERIE_INSTALL: 'bare-metal' } : {}) } });
       ctrls.push(proc);
       let ended = false;
       proc.on('exit', () => { ended = true; });
@@ -603,11 +603,11 @@ await section("a bare-metal install's first run", async () => {
       return out;
     });
     await freePoll(page);
-    if (process.env.BB_SHOTS){
+    if (process.env.AERIE_SHOTS){
       await page.setViewportSize({ width: 1440, height: 2100 }); await atWidth(1440);
-      await page.screenshot({ path: `${process.env.BB_SHOTS}/walk-desk.png`, fullPage: true });
+      await page.screenshot({ path: `${process.env.AERIE_SHOTS}/walk-desk.png`, fullPage: true });
       await page.setViewportSize({ width: 393, height: 3000 }); await atWidth(393);
-      await page.screenshot({ path: `${process.env.BB_SHOTS}/walk-phone.png`, fullPage: true });
+      await page.screenshot({ path: `${process.env.AERIE_SHOTS}/walk-phone.png`, fullPage: true });
       await page.setViewportSize({ width: 1280, height: 720 }); await atWidth(1280);
     }
     await page.evaluate(() => { try{ localStorage.removeItem('bb.setupWalk'); }catch(e){} setupWalk = ''; setupLand = null; state.firstboot = null; loadNodes(); setupSig = ''; drawSetup(); });
@@ -797,15 +797,15 @@ await section("a bare-metal install's first run", async () => {
                radios: [...(sect?.querySelectorAll('input[name="adoptMode"]') || [])].map(r => r.value + (r.checked ? '*' : '')),
                acts: [...(sect?.querySelectorAll('[data-adopt]') || [])].map(x => x.dataset.adopt) };
     });
-    if (process.env.BB_SHOTS){
+    if (process.env.AERIE_SHOTS){
       console.log('[machine sections] ' + (await page.evaluate(() => window.__machineSections.join(' | '))));
       const vp = page.viewportSize();
       const openAll = () => page.evaluate(() => document.querySelectorAll('.nodestab details.sect').forEach(d => { d.open = true; }));
       await openAll();
       await page.setViewportSize({ width: 1440, height: 7000 }); await atWidth(1440);
-      await page.screenshot({ path: `${process.env.BB_SHOTS}/machine-desk.png` });
+      await page.screenshot({ path: `${process.env.AERIE_SHOTS}/machine-desk.png` });
       await page.setViewportSize({ width: 393, height: 16000 }); await atWidth(393);
-      await page.screenshot({ path: `${process.env.BB_SHOTS}/machine-phone.png` });
+      await page.screenshot({ path: `${process.env.AERIE_SHOTS}/machine-phone.png` });
       await page.setViewportSize(vp); await atWidth(vp.width);
     }
     ok(ad.there && /here as sdb/.test(ad.text) && /WDC_Y_GONE22 · not on this machine/.test(ad.text) && /here as sdc, left alone/.test(ad.text)
@@ -910,7 +910,7 @@ await section("a bare-metal install's first run", async () => {
       ok(lay.groups.length === 2 && lay.groups.every(x => x === lay.label) && lay.bars.every(b => b.tops === 1 && b.gaps.every(g => g >= 8)) && lay.bars.some(b => b.n === 2),
          `on a phone each share's group sits at the field's margin, and each bar keeps its buttons on one line, apart (${JSON.stringify(lay)})`);
     }
-    if (process.env.BB_SHOTS){
+    if (process.env.AERIE_SHOTS){
       // Each share's places before the takeover, at a desk and on a phone.
       const vp = page.viewportSize();
       await page.evaluate(() => { const n = ownMachine(); window.__adWas = [n.reported.adopted, state.firstboot]; });
@@ -921,7 +921,7 @@ await section("a bare-metal install's first run", async () => {
           n.reported.adopted = { ...window.__adWas[0], taken: false };
           state.firstboot = { ...window.__adWas[1], moves: [{ share: 'TV Shows', land: 'cache', from: 'cache', to: 'array' }, { share: 'appdata', land: 'cache', from: '', to: '' }, { share: 'isos', land: 'array', from: '', to: '' }], mover_cron: '0 4 * * *', mover_words: 'daily at 4:00' };
           readMoved('nodes'); drawPanes(); const d = document.querySelector('.nodestab details[data-sect="nodes:adopted"]'); if (d) d.open = true; }); await painted();
-        await page.locator('.nodestab details[data-sect="nodes:adopted"]').screenshot({ path: `${process.env.BB_SHOTS}/moves-${name}.png` });
+        await page.locator('.nodestab details[data-sect="nodes:adopted"]').screenshot({ path: `${process.env.AERIE_SHOTS}/moves-${name}.png` });
       }
       await page.setViewportSize(vp);
       await page.evaluate(() => { const n = ownMachine(); [n.reported.adopted, state.firstboot] = window.__adWas; readMoved('nodes'); drawPanes(); });
@@ -1071,7 +1071,7 @@ await section("a bare-metal install's first run", async () => {
       // A browser of nobody's: the suite's newPage signs in as its own account,
       // which this controller has never heard of.
       const lctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-      await lctx.addInitScript(() => { window.BB_NO_TOUR = true; });
+      await lctx.addInitScript(() => { window.AERIE_NO_TOUR = true; });
       const lp = await lctx.newPage();
       await lp.goto(lan.base);
       await lp.waitForSelector('input[name="walk"]', { timeout: 15000 });
@@ -1080,7 +1080,7 @@ await section("a bare-metal install's first run", async () => {
         nobody: /Nobody owns this install yet/.test(document.body.textContent) }));
       ok(/moving a controller here from somewhere else/.test(ask.legend || '') && ask.checked === 'fresh' && ask.now === '/login/move' && ask.nobody,
          `the first page asks whether a controller is moving here, and anywhere but a stick can land it at once (${JSON.stringify(ask)})`);
-      if (process.env.BB_SHOTS) await lp.screenshot({ path: `${process.env.BB_SHOTS}/landing-desk.png` });
+      if (process.env.AERIE_SHOTS) await lp.screenshot({ path: `${process.env.AERIE_SHOTS}/landing-desk.png` });
       await lp.check('input[name="walk"][value="move"]');
       const swap = await lp.evaluate(() => ({ acct: document.querySelector('#forNew').hidden, tok: !document.querySelector('#forMove').hidden, btn: document.querySelector('#setupGo').textContent }));
       ok(swap.acct && swap.tok && swap.btn === 'Continue', `...yes asks for the move token in place of an account (${JSON.stringify(swap)})`);

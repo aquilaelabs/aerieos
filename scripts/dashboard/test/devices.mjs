@@ -166,7 +166,7 @@ await section("a phone's token is its person on the dashboard, until it is signe
 
 await section("the app itself", async () => {
   const appEnv = { ...process.env, APPDATA: `${DIR}/appdata`, PYTHONPATH: `${REPO}/apps/windows:${REPO}/scripts/agent`,
-                   BB_COMPANION_PASSWORD: people['dv.rw'] };
+                   AERIE_COMPANION_PASSWORD: people['dv.rw'] };
   const app = (...args) => { try { return { code: 0, out: execFileSync('python3', ['-m', 'bbcompanion', ...args], { env: appEnv, encoding: 'utf8', timeout: 120000 }) }; }
                              catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; } };
   const folder = `${DIR}/pc/alpha`;

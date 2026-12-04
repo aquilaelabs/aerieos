@@ -64,7 +64,7 @@ class Check(unittest.TestCase):
         out = os.path.join(self.d, "said")
         if os.path.exists(out):
             os.remove(out)
-        env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "STUB_OUT": out, "STUB_PLAN": plan, "BB_NODE": "box", "BB_NODE_ID": "n1"}
+        env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "STUB_OUT": out, "STUB_PLAN": plan, "AERIE_NODE": "box", "AERIE_NODE_ID": "n1"}
         r = subprocess.run([sys.executable, "-c", RUN, self.stub, LIB, os.path.join(LIB, "login-check.py"), *args],
                            env=env, capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 0, r.stderr)

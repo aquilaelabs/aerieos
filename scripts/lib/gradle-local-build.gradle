@@ -7,10 +7,10 @@
 // whenever its daemon still held a file there, until the daemon was stopped
 // (met on two days running). Installed into the project's Gradle home
 // by bb-tty while the project's settings say so (Build on the node's disk,
-// on by default), and read only when BB_LOCAL_BUILD names the place.
+// on by default), and read only when AERIE_LOCAL_BUILD names the place.
 //
 // Before a module's own build script runs, its build folder is pointed under
-// BB_LOCAL_BUILD; a project whose own script sets one keeps its own (the
+// AERIE_LOCAL_BUILD; a project whose own script sets one keeps its own (the
 // script runs after this). Once the module is evaluated, where the folder is
 // still this one, the old place (app/build) becomes a link to it, so what
 // reads app/build/outputs keeps reading it. A folder already there is
@@ -70,7 +70,7 @@ def excludeLink = { File root, Path link ->
     }
 }
 
-def base = System.getenv("BB_LOCAL_BUILD")
+def base = System.getenv("AERIE_LOCAL_BUILD")
 if (base) {
     gradle.beforeProject { p ->
         def rel = p.rootDir.toPath().relativize(p.projectDir.toPath()).toString()

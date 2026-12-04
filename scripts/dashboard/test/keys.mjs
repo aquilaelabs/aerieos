@@ -37,17 +37,17 @@ for (const [n, url] of [['web', 'https://github.com/o/web.git'], ['app', 'http:/
   execFileSync('git', ['-C', `${w}/workspace/${n}`, 'remote', 'add', 'origin', url]);
 }
 const env = { ...process.env, DASHBOARD_STATE: `${w}/config`, WORKSPACE: `${w}/workspace`,
-              BB_INSTALL_KEY_DIR: `${w}/secrets/install-key`, BB_INSTALL_KEY_IN: 'secrets',
-              BB_SIGNING_SECRET_FILE: KEYF, BB_INSTALL_KEY_PREVIOUS_FILE: `${w}/secrets/install-key/key-previous` };
+              AERIE_INSTALL_KEY_DIR: `${w}/secrets/install-key`, AERIE_INSTALL_KEY_IN: 'secrets',
+              AERIE_SIGNING_SECRET_FILE: KEYF, AERIE_INSTALL_KEY_PREVIOUS_FILE: `${w}/secrets/install-key/key-previous` };
 execFileSync('python3', [`${LIB}/users-verbs.py`, 'claim', `${DASH}/users.py`, OWNER.username],
-             { env: { ...env, BB_USERS_PW: OWNER.password } });
+             { env: { ...env, AERIE_USERS_PW: OWNER.password } });
 const port = await freePort();
 const out = openSync(`${w}/server.log`, 'a');
 const proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', out, out], env: {
-  ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`, TC_AUTOCHECK: '0', BB_NODE_POLL: '3',
-  BB_CLAUDE_LATEST_URL: 'file:///nonexistent', BB_CLAUDE_CHECK_DELAY: '3600',
-  BB_NGINX_CHECK_DELAY: '3600', BB_APPS_RELEASES_URL: 'file:///nonexistent', BB_APPS_BOOT_DELAY: '3600',
-  BB_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '' } });
+  ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`, TC_AUTOCHECK: '0', AERIE_NODE_POLL: '3',
+  AERIE_CLAUDE_LATEST_URL: 'file:///nonexistent', AERIE_CLAUDE_CHECK_DELAY: '3600',
+  AERIE_NGINX_CHECK_DELAY: '3600', AERIE_APPS_RELEASES_URL: 'file:///nonexistent', AERIE_APPS_BOOT_DELAY: '3600',
+  AERIE_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', AERIE_TOKEN: '', AERIE_COVERAGE_OUT: '' } });
 const base = `http://127.0.0.1:${port}`;
 for (let i = 0; i < patience(120); i++){
   try { if ((await fetch(`${base}/login`)).status === 200) break; } catch { /* not up yet */ }

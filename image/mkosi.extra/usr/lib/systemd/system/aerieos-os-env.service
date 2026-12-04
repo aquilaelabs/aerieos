@@ -14,7 +14,7 @@ ExecStart=-/usr/lib/aerieos-os/firstboot-take
 # The stick's hostname and static address, before the network
 # comes up; a stick that names none keeps DHCP.
 ExecStart=-/usr/lib/aerieos-os/net
-# The data partition grown to its disk, up to BB_DATA_MAX.
+# The data partition grown to its disk, up to AERIE_DATA_MAX.
 ExecStart=-/usr/lib/aerieos-os/grow
 # The way in at the screen while the machine is first set up, before
 # the welcome that says so.

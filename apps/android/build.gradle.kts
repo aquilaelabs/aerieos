@@ -21,8 +21,8 @@ plugins {
 // below puts the APK where it is asked either way.
 val home: String? = System.getenv("HOME")
 val scratch: String? = System.getenv("AERIE_CACHE")
-    ?: if (System.getenv("BB_NODE") != null && home != null) {
-        val account = System.getenv("BB_ACCOUNT_UID"); val project = System.getenv("BB_PROJECT")
+    ?: if (System.getenv("AERIE_NODE") != null && home != null) {
+        val account = System.getenv("AERIE_ACCOUNT_UID"); val project = System.getenv("AERIE_PROJECT")
         if (!account.isNullOrBlank() && !project.isNullOrBlank()) "$home/.cache/builderbot/u/$account/project/$project/gradle"
         else "$home/.cache/builderbot-gradle"
     } else null

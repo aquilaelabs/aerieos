@@ -883,9 +883,9 @@ class ConfigPlaneMixin:
             'case "$(id -un)" in\n'
             f"    {who})\n"
             f"        export {names.handed('ROLE', 'node')} WORKSPACE=/workspace\n"
-            '        export BB_NODE="$(hostname)"\n'
-            + (f"        export BB_CONTROLLER='{ctl}'\n" if ctl else "")
-            + (f"        export BB_CONTROLLER_PIN='{pin}'\n" if ctl and pin else "")
+            '        export AERIE_NODE="$(hostname)"\n'
+            + (f"        export AERIE_CONTROLLER='{ctl}'\n" if ctl else "")
+            + (f"        export AERIE_CONTROLLER_PIN='{pin}'\n" if ctl and pin else "")
             + (f"        [ -d '{root}/.bb/current/scripts' ] \\\n"
                f"            && PATH='{root}/.bb/current/scripts':\"$PATH\"\n" if root else "")
             + '        PATH="$HOME/.local/bin:$PATH"\n'

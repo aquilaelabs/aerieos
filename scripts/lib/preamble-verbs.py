@@ -88,9 +88,9 @@ def node_gpu(project):
 
 
 preamble.node_gpu = node_gpu
-# The account the session is for (bb-tty hands it over as BB_UID): its own
+# The account the session is for (bb-tty hands it over as AERIE_UID): its own
 # reply style on the project rides the block.
-mine = prefs.all_for_user(os.environ.get("BB_UID", "")).get(proj) or {}
+mine = prefs.all_for_user(os.environ.get("AERIE_UID", "")).get(proj) or {}
 if op == "--topic":
     t = preamble.topic(proj, arg.strip().lower())
     if t is None:
@@ -103,11 +103,11 @@ if op == "--topics":
         print(f"  {slug:<11}{gist}")
     sys.exit(0)
 p = preamble.payload(proj, reply=mine.get("reply") or "", asks=mine.get("asks") or "",
-                     uid=os.environ.get("BB_UID", ""), agent=os.environ.get("BB_AGENT", ""))
+                     uid=os.environ.get("AERIE_UID", ""), agent=os.environ.get("AERIE_AGENT", ""))
 # Which coding agent it is for, where it matters: a session of
 # an agent other than Claude is told what it is and that the briefing holds
-# for it as for Claude, ahead of the rest. bb-tty names it (BB_AGENT).
-p["text"] = preamble.for_agent(os.environ.get("BB_AGENT", ""), p["text"])
+# for it as for Claude, ahead of the rest. bb-tty names it (AERIE_AGENT).
+p["text"] = preamble.for_agent(os.environ.get("AERIE_AGENT", ""), p["text"])
 if op == "--json":
     # A document with its format number, as --json is on every verb.
     print(json.dumps({"format": 1, "kind": "preamble", **p}))

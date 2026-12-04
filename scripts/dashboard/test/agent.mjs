@@ -13,7 +13,7 @@ import { createRequire } from 'node:module';
 import { readFileSync, existsSync, statSync, lstatSync, readlinkSync, writeFileSync, mkdirSync, readdirSync, openSync, rmSync, appendFileSync, realpathSync, copyFileSync, cpSync, chmodSync, symlinkSync } from 'node:fs';
 
 const AGENT = `${REPO}/scripts/agent/builderbot-agent.py`;
-// The agent this world's controller ships (run.sh's BB_AGENT_DIR, a copy of
+// The agent this world's controller ships (run.sh's AERIE_AGENT_DIR, a copy of
 // its own): the zip a node starts on is built from it, and the newer agent
 // the self-update check needs is made there, never in the run's shared tree.
 const SHIPPED = `${DIR}/agentsrc`;
@@ -27,10 +27,10 @@ const agentZip = () => execFileSync('python3', ['-c', 'import sys; sys.path.inse
 // runs and the module it drives in-process alike, counts the agent's
 // functions into its own file: PID is each process's own, so a self-update's
 // successor and every snippet get a file apiece. Set once, inherited by all.
-if (process.env.BB_COVERAGE_DIR){
-  process.env.BB_COVERAGE_OUT = `${process.env.BB_COVERAGE_DIR}/agent-PID.json`;
-  process.env.BB_COVERAGE_SUITE = 'agent';
-  process.env.BB_COVERAGE_AS = 'scripts/agent/aerieos_agent';   // the copy's modules count as the tree's
+if (process.env.AERIE_COVERAGE_DIR){
+  process.env.AERIE_COVERAGE_OUT = `${process.env.AERIE_COVERAGE_DIR}/agent-PID.json`;
+  process.env.AERIE_COVERAGE_SUITE = 'agent';
+  process.env.AERIE_COVERAGE_AS = 'scripts/agent/aerieos_agent';   // the copy's modules count as the tree's
 }
 // A node's toolchains live under <store>/<node id>, so every fixture
 // written INTO a store goes there, while the store's own path (the setting)
@@ -122,7 +122,7 @@ case "$1 $3" in
   "search ^nvidia-driver"*) printf 'nvidia-driver-590 - NVIDIA driver metapackage (transitional package)\\nnvidia-driver-595 - NVIDIA driver metapackage\\nnvidia-driver-610 - NVIDIA driver metapackage\\n'; exit 0 ;;
 esac
 case "$1 $2" in
-  "policy nvidia-container-toolkit") f="\${BB_CTK_STATE:-/nonexistent}"
+  "policy nvidia-container-toolkit") f="\${AERIE_CTK_STATE:-/nonexistent}"
     if [ -s "$f" ]; then printf 'nvidia-container-toolkit:\\n  Installed: %s\\n  Candidate: %s\\n' "$(cat "$f")" "$(cat "$f")"
     else printf 'nvidia-container-toolkit:\\n  Installed: (none)\\n  Candidate: (none)\\n'; fi; exit 0 ;;
   "policy nvidia-driver"*) printf 'nvidia-driver-595:\\n  Installed: (none)\\n  Candidate: 595.91.07-0ubuntu1\\nnvidia-driver-610:\\n  Installed: (none)\\n  Candidate: 610.57.04-0ubuntu1\\n'; exit 0 ;;
@@ -131,11 +131,11 @@ ${real('apt-cache')}
 `, { mode: 0o755 });
   writeFileSync(`${DIR}/bin/dpkg-query`, `#!/bin/sh
 for a in "$@"; do case "$a" in "nvidia-driver*")
-  f="\${BB_NV_STATE:-/nonexistent}"
+  f="\${AERIE_NV_STATE:-/nonexistent}"
   [ -s "$f" ] && printf '%s %s-0ubuntu1 ii \\n' "$(sed -n 2p "$f")" "$(sed -n 1p "$f")"
   exit 0 ;;
   nvidia-container-toolkit)
-  f="\${BB_CTK_STATE:-/nonexistent}"
+  f="\${AERIE_CTK_STATE:-/nonexistent}"
   [ -s "$f" ] && printf '%s ii \\n' "$(cat "$f")"
   exit 0 ;; esac; done
 ${real('dpkg-query')}
@@ -144,7 +144,7 @@ ${real('dpkg-query')}
   // since 30 Sep) would otherwise answer for: installed once the stand-in
   // bb-sandbox has "installed" the toolkit, and not there before.
   writeFileSync(`${DIR}/bin/nvidia-ctk`, `#!/bin/sh
-f="\${BB_CTK_STATE:-/nonexistent}"
+f="\${AERIE_CTK_STATE:-/nonexistent}"
 [ -s "$f" ] || exit 127
 echo "NVIDIA Container Toolkit CLI version $(cat "$f")"
 `, { mode: 0o755 });
@@ -152,14 +152,14 @@ echo "NVIDIA Container Toolkit CLI version $(cat "$f")"
 printf 'vendor   : NVIDIA Corporation\\ndriver   : nvidia-driver-595 - distro non-free recommended\\ndriver   : nvidia-driver-610 - distro non-free\\n'
 `, { mode: 0o755 });
   writeFileSync(`${DIR}/bin/modinfo`, `#!/bin/sh
-f="\${BB_NV_STATE:-/nonexistent}"
+f="\${AERIE_NV_STATE:-/nonexistent}"
 if [ -s "$f" ]; then sed -n 1p "$f"; exit 0; fi
 echo "modinfo: ERROR: Module nvidia not found." >&2; exit 1
 `, { mode: 0o755 });
 });
 writeFileSync(`${DIR}/bin/bb-sandbox`, `#!/usr/bin/env python3
 import json, os, sys
-f = os.environ["BB_SANDBOX_STATE"]
+f = os.environ["AERIE_SANDBOX_STATE"]
 try: ms = json.load(open(f))
 except Exception: ms = []
 a = sys.argv[1:]
@@ -171,13 +171,13 @@ if a[0] == "gpu-driver":
     if a[1] == "refresh": print("reading the package lists again"); sys.exit(0)
     if a[1] == "install":
         pkg = a[2] if len(a) > 2 else "nvidia-driver-595"
-        open(os.environ["BB_NV_STATE"], "w").write({"nvidia-driver-610": "610.57.04"}.get(pkg, "595.91.07") + "\\n" + pkg + "\\n")
-    elif os.path.exists(os.environ["BB_NV_STATE"]): os.remove(os.environ["BB_NV_STATE"])
+        open(os.environ["AERIE_NV_STATE"], "w").write({"nvidia-driver-610": "610.57.04"}.get(pkg, "595.91.07") + "\\n" + pkg + "\\n")
+    elif os.path.exists(os.environ["AERIE_NV_STATE"]): os.remove(os.environ["AERIE_NV_STATE"])
     print(f"gpu-driver {' '.join(a[1:])}: done; it takes effect at the next boot"); sys.exit(0)
 if a[0] == "gpu-container":
     # The container toolkit's verb (R102): "installed" is what the stand-in
     # dpkg-query answers with, and the docker stub lists the runtime.
-    kit, rt = os.environ["BB_CTK_STATE"], os.path.join(os.environ["DOCKER_STUB_STATE"], "nvidia-runtime")
+    kit, rt = os.environ["AERIE_CTK_STATE"], os.path.join(os.environ["DOCKER_STUB_STATE"], "nvidia-runtime")
     if a[1] == "install":
         open(kit, "w").write("1.17.8-1"); open(rt, "w").write("1")
     else:
@@ -185,10 +185,10 @@ if a[0] == "gpu-container":
             if os.path.exists(x): os.remove(x)
     print(f"gpu-container {a[1]}: done"); sys.exit(0)
 if a[0] == "gpu-off":
-    open(os.environ["BB_GPU_STATE"], "w").write("off: switched off on the Nodes page; an emulator here renders in software\\n")
+    open(os.environ["AERIE_GPU_STATE"], "w").write("off: switched off on the Nodes page; an emulator here renders in software\\n")
     print("the GPU display is off"); sys.exit(0)
 if a[0] == "gpu":
-    open(os.environ["BB_GPU_STATE"], "w").write("reboot: the NVIDIA driver is installed and takes the card at the next boot\\n")
+    open(os.environ["AERIE_GPU_STATE"], "w").write("reboot: the NVIDIA driver is installed and takes the card at the next boot\\n")
     print("card: NVIDIA Test Card [10de:0000]"); print("the driver is installed and takes the card at the next boot: Reboot on this node's row"); sys.exit(0)
 if a[0] in ("add-nfs", "add-share"):
     spec = a[1]; ro = spec.endswith(":ro"); spec = spec[:-3] if ro else spec
@@ -297,7 +297,7 @@ esac
 // that was asked for.
 writeFileSync(`${DIR}/bin/tailscale`, `#!/usr/bin/env python3
 import json, os, sys
-st = os.environ.get("BB_TS_STATE", "") or "${DIR}/ts.json"
+st = os.environ.get("AERIE_TS_STATE", "") or "${DIR}/ts.json"
 try: d = json.load(open(st))
 except Exception: d = {"funnel": {}}
 a = sys.argv[1:]
@@ -375,9 +375,9 @@ const agentEnv = { ...process.env, HOME: `${DIR}/agenthome`, AERIE_NODE_JSON: NO
   // both stood in for here (never the runner's own svc.sh).
   AERIE_UNIT_DIR: `${DIR}/units`, AERIE_SYSTEMCTL_BIN: `${DIR}/bin/runner-systemctl`,
   AERIE_ACT_RUNNER_BIN: `${DIR}/bin/act_runner`,
-  AERIE_SANDBOX_BIN: `${DIR}/bin/bb-sandbox`, BB_SANDBOX_STATE: SANDBOX_STATE,
-  BB_GPU_STATE: `${DIR}/gpu-state`, AERIE_GPU_DISPLAY_STATE: `${DIR}/gpu-state`,
-  AERIE_SYS_ROOT: `${DIR}/sys`, BB_NV_STATE: `${DIR}/nv-installed`, BB_CTK_STATE: `${DIR}/ctk-installed`,
+  AERIE_SANDBOX_BIN: `${DIR}/bin/bb-sandbox`, AERIE_SANDBOX_STATE: SANDBOX_STATE,
+  AERIE_GPU_STATE: `${DIR}/gpu-state`, AERIE_GPU_DISPLAY_STATE: `${DIR}/gpu-state`,
+  AERIE_SYS_ROOT: `${DIR}/sys`, AERIE_NV_STATE: `${DIR}/nv-installed`, AERIE_CTK_STATE: `${DIR}/ctk-installed`,
   AERIE_NETPLAN_BIN: `${DIR}/bin/netplan`, AERIE_NETPLAN_DIR: `${DIR}/netplan` };
 await section("builderbot-agent enroll writes node.json, mode 0600", async () => {
   let out = '';
@@ -390,7 +390,7 @@ await section("builderbot-agent enroll writes node.json, mode 0600", async () =>
       // Where a dev instance's data goes on this node. The same
       // directory the suite blocks a bind in below, because it is now the
       // NODE that says where that is rather than the controller's
-      // BB_DEV_DATA_DIR.
+      // AERIE_DEV_DATA_DIR.
       '--store', `appdata=${DIR}/devdata`],
       { env: agentEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) { out = String(e.stdout) + String(e.stderr); }
@@ -708,7 +708,7 @@ os.makedirs(os.path.join(store, '.bb', 'current', 'scripts'))
 seen = os.path.join(store, 'seen')
 bb = os.path.join(store, '.bb', 'current', 'scripts', 'aerie')
 with open(bb, 'w') as f:
-    f.write('#!/bin/sh\\nprintf "%s %s %s %s\\\\n" "$1 $2" "$BB_PROJECT" "$BB_ACCOUNT_UID" "$BB_TOKEN" >> ' + seen + '\\n')
+    f.write('#!/bin/sh\\nprintf "%s %s %s %s\\\\n" "$1 $2" "$AERIE_PROJECT" "$AERIE_ACCOUNT_UID" "$AERIE_TOKEN" >> ' + seen + '\\n')
 os.chmod(bb, 0o755)
 m.tc_root = lambda st: store
 a = object.__new__(m.Agent)
@@ -1102,9 +1102,9 @@ print(json.dumps(sorted(os.listdir(d))))
       // bb itself, on a node, with the short token in its environment: the
       // renewed one lands in the cache file, and the next call sends THAT.
       const cache = `${DIR}/cache-renew`;
-      const env = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
-                    BB_TOKEN: short, BB_PROJECT: 'alpha', XDG_CACHE_HOME: cache,
-                    BB_ACCOUNT_UID: 'u_0000abcd' };
+      const env = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''),
+                    AERIE_TOKEN: short, AERIE_PROJECT: 'alpha', XDG_CACHE_HOME: cache,
+                    AERIE_ACCOUNT_UID: 'u_0000abcd' };
       execFileSync('bash', [`${REPO}/scripts/aerie`, 'roadmap'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] });
       // Under the account's id: the cache folder is shared between
       // accounts on a node, so the uid is what keeps one account's token out
@@ -1204,8 +1204,8 @@ print(json.dumps(sorted(os.listdir(d))))
         return { code: 0, out: execFileSync('bash', [`${REPO}/scripts/aerie`, 'login', '--flow'],
           { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, AERIE_ROLE: 'node', BUILDER_HOME: base, HOME: base,
-                   BB_ACCOUNT_UID: uid, BB_TOKEN: '', PATH: '/usr/bin:/bin',
-                   BB_CLAUDE_PINNED: `${base}/no-pin` } }) };
+                   AERIE_ACCOUNT_UID: uid, AERIE_TOKEN: '', PATH: '/usr/bin:/bin',
+                   AERIE_CLAUDE_PINNED: `${base}/no-pin` } }) };
       } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
       const second = run('u_0badf00d');
       const ran = existsSync(`${base}/users/u_0badf00d/ran`) ? readFileSync(`${base}/users/u_0badf00d/ran`, 'utf8') : '';
@@ -1222,8 +1222,8 @@ print(json.dumps(sorted(os.listdir(d))))
         return { code: 0, out: execFileSync('bash', [`${REPO}/scripts/aerie`, 'login', '--out'],
           { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, AERIE_ROLE: 'node', BUILDER_HOME: base, HOME: base,
-                   BB_ACCOUNT_UID: uid, BB_TOKEN: '', PATH: '/usr/bin:/bin',
-                   BB_CLAUDE_PINNED: `${base}/no-pin` } }) };
+                   AERIE_ACCOUNT_UID: uid, AERIE_TOKEN: '', PATH: '/usr/bin:/bin',
+                   AERIE_CLAUDE_PINNED: `${base}/no-pin` } }) };
       } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
       writeFileSync(`${base}/.local/bin/claude`, '#!/bin/sh\necho "fake claude $* in $HOME"\n');
       chmodSync(`${base}/.local/bin/claude`, 0o755);
@@ -1314,8 +1314,8 @@ print(json.dumps(sorted(os.listdir(d))))
     {
       const forMe = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'test'],
         { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
-      const nodeEnv = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
-                        BB_TOKEN: forMe, BB_NODE: 'agentbox', BB_TREE: '/workspace/alpha' };
+      const nodeEnv = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''),
+                        AERIE_TOKEN: forMe, AERIE_NODE: 'agentbox', AERIE_TREE: '/workspace/alpha' };
       const hook = (name, args, input) => execFileSync('python3', [`${REPO}/scripts/dashboard/${name}`, ...args],
         { input, encoding: 'utf8', env: nodeEnv, stdio: ['pipe', 'pipe', 'pipe'] });
       // ---- bb-gate: nothing runs while AerieOS is away --------------
@@ -1327,7 +1327,7 @@ print(json.dumps(sorted(os.listdir(d))))
       {
         const gt = `${DIR}/gatetree`; mkdirSync(gt, { recursive: true });
         const cache = `${DIR}/gatecache`; mkdirSync(cache, { recursive: true });
-        const genv = extra => ({ ...nodeEnv, BB_TREE: gt, XDG_CACHE_HOME: cache,
+        const genv = extra => ({ ...nodeEnv, AERIE_TREE: gt, XDG_CACHE_HOME: cache,
                                  AERIE_ROLE: 'controller', ...extra });
         const gate = extra => { try {
           execFileSync('python3', [`${REPO}/scripts/dashboard/bb-gate`, 'alpha', 'x'],
@@ -1339,7 +1339,7 @@ print(json.dumps(sorted(os.listdir(d))))
         let r = gate({});
         ok(r.code === 0, `with the controller up, a tool call goes through (${r.code} ${r.err.slice(0, 60)})`);
         fresh();
-        r = gate({ BB_CONTROLLER: 'http://127.0.0.1:1' });
+        r = gate({ AERIE_CONTROLLER: 'http://127.0.0.1:1' });
         ok(r.code === 2 && /not answering/.test(r.err) && /restarting after an update/.test(r.err),
            `a controller that does not answer refuses every call until it is back (${r.code})`);
         r = gate({});
@@ -1350,7 +1350,7 @@ print(json.dumps(sorted(os.listdir(d))))
         // so it told that session AerieOS was restarting after an update.
         fresh();
         rmSync(`${cache}/builderbot/u/_none/project/alpha/token`, { force: true });
-        r = gate({ BB_TOKEN: 'bbs_bm90LWEtcmVhbC10b2tlbg' });
+        r = gate({ AERIE_TOKEN: 'bbs_bm90LWEtcmVhbC10b2tlbg' });
         ok(r.code === 0 && !/not answering/.test(r.err),
            `a token the controller refuses is not a controller that is down (${r.code}: ${r.err.slice(0, 50)})`);
         // A controller address typed by hand without its scheme parses with
@@ -1358,8 +1358,8 @@ print(json.dumps(sorted(os.listdir(d))))
         // It is an answer now, naming the setting.
         {
           const said = execFileSync('python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import bbapi, json; print(json.dumps(bbapi.call("/api/status")))',
-            `${REPO}/scripts/lib`], { encoding: 'utf8', env: { ...process.env, BB_CONTROLLER: 'controller.lan:7680' } });
-          ok(/BB_CONTROLLER 'controller.lan:7680' is not an address/.test(said),
+            `${REPO}/scripts/lib`], { encoding: 'utf8', env: { ...process.env, AERIE_CONTROLLER: 'controller.lan:7680' } });
+          ok(/AERIE_CONTROLLER 'controller.lan:7680' is not an address/.test(said),
              `a controller address with no scheme is an error naming the setting, not a traceback (${said.trim().slice(0, 70)})`);
         }
         // --prompt is kept as a no-op: the hook line naming it is written
@@ -1376,8 +1376,8 @@ print(json.dumps(sorted(os.listdir(d))))
       // the tracker and then died with "bugs.py is missing from this image".
       const bbOnNode = args => { try {
         return execFileSync('bash', [`${REPO}/scripts/aerie`, ...args],
-          { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...nodeEnv, BB_PROJECT: 'alpha' },
-            stdio: ['ignore', 'pipe', 'pipe'] });   // BB_PROJECT: what bb-tty exports into a session
+          { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...nodeEnv, AERIE_PROJECT: 'alpha' },
+            stdio: ['ignore', 'pipe', 'pipe'] });   // AERIE_PROJECT: what bb-tty exports into a session
       } catch (e) { return `FAILED ${e.status}: ${e.stderr}`; } };
       const once = bbOnNode(['roadmap', 'add', 'once, from a node']);
       const listing = bbOnNode(['roadmap']);
@@ -1413,8 +1413,8 @@ print(json.dumps(sorted(os.listdir(d))))
            [exec, conf, other].map(x => x.replace(/\s+/g, ' ').slice(0, 60)).join(' | ')})`);
       // A rule's check is a command a session may write, so it runs on the
       // machine the session is on and never on the controller. The
-      // controller's relayed run carries BB_RELAYED; a local one does not.
-      bbOnNode(['rules', 'add', 'relayprobe', 'where a check runs', '--check', 'echo relayed=${BB_RELAYED:-no}']);
+      // controller's relayed run carries AERIE_RELAYED; a local one does not.
+      bbOnNode(['rules', 'add', 'relayprobe', 'where a check runs', '--check', 'echo relayed=${AERIE_RELAYED:-no}']);
       // Run from a BUNDLE-SHAPED copy, not from the checkout: bb beside its
       // library and NO dashboard modules, which is what a node actually has
       // (workspace.BUNDLE_PARTS ships bb, lib and the hooks, and deliberately
@@ -1434,7 +1434,7 @@ print(json.dumps(sorted(os.listdir(d))))
       let checked;
       try {
         checked = execFileSync('bash', [`${nb}/scripts/aerie`, 'rules', 'check', 'relayprobe'],
-          { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...nodeEnv, BB_PROJECT: 'alpha', WORKSPACE: `${DIR}/ws` },
+          { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...nodeEnv, AERIE_PROJECT: 'alpha', WORKSPACE: `${DIR}/ws` },
             stdio: ['ignore', 'pipe', 'pipe'] });
       } catch (e) { checked = `FAILED ${e.status}: ${e.stdout}${e.stderr}`; }
       bbOnNode(['rules', 'rm', 'relayprobe', 'test']);
@@ -1477,7 +1477,7 @@ print(json.dumps(sorted(os.listdir(d))))
       const noteOut = hook('bb-work-note', ['alpha', 'ignored'],
         JSON.stringify({ tool_input: { file_path: '/workspace/alpha/src/picker.py', old_string: 'def pick():\n  pass' } }));
       const work = execFileSync('bash', [`${REPO}/scripts/aerie`, 'work'], { encoding: 'utf8', cwd: `${DIR}/ws/alpha`,
-        env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha' } });
+        env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: 'alpha' } });
       ok(/test \(Claude Code\)\s+src\/picker\.py\s+\[pick\]/.test(work) && noteOut === '',
          `an edit's note from the node is what aerie work reads here, symbol guessed and file relative to the tree, the agent named (${
            (work.split('\n').find(l => /picker/.test(l)) || '').trim()})`);
@@ -1485,7 +1485,7 @@ print(json.dumps(sorted(os.listdir(d))))
       // session about to edit that file is told their Claude session has it.
       const codexNote = execFileSync('python3', [`${REPO}/scripts/dashboard/bb-work-note`, 'alpha', 'ignored'],
         { input: JSON.stringify({ tool_input: { file_path: '/workspace/alpha/src/picker.py', old_string: 'x' } }),
-          encoding: 'utf8', env: { ...nodeEnv, BB_AGENT: 'codex' }, stdio: ['pipe', 'pipe', 'pipe'] });
+          encoding: 'utf8', env: { ...nodeEnv, AERIE_AGENT: 'codex' }, stdio: ['pipe', 'pipe', 'pipe'] });
       ok(/has src\/picker\.py open: test \(Claude Code\)/.test(codexNote),
          `...and one person's Codex session is told their own Claude session has the file, by agent (${codexNote.slice(0, 120)})`);
       // ---- the house rules reach a session on a node -------
@@ -2115,7 +2115,7 @@ print(json.dumps(sorted(os.listdir(d))))
       // and bb through .bb/current, so a shell open since before an update
       // still runs the bundle delivered last (bug #66).
       const sh = await termRun('shell:alpha',
-        'echo "W:$BB_ACCOUNT_UID:$BB_ACCOUNT_NAME:$BB_TREE_OWNER:${BB_TOKEN%%_*}:$AERIE_ROLE:$(command -v aerie | sed s,.*/.bb/,,)"\r', auth, /W:u_[0-9a-f]+:[^\s]*\s/);
+        'echo "W:$AERIE_ACCOUNT_UID:$AERIE_ACCOUNT_NAME:$AERIE_TREE_OWNER:${AERIE_TOKEN%%_*}:$AERIE_ROLE:$(command -v aerie | sed s,.*/.bb/,,)"\r', auth, /W:u_[0-9a-f]+:[^\s]*\s/);
       const said = (sh.out.match(/W:u_[0-9a-f]+:[^\s]*/g) || []).pop() || '';
       ok(said === `W:${uid}:test:1:bbs:node:current/scripts/aerie`,
          `a space shell on alpha opens on agentbox as the account, with its name, the owner mark, a session token, the node's role and its bb through .bb/current (${
@@ -2242,7 +2242,7 @@ print(json.dumps(sorted(os.listdir(d))))
         'abi.type=x86_64\nimage.sysdir.1 = system-images/android-34/google_apis/x86_64/\n');
       const envrun = await api('/api/v1/jobs', { action: 'run', project: 'alpha',
         argv: ['sh', '-c', 'echo "root=$SDK_ROOT"; echo "java=$JAVA_HOME"; '
-                         + 'echo "android=$ANDROID_HOME"; echo "path=$PATH"; echo "cilog=$BB_CI_LOG_DIR"'] });
+                         + 'echo "android=$ANDROID_HOME"; echo "path=$PATH"; echo "cilog=$AERIE_CI_LOG_DIR"'] });
       const ef = await jobEnd(envrun.job, { ms: 30000, step: 200 });
       const log = ef?.log || '';
       ok(/root=.*agenttoolchains/.test(log) && /java=.*agenttoolchains\/n_[0-9a-f]+\/jdk/.test(log)
@@ -2414,10 +2414,10 @@ print(json.dumps(sorted(os.listdir(d))))
 
     // aerie run and aerie build, from a session's shell
     const port = new globalThis.URL(URL).port;
-    // The harness may itself run inside a session, whose BB_TOKEN bb would
+    // The harness may itself run inside a session, whose AERIE_TOKEN bb would
     // take over the test account's password.
-    const env = { ...process.env, DASHBOARD_AUTH: 'test:test', DASHBOARD_PORT: port, BB_TOKEN: '',
-                  DASHBOARD_STATE: `${DIR}/state`, BB_PROJECT: 'alpha', CLAUDECODE: '1' };
+    const env = { ...process.env, DASHBOARD_AUTH: 'test:test', DASHBOARD_PORT: port, AERIE_TOKEN: '',
+                  DASHBOARD_STATE: `${DIR}/state`, AERIE_PROJECT: 'alpha', CLAUDECODE: '1' };
     const out = execFileSync('bash', [`${REPO}/scripts/aerie`, 'run', '--node', 'agentbox', '--', 'sh', '-c', 'echo hi from aerie run'],
       { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env }).toString();
     ok(/queued on agentbox/.test(out) && /hi from aerie run/.test(out) && /succeeded/.test(out),
@@ -2426,7 +2426,7 @@ print(json.dumps(sorted(os.listdir(d))))
     // naming ANOTHER node used to be dropped without a word and run here
     // too, printing this machine's answer to a question about that one.
     {
-      const onNode = { ...env, AERIE_ROLE: 'node', BB_NODE: 'agentbox', BB_CONTROLLER: URL.replace(/\/$/, '') };
+      const onNode = { ...env, AERIE_ROLE: 'node', AERIE_NODE: 'agentbox', AERIE_CONTROLLER: URL.replace(/\/$/, '') };
       const here = execFileSync('bash', [`${REPO}/scripts/aerie`, 'run', '--', 'sh', '-c', 'echo ran on this node'],
         { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: onNode, stdio: 'pipe' });
       let other = '';
@@ -2704,18 +2704,18 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
 
   // ---- test workers: the node's setting, in every job's environment --
   // Set on the row, it reaches node.json by the next hello and every job
-  // there carries it as BB_TEST_WORKERS; unset, the node's own cores do.
+  // there carries it as AERIE_TEST_WORKERS; unset, the node's own cores do.
   {
     const cores = (await import('node:os')).cpus().length;
     const runEcho = async () => {
-      const j = await api('/api/v1/nodes', { action: 'exec', id: minted.id, argv: ['sh', '-c', 'echo W=$BB_TEST_WORKERS'] });
+      const j = await api('/api/v1/nodes', { action: 'exec', id: minted.id, argv: ['sh', '-c', 'echo W=$AERIE_TEST_WORKERS'] });
       const fin = await jobEnd(j.job, { ms: 30000, step: 200 });
       return (fin?.log || '').match(/W=(\d+)/)?.[1];
     };
     const set = await api('/api/v1/nodes', { action: 'test-workers', id: minted.id, workers: 3 });
     const kept = await until(() => JSON.parse(readFileSync(NODE_JSON, 'utf8')).test_workers === 3 ? true : null, 30000, 500);
     ok(set.ok && set.workers === 3 && kept && await runEcho() === '3',
-       'test workers set on the node reach node.json and every job there as BB_TEST_WORKERS');
+       'test workers set on the node reach node.json and every job there as AERIE_TEST_WORKERS');
     await api('/api/v1/nodes', { action: 'test-workers', id: minted.id, workers: 0 });
     await until(() => JSON.parse(readFileSync(NODE_JSON, 'utf8')).test_workers === 0 ? true : null, 30000, 500);
     ok(await runEcho() === String(cores), `...and 0 means the machine's own cores (${cores})`);
@@ -2804,14 +2804,14 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        `...and the agent writes the runner's unit itself and starts it with systemctl (${unitName}; ${sysctl.trim().split('\n').slice(-3).join(' | ')})`);
     ok(!/AAAREGTOKEN/.test(ifin?.log || ''), '...and the token never reaches the job log');
     const renv = existsSync(`${DIR}/runner/${GH}/.env`) ? readFileSync(`${DIR}/runner/${GH}/.env`, 'utf8') : '';
-    ok(/^BB_CI_LOG_DIR=.*agentdata\/ci-logs$/m.test(renv) && existsSync(`${DIR}/agentdata/ci-logs`),
+    ok(/^AERIE_CI_LOG_DIR=.*agentdata\/ci-logs$/m.test(renv) && existsSync(`${DIR}/agentdata/ci-logs`),
        'the runner\'s .env points its workflows\' archive step at the data store, and the directory is there');
     // The rest of that file is the node's job environment: without it a CI
     // job's PATH was the bare system's, and the browser suite skipped with
     // exit 0 on every run.
     ok(/^SDK_ROOT=.*(agenttoolchains|fakeshare\/toolchains)\/n_[0-9a-f]+$/m.test(renv)
        && /^PATH=.*(agenttoolchains|fakeshare\/toolchains)/m.test(renv)
-       && /^ANDROID_HOME=.*\/android$/m.test(renv) && /^BB_CI_LOG_DIR=/m.test(renv),
+       && /^ANDROID_HOME=.*\/android$/m.test(renv) && /^AERIE_CI_LOG_DIR=/m.test(renv),
        '...and carries the same toolchain environment every bb job on the node gets, so CI sees the store');
     const rn = await until(async () => { const n = await nodeById(minted.id);
       return runnerOf(n, GH)?.installed ? n : null; });
@@ -2914,8 +2914,8 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        '...and the next run of the same build fetches nothing: the node uses its copy');
     const cli = execFileSync('bash', [`${REPO}/scripts/aerie`, 'emu', 'list'],
       // ...with no token of the harness's own session leaking in.
-      { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...process.env, DASHBOARD_AUTH: 'test:test', BB_TOKEN: '',
-        DASHBOARD_PORT: new globalThis.URL(URL).port, DASHBOARD_STATE: `${DIR}/state`, BB_PROJECT: 'alpha' } });
+      { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...process.env, DASHBOARD_AUTH: 'test:test', AERIE_TOKEN: '',
+        DASHBOARD_PORT: new globalThis.URL(URL).port, DASHBOARD_STATE: `${DIR}/state`, AERIE_PROJECT: 'alpha' } });
     ok(/aerie emu list on agentbox/.test(cli) && /API levels with a system image here/.test(cli) && /succeeded/.test(cli),
        `aerie emu from a shell goes to the space's node and streams the answer back (${cli.replace(/\s+/g, ' ').slice(0, 120)})`);
   }
@@ -3383,9 +3383,9 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
         return (full.spec?.files || {})['instance.env'] ? full : null;
       }, 60000);
       const shipped = je?.spec?.files?.['docker-compose.yml'] || '';
-      ok(je && /env_file: \$\{BB_INSTANCE_ENV\}/.test(shipped) && !/env_file: \.env/.test(shipped)
+      ok(je && /env_file: \$\{AERIE_INSTANCE_ENV\}/.test(shipped) && !/env_file: \.env/.test(shipped)
          && je.spec.files['instance.env'] === 'GREETING=hello\n'
-         && je.spec.plan.every(st => st.env?.BB_INSTANCE_ENV === '{cdir}/instance.env')
+         && je.spec.plan.every(st => st.env?.AERIE_INSTANCE_ENV === '{cdir}/instance.env')
          && je.state === 'succeeded',
          `the node gets a compose copy whose env_file names the instance's env, and every step the path (${je?.state}: ${
            JSON.stringify(shipped.split('\n').filter(l => /env_file/.test(l)))})`);
@@ -3573,7 +3573,7 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
   // start check), and then takes work. From the repository's tags, which
   // the harness's copy does not carry: without them it is said, not passed.
   {
-    const ORIGIN = process.env.BB_TEST_ORIGIN || '';
+    const ORIGIN = process.env.AERIE_TEST_ORIGIN || '';
     const git = (...a) => execFileSync('git', ['-C', ORIGIN, '-c', `safe.directory=${ORIGIN}`, ...a],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });
     const has = t => { try { git('rev-parse', '-q', '--verify', `${t}^{commit}`); return true; } catch { return false; } };
@@ -3589,7 +3589,7 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
     // agent still enrolls, says hello, is held, and takes its own update.
     const runs = [...tags.map(tag => ({ tag, across: false })), ...(tags.includes(FLOOR) ? [{ tag: FLOOR, across: true }] : [])];
     if (!tags.length) console.log('NOTE  released agents against this controller: not run, this copy of the tree reaches no release tag'
-      + (ORIGIN ? ` in ${ORIGIN}` : ' (no BB_TEST_ORIGIN)'));
+      + (ORIGIN ? ` in ${ORIGIN}` : ' (no AERIE_TEST_ORIGIN)'));
     const ships = (await api('/api/v1/nodes')).agent;
     for (const [i, { tag, across }] of runs.entries()){
       const R = `${DIR}/released/${tag}${across ? '-across' : ''}`;

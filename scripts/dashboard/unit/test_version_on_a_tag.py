@@ -43,7 +43,7 @@ class OnATag(unittest.TestCase):
         e = mock.patch.dict(os.environ, {}, clear=False)
         e.start()
         self.addCleanup(e.stop)
-        os.environ.pop("BB_VERSION_TAG", None)
+        os.environ.pop("AERIE_VERSION_TAG", None)
 
     def git(self, *a):
         r = subprocess.run(["git", "-C", str(self.app), *a], capture_output=True, text=True,
@@ -84,11 +84,11 @@ class OnATag(unittest.TestCase):
         self.git("tag", "v1.2.0-rc.2")
         self.assertEqual(self.forms()["semver"], "1.2.0-rc.2", "a named pre-release before a dev build's")
         # The tag a build was started for, where its workflow names it.
-        os.environ["BB_VERSION_TAG"] = "v1.2.0-dev.2"
+        os.environ["AERIE_VERSION_TAG"] = "v1.2.0-dev.2"
         self.assertEqual(self.forms()["semver"], "1.2.0-dev.2")
-        os.environ["BB_VERSION_TAG"] = "v9.9.9-dev.2"
+        os.environ["AERIE_VERSION_TAG"] = "v9.9.9-dev.2"
         self.assertEqual(self.forms()["semver"], "1.2.0-rc.2", "a tag that is not on this commit names nothing")
-        os.environ.pop("BB_VERSION_TAG")
+        os.environ.pop("AERIE_VERSION_TAG")
         # The release's own tag is the release, whatever else is here.
         self.git("tag", "v1.2.0")
         self.assertEqual(self.forms()["semver"], "1.2.0")

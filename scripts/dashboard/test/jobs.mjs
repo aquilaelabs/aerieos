@@ -314,8 +314,8 @@ await section("The tab at a glance", async () => {
 // on the machine holding the controller's state showed a session every
 // project's jobs).
 await section("aerie jobs reads the same listing the tab does, through the API as the", async () => {
-  const admin = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_AUTH: 'test:test',
-                  BB_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
+  const admin = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_AUTH: 'test:test',
+                  AERIE_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
   const bbj = (...a) => execFileSync('bash', ['scripts/aerie', 'jobs', ...a], { encoding: 'utf8', cwd: REPO, env: admin });
   const out = bbj();
   ok(/canceled/.test(out) && /exit 7/.test(out) && /controller/.test(out) && /exec sh -c/.test(out),
@@ -343,7 +343,7 @@ await section("aerie jobs reads the same listing the tab does, through the API a
   const theirs = all.filter(j => j.project && j.project !== 'alpha').map(j => j.id);
   const tok = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'test'],
     { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
-  const sess = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: tok, BB_PROJECT: 'alpha',
+  const sess = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: base, AERIE_TOKEN: tok, AERIE_PROJECT: 'alpha',
                  XDG_CACHE_HOME: `${DIR}/cache-jobs` };
   const bbs = (...a) => { try { return execFileSync('bash', [`${REPO}/scripts/aerie`, 'jobs', ...a],
     { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: sess, stdio: ['ignore', 'pipe', 'pipe'] }); }

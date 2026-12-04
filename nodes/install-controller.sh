@@ -47,7 +47,7 @@ TREE="$(cd "$HERE/.." && pwd)"
 
 # Where everything goes. One prefix, empty on a real install, so the unit
 # tests lay a release out under a scratch folder and read what landed.
-P="${BB_INSTALL_ROOT:-}"
+P="${AERIE_INSTALL_ROOT:-}"
 OPT="$P/opt/aerieos"
 RELEASES="$P/opt/aerieos-releases"
 ETC="$P/etc/aerieos-controller"
@@ -56,7 +56,7 @@ VAR="$P/var/lib/aerieos-controller"
 SHIM="$P/usr/local/lib/aerieos-controller/bin"
 WALL_FILE="$P/etc/bb-session.wall"
 SUDOERS="$P/etc/sudoers.d/aerieos-controller"
-BB_BIN="$P/usr/local/bin/aerie"
+AERIE_BIN="$P/usr/local/bin/aerie"
 SERVICE=aerieos-controller
 REPO=aquilaelabs/aerieos
 # The project's own site, asked first for the releases, a release's files
@@ -111,7 +111,7 @@ print((stable or [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+-[a-z][a-z0-9]
 # already held it and never because a download names it. Another file only
 # under the unit tests' prefix.
 SIGNERS="$TREE/config/release-signers"
-[ -z "$P" ] || SIGNERS="${BB_RELEASE_SIGNERS:-$SIGNERS}"
+[ -z "$P" ] || SIGNERS="${AERIE_RELEASE_SIGNERS:-$SIGNERS}"
 # Who may have built a bundle an update takes: the release workflow,
 # build-image.yml, run on a version's tag, as the OS updater pins it
 # (osimage.signer_identity). The repository alone passed any workflow on any
@@ -208,10 +208,10 @@ EOF
 load_core() {
     local prov="$HERE/provision-linux.sh"
     [ -r "$prov" ] || die "provision-linux.sh is not beside this script ($HERE): run it from a checkout or a release"
-    BB_PROVISION_LIB=1
+    AERIE_PROVISION_LIB=1
     # shellcheck source=nodes/provision-linux.sh
     . "$prov"
-    unset BB_PROVISION_LIB
+    unset AERIE_PROVISION_LIB
 }
 
 # ---- what this tree is ------------------------------------------------------
@@ -247,12 +247,12 @@ tree_stamp() {
 # stamp_cannot_say CUR VER: whether the running release's stamp is one that
 # cannot tell which build it is. An installer that read a bundle's VERSION
 # file alone stamped every dev build of a release with that release's
-# number, and wrote no BB_STAMP line; such a stamp sorts after each of those
+# number, and wrote no AERIE_STAMP line; such a stamp sorts after each of those
 # dev builds and names the folder the next would be laid out in. So a dev
 # build of that same number is taken over it, where the order would refuse.
 stamp_cannot_say() {
     local cur="$1" ver="$2"
-    [ -z "$(sed -n 's/^BB_STAMP=//p' "$OPT/build.env" 2>/dev/null)" ] || return 1
+    [ -z "$(sed -n 's/^[A-Z]*_STAMP=//p' "$OPT/build.env" 2>/dev/null)" ] || return 1
     case "$cur" in ''|*-*) return 1 ;; esac
     [ "$ver" != "$cur" ] && [ "${ver%%-*}" = "$cur" ]
 }
@@ -330,11 +330,11 @@ lay_out() {
     fi
     {
         printf '# Written by install-controller.sh: which build this release is, as the image says it in its ENV.\n'
-        printf 'BB_VERSION=%s\nBB_IMAGE_REV=%s\nBB_IMAGE_BUILT=%s\n' "$ver" "$rev" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        printf 'AERIE_VERSION=%s\nAERIE_IMAGE_REV=%s\nAERIE_IMAGE_BUILT=%s\n' "$ver" "$rev" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
         # The stamp's own format: 2 is a version read from the tag, the
         # checkout or the bundle's own word, never from VERSION alone
         # (stamp_cannot_say).
-        printf 'BB_STAMP=2\n'
+        printf 'AERIE_STAMP=2\n'
         printf 'NODE_PATH=%s\n' "$( (npm root -g 2>/dev/null) || echo /usr/lib/node_modules)"
     } > "$dir.partial/build.env"
     chown -R 0:0 "$dir.partial" 2>/dev/null || true
@@ -581,7 +581,7 @@ env_file() {
     if [ ! -f "$ENV_FILE" ]; then
         sed -e "s|^WORKSPACE=.*|WORKSPACE=${WORKSPACE_DIR}|" \
             -e "s|^DASHBOARD_PORT=.*|DASHBOARD_PORT=${PORT}|" \
-            -e "s|^BB_ACCOUNT=.*|BB_ACCOUNT=${ACCOUNT}|" \
+            -e "s|^[A-Z]*_ACCOUNT=.*|AERIE_ACCOUNT=${ACCOUNT}|" \
             -e "s|^TZ=.*|TZ=$(host_tz)|" "$tmpl" > "$ENV_FILE.new"
         mv -f "$ENV_FILE.new" "$ENV_FILE"
         printf '   %s written; it is yours to edit\n' "$ENV_FILE"
@@ -607,8 +607,13 @@ host_tz() {
 
 # env_get KEY: a value from the env file, as the controller will read it.
 env_get() {
-    # shellcheck disable=SC1090  # the operator's file, read as the service reads it
-    (set -a; . "$ENV_FILE" >/dev/null 2>&1; set +a; printf '%s' "${!1:-}")
+    # The operator's file, read as the service reads it: a variable it sets
+    # under a prefix from before is taken over under today's (lib/takeover.sh
+    # of this tree), so a file written then answers for today's name.
+    # shellcheck disable=SC1090,SC1091
+    (set -a; . "$ENV_FILE" >/dev/null 2>&1; set +a
+     [ ! -r "$HERE/../scripts/lib/takeover.sh" ] || . "$HERE/../scripts/lib/takeover.sh"
+     printf '%s' "${!1:-}")
 }
 
 # state_dir: the controller's state as the service finds it, with the same
@@ -624,8 +629,8 @@ state_dir() {
 # the environment the service has (scripts/lib/host-env.sh). What `docker
 # exec -it AerieOS bb` is on a container install.
 bb_wrapper() {
-    install -d -m 0755 "$(dirname "$BB_BIN")"
-    cat > "$BB_BIN" <<EOF
+    install -d -m 0755 "$(dirname "$AERIE_BIN")"
+    cat > "$AERIE_BIN" <<EOF
 #!/usr/bin/env bash
 # Written by AerieOS's install-controller.sh: bb as the controller's
 # account (${ACCOUNT}), with the controller's environment. Anybody who may
@@ -638,7 +643,7 @@ fi
 export HOME="\$BUILDER_HOME" USER="${ACCOUNT}"
 exec /opt/aerieos/scripts/aerie "\$@"
 EOF
-    chmod 0755 "$BB_BIN"
+    chmod 0755 "$AERIE_BIN"
 }
 
 # sudoers: the root helpers the account may run: the image's two, and on a
@@ -701,7 +706,7 @@ checks() {
     if in_container; then
         die "this is a container, and install-controller.sh installs a controller on a machine of its own: the container install is the image (docs/install.md)"
     fi
-    [ "${BB_INSTALL_ROOT:-}" = "" ] || die "BB_INSTALL_ROOT is for the unit tests"
+    [ "${AERIE_INSTALL_ROOT:-}" = "" ] || die "AERIE_INSTALL_ROOT is for the unit tests"
     [ "$(id -u)" -eq 0 ] || die "run this as root: sudo bash $0 $ACTION"
     preflight
     say "checking this machine as a controller"
@@ -780,7 +785,7 @@ EOF
 # cmd_stage: inside the image's root while mkosi builds it: root, the
 # packages in, no service manager running, the checkout at $TREE. What
 # --install does up to the service, enabled for the first boot and not
-# started; the version is the build's (BB_STAGE_VERSION and BB_STAGE_REV from
+# started; the version is the build's (AERIE_STAGE_VERSION and AERIE_STAGE_REV from
 # image/build.sh), since the checkout's git is another user's in the chroot.
 cmd_stage() {
     local ver rev dir py
@@ -793,7 +798,7 @@ cmd_stage() {
     extras
     make_account
     folders
-    if [ -n "${BB_STAGE_VERSION:-}" ]; then ver="$BB_STAGE_VERSION"; rev="${BB_STAGE_REV:-unstamped}"
+    if [ -n "${AERIE_STAGE_VERSION:-}" ]; then ver="$AERIE_STAGE_VERSION"; rev="${AERIE_STAGE_REV:-unstamped}"
     else read -r ver rev <<<"$(tree_stamp "$TREE")"; fi
     dir="$RELEASES/$(release_name "$ver")"
     say "release ${ver}, staged"
@@ -804,7 +809,7 @@ cmd_stage() {
     bb_wrapper
     sudoers
     say "service: ${SERVICE}, enabled for the first boot"
-    BB_SVC_NO_START=1 service
+    AERIE_SVC_NO_START=1 service
 }
 
 # cmd_firstboot: the first boot of an appliance disk
@@ -837,12 +842,12 @@ cmd_firstboot() {
     # Tried again here, inside the unit: a network that comes up a minute
     # after the controller (an address still being asked for) is the usual
     # reason, and a machine nobody restarts would wait for ever otherwise.
-    local try=1 tries="${BB_FIRSTBOOT_TRIES:-12}"
+    local try=1 tries="${AERIE_FIRSTBOOT_TRIES:-12}"
     until own_node; do
         [ "$try" -lt "$tries" ] || die "this machine did not become its controller's node in ${tries} tries (above): the unit runs again at the next boot"
         try=$((try + 1))
-        warn "trying again in ${BB_FIRSTBOOT_WAIT:-30} seconds (${try} of ${tries})"
-        sleep "${BB_FIRSTBOOT_WAIT:-30}"
+        warn "trying again in ${AERIE_FIRSTBOOT_WAIT:-30} seconds (${try} of ${tries})"
+        sleep "${AERIE_FIRSTBOOT_WAIT:-30}"
     done
     # Said on the console as the failure is, so whatever watches a first
     # boot (the image's boot test) stops on it rather than waiting it out.
@@ -860,9 +865,9 @@ cmd_firstboot() {
 # Nothing to do, and nothing said, where the address is the one it has.
 cmd_own_follow() {
     load_core
-    [ "$(id -u)" -eq 0 ] || [ -n "${BB_INSTALL_ROOT:-}" ] || die "--own-follow runs as root, from its unit"
+    [ "$(id -u)" -eq 0 ] || [ -n "${AERIE_INSTALL_ROOT:-}" ] || die "--own-follow runs as root, from its unit"
     [ -f "$OWN_MARK" ] || return 0
-    local ip said agent="${BB_AGENT_BIN:-/usr/local/sbin/aerieos-agent}" prov="$OPT/nodes/provision-linux.sh"
+    local ip said agent="${AERIE_AGENT_BIN:-/usr/local/sbin/aerieos-agent}" prov="$OPT/nodes/provision-linux.sh"
     local -a dev=()
     [ "$DEV" = 1 ] && dev=(--dev)
     [ -x "$agent" ] || return 0
@@ -1027,7 +1032,7 @@ gate() {
     local t="$1" ver="$2" state
     state="$(state_dir)"
     [ -n "$state" ] || die "the controller's state folder could not be told: nothing changed"
-    BB_VERSION="$ver" PATH="$SHIM:$PATH" python3 "$t/scripts/dashboard/stateversion.py" check "$state"
+    AERIE_VERSION="$ver" PATH="$SHIM:$PATH" python3 "$t/scripts/dashboard/stateversion.py" check "$state"
 }
 
 cmd_update() {
@@ -1043,15 +1048,15 @@ cmd_update() {
     fi
     # The new release's own installer lays the new release out, the way the
     # new image's own entrypoint is what starts it.
-    if [ "${BB_UPDATE_HANDOFF:-}" != 1 ] && [ "$(cd "$t/nodes" && pwd)" != "$HERE" ]; then
+    if [ "${AERIE_UPDATE_HANDOFF:-}" != 1 ] && [ "$(cd "$t/nodes" && pwd)" != "$HERE" ]; then
         [ -f "$t/nodes/install-controller.sh" ] || die "$t is not an AerieOS tree that installs bare metal"
         if [ "$DEV" = 1 ]; then
-            BB_UPDATE_HANDOFF=1 exec bash "$t/nodes/install-controller.sh" --update --from "$t" --dev
+            AERIE_UPDATE_HANDOFF=1 exec bash "$t/nodes/install-controller.sh" --update --from "$t" --dev
         fi
-        BB_UPDATE_HANDOFF=1 exec bash "$t/nodes/install-controller.sh" --update --from "$t"
+        AERIE_UPDATE_HANDOFF=1 exec bash "$t/nodes/install-controller.sh" --update --from "$t"
     fi
     read -r ver rev <<<"$(tree_stamp "$t")"
-    cur="$(sed -n 's/^BB_VERSION=//p' "$OPT/build.env" 2>/dev/null || true)"
+    cur="$(sed -n 's/^[A-Z]*_VERSION=//p' "$OPT/build.env" 2>/dev/null | head -1 || true)"
     say "update: ${cur:-?} to ${ver}"
     # Never back to an older release (no roll
     # back): a signed older one still carries the holes later ones closed.
@@ -1061,7 +1066,7 @@ cmd_update() {
     elif [ -n "$cur" ] && [[ "$(ver_key "$ver")" < "$(ver_key "$cur")" ]]; then
         die "${ver} is older than ${cur}, which runs here: an update never moves back to an older release"
     fi
-    if [ "$ver" = "$cur" ] && [ "$(sed -n 's/^BB_IMAGE_REV=//p' "$OPT/build.env")" = "$rev" ]; then
+    if [ "$ver" = "$cur" ] && [ "$(sed -n 's/^[A-Z]*_IMAGE_REV=//p' "$OPT/build.env" | head -1)" = "$rev" ]; then
         printf '   already on it\n'; return 0
     fi
     # The state version gate, before anything moves: a release that would
@@ -1132,8 +1137,8 @@ back_to_previous() {
     [ -L "$RELEASES/.previous" ] || die "there is no release before this one to go back to"
     prev="$(readlink "$RELEASES/.previous")"
     [ -d "$prev" ] || die "the release before ($prev) is gone"
-    newver="$(sed -n 's/^BB_VERSION=//p' "$OPT/build.env" 2>/dev/null || true)"
-    oldver="$(sed -n 's/^BB_VERSION=//p' "$prev/build.env" 2>/dev/null || true)"
+    newver="$(sed -n 's/^[A-Z]*_VERSION=//p' "$OPT/build.env" 2>/dev/null | head -1 || true)"
+    oldver="$(sed -n 's/^[A-Z]*_VERSION=//p' "$prev/build.env" 2>/dev/null | head -1 || true)"
     state="$(state_dir)"
     [ -n "$state" ] || die "the controller's state folder could not be told: nothing changed"
     say "back: ${newver:-?} to ${oldver:-?}"
@@ -1165,7 +1170,7 @@ cmd_remove() {
     local what
     load_core
     [ "$(id -u)" -eq 0 ] || die "run this as root: sudo bash $0 --remove"
-    what="the ${SERVICE} service, ${OPT} and ${RELEASES}, ${BB_BIN}, the sudo rule and the wall"
+    what="the ${SERVICE} service, ${OPT} and ${RELEASES}, ${AERIE_BIN}, the sudo rule and the wall"
     { [ -f /etc/aerieos/node.json ] || [ -f /etc/builderbot/node.json ]; } && [ -f "$ETC/own-node" ] && what="${what}, and this machine's node (provision-linux.sh --remove)"
     if [ "$PURGE" = 1 ]; then
         # What --purge removes is the installer's own folders; a state the env
@@ -1192,7 +1197,7 @@ cmd_remove() {
         runit)   rm -f "/var/service/${SERVICE}"; rm -rf "/etc/sv/${SERVICE}" ;;
     esac
     wall_remove
-    rm -f "$BB_BIN" "$SUDOERS"
+    rm -f "$AERIE_BIN" "$SUDOERS"
     rm -rf "$RELEASES" "$SHIM"
     rm -f "$OPT"
     if [ "$PURGE" = 1 ]; then
@@ -1250,7 +1255,7 @@ own_node() {
         return 0
     fi
     name="$(hostname -s 2>/dev/null || hostname)"
-    minted="$("$BB_BIN" nodes enroll-token "$name" --user "$JOBS_USER" --own --pins)" \
+    minted="$("$AERIE_BIN" nodes enroll-token "$name" --user "$JOBS_USER" --own --pins)" \
         || { warn "the controller would not mint this machine a token (above)"; return 1; }
     # The token on the first line, then the provisioner's words a line each.
     tok="${minted%%$'\n'*}"
@@ -1284,7 +1289,7 @@ wall_cover() {
     local p out=() kept=()
     for p in "$VAR" "$ETC" /run/builderbot /run/builderbot-key "$(dirname "$(env_get SSH_AUTH_SOCK)")" \
              "$(env_get DASHBOARD_STATE)" "$(env_get BUILDER_HOME)" "$(env_get SDK_ROOT)" \
-             "$(env_get WORKSPACE)" "$(env_get BB_SECRETS_DIR)"; do
+             "$(env_get WORKSPACE)" "$(env_get AERIE_SECRETS_DIR)"; do
         case "$p" in /?*) out+=("${p%/}") ;; esac
     done
     while read -r p; do
@@ -1396,7 +1401,7 @@ main() {
     case "$ACCOUNT" in [a-z_][a-z0-9_-]*) ;; *) die "--account takes an account name" ;; esac
     # An install that is here already keeps its own answers.
     if [ -f "$ENV_FILE" ]; then
-        ACCOUNT="$(env_get BB_ACCOUNT)"; ACCOUNT="${ACCOUNT:-aerieos}"
+        ACCOUNT="$(env_get AERIE_ACCOUNT)"; ACCOUNT="${ACCOUNT:-aerieos}"
         PORT="$(env_get DASHBOARD_PORT)"; PORT="${PORT:-7680}"
     fi
     case "$ACTION" in
@@ -1412,5 +1417,5 @@ main() {
 }
 
 # Sourced by the unit tests for its functions: nothing runs.
-[ "${BB_CONTROLLER_LIB:-0}" = 1 ] && return 0
+[ "${AERIE_CONTROLLER_LIB:-0}" = 1 ] && return 0
 main "$@"

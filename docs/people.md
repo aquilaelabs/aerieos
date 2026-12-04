@@ -31,7 +31,7 @@ from the Network page and Enroll node.
 Afterwards, `aerie users passwd <name>` changes a password and `aerie users add`
 makes the others. `aerie users token <project> [<account>]` mints the scoped
 session token a session is given, for proving a node by hand, where
-`aerie` reaches the controller with `BB_TOKEN` and nothing else; with an
+`aerie` reaches the controller with `AERIE_TOKEN` and nothing else; with an
 account named it is the token a node-bound terminal carries, which is also
 what reports that account's sign-ins to each agent on the node.
 

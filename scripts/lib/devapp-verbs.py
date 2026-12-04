@@ -5,13 +5,13 @@ Run its container). Everything here goes through the controller's API like
 to the node; nothing runs docker anywhere.
 
 The first argument is the verb: status, rebuild, new, test (the test
-command's arguments after it), edit (env and remove, which BB_DEV_VERB
-names), ls, or ctl (log, start, stop and restart, which BB_DEV_VERB names).
-BB_PROJECT is the project (and the auth header bbapi's own), BB_DEV_INSTANCE
-and BB_DEV_CONTAINER which of its containers, BB_DEV_WHY the reason a person
-reads, BB_DEV_FILE and BB_DEV_SET the env file and whether it is being set,
-BB_DEV_REF the branch a new container builds from, BB_DEV_COMPOSE which of the
-project's compose files it is made from, BB_DEV_NAME the container
+command's arguments after it), edit (env and remove, which AERIE_DEV_VERB
+names), ls, or ctl (log, start, stop and restart, which AERIE_DEV_VERB names).
+AERIE_PROJECT is the project (and the auth header bbapi's own), AERIE_DEV_INSTANCE
+and AERIE_DEV_CONTAINER which of its containers, AERIE_DEV_WHY the reason a person
+reads, AERIE_DEV_FILE and AERIE_DEV_SET the env file and whether it is being set,
+AERIE_DEV_REF the branch a new container builds from, AERIE_DEV_COMPOSE which of the
+project's compose files it is made from, AERIE_DEV_NAME the container
 a ctl verb acts on.
 """
 import re
@@ -28,15 +28,15 @@ from say import SAY, need
 
 def _auth():
     """The header to ask with: none from aerie, whose own bbapi sends
-    (BB_AUTH_HEADER, from api_py), or the one in BB_DEV_AUTH, the name the
+    (AERIE_AUTH_HEADER, from api_py), or the one in AERIE_DEV_AUTH, the name the
     browser suite (test/devapp.mjs) hands this program its header in."""
-    return os.environ.get("BB_DEV_AUTH", "")
+    return os.environ.get("AERIE_DEV_AUTH", "")
 
 
 def _project():
-    """The project: BB_PROJECT, from aerie, unless BB_DEV_PROJECT names
+    """The project: AERIE_PROJECT, from aerie, unless AERIE_DEV_PROJECT names
     one, as the browser suite does."""
-    return os.environ.get("BB_DEV_PROJECT") or os.environ.get("BB_PROJECT", "")
+    return os.environ.get("AERIE_DEV_PROJECT") or os.environ.get("AERIE_PROJECT", "")
 
 
 def built_from(st):
@@ -51,24 +51,24 @@ def built_from(st):
 
 def status():
     d = bbapi.call("/api/devapp", {"project": _project(),
-                                   "instance": os.environ.get("BB_DEV_INSTANCE", ""),
-                                   "container": os.environ.get("BB_DEV_CONTAINER", ""),
+                                   "instance": os.environ.get("AERIE_DEV_INSTANCE", ""),
+                                   "container": os.environ.get("AERIE_DEV_CONTAINER", ""),
                                    "action": "state"},
                    auth=_auth())
     # Asked bare where the space has several instances and none is its
     # main: each one's state, as aerie devapp list lists them, where the bare
     # verb refused and was asked again with --instance every time.
     m = re.search(r"--instance names one of (.+)$", str(d.get("error") or ""))
-    if m and not os.environ.get("BB_DEV_INSTANCE") and not os.environ.get("BB_DEV_CONTAINER"):
+    if m and not os.environ.get("AERIE_DEV_INSTANCE") and not os.environ.get("AERIE_DEV_CONTAINER"):
         for i, name in enumerate(x.strip() for x in m.group(1).split(",")):
             if i:
                 print()
-            os.environ["BB_DEV_INSTANCE"] = name
+            os.environ["AERIE_DEV_INSTANCE"] = name
             try:
                 status()
             except SystemExit:
                 pass
-        os.environ["BB_DEV_INSTANCE"] = ""
+        os.environ["AERIE_DEV_INSTANCE"] = ""
         raise SystemExit(0)
     need(d)
     st = d.get("state") if isinstance(d.get("state"), dict) else d
@@ -151,11 +151,11 @@ def _answers_at(name):
 
 def _client(instance=None):
     """post and look for one of this project's containers: the one
-    BB_DEV_INSTANCE or BB_DEV_CONTAINER names, or `instance` when given (a
+    AERIE_DEV_INSTANCE or AERIE_DEV_CONTAINER names, or `instance` when given (a
     container `new` just made)."""
     proj, auth = _project(), _auth()
-    which = ({"instance": os.environ.get("BB_DEV_INSTANCE", ""),
-              "container": os.environ.get("BB_DEV_CONTAINER", "")}
+    which = ({"instance": os.environ.get("AERIE_DEV_INSTANCE", ""),
+              "container": os.environ.get("AERIE_DEV_CONTAINER", "")}
              if instance is None else {"instance": instance, "container": ""})
 
     def post(b, timeout=30):
@@ -192,7 +192,7 @@ def rebuild():
     # As patient as the look: the controller checks the instance on its node
     # before it answers, and on a slow round trip there the default thirty
     # seconds ran out while the build went ahead.
-    r = post({"action": "rebuild", "why": os.environ.get("BB_DEV_WHY", "")}, timeout=180)
+    r = post({"action": "rebuild", "why": os.environ.get("AERIE_DEV_WHY", "")}, timeout=180)
     if r.get("error") and "timed out" in str(r["error"]).lower():
         # Not a refusal: the request reached the controller, which may have
         # started the build before this stopped waiting for its answer. The
@@ -233,7 +233,7 @@ def _after_hang_up(look, post, was):
         if st and ((st.get("job") or {}).get("running") or (st.get("built_rev") or "") != was):
             return {}
     print(f"{SAY} no build started: asking again", file=sys.stderr)
-    return post({"action": "rebuild", "why": os.environ.get("BB_DEV_WHY", "")}, timeout=180)
+    return post({"action": "rebuild", "why": os.environ.get("AERIE_DEV_WHY", "")}, timeout=180)
 
 
 def _watch(look, was, auth, job_id=""):
@@ -322,10 +322,10 @@ def _watch(look, was, auth, job_id=""):
 def new():
     """This project sent to Docker, the way the Artifacts view's Send does: a
     container made from its own compose file on its own node, then built and
-    started, with this waiting for the verdict. BB_DEV_INSTANCE names it;
+    started, with this waiting for the verdict. AERIE_DEV_INSTANCE names it;
     unnamed, the controller gives it the project's own name while it has
-    none and one beside it after. BB_DEV_REF pins the branch it builds from,
-    BB_DEV_HOST a hosting node to ship it to, and BB_DEV_FILE is its env. On `ask` one request carries all of it and
+    none and one beside it after. AERIE_DEV_REF pins the branch it builds from,
+    AERIE_DEV_HOST a hosting node to ship it to, and AERIE_DEV_FILE is its env. On `ask` one request carries all of it and
     Allow makes and builds it; on `auto` it is made, then built as `aerie
     devapp rebuild` builds."""
     auth = _auth()
@@ -333,15 +333,15 @@ def new():
     # The compose file is read from the controller's copy: what was written
     # here a moment ago goes up first.
     syncwait.up(_project(), "the controller reads the compose file from its copy")
-    body = {"action": "new", "why": os.environ.get("BB_DEV_WHY", ""),
-            "ref": os.environ.get("BB_DEV_REF", ""),
-            "compose": os.environ.get("BB_DEV_COMPOSE", ""),
-            "override": os.environ.get("BB_DEV_OVERRIDE", "")}
+    body = {"action": "new", "why": os.environ.get("AERIE_DEV_WHY", ""),
+            "ref": os.environ.get("AERIE_DEV_REF", ""),
+            "compose": os.environ.get("AERIE_DEV_COMPOSE", ""),
+            "override": os.environ.get("AERIE_DEV_OVERRIDE", "")}
     # A hosting node the project names (Hosts its containers on): built on
     # its own node and shipped there.
-    if os.environ.get("BB_DEV_HOST"):
-        body["node"], body["ship"] = os.environ["BB_DEV_HOST"], True
-    path = os.environ.get("BB_DEV_FILE", "")
+    if os.environ.get("AERIE_DEV_HOST"):
+        body["node"], body["ship"] = os.environ["AERIE_DEV_HOST"], True
+    path = os.environ.get("AERIE_DEV_FILE", "")
     if path:
         body["text"] = open(path, encoding="utf-8").read()
     r = post(body)
@@ -360,7 +360,7 @@ def new():
     print(f"{SAY} created {name}", file=sys.stderr)
     # The rebuild verb as it is, aimed at the container just made: the same
     # request, the same patience with a slow controller and the same watch.
-    os.environ["BB_DEV_INSTANCE"], os.environ["BB_DEV_CONTAINER"] = inst, ""
+    os.environ["AERIE_DEV_INSTANCE"], os.environ["AERIE_DEV_CONTAINER"] = inst, ""
     rebuild()
 
 
@@ -375,8 +375,8 @@ def test():
     # going to a job nobody was reading, holding the node's one slot, while the
     # caller was told nothing had been timed (four sightings on 21 Sep).
     START_WAIT = 120
-    r = bbapi.call("/api/devapp", {"project": proj, "instance": os.environ.get("BB_DEV_INSTANCE", ""),
-                                   "container": os.environ.get("BB_DEV_CONTAINER", ""),
+    r = bbapi.call("/api/devapp", {"project": proj, "instance": os.environ.get("AERIE_DEV_INSTANCE", ""),
+                                   "container": os.environ.get("AERIE_DEV_CONTAINER", ""),
                                    "action": "test", "args": sys.argv[2:]}, auth=auth, timeout=START_WAIT)
     if r.get("error"):
         # The one refusal that does not mean nothing happened.
@@ -437,7 +437,7 @@ def _warn_of_routes(proj, auth):
     goes on pointing at a port nothing answers (report #130). Said first, since
     the row that knows it is gone afterwards. A listing that does not answer
     costs the warning, never the remove."""
-    name = os.environ.get("BB_DEV_CONTAINER") or os.environ.get("BB_DEV_INSTANCE") or ""
+    name = os.environ.get("AERIE_DEV_CONTAINER") or os.environ.get("AERIE_DEV_INSTANCE") or ""
     try:
         d = bbapi.call("/api/docker?project=" + urllib.parse.quote(proj), auth=auth, timeout=30)
     except (OSError, SystemExit, ValueError):
@@ -455,10 +455,10 @@ def _warn_of_routes(proj, auth):
 
 def edit():
     proj, auth = _project(), _auth()
-    verb, setting = os.environ["BB_DEV_VERB"], os.environ.get("BB_DEV_SET") == "1"
-    post = lambda b: bbapi.call("/api/devapp", b | {"project": proj, "instance": os.environ.get("BB_DEV_INSTANCE", ""),  # noqa: E731
-                                                    "container": os.environ.get("BB_DEV_CONTAINER", "")}, auth=auth)
-    path = os.environ.get("BB_DEV_FILE", "")
+    verb, setting = os.environ["AERIE_DEV_VERB"], os.environ.get("AERIE_DEV_SET") == "1"
+    post = lambda b: bbapi.call("/api/devapp", b | {"project": proj, "instance": os.environ.get("AERIE_DEV_INSTANCE", ""),  # noqa: E731
+                                                    "container": os.environ.get("AERIE_DEV_CONTAINER", "")}, auth=auth)
+    path = os.environ.get("AERIE_DEV_FILE", "")
     text = open(path, encoding="utf-8").read() if path else None
     if verb == "env" and not setting:
         d = post({"action": "env-get"})
@@ -473,7 +473,7 @@ def edit():
         raise SystemExit(0)
     if verb == "remove":
         _warn_of_routes(proj, auth)
-    body = {"action": "remove" if verb == "remove" else "env-set", "why": os.environ.get("BB_DEV_WHY", "")}
+    body = {"action": "remove" if verb == "remove" else "env-set", "why": os.environ.get("AERIE_DEV_WHY", "")}
     if text is not None:
         body["text"] = text
     r = post(body)
@@ -560,10 +560,10 @@ def ls():
 
 
 def ctl():
-    auth, verb, name = _auth(), os.environ["BB_DEV_VERB"], os.environ["BB_DEV_NAME"]
+    auth, verb, name = _auth(), os.environ["AERIE_DEV_VERB"], os.environ["AERIE_DEV_NAME"]
     r = bbapi.call("/api/dockerctl", {"action": "logs" if verb == "log" else verb, "container": name,
                                       "project": _project(),
-                                      "why": os.environ.get("BB_DEV_WHY", "")}, auth=auth)
+                                      "why": os.environ.get("AERIE_DEV_WHY", "")}, auth=auth)
     need(r)
     if verb == "log":
         sys.stdout.write(r.get("text") or "")
@@ -593,8 +593,8 @@ def probe():
         else:
             sys.exit(f"{SAY} ERROR: aerie devapp probe takes --port N and --path /x, not {a}")
     d = bbapi.call("/api/devapp", {"project": _project(),
-                                   "instance": os.environ.get("BB_DEV_INSTANCE", ""),
-                                   "container": os.environ.get("BB_DEV_CONTAINER", ""),
+                                   "instance": os.environ.get("AERIE_DEV_INSTANCE", ""),
+                                   "container": os.environ.get("AERIE_DEV_CONTAINER", ""),
                                    "action": "probe", "port": port, "path": path},
                    auth=_auth())
     need(d)
@@ -612,11 +612,11 @@ def probe():
 
 
 def override():
-    """The compose file laid over the instance's own (BB_DEV_OVERRIDE, a
+    """The compose file laid over the instance's own (AERIE_DEV_OVERRIDE, a
     path in the tree, or empty for none); the next rebuild takes it."""
     post, _ = _client()
     syncwait.up(_project(), "the controller reads the compose files from its copy")
-    r = post({"action": "override", "file": os.environ.get("BB_DEV_OVERRIDE", "")})
+    r = post({"action": "override", "file": os.environ.get("AERIE_DEV_OVERRIDE", "")})
     need(r)
     print(f"{SAY} {'its override is ' + r['override'] if r.get('override') else 'no override'}; "
           "aerie devapp rebuild applies it", file=sys.stderr)

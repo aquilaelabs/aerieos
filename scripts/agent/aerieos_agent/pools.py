@@ -19,6 +19,7 @@ import time
 
 from .base import log, read_json, run_out, write_json
 from .disks import disks_now, moved
+from . import names
 from .names import ETC
 
 POOL_RE = re.compile(r"[a-z][a-z0-9_-]{0,30}")
@@ -153,24 +154,25 @@ def importable_now():
 
 
 def _imported():
-    rows = read_json(os.environ.get("BB_POOLS_IMPORTED", IMPORTED), [], kind=list)
+    rows = read_json(os.environ.get("AERIE_POOLS_IMPORTED", IMPORTED), [], kind=list)
     return [x for x in rows if isinstance(x, dict) and POOL_RE.fullmatch(str(x.get("name") or ""))]
 
 
 def _imported_set(rows):
-    write_json(os.environ.get("BB_POOLS_IMPORTED", IMPORTED), rows, makedirs=True)
+    write_json(os.environ.get("AERIE_POOLS_IMPORTED", IMPORTED), rows, makedirs=True)
 
 
 def controller_account():
     """The controller's account on this machine, as its environment file
-    names it (BB_ACCOUNT, aerieos when unsaid): (uid, gid), or None where
+    names it (AERIE_ACCOUNT, aerieos when unsaid): (uid, gid), or None where
     there is no such account (a machine that is not the controller's)."""
     import pwd
     name = "aerieos"
     try:
-        with open(os.environ.get("BB_CONTROLLER_ENV", "/etc/aerieos-controller/controller.env"), encoding="utf-8") as f:
+        with open(os.environ.get("AERIE_CONTROLLER_ENV", "/etc/aerieos-controller/controller.env"), encoding="utf-8") as f:
             for line in f:
-                if line.startswith("BB_ACCOUNT="):
+                # Under today's prefix, or the one a file written before has.
+                if line.split("=", 1)[0] in names.keys("ACCOUNT"):
                     name = line.split("=", 1)[1].strip().strip('"') or name
     except OSError:
         return None
@@ -282,7 +284,7 @@ def safe_mode():
     """Safe mode on AerieOS: aeriesafe=1 on the kernel's
     command line; every encrypted pool stays locked in it."""
     try:
-        with open(os.environ.get("BB_CMDLINE") or "/proc/cmdline", encoding="utf-8", errors="replace") as f:
+        with open(os.environ.get("AERIE_CMDLINE") or "/proc/cmdline", encoding="utf-8", errors="replace") as f:
             return "aeriesafe=1" in f.read().split()
     except OSError:
         return False

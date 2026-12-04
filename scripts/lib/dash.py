@@ -61,7 +61,7 @@ def statefile(here):
 # say whose. Read from the users file the way `aerie settings` reads the commit
 # identity: no configure, two fields.
 def account_name(state_dir):
-    uid = os.environ.get("BB_ACCOUNT_UID", "")
+    uid = os.environ.get("AERIE_ACCOUNT_UID", "")
     try:
         with open(os.path.join(state_dir, "users.json")) as f:
             store = json.load(f).get("users") or {}

@@ -118,7 +118,7 @@ def _session_secret():
     removed. Taking the key on signs everybody out once.
     """
     p = STATE / "dashboard-secret"
-    keyf = Path(os.environ.get("BB_SIGNING_SECRET_FILE") or "/run/builderbot-key")
+    keyf = Path(os.environ.get("AERIE_SIGNING_SECRET_FILE") or "/run/builderbot-key")
     try:
         key = keyf.read_bytes().strip()
     except OSError:
@@ -397,7 +397,7 @@ SETUP_2FA_FIELDS = """  <p class="note">A role of yours, <b><!--NAME--></b>, req
 
 # What this install calls itself where it shows its name: the container is
 # Aerie Workshop, the AI workshop alone, and a machine of its own is AerieOS.
-PRODUCT = "AerieOS" if os.environ.get("BB_INSTALL", "") == "bare-metal" else "Aerie Workshop"
+PRODUCT = "AerieOS" if os.environ.get("AERIE_INSTALL", "") == "bare-metal" else "Aerie Workshop"
 
 LOGIN_HTML = """<!doctype html>
 <html><head><meta charset="utf-8">
@@ -754,7 +754,7 @@ def compat_holds(reap=False):
 
 # How often the sweep below runs. Settable only so the suite need not wait
 # half a minute to see a session end.
-COMPAT_SWEEP_S = float(os.environ.get("BB_COMPAT_SWEEP") or 30)
+COMPAT_SWEEP_S = float(os.environ.get("AERIE_COMPAT_SWEEP") or 30)
 
 
 def compat_reap_once():
@@ -4129,10 +4129,10 @@ def _reset_after(principal):
 
 
 # A controller installed bare metal, by the marker its installer
-# writes into the env file it starts from (BB_INSTALL=bare-metal,
+# writes into the env file it starts from (AERIE_INSTALL=bare-metal,
 # nodes/install-controller.sh), never by guessing from the machine: the
 # container install has no such line and is what it always was.
-BARE_METAL = os.environ.get("BB_INSTALL", "") == "bare-metal"
+BARE_METAL = os.environ.get("AERIE_INSTALL", "") == "bare-metal"
 
 
 def setup_node():
@@ -4242,7 +4242,7 @@ def session_seen_note(project, uid, node, who=None, begin=False):
 def image_stamp():
     """Which build of the image this container is running.
 
-    Baked in at the end of the Dockerfile by CI (see BB_IMAGE_REV there).
+    Baked in at the end of the Dockerfile by CI (see AERIE_IMAGE_REV there).
     Empty when the image was built any other way, which the page reports as
     `unstamped` rather than guessing; the whole point of this is that the
     answer to "is that fix in here?" stops being an inference from uptime.
@@ -4250,12 +4250,12 @@ def image_stamp():
     Trimmed rather than validated: these come from the image's own build, not
     from anything a request can set, and they are only ever displayed.
     """
-    return {"rev": os.environ.get("BB_IMAGE_REV", "").strip()[:40],
-            "built": os.environ.get("BB_IMAGE_BUILT", "").strip()[:32],
+    return {"rev": os.environ.get("AERIE_IMAGE_REV", "").strip()[:40],
+            "built": os.environ.get("AERIE_IMAGE_BUILT", "").strip()[:32],
             # The ordered name for the same build. Derived from the VERSION
             # file at build time, so an image built outside CI has none and
             # the page falls back to the commit, as it always did.
-            "version": os.environ.get("BB_VERSION", "").strip()[:64]}
+            "version": os.environ.get("AERIE_VERSION", "").strip()[:64]}
 
 
 def claude_auth(home=""):
@@ -4423,7 +4423,7 @@ import workspace                                                 # noqa: E402
 
 # Each account's git worktree of a project: <this>/<project>/<uid> (common.sh
 # session_dir). The Git view and the Artifacts tab both read them.
-WORKTREES = Path(os.environ.get("BB_WORKTREES") or str(WORKSPACE / ".worktrees"))
+WORKTREES = Path(os.environ.get("AERIE_WORKTREES") or str(WORKSPACE / ".worktrees"))
 import hardening                                                 # noqa: E402
 import signing                                                   # noqa: E402
 import sealtext                                                 # noqa: E402
@@ -4897,7 +4897,7 @@ def _deploy_on(name, when, refs, uid, asker, by_session):
 import kubeview                                                  # noqa: E402
 import kubeexec                                                  # noqa: E402
 # A space's Discord server: its bot's token sealed here, the server
-# built out from the space's layout file. BB_DISCORD_API is the suites' stand-in.
+# built out from the space's layout file. AERIE_DISCORD_API is the suites' stand-in.
 import discord                                                   # noqa: E402
 
 
@@ -8135,7 +8135,7 @@ class Handler(BaseHTTPRequestHandler):
     def _novnc(self, rest):
         """noVNC's files (the page and the RFB client it imports), as the
         image fetched them; nothing outside its directory."""
-        root = Path(os.environ.get("BB_NOVNC_DIR", "/opt/aerieos/novnc")).resolve()
+        root = Path(os.environ.get("AERIE_NOVNC_DIR", "/opt/aerieos/novnc")).resolve()
         target = (root / urllib.parse.unquote(rest)).resolve()
         if root not in target.parents or not target.is_file():
             return self._json({"error": "not part of noVNC" if root.is_dir() else
@@ -12869,7 +12869,7 @@ class Handler(BaseHTTPRequestHandler):
         """A machine's own log, for a session that has been granted it.
 
         Which node is ASKING is not taken from the request and never from the
-        session's environment: a node session's BB_NODE is a variable it can
+        session's environment: a node session's AERIE_NODE is a variable it can
         set. It is the node of the session's own project, which the token
         proves, by the same derivation the phone's ask uses, for the same
         reason.
@@ -15461,7 +15461,7 @@ class Server(tls.WrapOnItsThread, ThreadingHTTPServer):
 # there, every few seconds and on the way out. A profile hook, not a trace
 # hook: call and return events only, which is what function coverage needs
 # and a tenth of the cost of line events. Nothing here runs otherwise.
-_COV_OUT = os.environ.get("BB_COVERAGE_OUT", "")
+_COV_OUT = os.environ.get("AERIE_COVERAGE_OUT", "")
 _cov_counts = {}
 _cov_lock = threading.Lock()
 _COV_HERE = str(HERE)
@@ -15480,7 +15480,7 @@ def _cov_profile(frame, event, arg):
 
 def _cov_write():
     with _cov_lock:
-        body = json.dumps({"suite": os.environ.get("BB_COVERAGE_SUITE") or "server",
+        body = json.dumps({"suite": os.environ.get("AERIE_COVERAGE_SUITE") or "server",
                            "counts": dict(_cov_counts)})
     tmp = _COV_OUT + ".tmp"
     with contextlib.suppress(OSError):
@@ -15569,7 +15569,7 @@ def wire():
     # remember, because the failure looks like the dashboard refusing to obey the
     # operator and quoting its own name as the workaround.
     os.environ.pop("CLAUDECODE", None)
-    os.environ.pop("BB_AGENT", None)     # ...and any coding agent's mark
+    product.unset(os.environ, "AGENT")      # ...and any coding agent's mark, under every name it has had
     toolchains.configure(run=run, write_json=write_json, state=STATE,
                          project_nodes=lambda: {p: (pr.get("node") or "") for p, pr in prefs.all_projects().items()},
                          workspace=WORKSPACE)
@@ -15983,7 +15983,7 @@ def wire():
     unlocks.configure(state=STATE, key_under_install=accountkeys.key_under_install, open_entry=accountkeys.open_entry_with,
                       entry_of=accountkeys._entry, own_of=accountkeys.own_of, set_for=accountkeys.set_unlock_for,
                       live=logins.live, stamp_of=users.stamp_of, ts=tokenkeys.ts, wipe=hardening.wipe,
-                      run_dir=os.environ.get("BB_HANDOUT_DIR") or "")
+                      run_dir=os.environ.get("AERIE_HANDOUT_DIR") or "")
     unlocks.clear_all_handouts()
     # Who is signed in now: the rows the cookies name, and a device
     # signed in as the account counts the same way.
@@ -16037,7 +16037,7 @@ def wire():
     discord.configure(state=STATE, write_json_fn=write_json, seal_fn=signing.seal, unseal_fn=signing.unseal,
                       sealing_fn=lambda: signing.MASTER is not None,
                       audit_fn=lambda who, verb, target, detail: db.audit(who, verb, target, detail),
-                      api=os.environ.get("BB_DISCORD_API") or None)
+                      api=os.environ.get("AERIE_DISCORD_API") or None)
     connections.kind("discord", "Discord server", "space",
                      lambda: [{"ref": k, "name": f"{registry.label(k) or k}: {g}", "sealed": True,
                                "uses": "builds out and changes the space's Discord server", "go": ["project", k]}
@@ -16458,7 +16458,7 @@ def wire():
             print(f"dashboard: the stick's prepared configuration was not applied: {e}", flush=True)
         # The catalog's mirror the stick carries, handed over by
         # the boot: imported once per mirror, as Import under Controller settings.
-        _cm = os.path.join(os.environ.get("BB_OS_RUN", "/run/aerieos-os"), "firstboot", "catalog-mirror.tar.gz")
+        _cm = os.path.join(os.environ.get("AERIE_OS_RUN", "/run/aerieos-os"), "firstboot", "catalog-mirror.tar.gz")
         if os.path.isfile(_cm):
             try:
                 _r = catalogmirror.take_file(_cm, time.time())
@@ -16474,7 +16474,7 @@ def wire():
          checkpoint=db.checkpoint,
          unseal=signing.unseal,
          install_landed_key=lambda key, state_dir: installkey.landed(key, state_dir))
-    move.configure(state=STATE, workspace=WORKSPACE, secrets_dir=os.environ.get("BB_SECRETS_DIR", ""), write_json_fn=write_json,
+    move.configure(state=STATE, workspace=WORKSPACE, secrets_dir=os.environ.get("AERIE_SECRETS_DIR", ""), write_json_fn=write_json,
                    seal_fn=signing.seal, open_fn=signing.open_with, state_version_fn=stateversion.current,
                    build_version_fn=lambda: image_stamp().get("version") or "",
                    install_key_fn=lambda: signing.MASTER or b"", store_paths_fn=lambda: {k: str(paths.of(k)) for k in paths.KINDS},

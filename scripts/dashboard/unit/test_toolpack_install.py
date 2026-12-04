@@ -51,7 +51,7 @@ class Install(unittest.TestCase):
         with open(os.path.join(pack, "bin", "hexkit"), "w") as f:
             f.write("#!/bin/sh\necho unapproved\n")
         git("commit", "-qam", "later", cwd=pack)
-        for seam in ("BB_TOOLPACKS_FILE_URLS",):
+        for seam in ("AERIE_TOOLPACKS_FILE_URLS",):
             os.environ[seam] = "1"
             self.addCleanup(os.environ.pop, seam, None)
         toolpacks.configure(state=t, write_json=statefile.write_json)
@@ -68,7 +68,7 @@ class Install(unittest.TestCase):
         self.store = os.path.join(t, "store")
         os.makedirs(self.store)
         # As a job runs it on a node: no session around it.
-        self.env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "BB_AGENT")}
+        self.env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "AERIE_AGENT")}
         self.env["SDK_ROOT"] = self.store
 
     def bb(self, *a):
@@ -101,7 +101,7 @@ class Install(unittest.TestCase):
         self.assertIn("no tool called nosuch", r.stderr)
         # Switched off for the project (its settings' Toolchains group): bb
         # refuses its verbs by that name and leaves it off PATH.
-        self.env["BB_TOOLCHAINS_OFF"] = "hexkit"
+        self.env["AERIE_TOOLCHAINS_OFF"] = "hexkit"
         r = self.bb("tool", "hexkit", "dump", "x")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("hexkit is switched off for this space", r.stderr)
@@ -162,7 +162,7 @@ class MadeHere(unittest.TestCase):
             shutil.copy(src, os.path.join(b, arc))
         store = os.path.join(t, "store")
         os.makedirs(store)
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "BB_AGENT")}
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "AERIE_AGENT")}
         env["SDK_ROOT"] = store
 
         def bb(*a):

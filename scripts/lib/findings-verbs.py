@@ -116,7 +116,7 @@ def sample():
                "results": results}]}
     # Relayed, it runs on the controller: a path is the project's own, or
     # a session could write over the controller's state (/config/users.json).
-    if os.environ.get("BB_RELAYED") and not _in_project(args[0]):
+    if os.environ.get("AERIE_RELAYED") and not _in_project(args[0]):
         sys.exit(f"{SAY} ERROR: {args[0]} is not a file in this space; write it inside the space")
     with open(args[0], "w") as f:
         json.dump(doc, f, indent=1)

@@ -176,18 +176,18 @@ class Controller:
             BUILDER_HOME=str(world / "home"), HOME=str(world / "home"),
             TMUX_TMPDIR=str(world / "tmux"), GIT_CONFIG_NOSYSTEM="1",
             GIT_CONFIG_GLOBAL=str(world / "gitconfig"), PATH=f"{stub}:{os.environ.get('PATH', '')}",
-            BB_BIN=str(stub / "bb"), BB_DOCKER_BIN=str(stub / "docker"), BB_ADB_BIN=str(stub / "adb"),
-            BB_WEBEXT_BIN=str(stub / "web-ext"), BB_DOCTOR_FIXTURE=str(world / "doctor.txt"),
-            BB_DEV_DATA_DIR=str(world / "devdata"), BB_ARCHIVE_SPOOL=str(world / "spool"),
-            BB_AGENT_DIR=str(DASH.parent / "agent"), BB_VERSION=version,
-            TC_AUTOCHECK="0", BB_NODE_POLL="3",
-            BB_CLAUDE_LATEST_URL="file:///nonexistent", BB_CLAUDE_CHECK_DELAY="3600",
-            BB_NGINX_CHECK_DELAY="3600",
-            BB_APPS_RELEASES_URL="file:///nonexistent", BB_APPS_BOOT_DELAY="3600",
-            BB_IMAGE_DIGESTS_FILE=str(world / "image-digests.json"), BB_IMAGE_CHECK_DELAY="3600",
-            BB_SIGNING_SECRET_FILE=str(keys / "key"), BB_INSTALL_KEY_DIR=str(keys), BB_INSTALL_KEY_IN="state",
-            BB_INSTALL_KEY_PREVIOUS_FILE=str(keys / "key-previous"),
-            AERIE_ROLE="controller", BB_TOKEN="")
+            AERIE_BIN=str(stub / "bb"), AERIE_DOCKER_BIN=str(stub / "docker"), AERIE_ADB_BIN=str(stub / "adb"),
+            AERIE_WEBEXT_BIN=str(stub / "web-ext"), AERIE_DOCTOR_FIXTURE=str(world / "doctor.txt"),
+            AERIE_DEV_DATA_DIR=str(world / "devdata"), AERIE_ARCHIVE_SPOOL=str(world / "spool"),
+            AERIE_AGENT_DIR=str(DASH.parent / "agent"), AERIE_VERSION=version,
+            TC_AUTOCHECK="0", AERIE_NODE_POLL="3",
+            AERIE_CLAUDE_LATEST_URL="file:///nonexistent", AERIE_CLAUDE_CHECK_DELAY="3600",
+            AERIE_NGINX_CHECK_DELAY="3600",
+            AERIE_APPS_RELEASES_URL="file:///nonexistent", AERIE_APPS_BOOT_DELAY="3600",
+            AERIE_IMAGE_DIGESTS_FILE=str(world / "image-digests.json"), AERIE_IMAGE_CHECK_DELAY="3600",
+            AERIE_SIGNING_SECRET_FILE=str(keys / "key"), AERIE_INSTALL_KEY_DIR=str(keys), AERIE_INSTALL_KEY_IN="state",
+            AERIE_INSTALL_KEY_PREVIOUS_FILE=str(keys / "key-previous"),
+            AERIE_ROLE="controller", AERIE_TOKEN="")
         (world / "workspace").mkdir()
         self.env = env
         self.auth = None

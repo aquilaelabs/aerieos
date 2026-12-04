@@ -156,7 +156,7 @@ class OnANode(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.b, True)
         for sub in ("scripts/lib", "scripts/dashboard", "config"):
             os.makedirs(os.path.join(self.b, sub))
-        for rel in ("scripts/lib/agentids.py", "scripts/dashboard/agent-table.json", "scripts/dashboard/bb-agent-hook",
+        for rel in ("scripts/lib/agentids.py", "scripts/lib/product.py", "scripts/lib/names", "scripts/dashboard/agent-table.json", "scripts/dashboard/bb-agent-hook",
                     "scripts/dashboard/agents.py", "scripts/dashboard/agent-recipes.json"):
             shutil.copy(ROOT / rel, os.path.join(self.b, rel))
         self.agent = next(r["id"] for r in ROWS if r.get("models") and (r.get("model_from") or "list") == "list")

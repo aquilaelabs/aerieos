@@ -1645,7 +1645,7 @@ def _init(dest, name, about, version="", env=None):
 # request then quotes: the two steps keep the JSON API's body cap where it
 # is, and an upload nobody follows up on is swept on the next one. The spool
 # is container-local on purpose: it holds nothing worth keeping.
-SPOOL = Path(os.environ.get("BB_ARCHIVE_SPOOL") or
+SPOOL = Path(os.environ.get("AERIE_ARCHIVE_SPOOL") or
              os.path.join(tempfile.gettempdir(), "builderbot-archives"))
 ARCHIVE_MAX = 512 * 1024 * 1024        # the upload, on the wire
 UNPACKED_MAX = 4 * 1024 * 1024 * 1024  # what it may become on disk

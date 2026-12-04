@@ -7,13 +7,13 @@
 # deleted. Says nothing on a boot that did not fall back, or when this build
 # reads the configuration as it is.
 set -euo pipefail
-SLOT="${BB_OS_SLOT:-/usr/lib/aerieos-os/slot}"
-WORK="${BB_OS_WORK:-/var/lib/aerieos-os}"
-STATE="${BB_OS_STATE:-/var/lib/aerieos-controller/config}"
-OPT="${BB_OS_OPT:-/opt/aerieos}"
-RELEASE="${BB_OS_RELEASE:-/usr/lib/aerieos-os/release}"
+SLOT="${AERIE_OS_SLOT:-/usr/lib/aerieos-os/slot}"
+WORK="${AERIE_OS_WORK:-/var/lib/aerieos-os}"
+STATE="${AERIE_OS_STATE:-/var/lib/aerieos-controller/config}"
+OPT="${AERIE_OS_OPT:-/opt/aerieos}"
+RELEASE="${AERIE_OS_RELEASE:-/usr/lib/aerieos-os/release}"
 
-CMDLINE="${BB_CMDLINE:-/proc/cmdline}"
+CMDLINE="${AERIE_CMDLINE:-/proc/cmdline}"
 MARK="$WORK/kept-set-aside"
 
 # A visit to a kept older version ended: the configuration it set
@@ -36,15 +36,15 @@ fi
 # The mark is read and left for the health check, which says it.
 [ -d "$STATE" ] || exit 0
 ver="$(sed -n "s/^[A-Z]*_OS_VERSION=//p" "$RELEASE" 2>/dev/null | head -1 || true)"
-bbver="$(sed -n "s/^BB_VERSION=//p" "$OPT/build.env" 2>/dev/null | head -1 || true)"
+bbver="$(sed -n "s/^[A-Z]*_VERSION=//p" "$OPT/build.env" 2>/dev/null | head -1 || true)"
 if [ -z "$kept" ] && [ "$(bash "$SLOT" fell-back keep 2>/dev/null)" != yes ]; then
     # Not a fall back: the older slot picked by hand from the boot menu.
     # Its copy goes back only when a newer build wrote the configuration,
     # never over one that is unreadable or too old, or the controller sits
     # refusing the newer state with no word on the screen.
-    BB_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" newer "$STATE" >/dev/null 2>&1 || exit 0
+    AERIE_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" newer "$STATE" >/dev/null 2>&1 || exit 0
 fi
-if BB_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" check "$STATE" >/dev/null 2>&1; then
+if AERIE_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" check "$STATE" >/dev/null 2>&1; then
     echo "restore-before: this slot reads the configuration as it is: nothing put back"
     exit 0
 fi

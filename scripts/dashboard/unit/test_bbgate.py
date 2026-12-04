@@ -122,7 +122,7 @@ class HeldNotes(unittest.TestCase):
         import tempfile
         home = tempfile.mkdtemp()
         env, argv = dict(os.environ), sys.argv
-        os.environ.update(HOME=home, BB_ACCOUNT_UID="u_1")
+        os.environ.update(HOME=home, AERIE_ACCOUNT_UID="u_1")
         os.environ.pop("XDG_CACHE_HOME", None)
         was_in, was_err, was_answers = sys.stdin, sys.stderr, gate.controller_answers
         sys.stdin, sys.stderr = io.StringIO(json.dumps(make_call(home))), io.StringIO()
@@ -227,7 +227,7 @@ class NodeHold(unittest.TestCase):
         import tempfile
         home = tempfile.mkdtemp()
         env, argv = dict(os.environ), sys.argv
-        os.environ.update(HOME=home, BB_ACCOUNT_UID="u_1")
+        os.environ.update(HOME=home, AERIE_ACCOUNT_UID="u_1")
         os.environ.pop("XDG_CACHE_HOME", None)
         was_in, was_err, was_answers = sys.stdin, sys.stderr, gate.controller_answers
         sys.stdin, sys.stderr = io.StringIO(json.dumps(make_call(home))), io.StringIO()

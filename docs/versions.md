@@ -117,7 +117,7 @@ sealed from the Actions page once the file has reached main.
 ### The release key on GitHub
 
 The key CI signs with (the agent's signature and a dev build's list) is
-the repository's secret `AERIEOS_RELEASE_KEY`. Two jobs read it: `signature`
+the repository's secret `AERIE_RELEASE_KEY`. Two jobs read it: `signature`
 in the tag's run, which signs the agent once for the image, the bundle and
 the OS image, and `seal` in `seal-release.yml`. A push to main, the weekly
 rebuild, a run by hand and a branch's OS image build do not read it and
@@ -150,7 +150,7 @@ each made once on GitHub, and until they are made the key is as open as
 the widest of them leaves it:
 
 - **The key in the environment alone.** Settings, Environments, `release`:
-  add `AERIEOS_RELEASE_KEY` as an environment secret, then delete it under
+  add `AERIE_RELEASE_KEY` as an environment secret, then delete it under
   Settings, Secrets and variables, Actions, Repository secrets. A
   repository secret is handed to any workflow of any branch that names it;
   an environment's only to a job the environment admits.
@@ -188,8 +188,8 @@ the widest of them leaves it:
   requests" off. Each workflow here names what its jobs need.
 - **The Windows certificate.** Settings, Environments, New environment
   `windows-signing`: **Deployment branches and tags**, Selected branches
-  and tags, the tag pattern `v*`; then add `BB_WIN_CERT_PFX_B64` and
-  `BB_WIN_CERT_PASSWORD` as its secrets and delete any repository secrets
+  and tags, the tag pattern `v*`; then add `AERIE_WIN_CERT_PFX_B64` and
+  `AERIE_WIN_CERT_PASSWORD` as its secrets and delete any repository secrets
   of those names. The companion's Windows job names the environment on a
   tag's ref alone, so a run by hand from a branch, a rehearsal, and a
   branch that rewrites the workflow to name it are handed no certificate

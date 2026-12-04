@@ -65,7 +65,7 @@ class Runs(unittest.TestCase):
         loader = importlib.machinery.SourceFileLoader("bb_agent_hook_corpus", os.path.join(HERE, "..", "bb-agent-hook"))
         spec = importlib.util.spec_from_loader("bb_agent_hook_corpus", loader)
         hook = importlib.util.module_from_spec(spec)
-        with mock.patch.dict(os.environ, {"BB_TOOLPACKS_JSON": os.path.join(d, "toolpacks.json"), "HOME": d, "BB_AGENT_BRIEFING": os.path.join(d, "brief.txt")}):
+        with mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_JSON": os.path.join(d, "toolpacks.json"), "HOME": d, "AERIE_AGENT_BRIEFING": os.path.join(d, "brief.txt")}):
             loader.exec_module(hook)
             for r in rows:
                 name = r["name"]

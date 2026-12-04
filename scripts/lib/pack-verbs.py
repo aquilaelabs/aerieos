@@ -11,7 +11,7 @@ anything on a node itself: the controller queues the job, in the name of
 whoever allowed it.
 
 The words are argv: the verb, then its own. The auth header is bbapi's own
-(BB_AUTH_HEADER, from aerie), and BB_NODE_ID is the node this session's
+(AERIE_AUTH_HEADER, from aerie), and AERIE_NODE_ID is the node this session's
 terminal was told it is on, which the controller believes only when it is one
 of the project's own.
 """
@@ -64,7 +64,7 @@ def main(argv):
     if len(rest) != 1:
         sys.exit(USAGE)
     d = bbapi.call("/api/toolpacks", {"action": "install", "name": rest[0], "why": why,
-                                      "node": os.environ.get("BB_NODE_ID", "")})
+                                      "node": os.environ.get("AERIE_NODE_ID", "")})
     need(d)
     name = d.get("name") or rest[0]
     if d.get("note"):

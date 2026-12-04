@@ -27,9 +27,9 @@ class InstallKey(unittest.TestCase):
         self.kd = self.d / "install-key"
         self.kd.mkdir()
         (self.kd / "key").write_bytes(OLD)
-        self.env = {"BB_INSTALL_KEY_DIR": str(self.kd), "BB_INSTALL_KEY_IN": "secrets",
-                    "BB_SIGNING_SECRET_FILE": str(self.kd / "key"),
-                    "BB_INSTALL_KEY_PREVIOUS_FILE": str(self.kd / "key-previous")}
+        self.env = {"AERIE_INSTALL_KEY_DIR": str(self.kd), "AERIE_INSTALL_KEY_IN": "secrets",
+                    "AERIE_SIGNING_SECRET_FILE": str(self.kd / "key"),
+                    "AERIE_INSTALL_KEY_PREVIOUS_FILE": str(self.kd / "key-previous")}
         self.was = {k: os.environ.get(k) for k in self.env}
         os.environ.update(self.env)
         self.master = signing.MASTER, signing.PREVIOUS
@@ -117,10 +117,10 @@ class InstallKey(unittest.TestCase):
         self.assertFalse(installkey.status()["saved"])
 
     def test_the_environments_key_is_shown_and_never_changed(self):
-        os.environ["BB_INSTALL_KEY_IN"] = "env"
-        os.environ["BB_INSTALL_KEY_ADOPTED"] = "yes"
+        os.environ["AERIE_INSTALL_KEY_IN"] = "env"
+        os.environ["AERIE_INSTALL_KEY_ADOPTED"] = "yes"
         self.assertEqual(installkey.status()["adopted"], "yes")
-        os.environ.pop("BB_INSTALL_KEY_ADOPTED")
+        os.environ.pop("AERIE_INSTALL_KEY_ADOPTED")
         self.assertFalse(installkey.status()["changeable"])
         self.assertEqual(installkey.change()[1], 409)
         self.assertEqual(installkey.reveal()[1], 409)
@@ -139,7 +139,7 @@ class InstallKey(unittest.TestCase):
         # raising, and the whole move was undone for the key (a file stands
         # in for the folder here, since the tests may run as root).
         (self.d / "notadir").write_text("")
-        os.environ["BB_INSTALL_KEY_DIR"] = str(self.d / "notadir" / "install-key")
+        os.environ["AERIE_INSTALL_KEY_DIR"] = str(self.d / "notadir" / "install-key")
         why = installkey.landed(b"b" * 64)
         self.assertIn("could not be written", why or "")
         self.assertEqual((self.kd / "key").read_bytes(), OLD)

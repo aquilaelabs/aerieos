@@ -2,8 +2,8 @@
 command put in front of the operator with its reason, run when they allow it.
 
 The first argument is the verb (status or run); for run the rest are the adb
-arguments. BB_PHONE_WHY is the sentence the operator reads, BB_PHONE_PROJECT
-the project asking. The auth header is bbapi's own (BB_AUTH_HEADER, from
+arguments. AERIE_PHONE_WHY is the sentence the operator reads, AERIE_PHONE_PROJECT
+the project asking. The auth header is bbapi's own (AERIE_AUTH_HEADER, from
 api_py in aerie).
 """
 import json
@@ -21,7 +21,7 @@ def status():
     if d.get("error"):
         sys.exit(f"{SAY} ERROR: could not reach the dashboard at {bbapi.url()}: {d['error']}")
     rows = d.get("nodes") or []
-    proj = os.environ.get("BB_PHONE_PROJECT", "")
+    proj = os.environ.get("AERIE_PHONE_PROJECT", "")
     if not rows:
         print("phone:   no node of this space's to drive a phone from: the space's settings name its node")
     for n in rows:
@@ -53,8 +53,8 @@ def run():
 
     # The project names the node, and the node's phone names who is asked: a
     # session's token carries its project; a person running this names theirs.
-    r = post({"action": "ask", "why": os.environ["BB_PHONE_WHY"], "cmd": sys.argv[2:],
-              "project": os.environ.get("BB_PHONE_PROJECT", "")})
+    r = post({"action": "ask", "why": os.environ["AERIE_PHONE_WHY"], "cmd": sys.argv[2:],
+              "project": os.environ.get("AERIE_PHONE_PROJECT", "")})
     need(r)
     rid = r["id"]
     if r.get("allowed"):
@@ -74,13 +74,13 @@ def run():
 # The owner lent the phone to this project, and the controller allows only the
 # project's own app on it (phonelease.py). Every command but reading the lease
 # asks the phone's owner and runs on their Allow: whether a session
-# drives somebody's phone is theirs to say each time. BB_PHONE_WHY, from --why,
+# drives somebody's phone is theirs to say each time. AERIE_PHONE_WHY, from --why,
 # is the sentence they read.
 
 def use(op, args=None, quiet=False):
     r = bbapi.call("/api/phone", {"action": "use", "op": op, "args": args or {},
-                                  "why": os.environ.get("BB_PHONE_WHY", ""),
-                                  "project": os.environ.get("BB_PHONE_PROJECT", "")},
+                                  "why": os.environ.get("AERIE_PHONE_WHY", ""),
+                                  "project": os.environ.get("AERIE_PHONE_PROJECT", "")},
                    timeout=900)
     if r.get("asked"):
         if r.get("allowed"):
@@ -122,7 +122,7 @@ def lent():
     if op == "lease":
         r = use("status", quiet=True)
         left = r.get("left")
-        print(f"{r['model']}, lent to {os.environ.get('BB_PHONE_PROJECT')} by {r.get('by') or 'its owner'}"
+        print(f"{r['model']}, lent to {os.environ.get('AERIE_PHONE_PROJECT')} by {r.get('by') or 'its owner'}"
               + (f", {left // 60} min left" if left is not None else ", until taken back"))
         print("apps: " + (", ".join(r.get("pkgs") or []) or "none yet: aerie phone install dist/APP.apk"))
     elif op == "shot":

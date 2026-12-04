@@ -24,7 +24,7 @@ class Said(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "doctor-probes.py"), "w", encoding="utf-8") as f:
                 f.write(body)
-            script = f'BB_LIB={d}; BB_SCRIPTS={d}; ok=0\n' + snippet() + 'echo "ok=$ok"\n'
+            script = f'AERIE_LIB={d}; AERIE_SCRIPTS={d}; ok=0\n' + snippet() + 'echo "ok=$ok"\n'
             return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=False).stdout
 
     def test_a_traceback_is_a_warning(self):

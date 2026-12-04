@@ -193,7 +193,7 @@ class Committed(unittest.TestCase):
         p = subprocess.run([sys.executable, CHECKS, "releasesigners"], cwd=ROOT, capture_output=True, text=True, check=False)
         self.assertEqual((p.returncode, p.stdout.count("[ok]")), (0, 1), p.stdout + p.stderr)
         aerie = read("scripts", "aerie")
-        self.assertIn('python3 "$BB_LIB/lint-checks.py" releasesigners || rc=1', aerie)
+        self.assertIn('python3 "$AERIE_LIB/lint-checks.py" releasesigners || rc=1', aerie)
 
     def test_the_file_names_the_release_key_and_its_spare_for_dev_builds(self):
         keys, why = releasepub.read(os.path.join(ROOT, "config", "aerieos-release.pub"))
@@ -216,9 +216,9 @@ class Committed(unittest.TestCase):
         rel = os.path.join(d, "opt", "aerieos-releases", "1.2.3")
         os.makedirs(os.path.dirname(rel))
         installer = os.path.join(ROOT, "nodes", "install-controller.sh")
-        r = subprocess.run(["bash", "-c", f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{installer}"\nlay_out "{ROOT}" "{rel}" 1.2.3 abc'],
+        r = subprocess.run(["bash", "-c", f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{installer}"\nlay_out "{ROOT}" "{rel}" 1.2.3 abc'],
                            capture_output=True, text=True, timeout=120, check=False,
-                           env=dict(os.environ, BB_INSTALL_ROOT=d, NO_FETCH="1"))
+                           env=dict(os.environ, AERIE_INSTALL_ROOT=d, NO_FETCH="1"))
         self.assertEqual(r.returncode, 0, r.stderr)
         with open(os.path.join(rel, "config", "release-signers"), encoding="utf-8") as f:
             self.assertEqual(f.read(), read("config", "release-signers"))

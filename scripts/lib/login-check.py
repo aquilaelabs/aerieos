@@ -14,8 +14,8 @@ but a sign-in made in a job or a terminal is said at once.
 Arguments: `--loud` for the interactive verb, or nothing; then the agent
 whose flow just ran (the table's first where none is named), which is the
 one the loud lines are about. The session's auth header is bbapi's own
-(BB_AUTH_HEADER, from api_py in aerie); HOME and BB_NODE are the machine's,
-and BB_NODE_ID its id as bb-tty was told it.
+(AERIE_AUTH_HEADER, from api_py in aerie); HOME and AERIE_NODE are the machine's,
+and AERIE_NODE_ID its id as bb-tty was told it.
 """
 import json
 import os
@@ -34,10 +34,10 @@ loud = len(sys.argv) > 1 and sys.argv[1] == "--loud"
 # reads a report that names none as: the table's first.
 FIRST = agentids.SHIPPED[0] if agentids.SHIPPED else ""
 FOR = (sys.argv[2] if len(sys.argv) > 2 else "") or FIRST
-NODE = os.environ.get("BB_NODE", "this node")
+NODE = os.environ.get("AERIE_NODE", "this node")
 # Which machine this is, by id: a project may work on several nodes, and the
 # controller believes the one named only when it is one of the project's.
-NODE_ID = os.environ.get("BB_NODE_ID", "")
+NODE_ID = os.environ.get("AERIE_NODE_ID", "")
 
 
 def say(msg):

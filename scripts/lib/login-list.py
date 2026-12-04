@@ -4,7 +4,7 @@ and carries the answer up on its heartbeat. Read from the files
 rather than from `claude auth status`, for every account on the box at
 once.
 
-BB_USERS_DIR is the directory the accounts' homes are under.
+AERIE_USERS_DIR is the directory the accounts' homes are under.
 
 Each row carries the other coding agents' sign-ins too, under
 `agents`, every one read the same way from what its row in the agents'
@@ -339,7 +339,7 @@ def plugins_of(home, agent):
 # owner_uid says why), so the uid is simply the directory's name.
 def main():
     out = []
-    root = os.environ.get("BB_USERS_DIR") or ""
+    root = os.environ.get("AERIE_USERS_DIR") or ""
     try:
         names = sorted(os.listdir(root))
     except OSError:

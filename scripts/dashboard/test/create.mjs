@@ -712,7 +712,7 @@ ws = tempfile.mkdtemp()
 os.makedirs(os.path.join(ws, 'proj', '.git'))
 open(os.path.join(ws, 'proj', 'a.js'), 'w').write('function f(){ return 1; }\\n')
 m.configure(workspace=ws, codemap=${JSON.stringify(new globalThis.URL('../../lib/codemap.py', import.meta.url).pathname)})
-os.environ['BB_MAP_SLOW'] = '1.5'
+os.environ['AERIE_MAP_SLOW'] = '1.5'
 out = {'started': m.start('proj'), 'again': m.start('proj')}
 time.sleep(0.3)
 out['held'] = m.held('proj')

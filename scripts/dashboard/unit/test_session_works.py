@@ -24,7 +24,7 @@ def load(name, path):
 
 session = load("bb_session_works", os.path.join(ROOT, "nodes", "bb-session"))
 ME = pwd.getpwuid(os.getuid()).pw_name
-NOWALL = {"BB_SESSION_WALL": "/nonexistent/wall", "BB_SESSION_MARKS": "/nonexistent/x"}
+NOWALL = {"AERIE_SESSION_WALL": "/nonexistent/wall", "AERIE_SESSION_MARKS": "/nonexistent/x"}
 
 
 class Works(unittest.TestCase):

@@ -63,8 +63,8 @@ class Take(unittest.TestCase):
             f.write_bytes(body + b" " * (65535 - len(body)) + b"\n")
             run = Path(d, "run")
             r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False,
-                               env=dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run),
-                                        BB_CONTROLLER_ENV=str(Path(d, "none")), PATH=d))
+                               env=dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run),
+                                        AERIE_CONTROLLER_ENV=str(Path(d, "none")), PATH=d))
             self.assertEqual(r.returncode, 0, r.stderr)
             got = f.read_bytes()
             self.assertEqual(len(got), 65536, "its size kept, for the next write to find")
@@ -75,7 +75,7 @@ class Take(unittest.TestCase):
             self.assertEqual(oct((run / "firstboot" / "firstboot.json").stat().st_mode & 0o777), "0o600")
             # A blank file is a plain stick: nothing handed over.
             shutil.rmtree(run)
-            subprocess.run([sys.executable, TAKE], env=dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run), PATH=d), check=False)
+            subprocess.run([sys.executable, TAKE], env=dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), PATH=d), check=False)
             self.assertFalse(run.exists())
 
 
@@ -92,8 +92,8 @@ class Take(unittest.TestCase):
             khost = Path(d, "khost"); khost.write_text("localhost")
             run = Path(d, "run")
             r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False,
-                               env=dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run), BB_CONTROLLER_ENV=str(Path(d, "none")),
-                                        BB_ETC=str(etc), BB_ZONEINFO=str(Path(d, "zoneinfo")), BB_KERNEL_HOSTNAME=str(khost), PATH=d))
+                               env=dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), AERIE_CONTROLLER_ENV=str(Path(d, "none")),
+                                        AERIE_ETC=str(etc), AERIE_ZONEINFO=str(Path(d, "zoneinfo")), AERIE_KERNEL_HOSTNAME=str(khost), PATH=d))
             self.assertEqual(r.returncode, 0, r.stderr)
             handed = json.loads((run / "firstboot" / "firstboot.json").read_text())
             self.assertEqual(handed["machine"], {"hostname": "applied", "timezone": "applied"}, handed)
@@ -131,8 +131,8 @@ class Take(unittest.TestCase):
             feats = Path(d, "lib", "features")
             run = Path(d, "run")
             r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False,
-                               env=dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run), BB_CONTROLLER_ENV=str(Path(d, "none")),
-                                        BB_SLOT=str(slot), BB_OS_FEATURES=str(feats)))
+                               env=dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), AERIE_CONTROLLER_ENV=str(Path(d, "none")),
+                                        AERIE_OS_SLOT_TOOL=str(slot), AERIE_OS_FEATURES=str(feats)))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(Path(d, "slot.said").read_text(), "args isolcpus=2-5 pcie_acs_override=downstream,multifunction\n")
             self.assertEqual(feats.read_text(), "iommu\nvmhost\n")
@@ -155,21 +155,21 @@ class Take(unittest.TestCase):
                 (esp / "aerieos" / "firstboot.json").write_bytes(body + b" " * (65535 - len(body)) + b"\n")
                 run = Path(d, "run")
                 r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False,
-                                   env=dict(os.environ, BB_ESP=str(esp), BB_OS_RUN=str(run), BB_OS_WORK=str(run), BB_CONTROLLER_ENV=str(Path(d, "none")), PATH=d))
+                                   env=dict(os.environ, AERIE_ESP=str(esp), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), AERIE_CONTROLLER_ENV=str(Path(d, "none")), PATH=d))
                 self.assertEqual(r.returncode, 0, r.stderr)
                 env = (esp / "aerieos.env").read_bytes()
                 self.assertEqual(len(env), 4096, "its size kept")
                 net_run = run / "net"
                 handed = json.loads((run / "firstboot" / "firstboot.json").read_text())
-                return ([x for x in env.decode().splitlines() if x.startswith("BB_")],
+                return ([x for x in env.decode().splitlines() if x.startswith("AERIE_")],
                         net_run.read_text() if net_run.exists() else "", handed["machine"].get("network"))
         lines, run_net, said = boot({"interface": "eth0", "address": "192.0.2.20", "netmask": "255.255.255.0", "gateway": "192.0.2.1", "dns": ["1.1.1.1", "9.9.9.9"]})
-        self.assertEqual(lines, ["BB_NET_ADDRESS=192.0.2.20", "BB_NET_MASK=255.255.255.0", "BB_NET_GATEWAY=192.0.2.1", "BB_NET_DNS=1.1.1.1,9.9.9.9"])
+        self.assertEqual(lines, ["AERIE_NET_ADDRESS=192.0.2.20", "AERIE_NET_MASK=255.255.255.0", "AERIE_NET_GATEWAY=192.0.2.1", "AERIE_NET_DNS=1.1.1.1,9.9.9.9"])
         self.assertEqual(run_net.splitlines(), lines, "this boot's network step applies it too")
         self.assertEqual(said, "applied")
-        lines, run_net, said = boot({"address": "192.0.2.20"}, "BB_NET_ADDRESS=192.0.2.9\n")
-        self.assertEqual(lines, ["BB_NET_ADDRESS=192.0.2.9"])
-        self.assertIn("own BB_NET_ADDRESS kept", said)
+        lines, run_net, said = boot({"address": "192.0.2.20"}, "AERIE_NET_ADDRESS=192.0.2.9\n")
+        self.assertEqual(lines, ["AERIE_NET_ADDRESS=192.0.2.9"])
+        self.assertIn("own AERIE_NET_ADDRESS kept", said)
         self.assertEqual(boot("dhcp")[0], [])
         self.assertEqual(boot("dhcp")[2], None, "DHCP is nothing to say")
         lines, _, said = boot({"address": "192.0.2.20", "gateway": "router; rm -rf /"})
@@ -186,7 +186,7 @@ class Take(unittest.TestCase):
             head = b"BB-MIRROR-1\n" + f"{len(data):012d}\n".encode()
             f.write_bytes(head + data + b" " * 100 + b"\n")
             run = Path(d, "run")
-            env = dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run), BB_CONTROLLER_ENV=str(Path(d, "none")), PATH=d)
+            env = dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), AERIE_CONTROLLER_ENV=str(Path(d, "none")), PATH=d)
             r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False, env=env)
             self.assertEqual(r.returncode, 0, r.stderr)
             got = run / "firstboot" / "catalog-mirror.tar.gz"

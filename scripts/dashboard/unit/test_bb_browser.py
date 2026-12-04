@@ -56,7 +56,7 @@ class Browser(unittest.TestCase):
                 f.write(text)
         self.ext = ext
         self.env = {**os.environ, "XDG_CACHE_HOME": os.path.join(self.tmp, "cache"),
-                    "BB_BROWSER_CHROME": CHROME, "BB_BROWSER_FIREFOX": FIREFOX}
+                    "AERIE_BROWSER_CHROME": CHROME, "AERIE_BROWSER_FIREFOX": FIREFOX}
         site = os.path.join(self.tmp, "site")
         os.makedirs(site)
         with open(os.path.join(site, "index.html"), "w") as f:

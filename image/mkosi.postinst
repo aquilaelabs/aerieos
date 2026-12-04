@@ -9,7 +9,7 @@ SRC=/work/src/aerieos
 # The controller: its account, release, env file, bb, sudo rule and service,
 # enabled and not started; the node half runs at the first boot
 # (aerieos-os-firstboot.service, install-controller.sh --firstboot).
-mkosi-chroot env "BB_STAGE_VERSION=${AERIE_OS_VERSION:-}" "BB_STAGE_REV=${AERIE_OS_REV:-}" \
+mkosi-chroot env "AERIE_STAGE_VERSION=${AERIE_OS_VERSION:-}" "AERIE_STAGE_REV=${AERIE_OS_REV:-}" \
     bash "$SRC/nodes/install-controller.sh" --stage --docker
 
 # apt is not for a root that forgets: diverted, a stub in its place says why

@@ -55,14 +55,14 @@ on_node() {
 # launcher, its scope and its token, and where aerie and the hooks read
 # them back. The one place the shell builds the path, as scopedir.scope_dir
 # is Python's, since a reader has to look where the writer wrote. The
-# account is BB_ACCOUNT_UID unless one is named, and it is in the path on
+# account is AERIE_ACCOUNT_UID unless one is named, and it is in the path on
 # purpose: on a node every account's ~/.cache is a link to the base
 # home's, so the id is all that separates two accounts' files. With no home
 # to keep it under, a folder of this user's own in /tmp. Set rather than
 # printed, so aerie's token read, made by every verb that signs in, starts
 # no process for it.
 bb_scope_dir() {
-    local base="${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}" who="${2-${BB_ACCOUNT_UID:-}}"
+    local base="${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}" who="${2-${AERIE_ACCOUNT_UID:-}}"
     if [ -z "$base" ]; then
         # No home: a folder at a name anybody can guess, so held as this
         # user's own, and a path nothing is at where it is not.
@@ -99,30 +99,13 @@ bb_keep_file() {
 }
 
 # The product's names, from the one table beside this file (lib/names):
-# PRODUCT_NAME, PRODUCT_COMMAND, PRODUCT_SAY and the rest. Nothing here or
-# in what sources this spells one.
-# A copy of this file with no table beside it (a script carried off alone)
-# says its lines under its own name.
-# shellcheck source=lib/names
-[ -r "${BASH_SOURCE[0]%/*}/names" ] && . "${BASH_SOURCE[0]%/*}/names"
+# PRODUCT_NAME, PRODUCT_COMMAND, PRODUCT_SAY and the rest, and a variable
+# set under a prefix the product had before taken over under today's
+# (lib/takeover.sh). Nothing here or in what sources this spells a name.
+# shellcheck source=lib/takeover.sh
+. "${BASH_SOURCE[0]%/*}/takeover.sh"
 PRODUCT_SAY="${PRODUCT_SAY:-${0##*/}}"
 
-# A variable set under a prefix the product had before is taken over under
-# today's, where today's is not set: an .env, a unit file or a profile
-# written before still names the earlier one, and everything from here on
-# reads today's. No fork: this runs before every verb.
-product_takeover() {
-    local p v n pair
-    for p in ${PRODUCT_EARLIER_PREFIXES:-}; do
-        eval 'for v in "${!'"$p"'_@}"; do
-            n="${v#"$p"_}"
-            for pair in ${PRODUCT_RENAMED_VARIABLES:-}; do [ "${pair%%=*}" = "$v" ] && n="${pair#*=}"; done
-            n="${PRODUCT_PREFIX}_$n"
-            [ -n "${!n+x}" ] || export "$n=${!v}"
-        done'
-    done
-}
-[ -z "${PRODUCT_PREFIX:-}" ] || product_takeover
 
 # What the command says of its own starts with the table's word in brackets.
 log()  { printf '[%s] %s\n'        "$PRODUCT_SAY" "$*"; }
@@ -279,10 +262,10 @@ sdk_store_root() {
 
 # sdk_scope: this machine's directory in the store, so machines sharing one
 # never land binaries on top of each other. On a node the agent names it
-# (BB_SDK_SCOPE), its node id; this container, which has no node id,
+# (AERIE_SDK_SCOPE), its node id; this container, which has no node id,
 # keeps its own under <os>-<arch> as uname spells them (linux-x86_64).
 sdk_scope() {
-    if [ -n "${BB_SDK_SCOPE:-}" ]; then printf '%s' "$BB_SDK_SCOPE"; return; fi
+    if [ -n "${AERIE_SDK_SCOPE:-}" ]; then printf '%s' "$AERIE_SDK_SCOPE"; return; fi
     printf '%s-%s' "$(uname -s | tr '[:upper:]' '[:lower:]')" "$(uname -m)"
 }
 
@@ -351,7 +334,7 @@ sdk_removed_marker() {
 # sdk_off NAME: whether this project's settings switch the toolchain off for
 # its sessions: bb-tty exports the list, and to bb it is not there.
 sdk_off() {
-    case " ${BB_TOOLCHAINS_OFF:-} " in *" $1 "*) return 0 ;; esac
+    case " ${AERIE_TOOLCHAINS_OFF:-} " in *" $1 "*) return 0 ;; esac
     return 1
 }
 
@@ -369,20 +352,20 @@ sdk_find() {
 
 # run_as_builder CMD...: drop privileges when we happen to be root, to the
 # controller's account: the image's builder through gosu, or the account a
-# bare-metal install made through setpriv (BB_ACCOUNT and BB_DROP, set by
+# bare-metal install made through setpriv (AERIE_ACCOUNT and AERIE_DROP, set by
 # lib/boot.sh's caller).
 run_as_builder() {
     if [ "$(id -u)" -ne 0 ]; then
         "$@"
-    elif [ "${BB_DROP:-gosu}" = setpriv ]; then
-        setpriv --reuid="${BB_ACCOUNT:-builder}" --regid="${PGID:-$(id -g "${BB_ACCOUNT:-builder}")}" \
+    elif [ "${AERIE_DROP:-gosu}" = setpriv ]; then
+        setpriv --reuid="${AERIE_ACCOUNT:-builder}" --regid="${PGID:-$(id -g "${AERIE_ACCOUNT:-builder}")}" \
             --init-groups "$@"
     else
-        gosu "${BB_ACCOUNT:-builder}" "$@"
+        gosu "${AERIE_ACCOUNT:-builder}" "$@"
     fi
 }
 
-# bb_log_dir: where the persistent log lives. Priority: explicit BB_LOG_DIR
+# bb_log_dir: where the persistent log lives. Priority: explicit AERIE_LOG_DIR
 # env, then a mounted /logs volume (the optional template/compose mapping),
 # then the Settings tab's Storage path for logs (paths.json, which
 # logs.log_dir reads too), then the default inside /config. The two readers
@@ -390,8 +373,8 @@ run_as_builder() {
 # sweep, Clear and the downloads read the other.
 bb_log_dir() {
     local moved=""
-    if [ -n "${BB_LOG_DIR:-}" ]; then
-        printf '%s' "$BB_LOG_DIR"
+    if [ -n "${AERIE_LOG_DIR:-}" ]; then
+        printf '%s' "$AERIE_LOG_DIR"
     elif [ -d /logs ]; then
         printf '%s' /logs
     else
@@ -412,7 +395,7 @@ bb_log_dir() {
 #
 # /config, because the file has to survive the update it exists to record.
 bb_image_log() {
-    printf '%s' "${BB_IMAGE_LOG:-${DASHBOARD_STATE:-/config}/image-log.tsv}"
+    printf '%s' "${AERIE_IMAGE_LOG:-${DASHBOARD_STATE:-/config}/image-log.tsv}"
 }
 
 # bb_root_state: the state folder as a root helper reached through sudo
@@ -420,9 +403,9 @@ bb_image_log() {
 # environment worth trusting, so a bare-metal install's is read from its env
 # file, and only when that file is root's and nobody else may write it;
 # anywhere else it is the container's /config.
-BB_CONTROLLER_ENV="${BB_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
+AERIE_CONTROLLER_ENV="${AERIE_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
 bb_root_state() {
-    local f="$BB_CONTROLLER_ENV" v="" mode
+    local f="$AERIE_CONTROLLER_ENV" v="" mode
     if [ -f "$f" ] && [ "$(stat -c %u "$f" 2>/dev/null)" = 0 ]; then
         mode="$(stat -c %a "$f" 2>/dev/null || echo 777)"
         if [ $(( 8#$mode & 8#022 )) -eq 0 ]; then
@@ -574,7 +557,7 @@ BUILDER_USERS="${BUILDER_USERS:-${BUILDER_HOME}/users}"
 # re-downloads gigabytes; copy .android and the phone pairing key and the AVDs
 # are duplicated, or worse, diverge. Copy .ssh and the shielded keys stop being
 # shielded.
-BB_SHARED_DOTFILES="
+AERIE_SHARED_DOTFILES="
 .android .gradle .npm .m2 .nuget .pub-cache .cache .dotnet .docker .nv
 .npm-global .local .config .ssh .gnupg .npmrc .dart-tool .templateengine
 .tmux.conf .tmux.builderbot.conf .emulator_console_auth_token
@@ -608,7 +591,7 @@ tmux_prefix() {
         u_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
         *) return 0 ;;
     esac
-    [ "$uid" = "${BB_OWNER_UID:-$(owner_uid)}" ] && return 0
+    [ "$uid" = "${AERIE_OWNER_UID:-$(owner_uid)}" ] && return 0
     printf '%s~' "$uid"
 }
 
@@ -630,7 +613,7 @@ unshare_dotfiles() {
                     && ln -sfn "$BUILDER_HOME/.local/${t#"$home"/.local/}" "$f" 2>/dev/null ;;
         esac
     done
-    for d in $BB_SHARED_DOTFILES; do
+    for d in $AERIE_SHARED_DOTFILES; do
         [ -L "$home/$d" ] && [ "$(readlink "$home/$d")" = "$BUILDER_HOME/$d" ] \
             && rm -f "$home/$d"
     done
@@ -649,7 +632,7 @@ user_home() {
         u_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
         *) printf '%s' "$BUILDER_HOME"; return 0 ;;
     esac
-    if [ "$uid" = "${BB_OWNER_UID:-$(owner_uid)}" ]; then
+    if [ "$uid" = "${AERIE_OWNER_UID:-$(owner_uid)}" ]; then
         claude_projects_link "$BUILDER_HOME" "$uid"
         printf '%s' "$BUILDER_HOME"; return 0
     fi
@@ -683,7 +666,7 @@ user_home() {
     if on_node; then
         unshare_dotfiles "$home"
     else
-        for d in $BB_SHARED_DOTFILES; do
+        for d in $AERIE_SHARED_DOTFILES; do
             target="$BUILDER_HOME/$d"
             [ -e "$target" ] || continue
             [ -e "$home/$d" ] || [ -L "$home/$d" ] || ln -s "$target" "$home/$d" 2>/dev/null || true
@@ -716,7 +699,7 @@ user_home() {
 # The directory is the account's: /workspace/.claude/<uid>/projects, 0700.
 # Other accounts' are walled off in a session by bb-tty exactly as sibling
 # projects are, and the tree carries a .bbignore so it is never a project.
-BB_CLAUDE_SHARE="${BB_CLAUDE_SHARE:-${WORKSPACE:-/workspace}/.claude}"
+AERIE_CLAUDE_SHARE="${AERIE_CLAUDE_SHARE:-${WORKSPACE:-/workspace}/.claude}"
 
 # claude_projects_link HOME UID: point HOME/.claude/projects at the account's
 # directory on the share, making it if it is missing.
@@ -731,7 +714,7 @@ BB_CLAUDE_SHARE="${BB_CLAUDE_SHARE:-${WORKSPACE:-/workspace}/.claude}"
 # to link to (a node whose mount is missing): the home then keeps its own
 # directory, which is the state it was in before.
 claude_projects_link() {
-    local home="$1" uid="$2" share="$BB_CLAUDE_SHARE" target link keep
+    local home="$1" uid="$2" share="$AERIE_CLAUDE_SHARE" target link keep
     [ -n "$home" ] && [ -n "$uid" ] && [ -d "$home" ] || return 0
     target="$share/$uid/projects"
     link="$home/.claude/projects"
@@ -805,7 +788,7 @@ claude_projects_link() {
 # What a worktree session does not get, and the UI says so: its dist/ is its
 # own, so the Artifacts tab (which reads the project directory) does not show
 # its builds, and the dev instance belongs to the project rather than to it.
-BB_WORKTREES="${BB_WORKTREES:-${WORKSPACE:-/workspace}/.worktrees}"
+AERIE_WORKTREES="${AERIE_WORKTREES:-${WORKSPACE:-/workspace}/.worktrees}"
 
 # A dot directory on purpose: project_list and both its siblings skip those, so
 # a worktree can never be mistaken for a project, land on the sibling deny list
@@ -814,10 +797,10 @@ BB_WORKTREES="${BB_WORKTREES:-${WORKSPACE:-/workspace}/.worktrees}"
 # first_agent: the coding agent a session that names none is, by its id: the
 # first row of the shipped agents' table (lib/agentids.py reads it). Its
 # sessions keep the owner's own tree and the worktree with no agent's name,
-# so nothing here names one. BB_FIRST_AGENT holds it once it is known.
+# so nothing here names one. AERIE_FIRST_AGENT holds it once it is known.
 first_agent() {
-    [ -n "${BB_FIRST_AGENT:-}" ] || BB_FIRST_AGENT="$(python3 -I "${BASH_SOURCE[0]%/*}/agentids.py" --first 2>/dev/null)"
-    printf '%s' "$BB_FIRST_AGENT"
+    [ -n "${AERIE_FIRST_AGENT:-}" ] || AERIE_FIRST_AGENT="$(python3 -I "${BASH_SOURCE[0]%/*}/agentids.py" --first 2>/dev/null)"
+    printf '%s' "$AERIE_FIRST_AGENT"
 }
 
 # session_dir PROJECT UID [AGENT]: where that account's session of that coding
@@ -859,9 +842,9 @@ session_dir() {
     # directory's path) would differ per machine and roadmap #24's shared
     # transcripts would not line up. A node has no users.json to say who the
     # owner is, so the controller says it in the terminal's URL (owner:1)
-    # and bb-tty exports BB_TREE_OWNER.
-    if [ "$agent" = "$first" ] && [ "$slot" = 1 ] && { [ "$uid" = "${BB_OWNER_UID:-$(owner_uid)}" ] \
-       || { on_node && [ "${BB_TREE_OWNER:-}" = 1 ] && [ "${BB_ACCOUNT_UID:-}" = "$uid" ]; }; }; then
+    # and bb-tty exports AERIE_TREE_OWNER.
+    if [ "$agent" = "$first" ] && [ "$slot" = 1 ] && { [ "$uid" = "${AERIE_OWNER_UID:-$(owner_uid)}" ] \
+       || { on_node && [ "${AERIE_TREE_OWNER:-}" = 1 ] && [ "${AERIE_ACCOUNT_UID:-}" = "$uid" ]; }; }; then
         printf '%s' "$src"; return 0
     fi
     # Not a git repo: there is no worktree to make, and refusing would be worse
@@ -870,7 +853,7 @@ session_dir() {
     # (safe.directory: an account that is its own user reads a tree
     # that is another's, which git otherwise refuses as dubious.)
     git -c safe.directory='*' -C "$src" rev-parse --git-dir >/dev/null 2>&1 || { printf '%s' "$src"; return 0; }
-    wt="$BB_WORKTREES/$proj/$uid"
+    wt="$AERIE_WORKTREES/$proj/$uid"
     [ "$agent" = "$first" ] || wt="$wt-$agent"
     [ "$slot" = 1 ] || wt="$wt-$slot"
     if [ -d "$wt" ]; then printf '%s' "$wt"; return 0; fi
@@ -885,7 +868,7 @@ session_dir() {
     case "$(id -un 2>/dev/null)" in
         bbu-*)
             local made
-            made="$(sudo -n "${BB_SESSION_BIN:-/usr/local/sbin/bb-session}" worktree "$proj" "$agent" "$slot" "$branch" 2>/dev/null)" || made=""
+            made="$(sudo -n "${AERIE_SESSION_BIN:-/usr/local/sbin/bb-session}" worktree "$proj" "$agent" "$slot" "$branch" 2>/dev/null)" || made=""
             if [ "$made" = "$wt" ] && [ -d "$wt" ]; then printf '%s' "$wt"; return 0; fi ;;
     esac
     mkdir -p "$(dirname "$wt")" 2>/dev/null || { printf '%s' "$src"; return 0; }
@@ -905,10 +888,10 @@ session_dir() {
 account_name() {
     # On a node there is no store to ask, so bb-tty exports the name the
     # controller stamped into the terminal's argument beside the id
-    # (BB_ACCOUNT_NAME), and that is the answer for that one account. Any
+    # (AERIE_ACCOUNT_NAME), and that is the answer for that one account. Any
     # other id (there should be none) falls back to the id itself.
-    if [ -n "${BB_ACCOUNT_NAME:-}" ] && [ "${BB_ACCOUNT_UID:-}" = "$1" ]; then
-        printf '%s' "$BB_ACCOUNT_NAME"; return 0
+    if [ -n "${AERIE_ACCOUNT_NAME:-}" ] && [ "${AERIE_ACCOUNT_UID:-}" = "$1" ]; then
+        printf '%s' "$AERIE_ACCOUNT_NAME"; return 0
     fi
     local f="${DASHBOARD_STATE:-/config}/users.json"
     [ -r "$f" ] || return 1

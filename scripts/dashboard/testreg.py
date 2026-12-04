@@ -102,7 +102,7 @@ def _project(d, project):
 # ---- reading what the runner printed ---------------------------------------
 # The dashboard's own runner, which is a shell script and 24 node files rather
 # than a framework: it prints a banner per file, one line per result, and a
-# total per file. With BB_TEST_TIMING=1 each result carries the seconds since
+# total per file. With AERIE_TEST_TIMING=1 each result carries the seconds since
 # the previous one, which is that test's duration; the harness measures it
 # that way because there is nothing else between two results.
 #
@@ -257,7 +257,7 @@ def ingest(project, text, by="you"):
     roster, suites = parse(text)
     if not roster:
         return {"error": "nothing in that looks like a test run. "
-                         "Is it the runner's output, and was BB_TEST_TIMING=1 set?"}
+                         "Is it the runner's output, and was AERIE_TEST_TIMING=1 set?"}
     now = int(time.time())
     added, gone, renamed = [], [], []
     with _lock:

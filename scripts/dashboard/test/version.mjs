@@ -1198,13 +1198,13 @@ ok(!dirs.includes('.git'), '...and not the ones that are nobody\'s product');
 // querySelector cannot parse, so the polling stays on this side.
 await page.click(`${NB} #verBox [data-verlog]`);
 let paneText = "";
-// Ten seconds of 200ms polls on a quiet box, and BB_TEST_SLOW's multiple of
+// Ten seconds of 200ms polls on a quiet box, and AERIE_TEST_SLOW's multiple of
 // that on a busy one: this waits on a fetch the pane makes when it opens, and
 // CI runs it beside everything else this machine does (bug #13).
 await until(async () => {
   paneText = await page.$eval(`${NB} .verlogpane`, e => e.textContent).catch(() => "");
   // The pane's own words (nb-artifacts.js): "here" was never in them, so
-  // this polled the whole ten seconds (twenty under BB_TEST_SLOW) every run
+  // this polled the whole ten seconds (twenty under AERIE_TEST_SLOW) every run
   // and then passed on the line below.
   return /no CHANGELOG\.md yet/i.test(paneText);
 }, 10000, 200);

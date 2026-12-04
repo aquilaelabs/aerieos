@@ -21,10 +21,10 @@ const read = () => existsSync(FILE)
 // relays the notebook verbs to the real controller. The harness's bb is the
 // controller's copy talking to the harness's own state.
 const bb = (...a) => execFileSync(BB, ['tests', ...a], { env: { ...process.env,
-  AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
-  WORKSPACE: `${DIR}/ws`, BB_TESTS_PROJECT: 'alpha' } }).toString();
+  AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+  WORKSPACE: `${DIR}/ws`, AERIE_TESTS_PROJECT: 'alpha' } }).toString();
 
-// A run log in the runner's own shape. Durations are what BB_TEST_TIMING=1
+// A run log in the runner's own shape. Durations are what AERIE_TEST_TIMING=1
 // prints: the seconds since the previous result, which is that test's time.
 const runlog = (rows) => {
   const out = [];
@@ -499,8 +499,8 @@ await section("`aerie tests run` is the loop this file's subject was missing", a
   let out = '';
   try {
     out = execFileSync(BB, ['tests', 'run'], { env: { ...process.env,
-    AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
-    WORKSPACE: `${DIR}/ws`, BB_TESTS_PROJECT: 'alpha',
+    AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+    WORKSPACE: `${DIR}/ws`, AERIE_TESTS_PROJECT: 'alpha',
       DASHBOARD_PORT: new globalThis.URL(URL).port, DASHBOARD_AUTH: 'test:test' },
       stdio: ['ignore', 'pipe', 'pipe'] }).toString();
   } catch (e) { out = String(e.stdout || '') + String(e.stderr || ''); }
@@ -535,8 +535,8 @@ await section("The bundle a node gets carries bb and its library and none of the
   let out = '';
   try {
     out = execFileSync(`${B}/scripts/aerie`, ['tests', 'run'], { env: { ...process.env,
-      AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
-      WORKSPACE: `${DIR}/ws`, BB_TESTS_PROJECT: 'alpha',
+      AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+      WORKSPACE: `${DIR}/ws`, AERIE_TESTS_PROJECT: 'alpha',
       DASHBOARD_PORT: new globalThis.URL(URL).port, DASHBOARD_AUTH: 'test:test' },
       stdio: ['ignore', 'pipe', 'pipe'] }).toString();
   } catch (e) { out = String(e.stdout || '') + String(e.stderr || ''); }

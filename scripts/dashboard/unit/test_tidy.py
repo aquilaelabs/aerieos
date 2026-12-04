@@ -107,7 +107,7 @@ class Tidy(unittest.TestCase):
         proc(r, 40, "bash", "bash /tmp/bb-suite.x1/scripts/dashboard/test/run.sh cards", ppid=1)
         self.assertFalse(tidy.suite_running(tidy.TMP), "its launcher gone")
         self.assertIn((40, "bash", "test server"), tidy.processes(root=r, uid=UID, spare=set()))
-        Path(r, "40", "environ").write_bytes(b"PATH=/bin\0BB_TEST_HOLD=1\0")
+        Path(r, "40", "environ").write_bytes(b"PATH=/bin\0AERIE_TEST_HOLD=1\0")
         self.assertTrue(tidy.suite_running(tidy.TMP), "a kept fixture")
         proc(r, 41, "bash", "bash /tmp/bb-suite.x2/scripts/dashboard/test/run.sh", ppid=40)
         (t / "lock").write_text("41")
@@ -152,7 +152,7 @@ class Phones(unittest.TestCase):
                 f.write("x")
             old = time.time() - days * 86400
             os.utime(os.path.join(a, "hardware-qemu.ini"), (old, old))
-        env = {"ANDROID_AVD_HOME": self.d, "BB_PROJECT": "web"}
+        env = {"ANDROID_AVD_HOME": self.d, "AERIE_PROJECT": "web"}
         saved = {k: os.environ.get(k) for k in env}
         os.environ.update(env)
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)

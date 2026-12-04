@@ -9,6 +9,8 @@ import sys
 import unittest
 
 SRC = os.path.join(os.path.dirname(__file__), "..", "..", "lib", "bug-verbs.py")
+sys.path.append(os.path.dirname(SRC))
+from say import SAY  # noqa: E402  (what the lifted function's lines start with)
 
 
 def lift(name):
@@ -16,7 +18,7 @@ def lift(name):
     with open(SRC) as f:
         tree = ast.parse(f.read())
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
-    ns = {"sys": sys, "os": os}
+    ns = {"sys": sys, "os": os, "SAY": SAY}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), SRC, "exec"), ns)  # noqa: S102 (our own source)  # nosemgrep: python.lang.security.audit.exec-detected.exec-detected
     return ns[name]
 

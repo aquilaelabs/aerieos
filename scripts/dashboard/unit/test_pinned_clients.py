@@ -65,7 +65,7 @@ def agent(pin):
 
 
 def session(pin):
-    with mock.patch.dict(os.environ, {"BB_CONTROLLER": "https://controller.example:7680", "BB_CONTROLLER_PIN": pin}):
+    with mock.patch.dict(os.environ, {"AERIE_CONTROLLER": "https://controller.example:7680", "AERIE_CONTROLLER_PIN": pin}):
         bbapi._conn(5)
 
 

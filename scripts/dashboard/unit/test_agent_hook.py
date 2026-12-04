@@ -101,7 +101,7 @@ class Runs(unittest.TestCase):
 
     def call(self, agent, event, payload, env=None):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.dict(os.environ, env or {"BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd"}), \
+        with mock.patch.dict(os.environ, env or {"AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd"}), \
                 mock.patch("sys.stdin", io.StringIO(json.dumps(payload))), \
                 mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
             code = self.h.main([agent, event])
@@ -165,14 +165,14 @@ class Runs(unittest.TestCase):
         self.assertEqual(len(self.ran()), 2)
 
     def test_an_edit_outside_the_sessions_tree_or_to_version_is_walled_as_claudes_are(self):
-        env = {"BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd", "WORKSPACE": "/workspace",
-               "BB_TREE": "/workspace/.worktrees/alpha/codex-u_0123abcd", "BB_CLAUDE_SHARE": "/workspace/.claude"}
+        env = {"AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd", "WORKSPACE": "/workspace",
+               "AERIE_TREE": "/workspace/.worktrees/alpha/codex-u_0123abcd", "AERIE_CLAUDE_SHARE": "/workspace/.claude"}
         code, _, err = self.call("codex", "pre", {"tool_name": "apply_patch",
                                                   "tool_input": "*** Update File: /workspace/alpha/main.py\n"}, env)
         self.assertEqual(code, 2)
         self.assertIn("outside this session's tree", err)
         code, out, _ = self.call("copilot", "pre", {"toolName": "edit", "toolArgs": {"path": "VERSION"},
-                                                    "cwd": env["BB_TREE"]}, env)
+                                                    "cwd": env["AERIE_TREE"]}, env)
         self.assertEqual(json.loads(out)["permissionDecision"], "deny")
         self.assertEqual(self.call("codex", "pre", {"tool_name": "apply_patch",
                                                     "tool_input": "*** Update File: src/a.py\n"}, env)[0], 0)
@@ -182,9 +182,9 @@ class Runs(unittest.TestCase):
     def test_a_projects_other_repositories_are_its_trees_too(self):
         # A session of a project of several repositories writes in
         # each, as Claude's walls let it, each one's VERSION held.
-        env = {"BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd", "WORKSPACE": "/workspace",
-               "BB_TREE": "/workspace/.worktrees/alpha/codex-u_0123abcd", "BB_CLAUDE_SHARE": "/workspace/.claude",
-               "BB_WORKS": "beta", "BB_WORK_DIRS": "/workspace/.worktrees/beta/codex-u_0123abcd "}
+        env = {"AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd", "WORKSPACE": "/workspace",
+               "AERIE_TREE": "/workspace/.worktrees/alpha/codex-u_0123abcd", "AERIE_CLAUDE_SHARE": "/workspace/.claude",
+               "AERIE_WORKS": "beta", "AERIE_WORK_DIRS": "/workspace/.worktrees/beta/codex-u_0123abcd "}
         def edit(path):
             return self.call("codex", "pre", {"tool_name": "apply_patch", "tool_input": f"*** Update File: {path}\n"}, env)[0]
         self.assertEqual(edit("/workspace/.worktrees/beta/codex-u_0123abcd/main.py"), 0)
@@ -203,7 +203,7 @@ class Runs(unittest.TestCase):
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["additionalContext"], "RULE TEXT")
 
     def test_outside_a_builderbot_session_nothing_runs(self):
-        self.assertEqual(self.call("codex", "pre", {"tool_name": "shell", "tool_input": {"command": "rm -rf /"}}, env={"BB_PROJECT": ""})[0], 0)
+        self.assertEqual(self.call("codex", "pre", {"tool_name": "shell", "tool_input": {"command": "rm -rf /"}}, env={"AERIE_PROJECT": ""})[0], 0)
         self.assertFalse(os.path.exists(self.log))
 
 

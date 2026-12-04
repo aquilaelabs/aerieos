@@ -6,7 +6,7 @@ edited from a terminal cannot disagree.
 Arguments: roadmap.py's path, the project, then the words of the verb
 (list, show N, add TEXT, edit, done, rm, restore, shelve, mv, step, info,
 target, begin, commit, revert, pending, history). DASHBOARD_STATE says where the
-notebook's files are and BB_ACCOUNT_UID which seat this session sits in.
+notebook's files are and AERIE_ACCOUNT_UID which seat this session sits in.
 """
 import os
 import sys
@@ -169,7 +169,7 @@ def show(target=None, full=False):
 # both need answered: has this list moved since I last looked at it, and was
 # it me who moved it. Empty for a aerie run from a plain shell, which then does
 # no check, because there is nothing to check against.
-_who = os.environ.get("BB_ACCOUNT_UID", "")
+_who = os.environ.get("AERIE_ACCOUNT_UID", "")
 
 
 def fresh():
@@ -319,7 +319,7 @@ elif op == "apply":
         print("usage: aerie roadmap apply FILE|-", file=sys.stderr); sys.exit(1)
     # Relayed, it runs on the controller: a file is the project's own, never
     # one of the controller's (its parse error would show what it held).
-    if rest[0] != "-" and os.environ.get("BB_RELAYED"):
+    if rest[0] != "-" and os.environ.get("AERIE_RELAYED"):
         real, top = os.path.realpath(rest[0]), os.path.realpath(os.getcwd())
         if not real.startswith(top + os.sep):
             print(f"{SAY} ERROR: {rest[0]} is not a file in this space: give one inside it, or - for stdin",

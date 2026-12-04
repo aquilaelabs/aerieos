@@ -3788,7 +3788,7 @@ def summary(idx):
 
 
 def main(argv):
-    root = os.environ.get("BB_TREE") or os.getcwd()
+    root = os.environ.get("AERIE_TREE") or os.getcwd()
     args = list(argv)
     if args[:1] == ["--root"]:
         root = args[1]

@@ -90,7 +90,7 @@ start_update() {
 # release: the release the install runs now (its link and its stamp).
 release() {
     readlink /opt/aerieos
-    sed -n 's/^BB_VERSION=//p' /opt/aerieos/build.env
+    sed -n 's/^AERIE_VERSION=//p' /opt/aerieos/build.env
     sed -n 's/^STATE_VERSION=//p' "$(sed -n 's/^DASHBOARD_STATE=//p' /etc/aerieos-controller/controller.env)/state.json" 2>/dev/null \
         || python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' \
             "$(sed -n 's/^DASHBOARD_STATE=//p' /etc/aerieos-controller/controller.env)/state.json" 2>/dev/null || true

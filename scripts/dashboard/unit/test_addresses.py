@@ -52,13 +52,13 @@ class TheList(unittest.TestCase):
     def test_the_node_agent_carries_the_same_words(self):
         self.assertEqual((osimage.RELEASE_SITE, osimage.RELEASE_URL), addresses.RELEASE_FILES)
         with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("BB_OS_RELEASE_URL", None)
-            os.environ.pop("BB_OS_ATTEST_URL", None)
+            os.environ.pop("AERIE_OS_RELEASE_URL", None)
+            os.environ.pop("AERIE_OS_ATTEST_URL", None)
             self.assertEqual(osimage.release_bases(), addresses.RELEASE_FILES)
             self.assertEqual(osimage.attest_urls(osimage.REPO, HEX), addresses.attestation(HEX))
             self.assertEqual(osimage.attest_urls("somebody/fork", HEX), (f"https://api.github.com/repos/somebody/fork/attestations/sha256:{HEX}",),
                              "the site answers for the project's own repository alone")
-        with mock.patch.dict(os.environ, {"BB_OS_RELEASE_URL": "file:///rel", "BB_OS_ATTEST_URL": "file:///att.json"}):
+        with mock.patch.dict(os.environ, {"AERIE_OS_RELEASE_URL": "file:///rel", "AERIE_OS_ATTEST_URL": "file:///att.json"}):
             self.assertEqual((osimage.release_bases(), osimage.attest_urls(osimage.REPO, HEX)), (("file:///rel",), ("file:///att.json",)), "a stand-in is asked alone")
 
     def test_the_stick_maker_carries_the_same_words(self):
@@ -177,7 +177,7 @@ class TheCatalog(unittest.TestCase):
             asked.append(url)
             raise urllib.error.URLError("nobody home")
         with mock.patch.object(addresses.urllib.request, "urlopen", urlopen), mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("BB_CATALOG_OFFLINE", None)
+            os.environ.pop("AERIE_CATALOG_OFFLINE", None)
             got = catalogindex.fetch()
             self.assertIn("the catalog did not answer", got["error"])
             self.assertEqual(asked, [addresses.CATALOG[0] + "index.json", addresses.CATALOG[1] + "index.json"])

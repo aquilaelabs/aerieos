@@ -754,12 +754,12 @@ def installable():
 
 
 def asked_by():
-    """The agent whose session is asking, from BB_AGENT, which bb-tty's
+    """The agent whose session is asking, from AERIE_AGENT, which bb-tty's
     launcher sets for every agent and the relay carries from a node: its
     id, or "" when it is none of the table's. For what a record names as
     its asker, never for whether it may: every gate holds for every agent's
     session alike."""
-    a = get(os.environ.get("BB_AGENT", ""))
+    a = get(os.environ.get("AERIE_AGENT", ""))
     return a.id if a else ""
 
 

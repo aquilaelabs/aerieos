@@ -609,13 +609,13 @@ ok(/--env-file/.test(log), '...with the dev env handed over as --env-file');
 ok(!/BUILDKIT=0/.test(log),
    '...and builds with compose\'s own builder, so the layers cache');
 // The stamp: a compose whose build args want the commit and the time gets
-// them from the environment, the way BB_DEV_DATA arrives. Full sha, since
+// them from the environment, the way AERIE_DEV_DATA arrives. Full sha, since
 // the header shortens it itself; the time in the form CI stamps.
 await section("The stamp: a compose whose build args want the commit and the time gets", async () => {
   const head = execFileSync('git', ['-C', `${DIR}/ws/ep.silon`, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  ok(new RegExp(`BB_BUILD_REV=${head} BB_BUILD_AT=\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\dZ`).test(log),
+  ok(new RegExp(`AERIE_BUILD_REV=${head} AERIE_BUILD_AT=\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\dZ`).test(log),
      `...with the commit it builds from and the time in the environment, for a compose that stamps its image (${
-       (log.match(/BB_BUILD_REV=[^\n]*/) || ['none'])[0].slice(0, 70)})`);
+       (log.match(/AERIE_BUILD_REV=[^\n]*/) || ['none'])[0].slice(0, 70)})`);
   // ...and the version in the IDENTITY form, the one tools/build-image-here.sh
   // gives a production image, so one commit built either way answers with one
   // string. It used to be the docker-tag-safe `file` form, whose whole job is
@@ -652,9 +652,9 @@ version.configure(workspace=${JSON.stringify(`${DIR}/ws`)}, state=${JSON.stringi
                   write_json=lambda *a, **k: None)
 print(json.dumps(m._build_env('verstamp', '')))
 `], { encoding: 'utf8', env }));
-  ok(/^1\.2\.3-dev\.\d+\+[0-9a-f]+$/.test(got.BB_BUILD_VERSION || ''),
+  ok(/^1\.2\.3-dev\.\d+\+[0-9a-f]+$/.test(got.AERIE_BUILD_VERSION || ''),
      `the dev build stamps the identity form, with the + a docker tag cannot carry (${
-       got.BB_BUILD_VERSION || 'unstamped'})`);
+       got.AERIE_BUILD_VERSION || 'unstamped'})`);
   rmSync(vrepo, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 // Waited for, not read once: the manager's Up and Down follow its own
@@ -1442,7 +1442,7 @@ writeFileSync(mi, [
 ].join('\n') + '\n');
 const paths = execFileSync('python3', ['-c', `
 import importlib.util, json, os
-os.environ['BB_MOUNTINFO'] = ${JSON.stringify(mi)}
+os.environ['AERIE_MOUNTINFO'] = ${JSON.stringify(mi)}
 spec = importlib.util.spec_from_file_location('d', ${
   JSON.stringify(new globalThis.URL('../devapp.py', import.meta.url).pathname)})
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
@@ -1571,7 +1571,7 @@ def sethost(a):
     HOST[0] = a
     m._node_ctx.addr = a
 sethost(HOST[0])
-os.environ['BB_MOUNTINFO'] = ${JSON.stringify(mi)}
+os.environ['AERIE_MOUNTINFO'] = ${JSON.stringify(mi)}
 
 # Every docker call goes through the REAL guard and is recorded, so what is
 # asserted below is what the daemon would actually have been asked to do.
@@ -1599,7 +1599,7 @@ verified(True)
 
 out = {}
 sethost('ssh://bb@vm')
-# The VM makes it, and BB_DEV_DATA is the path on THAT machine: the share is
+# The VM makes it, and AERIE_DEV_DATA is the path on THAT machine: the share is
 # not mounted on this side at all, which is the point of doing it over there.
 m.DEVDATA = '/devdata-not-here'
 out['remote'] = [m._dev_data_env('alpha'), calls[:]]
@@ -1611,7 +1611,7 @@ calls.clear()
 out['named'] = [m.dev_data_dir('alpha', make=False), calls[:]]
 
 # Not a sandbox VM: nothing is run at all, and a compose that wanted
-# BB_DEV_DATA fails loudly instead of writing to a directory docker invented.
+# AERIE_DEV_DATA fails loudly instead of writing to a directory docker invented.
 calls.clear()
 sethost('tcp://proxy:2375')
 verified(False)
@@ -1681,7 +1681,7 @@ verified(True)
 print(json.dumps(out))
 `], { encoding: 'utf8' });
 const DDD = JSON.parse(dd.trim().split('\n').pop());
-ok(DDD.remote[0].BB_DEV_DATA === '/devdata-not-here/alpha'
+ok(DDD.remote[0].AERIE_DEV_DATA === '/devdata-not-here/alpha'
    && DDD.remote[1].length === 1 && !DDD.remote[1][0].refused
    && DDD.remote[1][0].argv.slice(-3).join(' ') === 'mkdir -p /d/alpha',
    'the VM makes the data directory itself, on its own disk, mounted nowhere here');
@@ -1856,7 +1856,7 @@ ok(AB.result.state === 'canceled' && /stopped/.test(AB.result.error),
 
 // Every step of a rebuild on a node reads the compose file with the build's
 // variables: the pull ran without them, so a file naming its images by
-// ${BB_BUILD_REV} pulled :dev, which no registry has (20 Oct).
+// ${AERIE_BUILD_REV} pulled :dev, which no registry has (20 Oct).
 const bp = execFileSync('python3', ['-c', `
 import importlib.util, json, tempfile, sys
 spec = importlib.util.spec_from_file_location('d', ${
@@ -1869,9 +1869,9 @@ a = importlib.util.module_from_spec(spec); spec.loader.exec_module(a)
 m.configure(workspace='/tmp', state=tempfile.mkdtemp(), write_json=lambda p, o: None)
 m.missing_env = lambda *a, **k: []
 m._load = lambda: {'alpha': {'main': {}}}
-m._build_env = lambda *a, **k: {'BB_BUILD_REV': 'abc', 'BB_BUILD_TAG': '1.0.0-dev.1-abc'}
+m._build_env = lambda *a, **k: {'AERIE_BUILD_REV': 'abc', 'AERIE_BUILD_TAG': '1.0.0-dev.1-abc'}
 m._dev_data_env = lambda *a, **k: {}
-print(json.dumps([[s['name'], 'BB_BUILD_REV' in (s.get('env') or {})] for s in a._plan('alpha', 'main', 'rebuild')]))
+print(json.dumps([[s['name'], 'AERIE_BUILD_REV' in (s.get('env') or {})] for s in a._plan('alpha', 'main', 'rebuild')]))
 `], { encoding: 'utf8' });
 const BP = JSON.parse(bp.trim().split('\n').pop());
 ok(BP.length === 4 && BP.every(([, has]) => has),
@@ -1904,7 +1904,7 @@ ok(BR.rebuild[0] === 'checking out' && BR.up.join() === 'checking out,starting'
    && BR.argv.join() === '/workspace/alpha,/workspace/alpha-main-build,feature/x' && BR.pdir.startsWith('/workspace/alpha-main-build'),
    `a branch's instance checks its files out on the node before it builds or starts, where compose then builds from (${JSON.stringify(BR)})`);
 
-// The node's docker group id reaches the compose as BB_DOCKER_GID: a
+// The node's docker group id reaches the compose as AERIE_DOCKER_GID: a
 // session cannot stat the socket for it, its own being a stand-in.
 const gid = execFileSync('python3', ['-c', `
 import importlib.util, json, tempfile, sys
@@ -1913,10 +1913,10 @@ spec = importlib.util.spec_from_file_location('d', ${
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 m.configure(workspace='/tmp', state=tempfile.mkdtemp(), write_json=lambda p, o: None,
             project_node=lambda p: 'n1', node_reported=lambda nid: {'docker_gid': 983} if nid == 'n1' else {})
-print(json.dumps(m._build_env('alpha', 'main').get('BB_DOCKER_GID')))
+print(json.dumps(m._build_env('alpha', 'main').get('AERIE_DOCKER_GID')))
 `], { encoding: 'utf8' });
 ok(JSON.parse(gid.trim().split('\n').pop()) === '983',
-   `a build sees the node's docker group id as BB_DOCKER_GID (${gid.trim()})`);
+   `a build sees the node's docker group id as AERIE_DOCKER_GID (${gid.trim()})`);
 
 // The tail is a display, not a transcript. Compose with no terminal writes a
 // new line per progress tick instead of rewriting one, so a single layer of a
@@ -2053,7 +2053,7 @@ def sethost(a):
 here = tempfile.mkdtemp()
 os.makedirs(here + '/already')
 # The mount table this container has, which decides which side makes what.
-os.environ['BB_MOUNTINFO'] = d + '/mi'
+os.environ['AERIE_MOUNTINFO'] = d + '/mi'
 open(d + '/mi', 'w').write('1 0 0:1 / ' + here + ' rw - x x rw\\n')
 sethost('ssh://bb@vm')
 # Faked, like every sibling block: without this the daemon-side half ran the
@@ -2126,7 +2126,7 @@ def sethost(a):
     m._node_ctx.addr = a
 
 here = tempfile.mkdtemp()
-os.environ['BB_MOUNTINFO'] = d + '/mi'
+os.environ['AERIE_MOUNTINFO'] = d + '/mi'
 open(d + '/mi', 'w').write('1 0 0:1 / ' + here + ' rw - x x rw' + chr(10))
 sethost('ssh://bb@vm')
 cfg = {'services': {'a': {'image': 'x', 'volumes': [
@@ -2170,7 +2170,7 @@ print(json.dumps(out))
 `], { encoding: 'utf8' });
 const PRE = JSON.parse(pre.trim().split('\n').pop());
 // Two mkdirs: the compose's own bind, and the per-instance dev-data
-// directory that BB_DEV_DATA points at. Asserted as "every mkdir before the
+// directory that AERIE_DEV_DATA points at. Asserted as "every mkdir before the
 // up" rather than as a fixed list, so adding another cannot quietly reorder
 // into starting first.
 ok(PRE.order[PRE.order.length - 1] === 'up'
@@ -3567,7 +3567,7 @@ await section("a port only nginx reaches, with no route yet", async () => {
 // ---- a registry image that moved ---------------------------------
 // Update on any container whose image comes from a
 // registry, not nginx alone. radarr runs one (no build): the node has pulled
-// it at one digest, the registry (BB_IMAGE_DIGESTS_FILE) serves another, so
+// it at one digest, the registry (AERIE_IMAGE_DIGESTS_FILE) serves another, so
 // Check for updates finds it behind, the row says which with Update, the
 // bell carries a note of its own, and Update pulls and starts it again.
 await section("a registry image that moved", async () => {
@@ -4794,7 +4794,7 @@ await section("the tests inside the dev instance", async () => {
   const j1 = await finished(nocmd.job);
   ok(j1.state === 'succeeded' && /TEST-RAN-one\n.*TEST-RAN-two/s.test(j1.log || ''),
      `...the recorded command runs there with the arguments as positional parameters (${j1.state}: ${(j1.log || '').replace(/\n/g, ' / ').slice(-160)})`);
-  ok(/exec -T -e BB_TEST_TIMING=1 -e BB_IN_INSTANCE=1 -e BB_TEST_WORKERS app sh -c printf/.test(j1.log || ''),
+  ok(/exec -T -e AERIE_TEST_TIMING=1 -e AERIE_IN_INSTANCE=1 -e AERIE_TEST_WORKERS app sh -c printf/.test(j1.log || ''),
      '...through compose exec into the service the space builds, with timing on for the registry, and no working directory when nothing mounts the space');
   // A compose that mounts the project (or the whole share it sits in) puts
   // the tests in the project's directory inside the container: the first
@@ -4802,13 +4802,13 @@ await section("the tests inside the dev instance", async () => {
   writeFileSync(stubCfg, JSON.stringify({ services: { app: { build: { context: '.' },
     volumes: [{ type: 'bind', source: `${DIR}/ws`, target: '/workspace' }] } } }));
   const j1b = await finished((await asSession({ project: 'ep.silon', action: 'test', args: ['wd'] })).job);
-  ok(/exec -T -e BB_TEST_TIMING=1 -e BB_IN_INSTANCE=1 -e BB_TEST_WORKERS -w \/workspace\/ep\.silon app sh -c/.test(j1b.log || ''),
+  ok(/exec -T -e AERIE_TEST_TIMING=1 -e AERIE_IN_INSTANCE=1 -e AERIE_TEST_WORKERS -w \/workspace\/ep\.silon app sh -c/.test(j1b.log || ''),
      `...and in the space's directory inside the container when the compose mounts it (${(j1b.log || '').match(/exec [^\n]*/)?.[0]?.slice(0, 90)})`);
-  // BB_IN_INSTANCE is how run.sh tells "these tests ARE the container's" from
+  // AERIE_IN_INSTANCE is how run.sh tells "these tests ARE the container's" from
   // "these tests were run around it": a dev instance is a container and so is
   // the controller, so the suite cannot work it out for itself, and without it
   // the container-only setting could only be enforced by asking nicely.
-  ok(/-e BB_IN_INSTANCE=1/.test(j1.log || '') && /-e BB_IN_INSTANCE=1/.test(j1b.log || ''),
+  ok(/-e AERIE_IN_INSTANCE=1/.test(j1.log || '') && /-e AERIE_IN_INSTANCE=1/.test(j1b.log || ''),
      '...carrying the mark that says this run is the instance\'s own');
   rmSync(stubCfg, { force: true });
   // Where aerie test runs, from a session on the node, with the instance UP:
@@ -4816,9 +4816,9 @@ await section("the tests inside the dev instance", async () => {
   // an image built to ship carries no tests and a run inside one found none
   // and passed; inside it only where the project says so.
   {
-    const nodeEnv = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
-                      BB_TOKEN: tok, BB_NODE: 'agentbox', BB_PROJECT: 'ep.silon',
-                      BB_TREE: '/workspace/ep.silon' };
+    const nodeEnv = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''),
+                      AERIE_TOKEN: tok, AERIE_NODE: 'agentbox', AERIE_PROJECT: 'ep.silon',
+                      AERIE_TREE: '/workspace/ep.silon' };
     const { spawnSync } = await import('node:child_process');
     // Both streams: where aerie test says it runs is on stderr, the tests' own
     // output on stdout.
@@ -4883,9 +4883,9 @@ await section("the tests inside the dev instance", async () => {
                                   body: JSON.stringify({ project: 'ep.silon', tests_in: v }) });
     }, w);
     await setWhere('only');
-    const nodeEnv = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
-                      BB_TOKEN: tok, BB_NODE: 'agentbox', BB_PROJECT: 'ep.silon',
-                      BB_TREE: '/workspace/ep.silon' };
+    const nodeEnv = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''),
+                      AERIE_TOKEN: tok, AERIE_NODE: 'agentbox', AERIE_PROJECT: 'ep.silon',
+                      AERIE_TREE: '/workspace/ep.silon' };
     let out = '', code = 0;
     try {
       out = execFileSync('bash', [`${REPO}/scripts/aerie`, 'test'],
@@ -5272,8 +5272,8 @@ await section("the project a container belongs to", async () => {
   // aerie devapp list, as a session runs it.
   const cache = `${DIR}/cache-owners`;
   const ls = execFileSync('bash', [`${fileURLToPath(new globalThis.URL('../../../', import.meta.url))}scripts/aerie`, 'devapp', 'ls'],
-    { encoding: 'utf8', env: { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
-                               BB_TOKEN: tok, BB_PROJECT: 'ep.silon', XDG_CACHE_HOME: cache },
+    { encoding: 'utf8', env: { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''),
+                               AERIE_TOKEN: tok, AERIE_PROJECT: 'ep.silon', XDG_CACHE_HOME: cache },
       stdio: ['ignore', 'pipe', 'pipe'] });
   ok(/helper-for-eps\s+written here/.test(ls) && /someone-elses\s+not ours/.test(ls) && !/loose/.test(ls),
      `aerie devapp list lists what belongs to the space and nothing else (${ls.trim().replace(/\s+/g, ' ').slice(0, 120)})`);
@@ -5619,7 +5619,7 @@ def call(path, body=None, auth="", method="", timeout=30):
     return {"state": next(looks)}
 m.bbapi.call = call
 time.sleep = lambda s: None
-os.environ.update(BB_DEV_PROJECT="alpha", BB_DEV_AUTH="x")
+os.environ.update(AERIE_DEV_PROJECT="alpha", AERIE_DEV_AUTH="x")
 code = 0
 try:
     m.rebuild()
@@ -5650,7 +5650,7 @@ def call(path, body=None, auth="", method="", timeout=30):
         return {"instances": [], "containers": []}
     return {"state": {"compose": ${compose ? '"docker-compose.yml"' : '""'}}}
 m.bbapi.call = call
-os.environ.update(BB_DEV_PROJECT="alpha", BB_DEV_AUTH="x")
+os.environ.update(AERIE_DEV_PROJECT="alpha", AERIE_DEV_AUTH="x")
 try:
     m.ls()
 except SystemExit:
@@ -5683,7 +5683,7 @@ def call(path, body=None, auth="", method="", timeout=30):
     return {"state": {"built_rev": "aaa", "running": True, "name": "alpha-dev"}}
 m.bbapi.call = call
 time.sleep = lambda s: None
-os.environ.update(BB_DEV_PROJECT="alpha", BB_DEV_AUTH="x", BB_DEV_INSTANCE="", BB_DEV_CONTAINER="")
+os.environ.update(AERIE_DEV_PROJECT="alpha", AERIE_DEV_AUTH="x", AERIE_DEV_INSTANCE="", AERIE_DEV_CONTAINER="")
 code = 0
 try:
     m.rebuild()
@@ -5754,8 +5754,8 @@ for dial in ("auto", "ask"):
             return {"ok": True, "started": True, "job": "j1"}
         return {"state": next(looks)}
     m.bbapi.call = call
-    os.environ.update(BB_DEV_PROJECT="alpha", BB_DEV_AUTH="x", BB_DEV_REF="sendbranch",
-                      BB_DEV_INSTANCE="", BB_DEV_CONTAINER="")
+    os.environ.update(AERIE_DEV_PROJECT="alpha", AERIE_DEV_AUTH="x", AERIE_DEV_REF="sendbranch",
+                      AERIE_DEV_INSTANCE="", AERIE_DEV_CONTAINER="")
     code = 0
     try:
         m.new()

@@ -70,7 +70,9 @@ from pathlib import Path
 _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.append(_here)
+import libpath  # noqa: E402, F401
 import packformat  # noqa: E402
+import product  # noqa: E402
 import seams  # noqa: E402
 import statefile  # noqa: E402
 
@@ -102,7 +104,7 @@ room_why = None         # set by server.py: (node id) -> why a build there would
 container_mem_gb = None  # set by server.py: (node id) -> the memory limit in GB a container with none gets there, 0 for none
 
 # docker, or the harness's stub in the source tree alone (seams.py).
-DOCKER = seams.get("BB_DOCKER_BIN", "docker")
+DOCKER = seams.get("AERIE_DOCKER_BIN", "docker")
 
 # The instance a project has always had, before instances were a thing. Every
 # call that does not name one means this, which is what keeps the migration
@@ -129,16 +131,16 @@ def _slug(s):
 # appdata store. It is a STORE, reported per node with its path and its
 # headroom and edited on the node's own Storage section, because
 # where a node keeps a container's databases is a fact about that node; this
-# is the answer for a node that has not said, and BB_DEV_DATA_DIR is how the
+# is the answer for a node that has not said, and AERIE_DEV_DATA_DIR is how the
 # test harness points it at a scratch directory.
-DEVDATA = os.environ.get("BB_DEV_DATA_DIR", "/devdata")
+DEVDATA = os.environ.get("AERIE_DEV_DATA_DIR", "/devdata")
 # Injected rather than worked out here: three readers already answer "where do
 # the logs live" and a fourth copy of that rule is how they drift. None when
 # nothing injected one: `aerie doctor` loads this module on its own to ask
 # available(), and a probe should not start writing files.
 log_dir = None
 project_node = None   # the project's own node, from prefs (docs/nodes.md §13)
-node_reported = None  # a node's reported facts by id (nodes.node), for BB_DOCKER_GID
+node_reported = None  # a node's reported facts by id (nodes.node), for AERIE_DOCKER_GID
 project_nodes = None  # ...and the set it works on, primary first
 all_project_nodes = None  # () -> {project: [node ids]}, every project's set
 reads_of = None           # project -> [projects it reads] (prefs.reads), set by the server
@@ -2408,7 +2410,7 @@ def _mount_roots():
     """
     out = {}
     try:
-        with open(os.environ.get("BB_MOUNTINFO", "/proc/self/mountinfo"),
+        with open(os.environ.get("AERIE_MOUNTINFO", "/proc/self/mountinfo"),
                   encoding="utf-8") as f:
             for line in f:
                 p = line.split()
@@ -2541,7 +2543,7 @@ def to_host(path, mapping=None):
 # ---------------------------------------------------------------------------
 # the dev-data directory, when only the daemon can see it
 #
-# BB_DEV_DATA points a compose file's volumes at a per-instance directory under
+# AERIE_DEV_DATA points a compose file's volumes at a per-instance directory under
 # DEVDATA, and somebody has to CREATE that directory. For a long time the only
 # candidate was this container, which meant DEVDATA had to be mounted here as
 # well as over there purely so mkdir had somewhere to run.
@@ -2666,7 +2668,7 @@ def dev_data_dir(project, instance=MAIN, make=True):
     at all: one path meaning one thing, instead of a path here, a path there
     and a mapping between them that nothing could check.
 
-    None when the mkdir failed. The caller then leaves BB_DEV_DATA unset and
+    None when the mkdir failed. The caller then leaves AERIE_DEV_DATA unset and
     the compose fails loudly, which beats mounting an empty directory and
     calling it the cache drive.
 
@@ -2732,11 +2734,11 @@ def _agent_docker():
 
 
 def _build_env(project, instance=MAIN):
-    """BB_BUILD_REV, BB_BUILD_AT, BB_BUILD_VERSION and BB_BUILD_TAG (the
+    """AERIE_BUILD_REV, AERIE_BUILD_AT, AERIE_BUILD_VERSION and AERIE_BUILD_TAG (the
     version as an image tag can carry it) for a compose whose
     build args opt in with them: the commit the build is from (the tree's
     HEAD, or the pinned ref's tip), when, and the project's version in its
-    file form. The same convention as BB_DEV_DATA, and the same reason: a
+    file form. The same convention as AERIE_DEV_DATA, and the same reason: a
     compose file cannot know what it is being built from, and an image that
     cannot say which commit it runs is one nobody can reason about. Found
     when builderbot-dev came up with an empty stamp (15 Sep): CI passes the
@@ -2750,9 +2752,9 @@ def _build_env(project, instance=MAIN):
     # update (12 Oct), as _head and _dirty already knew not to.
     tree = (WORKSPACE / project).is_dir()
     r = _git_read(project, "rev-parse", ref or "HEAD") if tree else {"code": 1, "out": ""}
-    out = {"BB_BUILD_AT": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())}
+    out = {"AERIE_BUILD_AT": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())}
     if r["code"] == 0 and r["out"].strip():
-        out["BB_BUILD_REV"] = r["out"].strip()
+        out["AERIE_BUILD_REV"] = r["out"].strip()
     # No version is a blank stamp, never a failed build: the module is
     # beside this one on the dashboard and absent in a module-level test.
     with contextlib.suppress(Exception):
@@ -2766,38 +2768,39 @@ def _build_env(project, instance=MAIN):
         forms = (version.render(project) or {}).get("forms") or {}
         f = forms.get("semver")
         if f:
-            out["BB_BUILD_VERSION"] = str(f)
+            out["AERIE_BUILD_VERSION"] = str(f)
         # ...and the same version in the form an image tag can carry, with
         # no `+` (docker refused "...:0.5.0-dev.6+ba86e7d" as an invalid
         # reference, 20 Oct): the one to put after a colon.
         t = forms.get("file")
         if t:
-            out["BB_BUILD_TAG"] = str(t)
-    return out | _node_env(project, instance)
+            out["AERIE_BUILD_TAG"] = str(t)
+    # ...each under the name a compose file written before reads it by, too.
+    return product.mirror(out | _node_env(project, instance))
 
 
 def _node_env(project, instance=MAIN):
     """What a compose is handed about the node its instance runs on: the
-    docker group's id there (BB_DOCKER_GID), for a compose that runs a
+    docker group's id there (AERIE_DOCKER_GID), for a compose that runs a
     service as a member of it to reach the daemon's socket. Every compose
-    call has it, `config` too: a file that requires it (${BB_DOCKER_GID:?})
+    call has it, `config` too: a file that requires it (${AERIE_DOCKER_GID:?})
     could not be read at all without it."""
     out = {}
     with contextlib.suppress(Exception):
         nid = _instance_node(project, instance) if instance else ""
         g = (node_reported(nid) or {}).get("docker_gid") if nid and node_reported else None
         if isinstance(g, int):
-            out["BB_DOCKER_GID"] = str(g)
+            out["AERIE_DOCKER_GID"] = str(g)
     return out
 
 
 def _dev_data_env(project, instance=MAIN):
-    """BB_DEV_DATA for a compose that opts in with ${BB_DEV_DATA}/... paths.
+    """AERIE_DEV_DATA for a compose that opts in with ${AERIE_DEV_DATA}/... paths.
     Cache-backed volumes by convention, nothing forced on a compose that never
     mentions it.
     """
     d = dev_data_dir(project, instance)
-    return {"BB_DEV_DATA": d} if d else {}
+    return product.mirror({"AERIE_DEV_DATA": d}) if d else {}
 
 
 # ---------------------------------------------------------------------------

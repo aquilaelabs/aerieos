@@ -12,27 +12,27 @@
 # bare-metal install does (its account, setpriv) in host-boot.sh.
 #
 # What a step takes from its caller, set before this is sourced:
-#   BB_ACCOUNT    the controller's account (builder in the image)
+#   AERIE_ACCOUNT    the controller's account (builder in the image)
 #   PUID / PGID   that account's ids
-#   BB_DROP       how a step runs something as that account: gosu (the
+#   AERIE_DROP       how a step runs something as that account: gosu (the
 #                 image's) or setpriv (util-linux, on any distribution)
-#   BB_SECRETS_DIR  the root-only folder of *.env files and ssh/ keys
+#   AERIE_SECRETS_DIR  the root-only folder of *.env files and ssh/ keys
 #                 (/secrets, a mount, in the container)
 # and the paths every script reads: BUILDER_HOME, WORKSPACE, DASHBOARD_STATE.
 #
 # Sourced after lib/common.sh, whose log, warn and die these use.
 
-BB_ACCOUNT="${BB_ACCOUNT:-builder}"
-BB_DROP="${BB_DROP:-gosu}"
-BB_SECRETS_DIR="${BB_SECRETS_DIR:-/secrets}"
+AERIE_ACCOUNT="${AERIE_ACCOUNT:-builder}"
+AERIE_DROP="${AERIE_DROP:-gosu}"
+AERIE_SECRETS_DIR="${AERIE_SECRETS_DIR:-/secrets}"
 # Root's own: the stash, the redaction table, the agent that holds the keys.
 # The same folder on both installs, since deploy-key names it; another one
 # only for the unit tests, which run as nobody's root.
-BB_RUN_DIR="${BB_RUN_DIR:-/run/builderbot}"
+AERIE_RUN_DIR="${AERIE_RUN_DIR:-/run/builderbot}"
 
 # Shield secrets from the builder user (and therefore from Claude sessions).
 #
-# Values arrive as $BB_SECRETS_DIR/*.env files (a root-owned mount), or as
+# Values arrive as $AERIE_SECRETS_DIR/*.env files (a root-owned mount), or as
 # container variables someone set by hand. Either way they are turned into
 # log-redaction rules and scrubbed from the environment every builder process
 # inherits, always: there is no switch (SHIELD_SECRETS went with b218077).
@@ -46,7 +46,7 @@ BB_RUN_DIR="${BB_RUN_DIR:-/run/builderbot}"
 SECRET_VARS=(NPM_TOKEN UV_PUBLISH_TOKEN INSTALL_KEY INSTALL_KEY_PREVIOUS SIGNING_SECRET)
 # ...named for the hooks, which run with them: the one that starts the
 # dashboard starts it without them.
-export BB_SHIELDED="${SECRET_VARS[*]}"
+export AERIE_SHIELDED="${SECRET_VARS[*]}"
 
 # The one secret the dashboard itself needs, the install key, as a file only
 # the controller's account reads, in /run (never the state, so a copy of the
@@ -58,10 +58,10 @@ export BB_SHIELDED="${SECRET_VARS[*]}"
 # environment. Two lines, the key's path and the previous key's; no file
 # where the install seals nothing.
 install_key_where() {
-    mkdir -p "$BB_RUN_DIR" && chmod 700 "$BB_RUN_DIR" || return 0
-    rm -f "$BB_RUN_DIR/install-key.where"
+    mkdir -p "$AERIE_RUN_DIR" && chmod 700 "$AERIE_RUN_DIR" || return 0
+    rm -f "$AERIE_RUN_DIR/install-key.where"
     [ -n "${1:-}" ] || return 0
-    ( umask 077; printf '%s\n%s\n' "$1" "${2:-}" > "$BB_RUN_DIR/install-key.where" ) || true
+    ( umask 077; printf '%s\n%s\n' "$1" "${2:-}" > "$AERIE_RUN_DIR/install-key.where" ) || true
 }
 
 install_key_file() {
@@ -75,13 +75,13 @@ install_key_file() {
         install_key_made
         return 0
     fi
-    export BB_INSTALL_KEY_IN=env
+    export AERIE_INSTALL_KEY_IN=env
     if [ "${#key}" -lt 16 ]; then
         warn "INSTALL_KEY is shorter than 16 characters, so nothing is sealed: openssl rand -hex 32 makes one"
         return 0
     fi
     ( umask 077; printf '%s' "$key" > "$f" )
-    chown "$BB_ACCOUNT" "$f" 2>/dev/null || true
+    chown "$AERIE_ACCOUNT" "$f" 2>/dev/null || true
     # The key before it, while a rotation keeps it: the coding agents'
     # sign-ins sealed on the nodes under it are opened with it once more and
     # sealed again under the new one, after which it can go.
@@ -89,7 +89,7 @@ install_key_file() {
     local prev="${INSTALL_KEY_PREVIOUS:-}"
     if [ "${#prev}" -ge 16 ]; then
         ( umask 077; printf '%s' "$prev" > "$f-previous" )
-        chown "$BB_ACCOUNT" "$f-previous" 2>/dev/null || true
+        chown "$AERIE_ACCOUNT" "$f-previous" 2>/dev/null || true
     fi
     install_key_where "$f" "$f-previous"
     install_key_adopt "$key" "$prev"
@@ -99,13 +99,13 @@ install_key_file() {
 # be taken out of the secrets folder and the install carries on with the
 # very same key, changed from the page after that. Only into the secrets
 # folder: a copy beside the state would sit with what it seals. Says what
-# it did through BB_INSTALL_KEY_ADOPTED: "yes" (the folder holds this key),
+# it did through AERIE_INSTALL_KEY_ADOPTED: "yes" (the folder holds this key),
 # "other" (it holds another; the environment's is used), "no" (no secrets
 # folder root may write).
 install_key_adopt() {
-    local key="$1" prev="$2" dir="$BB_SECRETS_DIR/install-key"
-    export BB_INSTALL_KEY_ADOPTED=no
-    if ! [ -d "$BB_SECRETS_DIR" ] || ! [ -w "$BB_SECRETS_DIR" ] || secrets_held; then
+    local key="$1" prev="$2" dir="$AERIE_SECRETS_DIR/install-key"
+    export AERIE_INSTALL_KEY_ADOPTED=no
+    if ! [ -d "$AERIE_SECRETS_DIR" ] || ! [ -w "$AERIE_SECRETS_DIR" ] || secrets_held; then
         return 0
     fi
     secrets_enterable
@@ -117,13 +117,13 @@ install_key_adopt() {
         fi
         log "install key: INSTALL_KEY copied into ${dir}; take it out of the secrets folder and restart to change it from Controller, Keys"
     fi
-    chown -R "$BB_ACCOUNT" "$dir" 2>/dev/null || true
+    chown -R "$AERIE_ACCOUNT" "$dir" 2>/dev/null || true
     chmod 700 "$dir"; chmod 600 "$dir"/key* 2>/dev/null || true
-    export BB_INSTALL_KEY_DIR="$dir"
+    export AERIE_INSTALL_KEY_DIR="$dir"
     if [ "$(cat "$dir/key")" = "$key" ]; then
-        export BB_INSTALL_KEY_ADOPTED=yes
+        export AERIE_INSTALL_KEY_ADOPTED=yes
     else
-        export BB_INSTALL_KEY_ADOPTED=other
+        export AERIE_INSTALL_KEY_ADOPTED=other
         warn "install key: ${dir} holds another key than INSTALL_KEY, which is the one used; Controller, Keys says which to keep"
     fi
 }
@@ -135,21 +135,21 @@ install_key_adopt() {
 # so nothing was sealed and a landing could not take the key it carried.
 secrets_enterable() {
     local g="${PGID:-}"
-    [ -n "$g" ] || g="$(id -g "$BB_ACCOUNT" 2>/dev/null)" || return 0
-    { chgrp "$g" "$BB_SECRETS_DIR" && chmod 0710 "$BB_SECRETS_DIR"; } 2>/dev/null \
-        || warn "install key: ${BB_SECRETS_DIR} could not be opened to ${BB_ACCOUNT} for its key folder, so the dashboard may not reach the key"
+    [ -n "$g" ] || g="$(id -g "$AERIE_ACCOUNT" 2>/dev/null)" || return 0
+    { chgrp "$g" "$AERIE_SECRETS_DIR" && chmod 0710 "$AERIE_SECRETS_DIR"; } 2>/dev/null \
+        || warn "install key: ${AERIE_SECRETS_DIR} could not be opened to ${AERIE_ACCOUNT} for its key folder, so the dashboard may not reach the key"
 }
 
 # On a stick whose system pool is not mounted yet, the secrets folder is held
 # empty and read only (usr/lib/aerieos-os/system-pool) until it is.
-secrets_held() { [ -e "$BB_SECRETS_DIR/.aerieos-held" ]; }
+secrets_held() { [ -e "$AERIE_SECRETS_DIR/.aerieos-held" ]; }
 
 # With no INSTALL_KEY set, the install makes its own and the page
 # changes it: a key folder only the controller's account reads, in the
 # secrets folder when root may write there, else beside the state, which
 # the page warns of since a copy of /config then carries the key. One kept
 # beside the state moves into the secrets folder once that can take it.
-# The dashboard reads and writes the folder itself (BB_INSTALL_KEY_DIR).
+# The dashboard reads and writes the folder itself (AERIE_INSTALL_KEY_DIR).
 install_key_made() {
     local state="${DASHBOARD_STATE:-/config}" dir in=secrets
     local spare="$state/.install-key"
@@ -160,8 +160,8 @@ install_key_made() {
         warn "install key: the secrets folder waits for the system pool, so nothing is sealed or opened until it mounts; the controller starts again then"
         return 0
     fi
-    if [ -d "$BB_SECRETS_DIR" ] && [ -w "$BB_SECRETS_DIR" ]; then
-        dir="$BB_SECRETS_DIR/install-key"
+    if [ -d "$AERIE_SECRETS_DIR" ] && [ -w "$AERIE_SECRETS_DIR" ]; then
+        dir="$AERIE_SECRETS_DIR/install-key"
         secrets_enterable
     else
         dir="$spare" in=state
@@ -178,16 +178,16 @@ install_key_made() {
         fi
         log "install key: made one in ${dir}; Controller, Keys shows it to save"
     fi
-    chown -R "$BB_ACCOUNT" "$dir" 2>/dev/null || true
+    chown -R "$AERIE_ACCOUNT" "$dir" 2>/dev/null || true
     chmod 700 "$dir"; chmod 600 "$dir"/key* 2>/dev/null || true
     [ "$in" = state ] && warn "install key: kept beside the state in ${dir}, so a copy of it carries the key; a secrets folder root may write moves it there"
     # Read as the dashboard will read it: a key root alone can reach is no
     # key at all to the controller, which then seals nothing.
-    if [ "$(id -u)" = 0 ] && [ "$BB_ACCOUNT" != root ] && ! as_account test -r "$dir/key" 2>/dev/null; then
-        warn "install key: ${BB_ACCOUNT} cannot read ${dir}/key, so the controller seals and opens nothing: let it through the folders above it"
+    if [ "$(id -u)" = 0 ] && [ "$AERIE_ACCOUNT" != root ] && ! as_account test -r "$dir/key" 2>/dev/null; then
+        warn "install key: ${AERIE_ACCOUNT} cannot read ${dir}/key, so the controller seals and opens nothing: let it through the folders above it"
     fi
-    export BB_INSTALL_KEY_DIR="$dir" BB_INSTALL_KEY_IN="$in"
-    export BB_SIGNING_SECRET_FILE="$dir/key" BB_INSTALL_KEY_PREVIOUS_FILE="$dir/key-previous"
+    export AERIE_INSTALL_KEY_DIR="$dir" AERIE_INSTALL_KEY_IN="$in"
+    export AERIE_SIGNING_SECRET_FILE="$dir/key" AERIE_INSTALL_KEY_PREVIOUS_FILE="$dir/key-previous"
     install_key_where "$dir/key" "$dir/key-previous"
 }
 
@@ -195,10 +195,10 @@ install_key_made() {
 # where the image has it; setpriv, which every distribution's util-linux
 # carries, on a machine installed bare metal.
 as_account() {
-    if [ "$BB_DROP" = setpriv ]; then
-        setpriv --reuid="$BB_ACCOUNT" --regid="$PGID" --init-groups "$@"
+    if [ "$AERIE_DROP" = setpriv ]; then
+        setpriv --reuid="$AERIE_ACCOUNT" --regid="$PGID" --init-groups "$@"
     else
-        gosu "$BB_ACCOUNT" "$@"
+        gosu "$AERIE_ACCOUNT" "$@"
     fi
 }
 
@@ -241,13 +241,13 @@ secrets_env_read() {
 }
 
 stash_secrets() {
-    mkdir -p "$BB_RUN_DIR"
-    chmod 700 "$BB_RUN_DIR"
+    mkdir -p "$AERIE_RUN_DIR"
+    chmod 700 "$AERIE_RUN_DIR"
 
-    # $BB_SECRETS_DIR/*.env can define or override any secret var.
-    if [ -d "$BB_SECRETS_DIR" ]; then
+    # $AERIE_SECRETS_DIR/*.env can define or override any secret var.
+    if [ -d "$AERIE_SECRETS_DIR" ]; then
         local f
-        for f in "$BB_SECRETS_DIR"/*.env; do
+        for f in "$AERIE_SECRETS_DIR"/*.env; do
             [ -f "$f" ] || continue
             secrets_env_read "$f"
         done
@@ -256,8 +256,8 @@ stash_secrets() {
     # The values themselves are kept nowhere: what is made of them is the
     # rules that take them out of the log. (They were once written to a file
     # here that nothing read.)
-    local redact="$BB_RUN_DIR/redact.sed"
-    rm -f "$BB_RUN_DIR/secrets.env"
+    local redact="$AERIE_RUN_DIR/redact.sed"
+    rm -f "$AERIE_RUN_DIR/secrets.env"
     : > "$redact"; chmod 600 "$redact"
 
     # Pattern rules: catch well-known token shapes wherever they appear. A
@@ -289,14 +289,14 @@ SED
     # aerie doctor with nothing in the log to explain it.
     if [ "$found" -gt 0 ]; then
         log "secrets: loaded ${found} value(s) [${names}]"
-    elif [ -d "$BB_SECRETS_DIR" ]; then
-        warn "secrets: ${BB_SECRETS_DIR} is there but no values loaded: expected files named *.env containing e.g. NPM_TOKEN=..."
+    elif [ -d "$AERIE_SECRETS_DIR" ]; then
+        warn "secrets: ${AERIE_SECRETS_DIR} is there but no values loaded: expected files named *.env containing e.g. NPM_TOKEN=..."
     else
-        log "secrets: no ${BB_SECRETS_DIR} and no secret variables set"
+        log "secrets: no ${AERIE_SECRETS_DIR} and no secret variables set"
     fi
 }
 
-# Shielded SSH keys: private keys dropped in $BB_SECRETS_DIR/ssh (root-only),
+# Shielded SSH keys: private keys dropped in $AERIE_SECRETS_DIR/ssh (root-only),
 # and the deploy keys made or pasted in a project's settings (deploy-key,
 # under the state's deploy-keys), are loaded into a root-owned ssh-agent.
 # Builder processes get only the agent socket (SSH_AUTH_SOCK, baked into the
@@ -304,17 +304,17 @@ SED
 # *use* the keys (the agent signs on their behalf), but no session can ever
 # read the private key material itself.
 setup_ssh_agent() {
-    local keydir="$BB_SECRETS_DIR/ssh"
+    local keydir="$AERIE_SECRETS_DIR/ssh"
     local user_sock="${SSH_AUTH_SOCK:-/run/ssh-agent.sock}"
-    local root_sock="$BB_RUN_DIR/ssh-agent.sock"
+    local root_sock="$AERIE_RUN_DIR/ssh-agent.sock"
     local k added=0
 
     # Started whether or not the ssh folder is there: a deploy key made in a
     # project's settings needs the agent running to be loaded into.
     command -v ssh-agent >/dev/null 2>&1 || { warn "ssh-agent not available"; return 0; }
 
-    mkdir -p "$BB_RUN_DIR"
-    chmod 700 "$BB_RUN_DIR"
+    mkdir -p "$AERIE_RUN_DIR"
+    chmod 700 "$AERIE_RUN_DIR"
     rm -f "$root_sock" "$user_sock"
 
     # The agent itself lives in the root-only directory and holds the keys.
@@ -429,8 +429,8 @@ setup_logging() {
     done
     # All output (the persistent file AND the docker-logs passthrough)
     # flows through the redaction rules built by stash_secrets.
-    if [ -s "$BB_RUN_DIR/redact.sed" ]; then
-        exec > >(sed -u -f "$BB_RUN_DIR/redact.sed" | run_as_builder tee -a "$logfile") 2>&1
+    if [ -s "$AERIE_RUN_DIR/redact.sed" ]; then
+        exec > >(sed -u -f "$AERIE_RUN_DIR/redact.sed" | run_as_builder tee -a "$logfile") 2>&1
     else
         exec > >(run_as_builder tee -a "$logfile") 2>&1
     fi
@@ -450,9 +450,9 @@ setup_logging() {
 record_image() {
     local f rev ver built line last
     f="$(bb_image_log)"
-    rev="${BB_IMAGE_REV:-unstamped}"
-    ver="${BB_VERSION:-unstamped}"
-    built="${BB_IMAGE_BUILT:--}"
+    rev="${AERIE_IMAGE_REV:-unstamped}"
+    ver="${AERIE_VERSION:-unstamped}"
+    built="${AERIE_IMAGE_BUILT:--}"
     mkdir -p "$(dirname "$f")" 2>/dev/null || return 0
     line="$(date -Is)"$'\t'"$rev"$'\t'"$ver"$'\t'"$built"
     if [ -s "$f" ]; then
@@ -753,7 +753,7 @@ state_gate() {
 # start, one it could not load.
 load_deploy_keys() {
     local n
-    [ "$(id -u)" -eq 0 ] && [ -S "$BB_RUN_DIR/ssh-agent.sock" ] || return 0
+    [ "$(id -u)" -eq 0 ] && [ -S "$AERIE_RUN_DIR/ssh-agent.sock" ] || return 0
     n="$(/opt/aerieos/scripts/deploy-key --load || echo 0)"
     case "$n" in ''|*[!0-9]*|0) ;; *) log "ssh-agent: ${n} deploy key(s) loaded" ;; esac
 }

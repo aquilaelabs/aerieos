@@ -42,14 +42,14 @@ class Listed(unittest.TestCase):
             json.dump(d, f)
 
     def listed(self):
-        p = subprocess.run([sys.executable, "-I", LIST], env={"BB_USERS_DIR": self.root, "PATH": os.environ["PATH"]},
+        p = subprocess.run([sys.executable, "-I", LIST], env={"AERIE_USERS_DIR": self.root, "PATH": os.environ["PATH"]},
                            capture_output=True, text=True, check=True)
         return json.loads(p.stdout)[0]
 
     def sign_out(self, agent):
         """The sign-out as `aerie login --out --agent` runs it: the one
         driver, from what the agent's row says."""
-        p = subprocess.run([sys.executable, FLOW, "out", agent], env={"HOME": self.home, "PATH": os.environ["PATH"], "BB_NODE": "node one"},
+        p = subprocess.run([sys.executable, FLOW, "out", agent], env={"HOME": self.home, "PATH": os.environ["PATH"], "AERIE_NODE": "node one"},
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         return p.stdout

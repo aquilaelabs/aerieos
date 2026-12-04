@@ -68,13 +68,13 @@ writeFileSync(conf, [`SESSION_USER=${userInfo().username}`, `WORKSPACE=${ws}`, `
 const bare = join(L, 'bare'), noMounts = join(L, 'mounts-none');
 mkdirSync(bare, { recursive: true });
 writeFileSync(noMounts, '');
-process.env.BB_SESSION_ROOT = bare;
-process.env.BB_SESSION_MOUNTS = noMounts;
+process.env.AERIE_SESSION_ROOT = bare;
+process.env.AERIE_SESSION_MOUNTS = noMounts;
 
 const run = (...args) => {
   try {
     return { code: 0, out: execFileSync(HELPER, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, BB_SESSION_CONF: conf } }) };
+      env: { ...process.env, AERIE_SESSION_CONF: conf } }) };
   } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; }
 };
 const plan = (over = {}) => {
@@ -237,7 +237,7 @@ await section("The OTHER shape, which the dev VM has", async () => {
   const g2 = JSON.parse(execFileSync(HELPER,
     ['plan', '--project', 'alpha', '--account', me, '--home', join(alt, 'users', me),
      '--cwd', join(ws, 'alpha')],
-    { encoding: 'utf8', env: { ...process.env, BB_SESSION_CONF: altConf } }));
+    { encoding: 'utf8', env: { ...process.env, AERIE_SESSION_CONF: altConf } }));
   ok(g2.some(x => x[0] === 'bindro' && x[1] === `${STAGE}/base/.local/bin` && x[2] === join(alt, '.local', 'bin'))
      && !g2.some(x => x[0] === 'bindro' && x[2] === join(alt, '.local', 'share', 'claude')),
      'a node whose claude is a plain wrapper script has the folder it is in put back read-only, and no versions folder it does not have');
@@ -254,7 +254,7 @@ await section("The OTHER shape, which the dev VM has", async () => {
     `TOOLCHAINS_STORE=${pkg}`, `RUNNER_DIR=${runner}`, `HIDE=${devdata}`, 'STATE_DIR='].join('\n') + '\n', { mode: 0o644 });
   const g3 = JSON.parse(execFileSync(HELPER,
     ['plan', '--project', 'alpha', '--account', me, '--home', join(odd, 'users', me), '--cwd', join(ws, 'alpha')],
-    { encoding: 'utf8', env: { ...process.env, BB_SESSION_CONF: oddConf } }));
+    { encoding: 'utf8', env: { ...process.env, AERIE_SESSION_CONF: oddConf } }));
   ok(g3.some(x => x[0] === 'bindro' && x[1] === `${STAGE}/base/tools/claude-real` && x[2] === join(odd, 'tools', 'claude-real'))
      && !g3.some(x => x[0].startsWith('bind') && x[2] === join(odd, 'tools')),
      'a launcher that points anywhere else in the base home has that one file put back, and not the folder around it');
@@ -297,7 +297,7 @@ await section("An empty TOOLCHAINS_STORE", async () => {
     `DATA_STORE=${data}`, `ARTIFACTS_STORE=${art}`, 'TOOLCHAINS_STORE=', `RUNNER_DIR=${runner}`, `HIDE=${devdata}`, 'STATE_DIR='].join('\n') + '\n', { mode: 0o644 });
   const g = (() => { try { return { code: 0, out: execFileSync(HELPER,
     ['plan', '--project', 'alpha', '--account', me, '--home', myHome, '--cwd', join(ws, '.worktrees', 'alpha', me)],
-    { encoding: 'utf8', env: { ...process.env, BB_SESSION_CONF: noStore } }) };
+    { encoding: 'utf8', env: { ...process.env, AERIE_SESSION_CONF: noStore } }) };
   } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; } })();
   // No BUNDLE bind. The launcher's is planned either way: it is read off the
   // home root, which every conf carries.
@@ -396,7 +396,7 @@ await section("The rest of the machine", async () => {
       return { code: 0, out: execFileSync(HELPER, ['plan', '--project', 'alpha', '--account', me,
         '--home', join(mhome, 'users', me), '--cwd', join(mws, 'alpha'), ...more],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-          env: { ...process.env, BB_SESSION_CONF: mconf, BB_SESSION_ROOT: M, BB_SESSION_MOUNTS: mounts } }) };
+          env: { ...process.env, AERIE_SESSION_CONF: mconf, AERIE_SESSION_ROOT: M, AERIE_SESSION_MOUNTS: mounts } }) };
     } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; }
   };
   // On a machine like a node the store sits under a cover and is bound back:
@@ -535,7 +535,7 @@ await section("A network of its own", async () => {
     try {
       return { code: 0, out: execFileSync(HELPER, ['plan', '--project', 'alpha', '--account', me, '--home', myHome,
         '--cwd', join(ws, 'alpha')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, BB_SESSION_CONF: netConf } }) };
+        env: { ...process.env, AERIE_SESSION_CONF: netConf } }) };
     } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; }
   };
   const on = withNet(['SESSION_NET=on', 'SESSION_NET_CIDR=10.231.0.0/16']);

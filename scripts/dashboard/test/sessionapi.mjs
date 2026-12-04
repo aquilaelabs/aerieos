@@ -93,7 +93,7 @@ const derive = (body, read) => {
   }
   return out;
 };
-const PRINT = !!process.env.BB_SESSION_PINS_PRINT;
+const PRINT = !!process.env.AERIE_SESSION_PINS_PRINT;
 const printed = {};
 await section('every call asked here answers with the fields the command reads', async () => {
   const problems = [], unread = [];

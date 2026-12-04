@@ -14,9 +14,9 @@ surface meanwhile, --name NAME for the reel's directory under dist/reel/,
 counts as a change; without it a frame is kept on any small patch changing
 from the last frame kept, see PATCH: --patch N is its bar), --max N (how many frames the sheet holds) and
 --fps N (how often the recording is looked at: every frame it has unless
-this says fewer; see recorded_fps). BB_CAPTURE_OUT is dist/reel,
-BB_CAPTURE_FFMPEG the ffmpeg binary, BB_CAPTURE_NODE_PATH and BB_CAPTURE_CHROME what
-the page source needs, BB_CAPTURE_ADB the emulator's adb.
+this says fewer; see recorded_fps). AERIE_CAPTURE_OUT is dist/reel,
+AERIE_CAPTURE_FFMPEG the ffmpeg binary, AERIE_CAPTURE_NODE_PATH and AERIE_CAPTURE_CHROME what
+the page source needs, AERIE_CAPTURE_ADB the emulator's adb.
 
 Only the sheet and frames.json land in dist/reel/NAME: the recording
 and the full-size frames are working files, under the capture's scratch
@@ -312,7 +312,7 @@ def main():
         die("--patch is a pixel's mean difference across a patch: 1 to 255 (12 by default)")
     if a.max < 2:
         die("--max is how many frames the sheet holds: 2 or more")
-    base = os.environ.get("BB_CAPTURE_OUT") or os.path.join(os.getcwd(), "dist", "reel")
+    base = os.environ.get("AERIE_CAPTURE_OUT") or os.path.join(os.getcwd(), "dist", "reel")
     name = a.name or (os.path.splitext(os.path.basename(a.video))[0] if a.video
                       else time.strftime("%Y%m%d-%H%M%S"))
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-") or "reel"

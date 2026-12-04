@@ -90,7 +90,7 @@ ok((await asSession({ action: 'take', project: 'briefly' })).text === '',
    '...and only once: the next session takes nothing');
 // aerie brief, the verb a session reads it back with.
 const said = execFileSync('bash', [`${REPO}/scripts/aerie`, 'brief'], { encoding: 'utf8',
-  env: { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: tok, BB_PROJECT: 'briefly',
+  env: { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: base, AERIE_TOKEN: tok, AERIE_PROJECT: 'briefly',
          XDG_CACHE_HOME: `${DIR}/cache-brief` } });
 ok(/was started from this brief, sent to the first session/.test(said) && said.includes('Added in the dialog.'),
    `aerie brief prints the brief the space was started from (${said.split('\n')[0].slice(0, 80)})`);

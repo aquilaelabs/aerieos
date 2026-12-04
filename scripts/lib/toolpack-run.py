@@ -23,7 +23,7 @@ if name == "--list":
     packs = [p for p in sdkmeta.catalog() if p.get("pack")]
     if packs:
         print("\n  tool packs added here (aerie tool PACK lists a pack's verbs):")
-    off = set(os.environ.get("BB_TOOLCHAINS_OFF", "").split())
+    off = set(os.environ.get("AERIE_TOOLCHAINS_OFF", "").split())
     for p in packs:
         # One this project's settings switch off is said so here, where a
         # session looks first, not only when it is run.
@@ -50,7 +50,7 @@ if not rest or rest[0] in ("-h", "--help"):
     usage()
     raise SystemExit(0)
 verb, args = rest[0], rest[1:]
-if name in os.environ.get("BB_TOOLCHAINS_OFF", "").split():
+if name in os.environ.get("AERIE_TOOLCHAINS_OFF", "").split():
     die(f"{name} is switched off for this space: its settings' Toolchains group turns it on")
 spec = verbs.get(verb)
 if not spec:

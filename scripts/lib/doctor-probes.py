@@ -164,7 +164,7 @@ def tlskey():
         return
     sys.path.insert(0, here)
     signing, tls = dash.load("signing", here), dash.load("tls", here)
-    secret = os.environ.get("BB_SIGNING_SECRET_FILE") or signing.SECRET_FILE
+    secret = os.environ.get("AERIE_SIGNING_SECRET_FILE") or signing.SECRET_FILE
     if os.path.exists(secret) and not os.access(secret, os.R_OK):
         return
     signing.load_master()

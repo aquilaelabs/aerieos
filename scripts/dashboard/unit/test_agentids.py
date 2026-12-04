@@ -52,7 +52,7 @@ class Rows(unittest.TestCase):
             if text is not None:
                 with open(p, "w", encoding="utf-8") as f:
                     f.write(text)
-            with unittest.mock.patch.dict(os.environ, {"BB_TOOLPACKS_JSON": p}):
+            with unittest.mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_JSON": p}):
                 return agentids.pack_rows(HERE)
 
     def test_the_rows_of_the_file_named(self):
@@ -64,7 +64,7 @@ class Rows(unittest.TestCase):
 
     def test_the_bundle_s_own_file_is_two_folders_up_from_the_caller(self):
         with unittest.mock.patch.dict(os.environ):
-            os.environ.pop("BB_TOOLPACKS_JSON", None)
+            os.environ.pop("AERIE_TOOLPACKS_JSON", None)
             self.assertEqual(os.path.normpath(agentids.packs_file(os.path.join("/b", "scripts", "lib"))),
                              os.path.join("/b", "config", "toolpacks.json"))
 

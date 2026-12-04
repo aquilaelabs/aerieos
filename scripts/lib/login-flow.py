@@ -65,8 +65,8 @@ CSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 SHORT = re.compile(r"\x1b[()][0-9A-Za-z]|\x1b[@-Z\\^_=>]")
 # How long the screen is quiet before a link on it is taken as whole, how
 # long the program has after a code to keep the sign-in, and the flow's own
-# limit (the job's is a little longer). BB_FLOW_KEEP_S is the suite's seam.
-QUIET_S, KEEP_S, LIMIT_S = 0.6, float(os.environ.get("BB_FLOW_KEEP_S") or 120), 880
+# limit (the job's is a little longer). AERIE_FLOW_KEEP_S is the suite's seam.
+QUIET_S, KEEP_S, LIMIT_S = 0.6, float(os.environ.get("AERIE_FLOW_KEEP_S") or 120), 880
 # How much of its screen's bytes is kept to read: a link and the screens
 # around it many times over, and no more however long it draws.
 KEEP_CHARS = 120000
@@ -182,7 +182,7 @@ def sign_in(agent, a):
     env.update({str(k): str(v) for k, v in (a.get("env") or {}).items()})
     # What this flow tells the controller with afterwards is aerie's own to
     # hold: the program signing in has no use for it.
-    for k in ("BB_TOKEN", "BB_AUTH_HEADER"):
+    for k in ("AERIE_TOKEN", "AERIE_AUTH_HEADER"):
         env.pop(k, None)
     # The code is typed into the program, never said back up the log.
     with contextlib.suppress(termios.error, OSError):
@@ -249,7 +249,7 @@ def sign_in(agent, a):
                         sent_at, since, typed_code = time.time(), "", got
                         say(f"the code is with {name}; waiting for it to keep the sign-in")
             if not by_exit and kept_now(kept):
-                say(f"signed in to {name} on {os.environ.get('BB_NODE') or 'this machine'}")
+                say(f"signed in to {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
                 return 0
             text = visible(raw)
             flat, fresh = squash(text), squash(visible(since))
@@ -285,7 +285,7 @@ def sign_in(agent, a):
                 # Ended by itself: signed in where it says so by its exit,
                 # or where the file its sign-in is kept in is there.
                 if (by_exit and proc.returncode == 0) or (not by_exit and kept_now(kept)):
-                    say(f"signed in to {name} on {os.environ.get('BB_NODE') or 'this machine'}")
+                    say(f"signed in to {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
                     return 0
                 break
             # It said it did not take the code: ended a moment later, once
@@ -322,7 +322,7 @@ def sign_out(agent, a):
         if readers().forget(home, flow) != 0:
             say(f"{name}'s sign-in could not be taken out of {(flow['forget'].get('file') or flow['kept'])} in your home here")
             return 1
-        say(f"signed out of {name} on {os.environ.get('BB_NODE') or 'this machine'}")
+        say(f"signed out of {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
         return 0
     env = dict(os.environ)
     env.update({str(k): str(v) for k, v in (a.get("env") or {}).items()})
@@ -341,7 +341,7 @@ def sign_out(agent, a):
     # a sealed copy goes the same way (the node's agent forgets the seal).
     with contextlib.suppress(FileNotFoundError):
         os.unlink(os.path.join(home, flow["kept"]))
-    say(f"signed out of {name} on {os.environ.get('BB_NODE') or 'this machine'}")
+    say(f"signed out of {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
     return 0
 
 

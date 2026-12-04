@@ -5,28 +5,28 @@
 // systems.py says was walked is what this runs, so a change to the
 // provisioner is proved on every system again before a release.
 //
-//   BB_LAB_CONTROLLER  the dashboard to ask, e.g. http://controller.lan:7680
-//   BB_LAB_TOKEN       "user:password" for an administrator there (the lab's own)
-//   BB_LAB_VMHOST      the node with VM host installed that makes the VMs
-//   BB_LAB_PROJECT     a project there to make them in and to move onto each (hello)
-//   BB_LAB_HOME        that project's own node, which it goes back to (the VM host)
-//   BB_LAB_KEY         an ssh public key for the VMs' own account
-//   BB_LAB_SYSTEMS     the catalog's OS ids, comma-separated (every Linux one)
+//   AERIE_LAB_CONTROLLER  the dashboard to ask, e.g. http://controller.lan:7680
+//   AERIE_LAB_TOKEN       "user:password" for an administrator there (the lab's own)
+//   AERIE_LAB_VMHOST      the node with VM host installed that makes the VMs
+//   AERIE_LAB_PROJECT     a project there to make them in and to move onto each (hello)
+//   AERIE_LAB_HOME        that project's own node, which it goes back to (the VM host)
+//   AERIE_LAB_KEY         an ssh public key for the VMs' own account
+//   AERIE_LAB_SYSTEMS     the catalog's OS ids, comma-separated (every Linux one)
 //
 // Skipped in one line without them, like every lab suite. Slow by nature:
 // each system boots, provisions itself and walks for ten to twenty minutes.
 import { get } from 'node:http';
 import { ok, done, sleep, failed, record } from './lib.mjs';
 
-const CTL = (process.env.BB_LAB_CONTROLLER || '').replace(/\/$/, '');
-const CRED = process.env.BB_LAB_TOKEN || '';
-const HOST = process.env.BB_LAB_VMHOST || '';
-const KEY = process.env.BB_LAB_KEY || '';
+const CTL = (process.env.AERIE_LAB_CONTROLLER || '').replace(/\/$/, '');
+const CRED = process.env.AERIE_LAB_TOKEN || '';
+const HOST = process.env.AERIE_LAB_VMHOST || '';
+const KEY = process.env.AERIE_LAB_KEY || '';
 if (!CTL || !CRED || !HOST || !KEY){
-  console.log('SKIP  lab-systems: BB_LAB_CONTROLLER, BB_LAB_TOKEN, BB_LAB_VMHOST and BB_LAB_KEY are not all set');
+  console.log('SKIP  lab-systems: AERIE_LAB_CONTROLLER, AERIE_LAB_TOKEN, AERIE_LAB_VMHOST and AERIE_LAB_KEY are not all set');
   process.exit(0);
 }
-const PROJECT = process.env.BB_LAB_PROJECT || 'hello';
+const PROJECT = process.env.AERIE_LAB_PROJECT || 'hello';
 const auth = 'Basic ' + Buffer.from(CRED).toString('base64');
 const api = async (path, body) => {
   const r = await fetch(CTL + path, body === undefined
@@ -47,9 +47,9 @@ const nodes = async () => (await api('/api/v1/nodes')).nodes || [];
 const host = (await nodes()).find(n => n.id === HOST || n.name === HOST);
 ok(host && host.reported?.features?.vmhost?.installed, `the VM host named is enrolled with VM host installed (${host ? host.name : 'no node called ' + HOST})`);
 if (!host){ await done(null); process.exit(0); }
-const home = process.env.BB_LAB_HOME || host.id;
+const home = process.env.AERIE_LAB_HOME || host.id;
 const catalog = ((await api('/api/vms')).images || []).filter(i => !i.person).map(i => i.id);
-const SYSTEMS = (process.env.BB_LAB_SYSTEMS || catalog.join(',')).split(',').map(s => s.trim()).filter(Boolean);
+const SYSTEMS = (process.env.AERIE_LAB_SYSTEMS || catalog.join(',')).split(',').map(s => s.trim()).filter(Boolean);
 
 // One job on a node, waited for, its log's end.
 const exec = async (nid, argv) => {

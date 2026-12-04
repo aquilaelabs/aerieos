@@ -61,7 +61,7 @@ class Python(unittest.TestCase):
 
     def test_the_capture_scratch_is_such_a_folder(self):
         with mock.patch.dict(os.environ, {"TMPDIR": self.d}):
-            os.environ.pop("BB_CAPTURE_SCRATCH", None)
+            os.environ.pop("AERIE_CAPTURE_SCRATCH", None)
             base = capture.scratch_base()
             self.assertEqual((base, mode(base)), (os.path.join(self.d, f"bb-capture-{os.getuid()}"), 0o700))
             work = capture.scratch("one")
@@ -71,12 +71,12 @@ class Python(unittest.TestCase):
             os.symlink(self.d, base)
             with self.assertRaises(PermissionError):
                 capture.scratch("one")
-        with mock.patch.dict(os.environ, {"BB_CAPTURE_SCRATCH": self.p}):
+        with mock.patch.dict(os.environ, {"AERIE_CAPTURE_SCRATCH": self.p}):
             self.assertEqual(capture.scratch_base(), self.p, "a folder the operator named is theirs to answer for")
 
     def test_the_scope_folder_with_no_home_is_such_a_folder(self):
         made = []
-        with mock.patch.dict(os.environ, {"HOME": "", "BB_ACCOUNT_UID": "u_1"}), \
+        with mock.patch.dict(os.environ, {"HOME": "", "AERIE_ACCOUNT_UID": "u_1"}), \
                 mock.patch.object(owndir, "own_dir", lambda p: made.append(p) or p):
             os.environ.pop("XDG_CACHE_HOME", None)
             got = scopedir.scope_dir("space", "token")

@@ -16,9 +16,9 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BB = join(HERE, '..', '..', 'aerie');
-const ENV = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
+const ENV = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '',
               DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`,
-              BB_PROJECT: 'alpha', BB_ROADMAP_PROJECT: 'alpha', BB_BUG_PROJECT: 'alpha' };
+              AERIE_PROJECT: 'alpha', AERIE_ROADMAP_PROJECT: 'alpha', AERIE_BUG_PROJECT: 'alpha' };
 const bb = (...a) => execFileSync(BB, a, { env: ENV }).toString();
 // The refusal, which bb prints to stderr with a non-zero status.
 const bbErr = (...a) => { try { return bb(...a); }
@@ -30,7 +30,7 @@ const bugs = () => file('bugs.json').projects?.alpha || [];
 const rulesOf = () => file('rules.json').projects?.alpha?.rules || [];
 const waiting = () => file('pending.json').projects?.alpha || [];
 const hook = (name, argv, body) => execFileSync(join(HERE, '..', name), argv,
-  { env: { ...ENV, BB_TREE: `${DIR}/ws/alpha` }, input: JSON.stringify(body) }).toString();
+  { env: { ...ENV, AERIE_TREE: `${DIR}/ws/alpha` }, input: JSON.stringify(body) }).toString();
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 1000 } });

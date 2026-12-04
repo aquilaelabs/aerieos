@@ -50,10 +50,10 @@ mounts it names the folders:
 | `BUILDER_HOME` | `/var/lib/aerieos-controller/home` | The controller's own home, compose's `/home/builder` |
 | `WORKSPACE` | `/srv/aerieos/projects` | The projects, compose's `/workspace` (the installer's `--workspace`); never `/workspace`, which is the machine's own node's synced copy |
 | `SDK_ROOT` | `/var/lib/aerieos-controller/sdk` | The toolchain store, compose's `/sdk` |
-| `BB_SECRETS_DIR` | `/etc/aerieos-controller/secrets` | The root-only secrets folder, compose's `/secrets`: `*.env` files and `ssh/` |
+| `AERIE_SECRETS_DIR` | `/etc/aerieos-controller/secrets` | The root-only secrets folder, compose's `/secrets`: `*.env` files and `ssh/` |
 | `SSH_AUTH_SOCK` | `/run/aerieos-controller/ssh-agent.sock` | The deploy-key agent's socket, in a folder only the controller's account enters |
-| `BB_ACCOUNT` | `builderbot` | The account the controller runs as, written by the installer (`--account`); change it by running the installer again |
-| `BB_INSTALL` | `bare-metal` | What the install is, written by the installer and read by the controller, never guessed: on a bare-metal install the first run's node is the machine's own, set up by the installer, and Finish waits for it |
+| `AERIE_ACCOUNT` | `builderbot` | The account the controller runs as, written by the installer (`--account`); change it by running the installer again |
+| `AERIE_INSTALL` | `bare-metal` | What the install is, written by the installer and read by the controller, never guessed: on a bare-metal install the first run's node is the machine's own, set up by the installer, and Finish waits for it |
 
 A value with spaces in it goes in double quotes. After an edit, `sudo
 systemctl restart aerieos-controller`. The file is root's and readable by
@@ -71,7 +71,7 @@ sign-in cookies' key is made from it too.
 An install makes its own at its first start, so there is nothing to set:
 32 random bytes in an `install-key` folder only the controller's account
 reads, inside the secrets folder (compose's `/secrets`, the template's
-**Secrets directory**, a bare-metal install's `BB_SECRETS_DIR`) when that is
+**Secrets directory**, a bare-metal install's `AERIE_SECRETS_DIR`) when that is
 mounted read-write, and beside the state in `/config/.install-key` when
 there is none. Kept beside the state, a copy of `/config` carries the key,
 so the Keys page and `aerie doctor` say so; mount a secrets folder the
@@ -238,7 +238,7 @@ aerie version follow [TAG] [--check]
                    what a published release owes, done: each repository of the
                    space that carries an executable .aerie/after-release runs
                    it in its own folder, given the tag and a checkout of it
-                   (AERIEOS_TAG, AERIEOS_TREE); --check says what is still
+                   (AERIE_RELEASE_TAG, AERIE_RELEASE_TREE); --check says what is still
                    owed. Runs here, never on the controller; it may rebuild
                    containers, so run it in the background
 aerie version --list  every version this repo carries: its own, and any component
@@ -422,10 +422,10 @@ aerie devapp rebuild [--why "..."]
                    the new-project dialog, reads deny (the default, refused with the
                    sentence that names it), ask (the reason goes to a person and the
                    command waits for Approve) or auto. Up, Down and a container of
-                   any other shape stay the operator's. The build sees BB_BUILD_REV,
-                   BB_BUILD_AT and BB_BUILD_VERSION, for a compose whose build.args
-                   interpolate them, BB_BUILD_TAG, the version as an image tag
-                   can carry it, and BB_DOCKER_GID, the node's docker group; its
+                   any other shape stay the operator's. The build sees AERIE_BUILD_REV,
+                   AERIE_BUILD_AT and AERIE_BUILD_VERSION, for a compose whose build.args
+                   interpolate them, AERIE_BUILD_TAG, the version as an image tag
+                   can carry it, and AERIE_DOCKER_GID, the node's docker group; its
                    other options are the compose file's own
 aerie devapp add [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE] [--why "..."]
                    send the space to Docker, as the Artifacts view's Send to Docker
@@ -521,7 +521,7 @@ aerie findings history   what the scanner stopped and started saying here
                       (-n N, --since 7d, --find TEXT, as the other logs)
 aerie findings sample [--remove]   write a clearly-fake report, so the Analysis
                       surfaces can be worked on where no scanner runs
-aerie token keep      store BB_TOKEN where this account's sessions on this
+aerie token keep      store AERIE_TOKEN where this account's sessions on this
                    machine read it; the agent runs it for an idle session
 aerie roadmap            this space's roadmap, an item a line with its steps still open: items
                    are R1, R2, ...; bugs are B1, B2; --full prints each with its details
@@ -609,18 +609,18 @@ aerie tests lab       the lab suites (test/lab-*.mjs) against real services rath
                    are read from: commit it with the work.
                    Two services are known. A Gitea: the `gitea` service of AerieOS's own dev
                    stack, under its compose file's `lab` profile, brought up from the Containers page
-                   like any space's stack (`BB_LAB_GITEA`, the local one by default), and
-                   a Forgejo beside it (`BB_LAB_FORGEJO`, port 3001), which the forge suite
+                   like any space's stack (`AERIE_LAB_GITEA`, the local one by default), and
+                   a Forgejo beside it (`AERIE_LAB_FORGEJO`, port 3001), which the forge suite
                    runs against a second time under its own catalog entry. A real node,
-                   through the controller it is enrolled on: `BB_LAB_CONTROLLER` (that dashboard's
-                   address), `BB_LAB_TOKEN` (`user:password` for an administrator there, the lab's
-                   own) and `BB_LAB_NODE` (the node by name or id). A job runs on that node, so name
+                   through the controller it is enrolled on: `AERIE_LAB_CONTROLLER` (that dashboard's
+                   address), `AERIE_LAB_TOKEN` (`user:password` for an administrator there, the lab's
+                   own) and `AERIE_LAB_NODE` (the node by name or id). A job runs on that node, so name
                    one you are willing to have that happen to. A VM host there as well
-                   (`BB_LAB_VMHOST`, with `BB_LAB_KEY` an ssh public key) walks every Linux
+                   (`AERIE_LAB_VMHOST`, with `AERIE_LAB_KEY` an ssh public key) walks every Linux
                    system Enroll node offers as a VM made a node, enrolled to Uninstall
                    (lab-systems, slow: each system takes its ten to twenty minutes);
-                   with `BB_LAB_SSH` (that key's private half, a path on the VM host) and
-                   `BB_LAB_REF` (a pushed ref) it installs a controller bare metal in a VM
+                   with `AERIE_LAB_SSH` (that key's private half, a path on the VM host) and
+                   `AERIE_LAB_REF` (a pushed ref) it installs a controller bare metal in a VM
                    and tries the wall around its own node (lab-baremetal)
 aerie tests projection  when a run should finish, from what the last one took (--secs for the number)
 aerie tests accept KEY "why"   the wait is the work: stop flagging it, saying why (--no undoes)
@@ -697,7 +697,7 @@ aerie tests           the test registry: where the suite's time goes, slowest fi
 aerie tests show KEY  one test: what it protects, what it exercises, its history
 aerie tests note KEY "..." [--how "..."]   what it protects, and what it really runs
 aerie tests describe --from FILE.json      fill many at once, in one write
-aerie tests ingest [LOG]  record a run's real durations (BB_TEST_TIMING=1 output)
+aerie tests ingest [LOG]  record a run's real durations (AERIE_TEST_TIMING=1 output)
 aerie tests drift     what the runner reported that this list does not, and back
 aerie tests flagged   the ones sitting on a round timeout rather than working
 aerie history         one search over the notebook's logs: roadmap, bugs, memory
@@ -934,7 +934,7 @@ aerie doctor          check everything that usually goes wrong
 aerie dashboard test [SUITE...] [--at REF] [--loaded] [--engine NAME]  browser-test the dashboard
                    from this checkout, isolated, each suite in every engine the store carries
                    (Chromium, Firefox, WebKit: aerie capture browsers), each engine a fresh world
-                   and its results named by it; --engine (again for more, or BB_TEST_ENGINES)
+                   and its results named by it; --engine (again for more, or AERIE_TEST_ENGINES)
                    narrows, and a suite that needs Chromium's own protocol says so at its head and
                    is said skipped in the others; --at runs a commit as it was (git archive, not
                    the working tree); --loaded runs one suite beside a whole run's load, the

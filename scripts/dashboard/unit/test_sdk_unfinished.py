@@ -18,8 +18,8 @@ class Unfinished(unittest.TestCase):
     def sh(self, script):
         return subprocess.run(["bash", "-c", f'. "{REPO}/scripts/lib/common.sh"; . "{REPO}/scripts/lib/sdk.sh"; {script}'],
                               capture_output=True, text=True,
-                              env={**os.environ, "PATH": "/usr/bin:/bin", "SDK_ROOT": self.root, "BB_SCRIPTS": f"{REPO}/scripts",
-                                   "BB_LIB": f"{REPO}/scripts/lib", "BB_TOOLCHAINS_OFF": ""})
+                              env={**os.environ, "PATH": "/usr/bin:/bin", "SDK_ROOT": self.root, "AERIE_SCRIPTS": f"{REPO}/scripts",
+                                   "AERIE_LIB": f"{REPO}/scripts/lib", "AERIE_TOOLCHAINS_OFF": ""})
 
     def put(self, *parts):
         p = os.path.join(self.root, *parts)

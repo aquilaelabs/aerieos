@@ -194,7 +194,7 @@ def _say(a, key, **names):
 def latest_url(a):
     """Where this agent's newest release is asked: its registry's answer or
     its installer's own `latest` file, or a test's file:// stand-in in the
-    source tree alone (BB_CLAUDE_LATEST_URL and the like, seams.py)."""
+    source tree alone (AERIE_CLAUDE_LATEST_URL and the like, seams.py)."""
     return seams.latest_url(a.id) or a.latest_url or a.latest_file
 
 
@@ -473,7 +473,7 @@ def start(delay=None):
     weekly, and when a node starts) and on a press of Check for updates,
     like every toolchain. The update itself is never on a clock: a
     press."""
-    wait = float(os.environ.get("BB_CLAUDE_CHECK_DELAY") or 20) if delay is None else delay
+    wait = float(os.environ.get("AERIE_CLAUDE_CHECK_DELAY") or 20) if delay is None else delay
 
     def once():
         time.sleep(wait)

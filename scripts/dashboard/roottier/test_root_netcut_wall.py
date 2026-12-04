@@ -56,7 +56,7 @@ class Walled(unittest.TestCase):
     def test_its_own_folder_is_the_one_place_it_writes(self):
         other, home = os.path.realpath(self.other), os.path.realpath(self.home)
         r = self.run_step(f'''
-            echo "wall=$BB_NETCUT_WALL run=$BB_NETCUT_RUN uid=$(id -u) groups=$(id -G)"
+            echo "wall=$AERIE_NETCUT_WALL run=$AERIE_NETCUT_RUN uid=$(id -u) groups=$(id -G)"
             echo made > made && echo "own: wrote"
             echo x > "{other}/planted" 2>/dev/null && echo "other: WROTE" || echo "other: refused"
             echo x >> "{other}/tool" 2>/dev/null && echo "tool: CHANGED" || echo "tool: refused"
@@ -107,7 +107,7 @@ class Walled(unittest.TestCase):
 
     def test_an_entry_that_keeps_the_network_keeps_it_inside_the_wall(self):
         other = os.path.realpath(self.other)
-        r = self.run_step(f'echo "wall=$BB_NETCUT_WALL run=${{BB_NETCUT_RUN:-none}}"; echo x > "{other}/planted" 2>/dev/null || echo refused; '
+        r = self.run_step(f'echo "wall=$AERIE_NETCUT_WALL run=${{AERIE_NETCUT_RUN:-none}}"; echo x > "{other}/planted" 2>/dev/null || echo refused; '
                           "sed -n '3,$p' /proc/net/dev | wc -l", "--keep-net")
         self.assertEqual(r.returncode, 0, r.stderr)
         lines = r.stdout.strip().split("\n")

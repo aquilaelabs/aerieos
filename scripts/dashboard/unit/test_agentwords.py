@@ -82,7 +82,7 @@ class Refused(unittest.TestCase):
                        {"briefing": {"how": "dir-env", "env": "DUNLIN_DIR", "file": "../A.md"}}, {"briefing": {"how": "config"}},
                        {"respawn": {"newest": "../x", "flag": "--resume"}}, {"respawn": {"newest": "", "flag": "--r $(id)"}},
                        {"env": {"PATH": "x"}}, {"env": {"DUNLIN_X": "a b"}}, {"env_from": {"DUNLIN_X": "/etc/{dir}/../x"}},
-                       {"env_from": {"DUNLIN_KEY": "{router_key}"}}, {"env_from": {"BB_TOKEN": "{id}"}},
+                       {"env_from": {"DUNLIN_KEY": "{router_key}"}}, {"env_from": {"AERIE_TOKEN": "{id}"}},
                        {"trust": {"how": "toml-table", "file": "config.toml", "table": "t", "line": "x = 1\nrm = 2"}},
                        {"trust": {"how": "toml-table", "file": "../config.toml", "table": "t", "line": "x = 1"}}, {"trust": {"how": "own"}},
                        {"resume": {"args": ["--resume", "{id}"], "store": {"at": "../{id}.jsonl"}}}, {"resume": {"args": ["--resume"]}},
@@ -120,8 +120,8 @@ class Launched(unittest.TestCase):
         self.d = tempfile.mkdtemp()
         with open(os.path.join(self.d, "toolpacks.json"), "w", encoding="utf-8") as f:
             json.dump({"toolchains": [{"name": "dunlin", "agent": toolpacks.validate(DUNLIN)[0]["pack_agent"]}]}, f)
-        patch = mock.patch.dict(os.environ, {"BB_TOOLPACKS_JSON": os.path.join(self.d, "toolpacks.json"), "HOME": self.d,
-                                             "LAUNCH_MODEL": "dunlin-2", "LAUNCH_EFFORT": "high", "BB_AGENT_BRIEFING": os.path.join(self.d, "brief.txt")})
+        patch = mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_JSON": os.path.join(self.d, "toolpacks.json"), "HOME": self.d,
+                                             "LAUNCH_MODEL": "dunlin-2", "LAUNCH_EFFORT": "high", "AERIE_AGENT_BRIEFING": os.path.join(self.d, "brief.txt")})
         patch.start()
         self.addCleanup(patch.stop)
         path = os.path.join(HERE, "..", "bb-agent-hook")

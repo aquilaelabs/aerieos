@@ -32,7 +32,7 @@ KEPT = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "IFS", "ENV", "BAS
         "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "DYLD_INSERT_LIBRARIES",
         "PYTHONSTARTUP", "PYTHONPATH", "PERL5OPT", "RUBYOPT", "NODE_OPTIONS",
         "GIT_SSH", "GIT_SSH_COMMAND", "GIT_EXEC_PATH", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_COUNT", "SSH_AUTH_SOCK", "SSH_ASKPASS",
-        "BB_TOKEN", "AERIE_URL", "AERIEOS_HOME",
+        "AERIE_TOKEN", "AERIE_URL", "AERIE_HOME",
         # Each loads code into, or redirects, a tool another entry's install
         # is checked with: python, OpenSSL, the C library, tar, git, curl, java.
         "PYTHONHOME", "PYTHONUSERBASE", "OPENSSL_CONF", "GCONV_PATH", "TAR_OPTIONS", "GIT_TEMPLATE_DIR", "GIT_ASKPASS",
@@ -125,7 +125,7 @@ class Variables(unittest.TestCase):
 
     def test_a_catalog_s_row_and_an_installer_s_environment_are_held_to_it_too(self):
         row = next(r for r in SHIPPED if (r.get("layout") or {}).get("env") and (r.get("source") or {}).get("env"))
-        for name in ("LD_PRELOAD", "BASH_ENV", "BB_TOKEN", "PYTHONPATH"):
+        for name in ("LD_PRELOAD", "BASH_ENV", "AERIE_TOKEN", "PYTHONPATH"):
             newer = dict(copy.deepcopy(row), rev=catalogrows.rev_of(row) + 1)
             newer["layout"] = dict(newer["layout"], env=dict(newer["layout"]["env"], **{name: "=/tmp/x"}))
             got, why = catalogrows.checked(newer, row)

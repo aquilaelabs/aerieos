@@ -310,7 +310,7 @@ await section("a session on Claude Code's own permission prompt", async () => {
   const before = await rowOf();
   const said = execFileSync('python3', [join(HERE, 'bb-gate'), '--asking', 'alpha', uids[0]],
     { encoding: 'utf8', input: JSON.stringify({ hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash' }),
-      env: { ...process.env, BB_CONTROLLER: base, BB_TOKEN: toks[0], BB_ACCOUNT_UID: uids[0], AERIE_ROLE: 'node' } });
+      env: { ...process.env, AERIE_CONTROLLER: base, AERIE_TOKEN: toks[0], AERIE_ACCOUNT_UID: uids[0], AERIE_ROLE: 'node' } });
   const asking = await rowOf();
   await hook(0, 'turn-done');
   const after = await rowOf();
@@ -328,7 +328,7 @@ await section("bb-gate, the hook itself", async () => {
   await call('/api/v1/nodes', { action: 'turns', id: minted.id, limit: 1 });
   await hook(0, 'turn');
   const cache = join(DIR, 'turncache'); mkdirSync(cache, { recursive: true });
-  const env = { ...process.env, BB_CONTROLLER: base, BB_TOKEN: toks[1], BB_ACCOUNT_UID: uids[1],
+  const env = { ...process.env, AERIE_CONTROLLER: base, AERIE_TOKEN: toks[1], AERIE_ACCOUNT_UID: uids[1],
                 XDG_CACHE_HOME: cache, AERIE_ROLE: 'node' };
   const gate = ['--turn', 'alpha', uids[1]];
   const t0 = Date.now();
@@ -361,7 +361,7 @@ await section("bb-gate, the hook itself", async () => {
   const clear = (await call('/api/v1/nodes')).nodes.find(n => n.id === minted.id).turns;
   ok(done2.trim() === '' && clear.working === 0, `--turn-done on Stop hands it back, silently (${clear.working} working)`);
   const gone = spawn('python3', [join(HERE, 'bb-gate'), ...gate, '--wait', '60'],
-    { env: { ...env, BB_CONTROLLER: 'http://127.0.0.1:1' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    { env: { ...env, AERIE_CONTROLLER: 'http://127.0.0.1:1' }, stdio: ['pipe', 'pipe', 'pipe'] });
   gone.stdin.end('{"prompt":"go"}');
   const g = await Promise.race([new Promise(res => gone.on('exit', res)), sleep(15000).then(() => 'hung')]);
   ok(g === 0, `a controller that does not answer never holds a prompt (${g})`);

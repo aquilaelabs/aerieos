@@ -4,7 +4,7 @@ With INSTALL_KEY not set, the boot makes a key in a folder only the
 controller's account reads (lib/boot.sh install_key_made): the secrets
 folder's install-key/ when root may write there, else .install-key beside
 the state, which the page warns of since a copy of /config then carries it.
-This module reads and writes that folder (BB_INSTALL_KEY_DIR):
+This module reads and writes that folder (AERIE_INSTALL_KEY_DIR):
 
   key           today's key, 64 hex characters
   key-previous  the one before it, while anything is still sealed under it
@@ -46,13 +46,13 @@ def configure(*, passes, nodes_previous, again=None):
 
 
 def _dir():
-    d = os.environ.get("BB_INSTALL_KEY_DIR") or ""
+    d = os.environ.get("AERIE_INSTALL_KEY_DIR") or ""
     return Path(d) if d else None
 
 
 def where():
     """"env", "secrets", "state", or "" when the install has no key."""
-    w = os.environ.get("BB_INSTALL_KEY_IN") or ""
+    w = os.environ.get("AERIE_INSTALL_KEY_IN") or ""
     if w == "env" or (w in ("secrets", "state") and _dir()):
         return w if signing.MASTER is not None else ""
     return ""
@@ -109,7 +109,7 @@ def status():
     if w == "env":
         # Copied into the key folder at start (lib/boot.sh install_key_adopt):
         # "yes" means INSTALL_KEY can be taken out and nothing changes.
-        out["adopted"] = os.environ.get("BB_INSTALL_KEY_ADOPTED") or "no"
+        out["adopted"] = os.environ.get("AERIE_INSTALL_KEY_ADOPTED") or "no"
     out.update(fingerprint=fp, changeable=w != "env", made=a.get("made", 0), changed=a.get("changed", 0),
                saved=a.get("saved") == fp, previous=signing.PREVIOUS is not None, left=list(a.get("left") or []),
                previous_on_nodes=int(on_nodes_previous() if on_nodes_previous and signing.PREVIOUS else 0))
@@ -196,7 +196,7 @@ def landed(key, state_dir=None):
     key = bytes(key).strip()
     if len(key) < 16:
         return "the carried install key is too short to be one: not taken"
-    if not os.environ.get("BB_INSTALL_KEY_DIR"):
+    if not os.environ.get("AERIE_INSTALL_KEY_DIR"):
         # Said, not swallowed: the landing reported ok and the
         # moved state's sealed settings and sign-ins answered Locked.
         return ("this install's key is set in its environment (INSTALL_KEY), so the carried key was not taken: "

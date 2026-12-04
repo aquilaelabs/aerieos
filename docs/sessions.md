@@ -500,7 +500,7 @@ to generate. **A session is still held to the current environment**: a hook on
 every tool call (`bb-gate`) refuses to run anything while the controller is
 not answering, which is what a restart after an update looks like. That is
 waited out (R251): a `aerie` command that meets a refused connection asks again
-for up to ninety seconds (`BB_CONTROLLER_WAIT`; a hook asks once), saying it
+for up to ninety seconds (`AERIE_CONTROLLER_WAIT`; a hook asks once), saying it
 is waiting, since a refused connection never reached a server and asking
 again cannot do anything twice; the first refusal tells the gate at once, so
 the next tool call is held rather than let through by a check from twenty

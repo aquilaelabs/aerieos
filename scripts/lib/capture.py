@@ -8,17 +8,17 @@ As a program: `capture.py shot --emu [PKG] | --display :N [--settle|--now]
 [--drive FILE] [--mark] OUT` takes the picture, `capture.py mark FILE URL...`
 records a page's shot as a capture, `capture.py ls DIST` lists the
 captures under a project's dist/ and `capture.py prune DIST [--days N]
-[NAME...]` removes them. BB_CAPTURE_FFMPEG is the ffmpeg binary,
-BB_CAPTURE_ADB the emulator's adb, BB_CAPTURE_NODE_PATH and BB_CAPTURE_CHROME what a
-page needs, BB_CAPTURE_AUTH the credential a dashboard page takes, BB_CAPTURE_TRUST
+[NAME...]` removes them. AERIE_CAPTURE_FFMPEG is the ffmpeg binary,
+AERIE_CAPTURE_ADB the emulator's adb, AERIE_CAPTURE_NODE_PATH and AERIE_CAPTURE_CHROME what a
+page needs, AERIE_CAPTURE_AUTH the credential a dashboard page takes, AERIE_CAPTURE_TRUST
 the origins it may go to (the controller's), and
-BB_CAPTURE_SCRATCH where the working files go.
+AERIE_CAPTURE_SCRATCH where the working files go.
 
 What stays and what goes: dist/ is what a project ships and the
 Artifacts view lists it, so a capture leaves there only what a person reads
 (a reel's sheet.png and frames.json, a shot's png), each with a record of who
 asked and when, and the working files (the recording, the full-size frames)
-go to this machine's own disk under BB_CAPTURE_SCRATCH. Nothing knows when
+go to this machine's own disk under AERIE_CAPTURE_SCRATCH. Nothing knows when
 a capture is done with: two sessions on one project may each be reading a
 reel the other made, so nothing is removed by need. They go by age, the
 project's "captures kept" days (artifacts.py sweeps when the tab draws, prune
@@ -51,7 +51,7 @@ FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 
 
 def ffmpeg():
-    return os.environ.get("BB_CAPTURE_FFMPEG") or shutil.which("ffmpeg") or die(
+    return os.environ.get("AERIE_CAPTURE_FFMPEG") or shutil.which("ffmpeg") or die(
         "ffmpeg is not on this node: it is a toolchain the Library installs")
 
 
@@ -65,19 +65,19 @@ def font():
 
 def maker():
     """Who asked and when, written into a capture's record so the Artifacts
-    tab can say whose it is: the session's account (BB_ACCOUNT_NAME), else
+    tab can say whose it is: the session's account (AERIE_ACCOUNT_NAME), else
     the unix user, and the node."""
     try:
         user = getpass.getuser()
     except (KeyError, OSError):
         user = ""
-    return {"by": os.environ.get("BB_ACCOUNT_NAME") or user, "at": int(time.time()),
-            "node": os.environ.get("BB_NODE", "")}
+    return {"by": os.environ.get("AERIE_ACCOUNT_NAME") or user, "at": int(time.time()),
+            "node": os.environ.get("AERIE_NODE", "")}
 
 
 def scratch(name):
     """The working files' directory for one capture: the recording and the
-    full-size frames live on this machine's own disk (BB_CAPTURE_SCRATCH,
+    full-size frames live on this machine's own disk (AERIE_CAPTURE_SCRATCH,
     else /tmp/bb-capture-UID), never in dist/ on the share, which lists
     what ships. Made empty: a capture made again under the same name
     starts over."""
@@ -88,11 +88,11 @@ def scratch(name):
 
 
 def scratch_base():
-    """Where captures' working files go: BB_CAPTURE_SCRATCH where the
+    """Where captures' working files go: AERIE_CAPTURE_SCRATCH where the
     operator named one, else a folder of this user's own under the
     temporary folder (owndir.own_dir: made 0700, and refused where it is
     a link or another user's, since what is in it is deleted by name)."""
-    named = os.environ.get("BB_CAPTURE_SCRATCH")
+    named = os.environ.get("AERIE_CAPTURE_SCRATCH")
     if named:
         return named
     return owndir.own_dir(os.path.join(os.environ.get("TMPDIR") or "/tmp", f"bb-capture-{os.getuid()}"))
@@ -188,7 +188,7 @@ def prune(dist, days=None, names=()):
 # ---- one frame of a source, for a shot at rest ----------------------------------
 
 def _adb():
-    return os.environ.get("BB_CAPTURE_ADB") or shutil.which("adb") or die(
+    return os.environ.get("AERIE_CAPTURE_ADB") or shutil.which("adb") or die(
         "adb is not on this node: aerie emu says what the emulator needs")
 
 
@@ -301,16 +301,16 @@ def at_rest(grab, settle=True, quiet=4, cap=6.0):
     return last
 
 
-# A timed touch for a drive script on the emulator ($BB_TOUCH tap|hold|glide,
+# A timed touch for a drive script on the emulator ($AERIE_TOUCH tap|hold|glide,
 # touch.py): adb's input verbs are too slow to time a gesture.
 TOUCH = f"python3 {os.path.join(os.path.dirname(os.path.abspath(__file__)), 'touch.py')}"
 
 
 def drive(script, env):
     """The script that works the surface before the picture, with the
-    surface's own handle in its environment ($ADB and $BB_TOUCH, or DISPLAY)."""
+    surface's own handle in its environment ($ADB and $AERIE_TOUCH, or DISPLAY)."""
     if script:
-        subprocess.run(["sh", script], timeout=600, check=False, env=dict(os.environ, BB_TOUCH=TOUCH, **env))
+        subprocess.run(["sh", script], timeout=600, check=False, env=dict(os.environ, AERIE_TOUCH=TOUCH, **env))
 
 
 def shot(a):
@@ -363,7 +363,7 @@ def from_url(url, seconds, drive, work, page=None):
     screen and what else the page is told are `page`'s, as asked on the
     command line. The driver gets the page and the seconds it has. The
     recording lands under `work`, the capture's scratch directory."""
-    node_path = os.environ.get("BB_CAPTURE_NODE_PATH", "")
+    node_path = os.environ.get("AERIE_CAPTURE_NODE_PATH", "")
     vdir = os.path.join(work, "video")
     shutil.rmtree(vdir, ignore_errors=True)
     os.makedirs(vdir)
@@ -371,11 +371,11 @@ def from_url(url, seconds, drive, work, page=None):
     # A session's token opens none of the controller's page:
     # a reel of the controller's own address with nothing else to sign in
     # with says so, and the token goes to no page.
-    auth, trust = os.environ.get("BB_CAPTURE_AUTH", ""), os.environ.get("BB_CAPTURE_TRUST", "")
+    auth, trust = os.environ.get("AERIE_CAPTURE_AUTH", ""), os.environ.get("AERIE_CAPTURE_TRUST", "")
     if auth.startswith("bbs_"):
         origin = re.sub(r"^(https?://[^/]+).*", r"\1", url)
         if origin in [t for t in trust.split(",") if t]:
-            die(os.environ.get("BB_CAPTURE_PERSON_ONLY", "").replace("the page", url, 1)
+            die(os.environ.get("AERIE_CAPTURE_PERSON_ONLY", "").replace("the page", url, 1)
                 or f"{url} is the controller's own dashboard, which is a person's page: a session's token opens none of it")
         auth = ""
     spec = dict(page or {}, url=url, seconds=seconds, drive=drive or "", vdir=vdir, auth=auth, trust=trust)
@@ -394,7 +394,7 @@ def from_emu(pkg, seconds, drive, work, out):
     script drives the app, with gfxinfo's framestats beside the reel (in
     `out`): a software-rendered capture is about 10fps, so the timing is
     read there, not off the frames."""
-    adb = os.environ.get("BB_CAPTURE_ADB") or shutil.which("adb") or die(
+    adb = os.environ.get("AERIE_CAPTURE_ADB") or shutil.which("adb") or die(
         "adb is not on this node: aerie emu says what the emulator needs")
     r = run([adb, "get-state"], timeout=20)
     if r.returncode or "device" not in (r.stdout or ""):
@@ -406,7 +406,7 @@ def from_emu(pkg, seconds, drive, work, out):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if drive:
         subprocess.run(["sh", drive], timeout=seconds + 60, check=False,
-                       env=dict(os.environ, ADB=adb, BB_TOUCH=TOUCH, BB_CAPTURE_SECONDS=str(seconds)))
+                       env=dict(os.environ, ADB=adb, AERIE_TOUCH=TOUCH, AERIE_CAPTURE_SECONDS=str(seconds)))
     rec.wait(timeout=seconds + 60)
     video = os.path.join(work, "screen.mp4")
     r = run([adb, "pull", "/sdcard/bb-reel.mp4", video], timeout=120)
@@ -435,7 +435,7 @@ def from_display(display, seconds, drive, work):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if drive:
         subprocess.run(["sh", drive], timeout=seconds + 60, check=False,
-                       env=dict(os.environ, DISPLAY=display, BB_CAPTURE_SECONDS=str(seconds)))
+                       env=dict(os.environ, DISPLAY=display, AERIE_CAPTURE_SECONDS=str(seconds)))
     rec.wait(timeout=seconds + 60)
     if not os.path.exists(video) or os.path.getsize(video) < 100:
         die(f"nothing was recorded from {display}")

@@ -4,9 +4,9 @@ project's tracker, where whoever looks after this install's AerieOS reads
 it in the diagnostics. Nothing comes back: there is no answer to follow up.
 
 Arguments: the words of the report and its --area, --repro and --reproduces, or for
-`conversation` the report's number. BB_R_SUB is the subcommand bb chose (add,
-conversation) and BB_PROJECT the project. The auth header is bbapi's own
-(BB_AUTH_HEADER, from api_py in aerie).
+`conversation` the report's number. AERIE_R_SUB is the subcommand bb chose (add,
+conversation) and AERIE_PROJECT the project. The auth header is bbapi's own
+(AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import os
 import sys
@@ -15,7 +15,7 @@ import bbapi
 from say import SAY, need
 
 
-proj, sub, args = os.environ.get("BB_PROJECT", ""), os.environ["BB_R_SUB"], sys.argv[1:]
+proj, sub, args = os.environ.get("AERIE_PROJECT", ""), os.environ["AERIE_R_SUB"], sys.argv[1:]
 post = lambda b: bbapi.call("/api/reports", b, timeout=60)  # noqa: E731
 
 

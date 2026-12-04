@@ -70,6 +70,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # through one, and what it reads beside itself is where the link leads.
 BUNDLED = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(BUNDLED, "..", "lib"))
+import product  # noqa: E402  (first: it takes over a variable set under an earlier prefix)
 import agentids  # noqa: E402
 
 # The tools each agent runs a command or edits a file with, by the names
@@ -230,7 +231,7 @@ def keep(agent, raw):
     so the copy is never more than a turn behind. The path the agent named
     when it names one, else where it keeps it; nothing when neither is there."""
     d = raw if isinstance(raw, dict) else {}
-    tree, home = os.environ.get("BB_TREE", ""), os.environ.get("HOME", "")
+    tree, home = os.environ.get("AERIE_TREE", ""), os.environ.get("HOME", "")
     ad = adapter(agent) or {}
     hooks = ad.get("hooks") or {}
     log = hooks.get("log") if isinstance(hooks.get("log"), dict) else {}
@@ -326,18 +327,18 @@ def wall(path, cwd=""):
     project; what is left is another tree of this one (another person's or
     another agent's worktree, or the owner's checkout seen from a worktree)
     and VERSION, which moves with aerie version alone."""
-    tree = os.environ.get("BB_TREE", "")
+    tree = os.environ.get("AERIE_TREE", "")
     if not path or not tree:
         return ""
     ws = os.path.normpath(os.environ.get("WORKSPACE") or "/workspace")
-    share = os.path.normpath(os.environ.get("BB_CLAUDE_SHARE") or os.path.join(ws, ".claude"))
+    share = os.path.normpath(os.environ.get("AERIE_CLAUDE_SHARE") or os.path.join(ws, ".claude"))
     p = os.path.normpath(os.path.join(cwd or tree, os.path.expanduser(path)))
     under = lambda d: p == d or p.startswith(d.rstrip("/") + "/")  # noqa: E731
     # A project of several repositories: the others and this
     # session's worktrees of them are its trees as well, as Claude's walls
     # open to them (bb-tty's claude_scope).
-    trees = [tree] + [os.path.join(ws, w) for w in os.environ.get("BB_WORKS", "").split()] \
-        + os.environ.get("BB_WORK_DIRS", "").split()
+    trees = [tree] + [os.path.join(ws, w) for w in os.environ.get("AERIE_WORKS", "").split()] \
+        + os.environ.get("AERIE_WORK_DIRS", "").split()
     if os.path.basename(p) == "VERSION" and any(under(t) for t in trees):
         return f"{path}: the version moves with aerie version, never by an edit (aerie version policy says how)"
     if under(ws) and not any(under(t) for t in trees) and not under(share):
@@ -633,7 +634,7 @@ def signed_in(agent):
         return True
     row, L, _shipped, older = got
     if row.get("model_from") == "router":
-        return bool(env.get("BB_ROUTER_URL"))
+        return bool(env.get("AERIE_ROUTER_URL"))
     c = L.get("signed_in") or {}
     if older:
         s = row.get("signin") or {}
@@ -826,7 +827,7 @@ def agent_facts(agent):
         # How bb-tty hands the briefing's file over before the launcher is
         # written: as a flag's file on the command (flag-file), in a folder
         # its environment names (dir-env), or by its path in
-        # BB_AGENT_BRIEFING for the launcher's own lines.
+        # AERIE_AGENT_BRIEFING for the launcher's own lines.
         ("AGENT_BRIEF_HOW", str(brief.get("how") or "")), ("AGENT_BRIEF_FLAG", str(brief.get("flag") or "")),
         ("AGENT_BRIEF_ENV", str(brief.get("env") or "")), ("AGENT_BRIEF_FILE", str(brief.get("file") or "")),
         # The file its sign-in is kept in, under the account's home.
@@ -904,7 +905,7 @@ def launch_lines(agent, cache, tdir):
         if env.get("LAUNCH_MODEL"):
             pick.append(f"am={q(env['LAUNCH_MODEL'])}")
         try:
-            listed = [str(m.get("id")) for m in json.loads(env.get("BB_ROUTER_MODELS") or "[]") if isinstance(m, dict) and m.get("id")]
+            listed = [str(m.get("id")) for m in json.loads(env.get("AERIE_ROUTER_MODELS") or "[]") if isinstance(m, dict) and m.get("id")]
         except ValueError:
             listed = []
         pick.append(f'case " {words(listed)} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
@@ -926,9 +927,13 @@ def launch_lines(agent, cache, tdir):
             seg["model"].append(f'[ -z "${{ae:-}}" ] || extra+=({_arg_words(effort, "ae")})')
     # What its environment carries from this start: the router's key, its
     # own config beside this file, where its conversations are kept.
-    at = {"{router_key}": env.get("BB_ROUTER_KEY", ""), "{dir}": cache, "{tdir}": tdir, "{id}": agent}
+    at = {"{router_key}": env.get("AERIE_ROUTER_KEY", ""), "{dir}": cache, "{tdir}": tdir, "{id}": agent}
     fill = lambda v: re.sub(r"\{[a-z_]+\}", lambda m: at.get(m.group(0), ""), str(v))  # noqa: E731
     named = [(k, v) for k, v in (L.get("env_from") or {}).items() if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k)]
+    # ...each under the name its manifest gives it, and under today's where
+    # the manifest was written with a prefix from before: what AerieOS writes
+    # for the agent (its config, its plugin) names today's.
+    named += [(product.today(k), v) for k, v in named if product.today(k) and product.today(k) not in dict(named)]
     if named:
         seg["from"].append("export " + " ".join(f"{k}={q(fill(v))}" for k, v in named))
     cmd = str(row.get("command") or agent)
@@ -943,18 +948,18 @@ def launch_lines(agent, cache, tdir):
     if L.get("own_server"):
         seg["steps"].append(f'case "$ch" in *{L["own_server"]}*) extra+=({L["own_server"]}) ;; esac')
     if trust:
-        script = q(os.path.join(env.get("BB_LASTING_DIR", ""), str(trust.get("script") or "")))
+        script = q(os.path.join(env.get("AERIE_LASTING_DIR", ""), str(trust.get("script") or "")))
         seg["steps"].append(f'if ht="$(python3 {script} "${{{trust.get("home_env")}:-$HOME/{trust.get("home")}}}" "$PWD" 2>/dev/null)" && [ -n "$ht" ]; '
                             f'then extra+=({trust.get("arg")} "$ht")')
         seg["steps"].append(f'else case "$ch" in *{trust.get("bypass")}*) extra+=({trust.get("bypass")}) ;; esac; fi')
     # Words of its own alone: never AerieOS's variables, the PATH or the home.
     fixed = [(k, v) for k, v in sorted((L.get("env") or {}).items())
-             if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k) and not k.startswith("BB_") and k not in ("PATH", "HOME")]
+             if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k) and not product.today(k) and not k.startswith(product.PREFIX + "_") and k not in ("PATH", "HOME")]
     if older:
         seg["env"].extend(f"export {k}={q(str(v))}" for k, v in fixed)
     elif fixed:
         seg["env"].append("export " + " ".join(f"{k}={q(str(v))}" for k, v in fixed))
-    b, bf = L.get("briefing") if isinstance(L.get("briefing"), dict) else {}, env.get("BB_AGENT_BRIEFING", "")
+    b, bf = L.get("briefing") if isinstance(L.get("briefing"), dict) else {}, env.get("AERIE_AGENT_BRIEFING", "")
     if b.get("how") in ("arg-json", "flag-text", "env-file", "hook") and bf:
         # Read from its file at exec, so a respawn hands over what it says then.
         seg["briefing"].append(f"bf={q(bf)}")
@@ -971,7 +976,7 @@ def launch_lines(agent, cache, tdir):
         elif b.get("how") == "hook":
             # Handed over by its hooks (briefed): the file's place is all
             # the launcher says.
-            seg["briefing"].append('if [ -s "$bf" ]; then export BB_BRIEFING_FILE="$bf"; fi')
+            seg["briefing"].append('if [ -s "$bf" ]; then export AERIE_BRIEFING_FILE="$bf"; fi')
     if b.get("how") == "dir-env" and re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", str(b.get("env") or "")) and env.get(b["env"]):
         # The folder it reads its instructions file from, which bb-tty made
         # for this start and named in the environment.
@@ -1028,7 +1033,7 @@ def main(argv):
         return 0
     if argv[:1] == ["--pack-hooks"] and len(argv) == 2:
         here = os.path.dirname(os.path.abspath(__file__))
-        return 0 if pack_hooks(argv[1], os.environ.get("HOME", ""), f"{os.path.join(os.environ.get('BB_HOOKS_DIR') or here, 'bb-agent-hook')} {argv[1]}") else 1
+        return 0 if pack_hooks(argv[1], os.environ.get("HOME", ""), f"{os.path.join(os.environ.get('AERIE_HOOKS_DIR') or here, 'bb-agent-hook')} {argv[1]}") else 1
     if argv[:1] == ["--first-run"] and len(argv) == 3:
         got = first_run(*argv[1:])
         if got is None:
@@ -1070,8 +1075,8 @@ def main(argv):
     # The project and the account from the session's environment, which
     # bb-tty's launcher sets; a session AerieOS did not start has none,
     # and its hooks do nothing.
-    proj = argv[2] if len(argv) > 2 else os.environ.get("BB_PROJECT", "")
-    who = argv[3] if len(argv) > 3 else os.environ.get("BB_AGENT_WHO", "")
+    proj = argv[2] if len(argv) > 2 else os.environ.get("AERIE_PROJECT", "")
+    who = argv[3] if len(argv) > 3 else os.environ.get("AERIE_AGENT_WHO", "")
     if not proj or not who:
         return 0
     try:
@@ -1225,7 +1230,7 @@ def briefed(agent, sid, always=False):
     session started with: at its start, and again on the first prompt after
     a restart changed it (a conversation resumed keeps what it was told).
     "" when it has it, or when there is none."""
-    path = os.environ.get("BB_BRIEFING_FILE", "")
+    path = os.environ.get("AERIE_BRIEFING_FILE", "")
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read(1 << 20).strip()

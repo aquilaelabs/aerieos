@@ -23,17 +23,17 @@ class ScriptedSetup(unittest.TestCase):
                               env=dict(self.env, **env), capture_output=True, text=True, timeout=60)
 
     def test_the_owner_is_claimed_once(self):
-        a = self.run_lib("users-verbs.py", "claim", os.path.join(DASH, "users.py"), "boss", BB_USERS_PW="longenough1")
+        a = self.run_lib("users-verbs.py", "claim", os.path.join(DASH, "users.py"), "boss", AERIE_USERS_PW="longenough1")
         self.assertEqual(a.returncode, 0, a.stderr)
         rec = json.load(open(os.path.join(self.state, "users.json")))["users"]["boss"]
         self.assertEqual(rec["role"], "owner")
         self.assertRegex(rec["uid"], r"^u_[0-9a-f]{8}$")
-        b = self.run_lib("users-verbs.py", "claim", os.path.join(DASH, "users.py"), "second", BB_USERS_PW="longenough1")
+        b = self.run_lib("users-verbs.py", "claim", os.path.join(DASH, "users.py"), "second", AERIE_USERS_PW="longenough1")
         self.assertNotEqual(b.returncode, 0)
 
     def test_a_password_changed_from_the_shell_drops_the_accounts_sign_ins(self):
         users_py = os.path.join(DASH, "users.py")
-        self.assertEqual(self.run_lib("users-verbs.py", "claim", users_py, "boss", BB_USERS_PW="longenough1").returncode, 0)
+        self.assertEqual(self.run_lib("users-verbs.py", "claim", users_py, "boss", AERIE_USERS_PW="longenough1").returncode, 0)
         sys.path.insert(0, DASH)
         import logins
         uid = json.load(open(os.path.join(self.state, "users.json")))["users"]["boss"]["uid"]
@@ -42,12 +42,12 @@ class ScriptedSetup(unittest.TestCase):
         logins.configure(state=self.state)
         logins.mint(uid, "a browser")
         self.assertTrue(logins.live(uid))
-        p = self.run_lib("users-verbs.py", "passwd", users_py, "boss", BB_USERS_PW="another-long-1")
+        p = self.run_lib("users-verbs.py", "passwd", users_py, "boss", AERIE_USERS_PW="another-long-1")
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertFalse(logins.live(uid), "the sign-ins made under the old password are gone")
 
     def test_a_node_asked_for_before_any_has_enrolled_is_refused_in_words(self):
-        n = self.run_lib("settings-verbs.py", "node", DASH, "seeded", BB_SET_VALUE="box1")
+        n = self.run_lib("settings-verbs.py", "node", DASH, "seeded", AERIE_SET_VALUE="box1")
         self.assertNotEqual(n.returncode, 0)
         self.assertIn("no node called box1", n.stderr)
         self.assertNotIn("Traceback", n.stderr)
@@ -66,16 +66,16 @@ class ScriptedSetup(unittest.TestCase):
                            write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
         registry.sync()
         os.makedirs(os.path.join(self.ws, "seeded"))
-        a = self.run_lib("projects-adopt.py", DASH, BB_ADOPT_DIR="seeded", BB_ADOPT_NAME="Seeded App")
+        a = self.run_lib("projects-adopt.py", DASH, AERIE_ADOPT_DIR="seeded", AERIE_ADOPT_NAME="Seeded App")
         self.assertEqual(a.returncode, 0, a.stderr)
         self.assertIn("shown as Seeded-App", a.stdout)
-        self.assertNotEqual(self.run_lib("projects-adopt.py", DASH, BB_ADOPT_DIR="seeded").returncode, 0)
+        self.assertNotEqual(self.run_lib("projects-adopt.py", DASH, AERIE_ADOPT_DIR="seeded").returncode, 0)
 
-        n = self.run_lib("settings-verbs.py", "node", DASH, "seeded", BB_SET_VALUE="box1")
+        n = self.run_lib("settings-verbs.py", "node", DASH, "seeded", AERIE_SET_VALUE="box1")
         self.assertEqual(n.returncode, 0, n.stderr)
         prefs = json.load(open(os.path.join(self.state, "claude-prefs.json")))
         self.assertTrue(prefs["projects"]["seeded"]["node"].startswith("n_"))
-        self.assertNotEqual(self.run_lib("settings-verbs.py", "node", DASH, "seeded", BB_SET_VALUE="nope").returncode, 0)
+        self.assertNotEqual(self.run_lib("settings-verbs.py", "node", DASH, "seeded", AERIE_SET_VALUE="nope").returncode, 0)
 
 
 if __name__ == "__main__":

@@ -178,7 +178,7 @@ in its bundle: name their folder first, and they are found where they are.
 
 **The data partition takes the stick's room.** The image's data partition
 is 2 GB; at each boot it is grown to the end of the stick (the filesystem
-with it, while mounted) and never shrunk. `BB_DATA_MAX` in `aerieos.env`
+with it, while mounted) and never shrunk. `AERIE_DATA_MAX` in `aerieos.env`
 caps it (`64G`, `512M`, `2T`; a bare number is GiB), to leave the rest of a
 big stick unused.
 
@@ -245,12 +245,12 @@ names the removable disks here (the system disk marked, and never written),
 release's signed list of its files, checks it against both, says what is on
 the stick is lost, writes the disk whole and reads it back; `verify` reads a stick back against an image. `--set KEY=VALUE`, as
 often as needed, writes a line into the stick's `aerieos.env`, the file on
-the ESP each boot reads: `TZ` (`Europe/Berlin`) and `BB_RELEASE_LINE` (the
+the ESP each boot reads: `TZ` (`Europe/Berlin`) and `AERIE_RELEASE_LINE` (the
 release line updates follow, `0.9`) for the controller, and the stick's
-network settings. `BB_HOSTNAME` names the machine; `BB_NET_ADDRESS`
+network settings. `AERIE_HOSTNAME` names the machine; `AERIE_NET_ADDRESS`
 (`192.0.2.20`) gives the wired interfaces a static address instead of
-DHCP, with `BB_NET_MASK` (`24` or `255.255.255.0`, `24` when left out),
-`BB_NET_GATEWAY` and `BB_NET_DNS` (`1.1.1.1,9.9.9.9`). `BB_DATA_MAX` caps the
+DHCP, with `AERIE_NET_MASK` (`24` or `255.255.255.0`, `24` when left out),
+`AERIE_NET_GATEWAY` and `AERIE_NET_DNS` (`1.1.1.1,9.9.9.9`). `AERIE_DATA_MAX` caps the
 stick's data partition (below). A value that is not
 an address is said in the boot's log and DHCP stands, so a mistyped stick
 still comes up on the network. The file is 4 KiB laid by the image itself, and
@@ -291,7 +291,7 @@ own node as the installer's are.
 
 Before the controller starts, the boot sets the hostname and the time zone,
 writes a static address (`"network": "dhcp"` or leaving it out keeps DHCP)
-into the stick's `aerieos.env` as the `BB_NET_` lines above, unless the
+into the stick's `aerieos.env` as the `AERIE_NET_` lines above, unless the
 stick already names one, hands the rest to the controller and blanks the file on the stick, so the
 password hash is never left there. The controller makes the owner from the
 hash (the dashboard's own scheme, so a tool that writes the file hashes what
@@ -308,7 +308,7 @@ themselves. It runs as root (sudo) on Linux and a
 Mac and as an administrator on Windows, where it locks and dismounts the
 stick's volumes first. A stick made this way boots the appliance with the
 slot loaded into memory and keeps its configuration on the stick's data
-partition. Its network settings are the `BB_NET_` lines in `aerieos.env`;
+partition. Its network settings are the `AERIE_NET_` lines in `aerieos.env`;
 without them the stick takes DHCP.
 
 ## A graphics card
@@ -616,7 +616,7 @@ rebuild takes the day before's snapshot on its own.
 A newer release is found the way a bare-metal install's is (checked weekly
 unless Controller settings' Update checks says otherwise, and on **Check
 for updates** on This controller, under Updates, and said on the bell). It follows
-the release line the install is on (`BB_RELEASE_LINE`, which the stick
+the release line the install is on (`AERIE_RELEASE_LINE`, which the stick
 maker's `--set` writes: `0.9` is offered 0.9's releases and dev builds alone,
 and a stick that names none every release) and the releases as published; the dev builds'
 channel is in [versions.md](versions.md#two-channels). On AerieOS **Update** does not run the installer: the own

@@ -28,7 +28,7 @@ class Helper(unittest.TestCase):
 
     def run_(self, *argv):
         p = subprocess.run(["bash", HELPER, *argv], capture_output=True, text=True,
-                           env=dict(os.environ, BB_ROOT_HOOK_STATE=str(self.state)), check=False)
+                           env=dict(os.environ, AERIE_ROOT_HOOK_STATE=str(self.state)), check=False)
         return p.returncode, p.stdout.strip(), p.stderr.strip()
 
     def listed(self):

@@ -52,7 +52,7 @@ def keys():
     """The install key, then the one before it while a rotation keeps it
     (INSTALL_KEY_PREVIOUS, which the entrypoint writes beside the key)."""
     try:
-        prev = Path(os.environ.get("BB_INSTALL_KEY_PREVIOUS_FILE") or PREV_FILE).read_bytes().strip()
+        prev = Path(os.environ.get("AERIE_INSTALL_KEY_PREVIOUS_FILE") or PREV_FILE).read_bytes().strip()
     except OSError:
         prev = b""
     return [k for k in (signing.MASTER, prev if len(prev) >= 16 else None) if k]

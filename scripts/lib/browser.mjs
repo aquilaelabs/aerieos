@@ -28,8 +28,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const HOME = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'builderbot', 'browser');
-const CHROME = process.env.BB_BROWSER_CHROME || '';
-const FIREFOX = process.env.BB_BROWSER_FIREFOX || '';
+const CHROME = process.env.AERIE_BROWSER_CHROME || '';
+const FIREFOX = process.env.AERIE_BROWSER_FIREFOX || '';
 // The word the command's own lines start with, from the table of names beside this file.
 const SAY = (() => {
   try { return '[' + /^PRODUCT_SAY="([^"]*)"/m.exec(readFileSync(new URL('./names', import.meta.url), 'utf8'))[1] + ']'; }

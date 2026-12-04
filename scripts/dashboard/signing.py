@@ -107,14 +107,14 @@ class Locked(Exception):
 def load_master(path=None):
     """Read the install key, or none: a missing file is an install that
     has not set one, and keeps its keys unsealed as before."""
-    f = Path(path or os.environ.get("BB_SIGNING_SECRET_FILE") or SECRET_FILE)
+    f = Path(path or os.environ.get("AERIE_SIGNING_SECRET_FILE") or SECRET_FILE)
     try:
         raw = f.read_bytes().strip()
     except OSError:
         raw = b""
     globals()["MASTER"] = raw if len(raw) >= 16 else None
     try:
-        prev = Path(os.environ.get("BB_INSTALL_KEY_PREVIOUS_FILE") or PREVIOUS_FILE).read_bytes().strip()
+        prev = Path(os.environ.get("AERIE_INSTALL_KEY_PREVIOUS_FILE") or PREVIOUS_FILE).read_bytes().strip()
     except OSError:
         prev = b""
     globals()["PREVIOUS"] = prev if len(prev) >= 16 and MASTER is not None and prev != MASTER else None

@@ -152,9 +152,9 @@ def current():
 
 
 def build_version():
-    """This build's version: the image's BB_VERSION, else the tree's
+    """This build's version: the image's AERIE_VERSION, else the tree's
     VERSION file (a checkout run by hand), else "unknown"."""
-    v = (os.environ.get("BB_VERSION") or "").strip()
+    v = (os.environ.get("AERIE_VERSION") or "").strip()
     if not v:
         with contextlib.suppress(OSError):
             v = (HERE.parent.parent / "VERSION").read_text().strip()

@@ -89,13 +89,13 @@ jobs:
         # The run id is unique per workflow, so this cannot collide with the
         # lint run beside it even when both fire on the same push.
         run: |
-          # Where the log is kept. On a node, BB_CI_LOG_DIR: the runner's
+          # Where the log is kept. On a node, AERIE_CI_LOG_DIR: the runner's
           # .env names the node's data store, which a session there can read
           # (the runner's own home is 0700 to it). Then /config on the
           # controller, because it survives an image update; the home is the
           # fallback. `aerie ci-log` resolves the same three in the same order,
           # and fetches across when the run was on a node.
-          dir="${BB_CI_LOG_DIR:-}"
+          dir="${AERIE_CI_LOG_DIR:-}"
           if [ -z "$dir" ]; then
             if [ -w /config ]; then dir=/config/ci-logs; else dir="$HOME/ci-logs"; fi
           fi
@@ -135,7 +135,7 @@ jobs:
         # so a store that has lost one fails here by name rather than
         # running the suites in fewer.
         env:
-          BB_TEST_ENGINES: chromium firefox webkit
+          AERIE_TEST_ENGINES: chromium firefox webkit
         run: |
           set -o pipefail
           bash scripts/dashboard/test/run.sh 2>&1 | tee -a "$CI_LOG"

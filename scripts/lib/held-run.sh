@@ -40,12 +40,12 @@
 #   1   a step failed, or --run was given no directory of this account's to run from
 set -euo pipefail
 
-BB_SCRIPTS="$(readlink -f "$0")"
-BB_SCRIPTS="${BB_SCRIPTS%/lib/*}"
+AERIE_SCRIPTS="$(readlink -f "$0")"
+AERIE_SCRIPTS="${AERIE_SCRIPTS%/lib/*}"
 # shellcheck source=lib/common.sh
-. "$BB_SCRIPTS/lib/common.sh"
+. "$AERIE_SCRIPTS/lib/common.sh"
 # shellcheck source=lib/sdk.sh
-. "$BB_SCRIPTS/lib/sdk.sh"
+. "$AERIE_SCRIPTS/lib/sdk.sh"
 
 phase="" top=""
 case "${1:-}" in

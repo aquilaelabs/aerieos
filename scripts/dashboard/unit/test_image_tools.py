@@ -468,8 +468,8 @@ case "$1" in
 esac
 """)
         os.chmod(os.path.join(bin_, "npm"), 0o755)
-        env = dict(os.environ, BB_INSTALL_ROOT=root, NO_FETCH="1", PATH=bin_ + ":" + os.environ["PATH"])
-        pre = f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{os.path.join(REPO, "nodes", "install-controller.sh")}"\n'
+        env = dict(os.environ, AERIE_INSTALL_ROOT=root, NO_FETCH="1", PATH=bin_ + ":" + os.environ["PATH"])
+        pre = f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{os.path.join(REPO, "nodes", "install-controller.sh")}"\n'
         r = subprocess.run(["bash", "-c", pre + f'npm_program "{tree}" tool && ! npm_program "{tree}" other'], capture_output=True, text=True, timeout=60, check=False, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         prefix = os.path.join(root, "usr", "local", "lib", "aerieos-npm", "tool")

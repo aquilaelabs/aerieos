@@ -37,8 +37,8 @@ import seams  # noqa: E402
 # for (seams.py), and what is asked directly with a token. An install asks
 # the project's own site first, which sends the ask on there (asked).
 RELEASES_FAR = addresses.RELEASES[1].partition("?")[0]
-RELEASES_URL = seams.get("BB_APPS_RELEASES_URL") or RELEASES_FAR
-BOOT_DELAY = float(os.environ.get("BB_RELEASE_BOOT_DELAY") or 120)
+RELEASES_URL = seams.get("AERIE_APPS_RELEASES_URL") or RELEASES_FAR
+BOOT_DELAY = float(os.environ.get("AERIE_RELEASE_BOOT_DELAY") or 120)
 EVERY = 24 * 3600
 TIMEOUT = 30
 VER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
@@ -56,14 +56,14 @@ PRE_TAG = re.compile(r"v\d+\.\d+\.\d+-[a-z][a-z0-9]*\.\d+")
 # AerieOS's own container image, as a registry names it, and the tags of it
 # people follow: publishing a release moves :dev onto it, and a stable
 # release :latest too (publish-release.yml).
-IMAGE = seams.get("BB_RELEASE_IMAGE") or "ghcr.io/aquilaelabs/aerieos"
+IMAGE = seams.get("AERIE_RELEASE_IMAGE") or "ghcr.io/aquilaelabs/aerieos"
 FOLLOWED = ("dev", "latest")
 # The one line of a release's aerieos-image-VER.digest: the image by digest.
 IMAGE_LINE = re.compile(r"([a-z0-9][a-z0-9._/:-]{0,200})@(sha256:[0-9a-f]{64})")
 # How many of the newest releases are asked for one that names its image.
 IMAGE_LOOK = 3
 # The release line updates follow, X.Y, when the install names one
-# (BB_RELEASE_LINE, a stick's aerieos.env line the boot hands the
+# (AERIE_RELEASE_LINE, a stick's aerieos.env line the boot hands the
 # controller's environment): releases and dev builds of that line alone are
 # offered. Anything else named there is no line, and every release is.
 LINE = re.compile(r"v?(\d+)\.(\d+)")
@@ -199,7 +199,7 @@ def rank(v):
 
 def line():
     """The release line this install follows, "0.9", or "" for every one."""
-    m = LINE.fullmatch(os.environ.get("BB_RELEASE_LINE", "").strip())
+    m = LINE.fullmatch(os.environ.get("AERIE_RELEASE_LINE", "").strip())
     return f"{int(m.group(1))}.{int(m.group(2))}" if m else ""
 
 

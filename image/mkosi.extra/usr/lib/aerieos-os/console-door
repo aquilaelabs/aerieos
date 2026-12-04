@@ -13,12 +13,12 @@
 # closes: the agent runs "close" when the controller says setup has ended,
 # or when a console password is set.
 set -euo pipefail
-LIB="${BB_OS_LIB:-/usr/lib/aerieos-os}"
-MARK="${BB_CONSOLE_OPEN:-/var/lib/aerieos-os/console-open}"
-HASH="${BB_CONSOLE_HASH:-$( [ -d /var/lib/aerieos ] && echo /var/lib/aerieos || echo /var/lib/builderbot )/console-hash}"
-OWN="${BB_OWN_NODE:-/etc/aerieos-controller/own-node}"
-SUDOERS="${BB_CONSOLE_SUDOERS:-/etc/sudoers.d/aerieos-console-open}"
-CMDLINE="${BB_CMDLINE:-/proc/cmdline}"
+LIB="${AERIE_OS_LIB:-/usr/lib/aerieos-os}"
+MARK="${AERIE_CONSOLE_OPEN:-/var/lib/aerieos-os/console-open}"
+HASH="${AERIE_CONSOLE_HASH:-$( [ -d /var/lib/aerieos ] && echo /var/lib/aerieos || echo /var/lib/builderbot )/console-hash}"
+OWN="${AERIE_OWN_NODE:-/etc/aerieos-controller/own-node}"
+SUDOERS="${AERIE_CONSOLE_SUDOERS:-/etc/sudoers.d/aerieos-console-open}"
+CMDLINE="${AERIE_CMDLINE:-/proc/cmdline}"
 ACCOUNT="admin"
 
 redraw() {

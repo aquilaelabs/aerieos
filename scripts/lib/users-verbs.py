@@ -5,7 +5,7 @@ session token for one project.
 The first argument is the verb (list, passwd, add, token), then users.py's
 path. `token` takes the project and, optionally, the account the token is
 for; `passwd` and `add` take the account's name (and --role for add), with
-the password in BB_USERS_PW, read rather than passed. DASHBOARD_STATE says
+the password in AERIE_USERS_PW, read rather than passed. DASHBOARD_STATE says
 where the store is.
 """
 import os
@@ -53,7 +53,7 @@ def token():
 
 def accounts():
     sub, rest = verb, args
-    pw = os.environ.get("BB_USERS_PW", "")
+    pw = os.environ.get("AERIE_USERS_PW", "")
     if sub == "list":
         rows = users.all_users()
         if not rows:
@@ -75,7 +75,7 @@ def accounts():
     def mark_seen():
         if seen:
             users.prefs_set(name, {"welcome_seen": True, "tour_off": True,
-                                   "image_seen": os.environ.get("BB_IMAGE_REV", "").strip()[:40]})
+                                   "image_seen": os.environ.get("AERIE_IMAGE_REV", "").strip()[:40]})
     # The owner, as the first-run page makes it: for a setup scripted
     # from a shell rather than clicked through. Refused once there is one.
     if sub == "claim":

@@ -29,12 +29,12 @@ HASH_RE = re.compile(r"\$6\$[A-Za-z0-9./]{1,16}\$[A-Za-z0-9./]{86}")
 
 
 def on_os():
-    return os.path.isfile(env_or("BB_OS_RELEASE", OS_RELEASE))
+    return os.path.isfile(env_or("AERIE_OS_RELEASE", OS_RELEASE))
 
 
 def kept():
     try:
-        with open(env_or("BB_CONSOLE_HASH", HASH_FILE), encoding="utf-8") as f:
+        with open(env_or("AERIE_CONSOLE_HASH", HASH_FILE), encoding="utf-8") as f:
             h = f.read().strip()
         return h if HASH_RE.fullmatch(h) else ""
     except OSError:
@@ -43,12 +43,12 @@ def kept():
 
 def is_open():
     """Whether the screen still takes admin with no password."""
-    return on_os() and os.path.exists(env_or("BB_CONSOLE_OPEN", OPEN_MARK))
+    return on_os() and os.path.exists(env_or("AERIE_CONSOLE_OPEN", OPEN_MARK))
 
 
 def _door(verb, run):
     try:
-        return run([env_or("BB_CONSOLE_DOOR", DOOR), verb], capture_output=True, timeout=30, check=False).returncode
+        return run([env_or("AERIE_CONSOLE_DOOR", DOOR), verb], capture_output=True, timeout=30, check=False).returncode
     except (OSError, subprocess.SubprocessError) as e:
         log(f"console: {verb}: {e}")
         return 1
@@ -106,7 +106,7 @@ class ConsoleMixin:
             job.say("refused: a console password is AerieOS's; on a Linux of your own, log in with its own accounts\n")
             return "failed", 65
         h = str(cfg.get("hash") or "")
-        path = env_or("BB_CONSOLE_HASH", HASH_FILE)
+        path = env_or("AERIE_CONSOLE_HASH", HASH_FILE)
         if cfg.get("clear") is True:
             try:
                 os.unlink(path)

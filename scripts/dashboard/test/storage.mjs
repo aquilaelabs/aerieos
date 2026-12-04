@@ -274,7 +274,7 @@ await section("Each share's places on an array taken over", async () => {
      `a share's row says where its new files land and what the mover does, and the array counts the shares it moves (${got.line.slice(0, 200)})`);
   ok(JSON.stringify(got.lands) === '["cache","fast","array"]' && got.movers.includes('') && got.movers.includes('cache>array') && got.movers.includes('array>fast') && !got.movers.includes('cache>cache'),
      `its Edit offers the pools in front of the disks and the array, and the mover from any of them to another (${JSON.stringify([got.lands, got.movers])})`);
-  if (process.env.BB_SHOTS){
+  if (process.env.AERIE_SHOTS){
     // The share's row and its Edit's places, at a desk and on a phone.
     const vp = page.viewportSize();
     for (const [w, name] of [[1440, 'desk'], [393, 'phone']]){
@@ -298,7 +298,7 @@ await section("Each share's places on an array taken over", async () => {
       await page.waitForFunction(() => { const d = document.querySelector('.storagetab details[data-sect="storage:shares"]');
         return d && d.open && d.getBoundingClientRect().height > 0 && !d.getAnimations({ subtree: true })
           .some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)); }, null, { timeout: 10000 }).catch(() => {});
-      await page.locator('.storagetab details[data-sect="storage:shares"]').screenshot({ path: `${process.env.BB_SHOTS}/share-moves-${name}.png` });
+      await page.locator('.storagetab details[data-sect="storage:shares"]').screenshot({ path: `${process.env.AERIE_SHOTS}/share-moves-${name}.png` });
     }
     await page.evaluate(() => { ownMachine = window.__own; });
     await page.setViewportSize(vp);
