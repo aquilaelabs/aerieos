@@ -9,6 +9,7 @@ import re
 import shutil
 import ssl
 import urllib.request
+from . import names
 from . import AGENT_VERSION
 
 
@@ -210,7 +211,7 @@ class Controller:
         try:
             c = self._conn(timeout)
             hdrs = {"Authorization": "Bearer " + self.token,
-                    "User-Agent": f"builderbot-agent/{AGENT_VERSION}", **self.headers}
+                    "User-Agent": f"{names.SLUG}-agent/{AGENT_VERSION}", **self.headers}
             data = None
             if body is not None:
                 data = json.dumps(body).encode()
@@ -241,7 +242,7 @@ class Controller:
             c = self._conn(timeout)
             c.request("GET", f"{self.base}/api/v1/{self.door}/{path}", None,
                       {"Authorization": "Bearer " + self.token,
-                       "User-Agent": f"builderbot-agent/{AGENT_VERSION}", **self.headers})
+                       "User-Agent": f"{names.SLUG}-agent/{AGENT_VERSION}", **self.headers})
             r = c.getresponse()
             if r.status != 200:
                 r.read()
@@ -317,7 +318,7 @@ class Controller:
                 c = self._conn(timeout)
                 c.putrequest("POST", f"{self.base}/api/v1/{self.door}/{path}")
                 c.putheader("Authorization", "Bearer " + self.token)
-                c.putheader("User-Agent", f"builderbot-agent/{AGENT_VERSION}")
+                c.putheader("User-Agent", f"{names.SLUG}-agent/{AGENT_VERSION}")
                 for k, v in self.headers.items():
                     c.putheader(k, v)
                 c.putheader("Content-Type", "application/octet-stream")

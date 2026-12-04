@@ -48,6 +48,7 @@ set -euo pipefail
 # shellcheck disable=SC2034  # the table's words, whole, whether this script reads each or not
 {
 PRODUCT_SLUG=aerieos
+PRODUCT_ORIGIN=builderbot
 PRODUCT_EARLIER_SLUGS="builderbot"
 PRODUCT_PREFIX=AERIE
 PRODUCT_EARLIER_PREFIXES="BUILDERBOT BB AERIEOS"

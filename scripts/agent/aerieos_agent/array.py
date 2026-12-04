@@ -23,6 +23,7 @@ import tempfile
 import threading
 import time
 
+from . import names
 from .base import env_or, log, read_json, run_out, write_atomic, write_json
 from .disks import disks_now, moved
 from .pools import by_id
@@ -32,7 +33,8 @@ RECORD = ETC + "/array.json"
 STATE = VAR + "/array-state.json"
 SNAPRAID_CONF = "/etc/snapraid.conf"
 FSTAB = "/etc/fstab"
-MARK = "# builderbot-array"
+MARKS = names.marks("array")
+MARK = MARKS[0]
 MOUNT = "/mnt/array"
 ADOPTED_MOUNT = "/mnt/user"
 # A share as the mover takes it (the share rule of shares.py), and a place
@@ -290,7 +292,7 @@ def write_fstab(rec):
     path = env_or("AERIE_ARRAY_FSTAB", FSTAB)
     try:
         with open(path, encoding="utf-8") as f:
-            kept = [ln for ln in f.read().splitlines(True) if not ln.rstrip().endswith(MARK)]
+            kept = [ln for ln in f.read().splitlines(True) if not ln.rstrip().endswith(MARKS)]
     except OSError:
         kept = []
     text = "".join(kept)
@@ -528,8 +530,8 @@ class ArrayMixin:
             if held is None:
                 held = _open_paths()
             files, kept, busy = [], 0, 0
-            for here, _dirs, names in os.walk(src):
-                for nm in names:
+            for here, _dirs, files_here in os.walk(src):
+                for nm in files_here:
                     f = os.path.join(here, nm)
                     rel = os.path.relpath(f, src)
                     try:

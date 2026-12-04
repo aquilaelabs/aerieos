@@ -7,6 +7,7 @@ import signal
 import subprocess
 import threading
 import time
+from . import names
 from .base import hello_again, log
 from .toolchains import sdk_env
 
@@ -71,7 +72,7 @@ class FtpServers:
             rec["why"] = f"{root} is not on this node"
             return rec
         home = env.get("HOME") or os.path.expanduser("~")
-        cert = os.path.join(home, ".builderbot", "ftp", "cert.pem")
+        cert = os.path.join(names.found(home, ".{slug}"), "ftp", "cert.pem")
         bind = self.agent.session_bind()
         rec["addr"] = bind
         try:

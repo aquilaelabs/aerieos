@@ -57,6 +57,16 @@ class TheAgent(unittest.TestCase):
                 self.said = why
         self.A = A
 
+    def test_lines_an_earlier_name_marked_are_written_again_under_todays(self):
+        with mock.patch.dict(os.environ, self.env):
+            with open(self.env["AERIE_ARRAY_FSTAB"], "w") as f:
+                f.write("UUID=root / ext4 defaults 0 1\n" + "".join(f"UUID=old /mnt/disks/d9 xfs defaults 0 0 {m}\n" for m in self.am.MARKS[1:]))
+            self.am.write_fstab(REC)
+            text = open(self.env["AERIE_ARRAY_FSTAB"]).read()
+        self.assertNotIn("UUID=old", text, "a line an earlier release marked is ours, and goes")
+        self.assertTrue(text.startswith("UUID=root / ext4 defaults 0 1\n"))
+        self.assertIn(self.am.MARK, text)
+
     def test_the_files_are_rendered_from_the_record(self):
         conf = self.am.render_snapraid(REC)
         self.assertIn("parity /mnt/parity/p1/snapraid.parity\n", conf)
@@ -77,8 +87,8 @@ class TheAgent(unittest.TestCase):
         two = self.am.render_snapraid({**REC, "parity": REC["parity"] + [{"slot": 2, "id": "x", "uuid": "4", "fs": "xfs"}]})
         self.assertIn("2-parity /mnt/parity/p2/snapraid.2-parity\n", two)
         fstab = self.am.render_fstab(REC)
-        self.assertIn("UUID=1111 /mnt/disks/d1 xfs defaults,nofail,noatime,nosuid,nodev 0 0 # builderbot-array\n", fstab)
-        self.assertIn("UUID=3333 /mnt/parity/p1 xfs defaults,nofail,noatime,nosuid,nodev 0 0 # builderbot-array\n", fstab)
+        self.assertIn("UUID=1111 /mnt/disks/d1 xfs defaults,nofail,noatime,nosuid,nodev 0 0 " + self.am.MARK + "\n", fstab)
+        self.assertIn("UUID=3333 /mnt/parity/p1 xfs defaults,nofail,noatime,nosuid,nodev 0 0 " + self.am.MARK + "\n", fstab)
         merged = [ln for ln in fstab.splitlines() if "fuse.mergerfs" in ln][0]
         self.assertTrue(merged.startswith("/mnt/disks/d* /mnt/array fuse.mergerfs "))
         self.assertIn("category.create=epmfs", merged)
@@ -88,7 +98,7 @@ class TheAgent(unittest.TestCase):
             self.am.write_fstab(REC)
             self.am.write_fstab(REC)
             text = open(self.env["AERIE_ARRAY_FSTAB"]).read()
-        self.assertEqual(text.count("# builderbot-array"), 4, "written whole each time, the rest of fstab kept")
+        self.assertEqual(text.count(self.am.MARK), 4, "written whole each time, the rest of fstab kept")
         self.assertTrue(text.startswith("UUID=root / ext4 defaults 0 1\n"))
 
     def test_the_census_reads_the_record_the_mounts_and_the_state(self):
@@ -221,7 +231,7 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(state, "succeeded", text)
         self.assertFalse(os.path.exists(content), "B704: the next array's sync would read it as this one's")
         self.assertFalse(os.path.exists(self.env["AERIE_ARRAY_RECORD"]))
-        self.assertNotIn("builderbot-array", open(self.env["AERIE_ARRAY_FSTAB"]).read())
+        self.assertFalse(any(m in open(self.env["AERIE_ARRAY_FSTAB"]).read() for m in self.am.MARKS))
 
 
     def test_a_parity_check_reads_everything_and_corrects_only_when_asked(self):

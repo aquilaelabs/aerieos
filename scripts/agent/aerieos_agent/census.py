@@ -13,6 +13,7 @@ import socket
 import subprocess
 import time
 import urllib.request
+from . import names
 from .base import (
     AGENT_INSTALLS,
     AGENTS_DIR,
@@ -680,7 +681,7 @@ def mounts_now():
                 m["real"] = m.get("source") or ""
     # A mount that is there and answers Stale file handle is worse than one
     # that is missing: every list of mounts calls it fine and every read
-    # fails (builderbot-dev's up failed on exactly this).
+    # fails (the dev instance's up failed on exactly this).
     # Remounting on this side does not help when the export was
     # re-created under it on the host, so the fix is named as the host's.
     for m in got:
@@ -1000,12 +1001,12 @@ class Sampler:
                              "total_mb": st.f_blocks * st.f_frsize // (1024 * 1024)}
         return out
 
-    FENCE_DIR = "/sys/fs/cgroup/builderbot.slice"
+    FENCE_DIR = names.found("/sys/fs/cgroup", "{slug}.slice")
 
     @classmethod
     def _fence(cls):
         """AerieOS's memory fence here, {max_mb, used_mb},
-        or None where there is none: the provisioner's builderbot.slice, or
+        or None where there is none: the provisioner's slice, or
         the cgroup of that name OpenRC's boot script makes."""
         base = cls.FENCE_DIR
         try:

@@ -14,6 +14,7 @@ import subprocess
 import tarfile
 import time
 import urllib.request
+from . import names
 from .base import (
     ACT_RUNNER_BIN,
     RUNNER_DIR,
@@ -90,7 +91,7 @@ WantedBy=multi-user.target
 # THE RUNNER'S SHARE OF THE MACHINE. On 22 Nov a CI run's suites, a
 # session's Gradle build and its emulator filled bb-sandbox's memory and
 # swap together; the runner sat outside AerieOS's fence (the provisioner's
-# builderbot.slice, which holds the agent, its sessions and their jobs short
+# the provisioner's slice, which holds the agent, its sessions and their jobs short
 # of the machine), so the fence never acted, and the kernel killed CI
 # processes of 20 MB one at a time while the machine thrashed for eight
 # minutes and both sessions dropped. So the runner goes in the fence where
@@ -102,7 +103,8 @@ WantedBy=multi-user.target
 # the runner goes on when a job of its own is killed for memory
 # (OOMPolicy=continue): systemd's default stops the whole unit, and this one
 # has no Restart=, so it stayed down (bb-sandbox's).
-FENCE_SLICE = "builderbot.slice"
+# Under the slug this machine's slice has (today's on a new one).
+FENCE_SLICE = os.path.basename(names.found("/etc/systemd/system", "{slug}.slice"))
 RUNNER_MEMORY_HIGH = "50%"
 RUNNER_MEMORY_MAX = "60%"
 RUNNER_OOM_SCORE = 300
@@ -262,7 +264,7 @@ def _runner_state(d, rec):
     whether its listener is up, read from its own files."""
     labels = []
     with contextlib.suppress(OSError):
-        labels = [x for x in read_small(os.path.join(d, ".builderbot-labels"), 2048).split(",") if x]
+        labels = [x for x in read_small(names.found(d, ".{slug}-labels"), 2048).split(",") if x]
     pg = runner_listening(d)
     # WHERE ITS OUTPUT GOES, which only this machine knows. Under systemd
     # svc.sh writes the unit's name into .service and the listener's output
@@ -271,7 +273,7 @@ def _runner_state(d, rec):
     unit = unit_of(d) if has_systemd() else ""
     url = str(rec.get("gitHubUrl") or rec.get("address") or "")[:200]
     with contextlib.suppress(OSError):
-        url = read_small(os.path.join(d, ".builderbot-url"), 300).strip()[:200] or url
+        url = read_small(names.found(d, ".{slug}-url"), 300).strip()[:200] or url
     # GitHub's .runner says agentName and gitHubUrl; act_runner's says name
     # and address, which is also how the two are told apart.
     # The slot is the directory's name, which the controller chose from
@@ -537,7 +539,7 @@ class RunnersMixin:
             job.say(f"refused: the runner registers with a GitHub org or repo URL, not {url!r}\n")
             return "failed", 65
         labels = [re.sub(r"[^A-Za-z0-9._-]", "", str(x)) for x in (cfg.get("labels") or [])]
-        labels = [x for x in labels if x][:16] or ["builderbot", "self-hosted"]
+        labels = [x for x in labels if x][:16] or [names.SLUG, "self-hosted"]
         name = re.sub(r"[^A-Za-z0-9._-]", "-", str(cfg.get("name") or socket.gethostname()))[:64]
         os.makedirs(d, exist_ok=True)
         self.own_dir(d, who)
@@ -605,7 +607,7 @@ class RunnersMixin:
                                           "--labels", ",".join(labels), "--work", "_work"], {GH_TOKEN_ENV: r["token"]})
         if code != 0:
             return "failed", code
-        self._runner_write(who, d, ".builderbot-labels", ",".join(labels))
+        self._runner_write(who, d, os.path.basename(names.found(d, ".{slug}-labels")), ",".join(labels))
         # The runner reads .env into every job it runs: the node's toolchain,
         # so CI sees what aerie build sees, and where the workflows' archive
         # step lands (see runner_env_text). The log directory is made here,
@@ -700,7 +702,7 @@ class RunnersMixin:
             job.say(f"refused: the runner registers with an https address (or http on your own network), not {url!r}\n")
             return "failed", 65
         labels = [re.sub(r"[^A-Za-z0-9._-]", "", str(x)) for x in (cfg.get("labels") or [])]
-        labels = [x for x in labels if x][:16] or ["builderbot", "self-hosted"]
+        labels = [x for x in labels if x][:16] or [names.SLUG, "self-hosted"]
         name = re.sub(r"[^A-Za-z0-9._-]", "-", str(cfg.get("name") or socket.gethostname()))[:64]
         os.makedirs(d, exist_ok=True)
         self.own_dir(d, who)
@@ -758,11 +760,11 @@ class RunnersMixin:
                                           "--labels", ",".join(f"{x}:host" for x in labels)], {GITEA_TOKEN_ENV: r["token"]})
         if code != 0:
             return "failed", code
-        self._runner_write(who, d, ".builderbot-labels", ",".join(labels))
+        self._runner_write(who, d, os.path.basename(names.found(d, ".{slug}-labels")), ",".join(labels))
         # The address the token was stored for, beside the labels: .runner
         # records only the root it registered with, and the row says the
         # organization or repository, which is what a person typed.
-        self._runner_write(who, d, ".builderbot-url", url)
+        self._runner_write(who, d, os.path.basename(names.found(d, ".{slug}-url")), url)
         logs = ci_log_dir(self.state)
         self.own_dir(logs, who)
         with contextlib.suppress(OSError):

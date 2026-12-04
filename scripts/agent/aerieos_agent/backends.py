@@ -3,6 +3,7 @@ import contextlib
 import os
 import shutil
 import subprocess
+from . import names
 from .base import (
     APK_BIN,
     APT_BIN,
@@ -295,7 +296,7 @@ class NetworkdNet(FilesNet):
         # matches a device and ignores the rest; the distribution's own sit
         # at 10- and 20-, so ours sorts ahead of them or it is never read,
         # and the job would then report success with the old address.
-        return [os.path.join(NETWORKD_DIR, f"00-builderbot-{iface}.network")]
+        return [names.found(NETWORKD_DIR, f"00-{{slug}}-{iface}.network")]
 
     def render(self, iface, mode, addr, gw, dns, routes=()):
         lines = ["[Match]", f"Name={iface}", "", "[Network]"]

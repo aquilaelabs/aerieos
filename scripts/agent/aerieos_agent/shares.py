@@ -1,6 +1,6 @@
 """SMB and NFS shares on the controller's own machine: each
 share as AerieOS's own two files say it (/etc/samba/smb.conf.d/
-builderbot.conf, included by smb.conf; /etc/exports.d/builderbot.exports),
+SLUG.conf, included by smb.conf; /etc/exports.d/SLUG.exports, under the slug the machine has them by),
 read whole for the census and written whole by the storage-share job, which
 checks the name, the path (a folder under /mnt or /srv that is there) and
 the users and clients named before Samba and NFS are told to read again.
@@ -25,13 +25,13 @@ from .accounts import accounts_moved
 from .stores import save_state
 from .names import ETC
 
-SMB_FILE = "/etc/samba/smb.conf.d/builderbot.conf"
+SMB_FILE = names.found("/etc/samba/smb.conf.d", "{slug}.conf")
 # The shares nothing serves: a folder that is a share, kept here since neither
 # Samba's file nor NFS's says it.
 INTERNAL_FILE = ETC + "/shares-internal.json"
 SMB_MAIN = "/etc/samba/smb.conf"
 SMB_MAP = "/etc/samba/aerieos-users.map"
-NFS_FILE = "/etc/exports.d/builderbot.exports"
+NFS_FILE = names.found("/etc/exports.d", "{slug}.exports")
 # The accounts' SMB passwords as handed over, written for pdbedit to import
 # (smbpasswd's line format) and removed once read.
 SMB_USERS_FILE = os.path.join(names.found("/run", "{slug}"), "smbusers")

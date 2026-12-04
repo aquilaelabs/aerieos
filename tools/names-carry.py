@@ -28,6 +28,7 @@ def python_block():
     t = product
     return "\n".join((
         f"SLUG = {t.SLUG!r}",
+        f"ORIGIN = {t.ORIGIN!r}",
         f"EARLIER_SLUGS = {t.EARLIER_SLUGS!r}",
         f"PREFIX = {t.PREFIX!r}",
         f"EARLIER_PREFIXES = {t.EARLIER_PREFIXES!r}",
@@ -43,6 +44,7 @@ def shell_block():
         "# shellcheck disable=SC2034  # the table's words, whole, whether this script reads each or not",
         "{",
         f"PRODUCT_SLUG={t.SLUG}",
+        f"PRODUCT_ORIGIN={t.ORIGIN}",
         f'PRODUCT_EARLIER_SLUGS="{" ".join(t.EARLIER_SLUGS)}"',
         f"PRODUCT_PREFIX={t.PREFIX}",
         f'PRODUCT_EARLIER_PREFIXES="{" ".join(t.EARLIER_PREFIXES)}"',

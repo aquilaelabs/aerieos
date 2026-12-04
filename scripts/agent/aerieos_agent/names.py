@@ -40,6 +40,7 @@ import os
 # script or a manifest written then reads that one.
 # >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
 SLUG = "aerieos"
+ORIGIN = "builderbot"
 EARLIER_SLUGS = ("builderbot",)
 PREFIX = "AERIE"
 EARLIER_PREFIXES = ("BUILDERBOT", "BB", "AERIEOS")
@@ -73,6 +74,19 @@ def found(folder, pattern):
         if os.path.lexists(os.path.join(folder, n)):
             return os.path.join(folder, n)
     return os.path.join(folder, names[0])
+
+
+def marks(word):
+    """A marker written at the end of a line AerieOS keeps in a file of the
+    machine's (fstab): today's first, then each a line written before ends
+    with. The lines are written whole each time under today's, and any of
+    these is ours."""
+    return tuple(f"# {s}-{word}" for s in (SLUG, *EARLIER_SLUGS))
+
+
+def slugs():
+    """Today's slug and each earlier one, newest first."""
+    return (SLUG, *EARLIER_SLUGS)
 
 
 def table(word):

@@ -34,12 +34,14 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 from typing import Callable
+from . import names
 from .base import env_or, log, read_json, write_atomic, write_json
 from .names import ETC, VAR
 
 RECORD = ETC + "/adopted.json"
 FSTAB = "/etc/fstab"
-MARK = "# builderbot-adopted"
+MARKS = names.marks("adopted")
+MARK = MARKS[0]
 FS = ("xfs", "btrfs", "zfs")
 ACTIONS = ("dry", "adopt", "release", "read-apps", "define-vms", "docker-network", "vm")
 # What may be done to an adopted VM: the VMs page acts only on its own.
@@ -302,7 +304,7 @@ def write_fstab(p):
     path = env_or("AERIE_ADOPT_FSTAB", FSTAB)
     try:
         with open(path, encoding="utf-8") as f:
-            kept = [ln for ln in f.read().splitlines(True) if not ln.rstrip().endswith(MARK)]
+            kept = [ln for ln in f.read().splitlines(True) if not ln.rstrip().endswith(MARKS)]
     except OSError:
         kept = []
     text = "".join(kept)

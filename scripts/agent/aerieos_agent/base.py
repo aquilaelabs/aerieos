@@ -103,7 +103,7 @@ STORE_DENY_UNDER = ("/bin/", "/boot/", "/dev/", "/etc/", "/lib/", "/lib32/",
 SANDBOX_BIN = os.environ.get("AERIE_SANDBOX_BIN", names.sandbox_bin())
 # Where the agent's own unit is kept through a restart it did not ask for:
 # a systemd drop-in, and needrestart's configuration directory.
-UNIT_DROPIN = f"/etc/systemd/system/{names.unit()}.service.d/builderbot.conf"
+UNIT_DROPIN = names.found(f"/etc/systemd/system/{names.unit()}.service.d", "{slug}.conf")
 NEEDRESTART_DIR = "/etc/needrestart"
 # What the GPU display's unit last said (bb-sandbox gpu-display): one
 # line, read into the census so the row says it.
@@ -133,7 +133,10 @@ TOOLS_DIR = os.environ.get("AERIE_TOOLS_DIR", VAR + "/agent/tools")
 # root-owned copy on the node's own disk, unpacked from the checked tar, so
 # nothing outside a view can change what every account's terminal runs (the
 # toolchain store is a share squashed to one uid).
-ROOT_BUNDLE_DIR = os.environ.get("AERIE_ROOT_BUNDLE", "/usr/local/lib/builderbot/bundle")
+# Where the agent keeps what it installs for the machine: under the slug this
+# machine has the folder by (today's on a new one).
+LIB_DIR = names.found("/usr/local/lib", "{slug}")
+ROOT_BUNDLE_DIR = os.environ.get("AERIE_ROOT_BUNDLE") or os.path.join(LIB_DIR, "bundle")
 # Where a signing job works with a key: this machine's own memory,
 # never a store. A data store may be a share squashed to one uid, the session
 # account's on the documented one, and a key written there was a session's to
@@ -152,10 +155,10 @@ BUNDLE_LIST = "nodes/bundle.list"
 BUNDLE_SIG = "nodes/bundle.sig"
 LIST_MOST = 1 << 20
 # Where an updated Claude Code is pinned, root-owned, for the sessions (claude_update).
-CLAUDE_DIR = "/usr/local/lib/builderbot/claude"
+CLAUDE_DIR = os.path.join(LIB_DIR, "claude")
 # ...and the other coding agents, each in a folder of its own
 # under this one: AGENTS_DIR/codex/codex, AGENTS_DIR/copilot/copilot.
-AGENTS_DIR = os.environ.get("AERIE_AGENTS_DIR", "/usr/local/lib/builderbot/agents")
+AGENTS_DIR = os.environ.get("AERIE_AGENTS_DIR") or os.path.join(LIB_DIR, "agents")
 # Which coding agent a job installs, by the job the controller's agent
 # table names for it (scripts/dashboard/agents.py update_job): its id, its
 # command, the name a person reads, its census key, and where its program
@@ -427,12 +430,12 @@ def installer_stub(agent_id):
 
 
 SESSION_CONF = os.environ.get("AERIE_SESSION_CONF", "/etc/bb-session.conf")
-SESSION_SUDOERS = os.environ.get("AERIE_SESSION_SUDOERS", "/etc/sudoers.d/builderbot-session")
+SESSION_SUDOERS = os.environ.get("AERIE_SESSION_SUDOERS") or names.found("/etc/sudoers.d", "{slug}-session")
 # The root helper that cuts the network for a declared pack's install steps
 # where the job account cannot make a network namespace itself, and
 # the one sudo rule that lets that account run it.
 NETCUT_BIN = os.environ.get("AERIE_NETCUT_BIN") or "/usr/local/sbin/bb-netcut"
-NETCUT_SUDOERS = os.environ.get("AERIE_NETCUT_SUDOERS", "/etc/sudoers.d/builderbot-netcut")
+NETCUT_SUDOERS = os.environ.get("AERIE_NETCUT_SUDOERS") or names.found("/etc/sudoers.d", "{slug}-netcut")
 # The wall the installer writes on a controller's own machine (docs/decisions.md),
 # and where the root agent keeps that machine's compose files: under /var/lib
 # and root's alone, since the job account owns the data store and could swap
@@ -483,11 +486,11 @@ AGENT_IDS = tuple(r["id"] for r in SHIPPED_AGENTS)
 # folder and started inside the project's view when the node builds one.
 _PATHCH = r"[A-Za-z0-9._/@+-]"
 RESPAWNABLE = (rf"(?:sudo -n {re.escape(SESSION_BIN)} enter(?: --[a-z]+ {_PATHCH}+)* -- )?"
-               rf"{_PATHCH}*/builderbot/(?:u/u_[0-9a-f]{{8}}/)?"
+               rf"{_PATHCH}*/(?:{'|'.join(map(re.escape, names.slugs()))})/(?:u/u_[0-9a-f]{{8}}/)?"
                rf"project/[A-Za-z0-9._-]+/(?:{'|'.join(AGENT_IDS)})(?:-[2-9])?-run\.sh")
 NETPLAN_DIR = os.environ.get("AERIE_NETPLAN_DIR", "/etc/netplan")
 NETPLAN_BIN = os.environ.get("AERIE_NETPLAN_BIN", "netplan")
-NETPLAN_FILE = "90-builderbot.yaml"
+NETPLAN_FILE = os.path.basename(names.found(NETPLAN_DIR, "90-{slug}.yaml"))
 # How long a network change has to dial back in before it is reverted.
 DIAL_BACK_S = 180
 # The Actions runner as a per-node service (docs/nodes.md §14, phase 7):
@@ -721,7 +724,7 @@ TAILSCALE_BIN = os.environ.get("AERIE_TAILSCALE_BIN", "tailscale")
 
 def log(msg):
     # journald stamps its own time; a bare line reads best in `journalctl -u`.
-    print(f"[builderbot-agent] {msg}", file=sys.stderr, flush=True)
+    print(f"[{names.SLUG}-agent] {msg}", file=sys.stderr, flush=True)
 
 
 _said = {}

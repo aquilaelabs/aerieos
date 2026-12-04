@@ -17,7 +17,7 @@ Network page's change is: the files written, networkd reloaded, and br0 must
 hold an address and the default route within CONFIRM_S, or the files go
 back and the machine is as it was, said in the log and the census.
 
-The Network page keeps working: its own file for br0 (00-builderbot-br0)
+The Network page keeps working: its own file for br0 (00-SLUG-br0)
 sorts ahead of this module's (10-aerieos-br0), and a static setting it had
 written for the card itself moves to br0 here, since an address on a bridge
 port is not an address the machine answers on.
@@ -33,6 +33,7 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml (libvirt's own XML for this host's domains)
 
+from . import names
 from .backends import _have
 from .base import IPTABLES_BIN, NETWORKCTL_BIN, NETWORKD_DIR, _run, log, write_atomic
 
@@ -52,18 +53,18 @@ def netdev_path():
 
 
 def port_path(iface):
-    # Ahead of the image's 80-dhcp and of a 00-builderbot- file the Network
+    # Ahead of the image's 80-dhcp and of a 00-SLUG- file the Network
     # page wrote for the card (a < b): the first match is the one networkd reads.
     return os.path.join(NETWORKD_DIR, f"00-aerieos-port-{iface}.network")
 
 
 def bridge_path():
-    # Behind the Network page's 00-builderbot-br0, which is the person's say.
+    # Behind the Network page's 00-SLUG-br0, which is the person's say.
     return os.path.join(NETWORKD_DIR, "10-aerieos-br0.network")
 
 
 def page_path(iface):
-    return os.path.join(NETWORKD_DIR, f"00-builderbot-{iface}.network")
+    return names.found(NETWORKD_DIR, f"00-{{slug}}-{iface}.network")
 
 
 def is_bridge(iface, sys_net=None):
@@ -88,7 +89,7 @@ def mac_of(iface, sys_net=None):
 
 def stick_path():
     """The stick's own static settings (usr/lib/aerieos-os/net, from
-    AERIE_NET_ADDRESS in its builderbot.env), for every wired card."""
+    AERIE_NET_ADDRESS in its env file), for every wired card."""
     return os.path.join(_env("AERIE_NETWORK_RUN_DIR", "/run/systemd/network"), "10-aerieos-stick.network")
 
 

@@ -349,7 +349,10 @@ def docker_host():
 # root on the far side, and the whole reason that is safe is that the far side
 # is a box whose job is being wrecked and reset. Pointed at a NAS, a
 # workstation or the server itself, the same buttons are a different act.
-SANDBOX_LABEL = "builderbot.sandbox"
+# The label the provisioner gives a sandbox's Docker, under the slug it was
+# provisioned with: today's on a new one, an earlier one on a machine from before.
+SANDBOX_LABEL = f"{product.SLUG}.sandbox"
+SANDBOX_LABELS = tuple(f"{s}.sandbox" for s in (product.SLUG, *product.EARLIER_SLUGS))
 
 
 def daemon_info():
@@ -375,7 +378,7 @@ def daemon_info():
 
 def is_sandbox(labels):
     """Whether these daemon labels carry the provisioner's stamp."""
-    return any(str(x).split("=")[0].strip() == SANDBOX_LABEL for x in labels)
+    return any(str(x).split("=")[0].strip() in SANDBOX_LABELS for x in labels)
 
 
 def adopt(uid):

@@ -199,7 +199,7 @@ class ConfigPlaneMixin:
         if getattr(self, "_journal_kept", False):
             return
         self._journal_kept = True
-        f = "/etc/systemd/journald.conf.d/50-builderbot.conf"
+        f = names.found("/etc/systemd/journald.conf.d", "50-{slug}.conf")
         # A managed node only, the way the rest of upkeep tells one: root, and
         # stamped a sandbox. A guest's journal is its owner's.
         if os.geteuid() != 0 or not os.path.isfile(SANDBOX_BIN) or not shutil.which("journalctl"):
@@ -549,10 +549,10 @@ class ConfigPlaneMixin:
             except OSError as e:
                 log(f"sessions: could not write {UNIT_DROPIN}: {e}")
         if os.path.isdir(NEEDRESTART_DIR):
-            conf = os.path.join(NEEDRESTART_DIR, "conf.d", "builderbot.conf")
+            conf = names.found(os.path.join(NEEDRESTART_DIR, "conf.d"), "{slug}.conf")
             body = ("# Written by the AerieOS agent (B538): a restart of the agent after a\n"
                     "# library upgrade ended every Claude session on the node.\n"
-                    "$nrconf{override_rc}{qr(^(aerieos|builderbot)-agent\\.service$)} = 0;\n")
+                    "$nrconf{override_rc}{qr(^(" + "|".join(names.slugs()) + ")-agent\\.service$)} = 0;\n")
             try:
                 with open(conf, encoding="utf-8") as f:
                     same = f.read() == body
@@ -696,7 +696,7 @@ class ConfigPlaneMixin:
         for d, rec in runner_dirs():
             url = str(rec.get("gitHubUrl") or rec.get("address") or "")
             with contextlib.suppress(OSError):
-                with open(os.path.join(d, ".builderbot-url")) as f:
+                with open(names.found(d, ".{slug}-url")) as f:
                     url = f.read().strip() or url
             slot = os.path.basename(d.rstrip("/")) if os.path.realpath(d) != os.path.realpath(RUNNER_DIR) else runner_slot(url)
             job.say(f"deregistering the runner {slot} on its forge\n")
@@ -841,7 +841,7 @@ class ConfigPlaneMixin:
             return "failed", 124
         return ("succeeded" if rc == 0 else "failed"), rc
 
-    SESSION_PROFILE = "/etc/profile.d/builderbot-session.sh"
+    SESSION_PROFILE = names.found("/etc/profile.d", "{slug}-session.sh")
 
     def write_session_profile(self, job=None):
         """The console shell's PATH line, from where the toolchain store IS.

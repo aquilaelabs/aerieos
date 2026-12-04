@@ -129,7 +129,7 @@ def prune_made(made):
 def mount_covering(path, mounts):
     """The bb-sandbox mount this path would live inside, or None.
 
-    The deepest match wins, so /mnt/tank/builderbot/toolchains is answered by
+    The deepest match wins, so /mnt/tank/aerieos/toolchains is answered by
     /mnt/tank rather than by /mnt if both are configured. This is what makes
     an unmounted share detectable: the mount is in fstab, the directory
     under it is not, and mkdir would quietly make a local one.

@@ -90,6 +90,7 @@ import time
 # which this file cannot read where it runs as root.
 # >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
 SLUG = "aerieos"
+ORIGIN = "builderbot"
 EARLIER_SLUGS = ("builderbot",)
 PREFIX = "AERIE"
 EARLIER_PREFIXES = ("BUILDERBOT", "BB", "AERIEOS")

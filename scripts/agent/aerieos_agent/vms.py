@@ -47,7 +47,9 @@ VNC_PW_RE = re.compile(r"[A-Za-z0-9._-]{1,8}")
 DISK_DEVS = ("vda", "vdb", "vdc", "vdd")
 # The marker every domain this agent makes carries, beside its name prefix:
 # libvirt's own <metadata>, so a domain somebody else made is never ours.
-META_NS = "https://builderbot.dev/vm/1"
+# The namespace of AerieOS's own metadata in a domain's XML, as the first
+# VMs were made with it: frozen, read and written under it for good.
+META_NS = f"https://{names.ORIGIN}.dev/vm/1"
 # What a VM may be given, whatever is asked: the controller's limits are the
 # real ones; these keep a typo from asking for a terabyte.
 MAX_VCPUS, MAX_MEM_MB, MAX_DISK_GB = 64, 262144, 4096
@@ -919,7 +921,7 @@ class VmsMixin:
                     job.say(f"refused: {d['addr']} shares IOMMU group {row['group']} with {kin['addr']}, which the host "
                             f"needs ({kin['host']}), and a group goes to a VM whole\n")
                     return False
-                if row["driver"] == "nvidia" and subprocess.run(["systemctl", "is-active", "--quiet", "builderbot-gpu-display"],
+                if row["driver"] == "nvidia" and subprocess.run(["systemctl", "is-active", "--quiet", os.path.basename(names.found("/etc/systemd/system", "{slug}-gpu-display.service"))[:-len(".service")]],
                                                                 check=False).returncode == 0:
                     job.say(f"refused: {d['addr']} is the card the host's own display runs on (the emulators' GPU); "
                             "switch the GPU display off on the node's page first\n")

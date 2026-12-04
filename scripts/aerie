@@ -1205,8 +1205,10 @@ cmd_login() {
         # The pinned copies are the agent's own folders; AERIE_CLAUDE_PINNED and
         # AERIE_AGENTS_PINNED are for the suite, which runs on a machine that
         # may carry a real one.
-        local pinned="${AERIE_CLAUDE_PINNED:-/usr/local/lib/builderbot/claude}"
-        local pinned_agents="${AERIE_AGENTS_PINNED:-/usr/local/lib/builderbot/agents}"
+        # Where the agent keeps what it installs, under the slug this machine has it by.
+        product_found /usr/local/lib '{slug}'
+        local pinned="${AERIE_CLAUDE_PINNED:-$REPLY/claude}"
+        local pinned_agents="${AERIE_AGENTS_PINNED:-$REPLY/agents}"
         [ "${2:-}" = --agent ] && ag="${3:-}"
         python3 "$AERIE_LIB/login-flow.py" has "$ag" 2>/dev/null \
             || die "no coding agent called '${ag}' signs in here"

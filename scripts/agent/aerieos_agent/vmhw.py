@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import time
 import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml (libvirt's own XML from virsh on this node; and ElementTree resolves no external entity)
+from . import names
 from .base import write_atomic
 
 PCI_RE = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
@@ -495,7 +496,7 @@ def _need(parent, tag):
     return el
 
 
-VIRTIOFSD_WRAP = "/usr/local/libexec/builderbot-virtiofsd"
+VIRTIOFSD_WRAP = names.found("/usr/local/libexec", "{slug}-virtiofsd")
 GUEST_UID = 2000   # the VM's account, whose the shared folder's files are inside (the wrapper's squash-host)
 
 
@@ -518,7 +519,7 @@ def rom_name(addr):
 def apply(xml, hw, vcpus, mem_mb, lan="", network="", vbios_dir="", fsd=""):
     """The domain's XML with `hw` in it: each key given replaces what the XML
     had of it, each left out keeps it."""
-    ET.register_namespace("bb", "https://builderbot.dev/vm/1")
+    ET.register_namespace("bb", f"https://{names.ORIGIN}.dev/vm/1")       # vms.META_NS, frozen
     root = ET.fromstring(xml)
     dev, vcpu_el, mem_el = _need(root, "devices"), _need(root, "vcpu"), _need(root, "memory")
     if "cpuset" in hw:
