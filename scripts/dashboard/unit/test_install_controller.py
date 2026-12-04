@@ -318,10 +318,11 @@ class TheWall(unittest.TestCase):
 
     def test_the_table_is_the_one_bb_session_asks_for(self):
         text = open(os.path.join(ROOT, "nodes", "bb-session"), encoding="utf-8").read()
-        self.assertIn('WALL_TABLE = "builderbot_wall"', text)
+        # Both name the table by the slug it was made with, from the table's words.
+        self.assertIn('WALL_TABLES = tuple(f"{s}_wall" for s in (SLUG, *EARLIER_SLUGS))', text)
         self.assertIn('WALL = "/etc/bb-session.wall"', text)
         inst = open(INSTALLER, encoding="utf-8").read()
-        self.assertIn("WALL_TABLE=builderbot_wall", inst)
+        self.assertIn('nft delete table inet "${s}_wall"', inst)
         self.assertIn('WALL_FILE="$P/etc/bb-session.wall"', inst)
 
     def test_the_wall_is_up_before_the_node_enrolls(self):

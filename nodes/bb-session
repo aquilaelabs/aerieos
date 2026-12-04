@@ -331,7 +331,8 @@ CONTROLLER_MARKS = ("/etc/aerieos-controller", "/var/lib/aerieos-controller",
                     "/etc/systemd/system/aerieos-controller.service", "/etc/init.d/aerieos-controller",
                     "/etc/sv/aerieos-controller")
 NFT_BINS = ("/usr/sbin/nft", "/sbin/nft", "/usr/bin/nft")
-WALL_TABLE = "builderbot_wall"
+# The wall's table under the slug it was made with, today's or an earlier one.
+WALL_TABLES = tuple(f"{s}_wall" for s in (SLUG, *EARLIER_SLUGS))
 
 
 def wall_conf():
@@ -443,7 +444,7 @@ def wall_faults(c, w, guard=None):
                       "controller's own ports (Each session to its own network, on this node's row)")
     if w["PORTS"] and not (guard if guard is not None else _guard_ok()):
         faults.append(f"the controller's loopback ports ({', '.join(map(str, w['PORTS']))}) are not refused to "
-                      "the node's accounts (the nftables table builderbot_wall is not there)")
+                      "the node's accounts (the wall's nftables table is not there)")
     out = []
     for f in faults:
         if f not in out:
@@ -454,9 +455,8 @@ def wall_faults(c, w, guard=None):
 def _guard_ok():
     for nft in NFT_BINS:
         if os.access(nft, os.X_OK):
-            r = subprocess.run([nft, "list", "table", "inet", WALL_TABLE], capture_output=True, timeout=10,
-                               check=False)
-            return r.returncode == 0
+            return any(subprocess.run([nft, "list", "table", "inet", t], capture_output=True, timeout=10,
+                                      check=False).returncode == 0 for t in WALL_TABLES)
     return False
 
 

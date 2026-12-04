@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+from . import names
 from .base import (
     hello_again,
     DOCKER_BIN,
@@ -472,7 +473,7 @@ def sessnet_ctl(url):
 # administrator let onto the LAN (`lan` in the controller's map) passes to
 # the private ranges as well, and to nothing more of this node's.
 
-CTRNET_TABLE = "builderbot_ctrnet"
+CTRNET_TABLE = names.table("ctrnet")
 
 
 def ctrnet_table():
@@ -808,7 +809,7 @@ class SessionNet:
 
     def keep_ctr(self, now):
         if not self.ctr_up:
-            p = subprocess.run([NFT_BIN, "-f", "-"], input=f"table inet {CTRNET_TABLE}\n"
+            p = subprocess.run([NFT_BIN, "-f", "-"], input=names.gone_before("ctrnet") + f"table inet {CTRNET_TABLE}\n"
                                f"delete table inet {CTRNET_TABLE}\n" + ctrnet_table(),
                                capture_output=True, text=True, timeout=30, check=False)
             if p.returncode:
@@ -836,8 +837,8 @@ class SessionNet:
         return ""
 
     def down_ctr(self):
-        subprocess.run([NFT_BIN, "delete", "table", "inet", CTRNET_TABLE], capture_output=True,
-                       timeout=30, check=False)
+        subprocess.run([NFT_BIN, "-f", "-"], input=names.gone_before("ctrnet") + f"table inet {CTRNET_TABLE}\n"
+                       f"delete table inet {CTRNET_TABLE}\n", capture_output=True, text=True, timeout=30, check=False)
         self.ctr_up, self.ctr_filled, self.ctr_bridges = False, None, []
 
     def keep(self, sessions, now):
@@ -845,7 +846,7 @@ class SessionNet:
         if not self.up:
             os.makedirs(SESSNET_DIR, mode=0o755, exist_ok=True)
             os.chmod(SESSNET_DIR, 0o755)
-            p = subprocess.run([NFT_BIN, "-f", "-"], input=f"table inet {SESSNET_TABLE}\n"
+            p = subprocess.run([NFT_BIN, "-f", "-"], input=names.gone_before("sessnet") + f"table inet {SESSNET_TABLE}\n"
                                f"delete table inet {SESSNET_TABLE}\n" + sessnet_table(),
                                capture_output=True, text=True, timeout=30, check=False)
             if p.returncode:
@@ -892,8 +893,8 @@ class SessionNet:
         with contextlib.suppress(OSError):
             os.unlink(os.path.join(SESSNET_DIR, "ready"))
         bad = docker_user(False)
-        subprocess.run([NFT_BIN, "delete", "table", "inet", SESSNET_TABLE], capture_output=True,
-                       timeout=30, check=False)
+        subprocess.run([NFT_BIN, "-f", "-"], input=names.gone_before("sessnet") + f"table inet {SESSNET_TABLE}\n"
+                       f"delete table inet {SESSNET_TABLE}\n", capture_output=True, text=True, timeout=30, check=False)
         self.up, self.filled = False, None
         return f"Docker's forwarding kept a rule: {bad}" if bad else ""
 

@@ -1282,8 +1282,15 @@ own_node() {
 # controller keeps no port on the loopback that answers without a sign-in
 # (its terminals are the dashboard's own), so the wall names none, and
 # the port table an earlier install wrote is taken away.
-# The name of that table (bb-session's WALL_TABLE).
-WALL_TABLE=builderbot_wall
+# wall_tables_remove: the wall's table and its boot one-shot, as an install
+# from before made them, taken away under every slug they had.
+wall_tables_remove() {
+    local s
+    for s in ${PRODUCT_SLUG:-} ${PRODUCT_EARLIER_SLUGS:-}; do
+        command -v nft >/dev/null 2>&1 && nft delete table inet "${s}_wall" >/dev/null 2>&1 || true
+        boot_oneshot_remove "$s-wall" wall.nft
+    done
+}
 WALL_NFT="$P/etc/aerieos-controller/wall.nft"
 
 # wall_cover: the folders, from the env file as the controller reads it,
@@ -1320,8 +1327,7 @@ wall_write() {
     mv -f "$WALL_FILE.new" "$WALL_FILE"
     rm -f "$WALL_NFT"
     if [ -z "$P" ]; then
-        command -v nft >/dev/null 2>&1 && nft delete table inet "${WALL_TABLE}" >/dev/null 2>&1 || true
-        boot_oneshot_remove builderbot-wall wall.nft
+        wall_tables_remove
     fi
     printf '   %s: %s\n' "$WALL_FILE" "$(wall_cover)"
 }
@@ -1375,8 +1381,7 @@ boot_oneshot_remove() {
 
 wall_remove() {
     rm -f "$WALL_FILE" "$WALL_NFT"
-    command -v nft >/dev/null 2>&1 && nft delete table inet "${WALL_TABLE}" >/dev/null 2>&1 || true
-    boot_oneshot_remove builderbot-wall wall.nft
+    wall_tables_remove
 }
 
 main() {

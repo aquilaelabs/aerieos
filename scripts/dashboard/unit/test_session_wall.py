@@ -183,7 +183,7 @@ class Faults(unittest.TestCase):
         got = session.wall_faults(self.c(), self.wall(["/root"]), guard=False)
         self.assertEqual(len(got), 1)
         self.assertIn("7681, 7682", got[0])
-        self.assertIn("builderbot_wall", got[0])
+        self.assertIn("the wall's nftables table is not there", got[0])
 
     def test_every_fault_is_said_at_once(self):
         got = session.wall_faults({"SESSION_USER": ME}, self.wall(["/usr"]), guard=False)

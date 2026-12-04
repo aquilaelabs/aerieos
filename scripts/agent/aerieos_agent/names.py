@@ -75,6 +75,19 @@ def found(folder, pattern):
     return os.path.join(folder, names[0])
 
 
+def table(word):
+    """An nftables table of AerieOS's own: `word` under today's slug."""
+    return f"{SLUG}_{word}"
+
+
+def gone_before(word):
+    """The lines of an nft batch that take the table `word` out under each
+    name it had before, as the batch puts it in under today's: a table is
+    made again whole at every apply, and one left under an earlier name would
+    go on holding rules nothing keeps any more."""
+    return "".join(f"table inet {s}_{word}\ndelete table inet {s}_{word}\n" for s in EARLIER_SLUGS)
+
+
 def _earlier(name):
     """Every earlier whole name the variable that is `name` today may be set under."""
     return [old for old, new in RENAMED.items() if new == name] + \

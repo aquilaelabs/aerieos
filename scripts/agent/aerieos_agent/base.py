@@ -456,7 +456,7 @@ def root_docker_env():
 # the table puts on what it let through, which is all Docker's forwarding is
 # told to let past: a table that is gone lets nothing through, not everything.
 SESSNET_DIR = os.environ.get("AERIE_SESSNET_DIR", "/run/bb-session-net")
-SESSNET_TABLE = "builderbot_sessnet"
+SESSNET_TABLE = names.table("sessnet")
 SESSNET_CIDR = "10.231.0.0/16"
 SESSNET_MARK = 0x10000000
 IPTABLES_BIN = os.environ.get("AERIE_IPTABLES_BIN", "iptables")

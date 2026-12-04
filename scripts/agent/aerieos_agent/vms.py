@@ -18,7 +18,7 @@ import urllib.request
 import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml (libvirt's own XML for this node's domains, from virsh)
 from xml.sax.saxutils import escape, quoteattr  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml (escaping for XML this file writes; nothing is parsed)
 
-from . import lanbridge, vmhw
+from . import lanbridge, names, vmhw
 from .base import _run
 from .names import VAR
 
@@ -199,7 +199,7 @@ def vms_now():
     return out
 
 
-VMNET_TABLE = "builderbot_vmnet"
+VMNET_TABLE = names.table("vmnet")
 # What a VM may not reach unless the node's owner lets its VMs onto the LAN:
 # every private, shared, link-local and loopback range, the same list the
 # sessions are kept from.
@@ -257,7 +257,7 @@ def vmnet_keep(ctl, lan=False, now=0.0, nft="nft"):
                               check=False).returncode != 0
     if want == _vmnet["applied"] and not gone:
         return ""
-    p = subprocess.run([nft, "-f", "-"], input=f"table inet {VMNET_TABLE}\ndelete table inet {VMNET_TABLE}\n" + want,
+    p = subprocess.run([nft, "-f", "-"], input=names.gone_before("vmnet") + f"table inet {VMNET_TABLE}\ndelete table inet {VMNET_TABLE}\n" + want,
                        capture_output=True, text=True, check=False)
     if p.returncode:
         return f"nft refused the VMs' table: {(p.stderr or p.stdout).strip()[:200]}"
