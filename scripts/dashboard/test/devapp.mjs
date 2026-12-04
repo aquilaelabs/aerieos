@@ -4558,7 +4558,7 @@ await section("who may rebuild it", async () => {
       const card = await page.evaluate(async (id) =>
         ((await (await fetch('/api/phone')).json()).asks || []).find(a => a.id === id), sent.id);
       ok(sent.status === 200 && sent.instance === 'ep-silon-4' && sent.name === 'ep-silon-4'
-         && JSON.stringify(card?.cmd) === '["devapp","new","ep-silon-4","--branch","sendbranch"]',
+         && JSON.stringify(card?.cmd) === '["devapp","add","ep-silon-4","--branch","sendbranch"]',
          `...and a send's card names the container it makes and its branch (${
             sent.error || sent.instance}: ${JSON.stringify(card?.cmd)})`);
       await page.evaluate(async (id) => {
