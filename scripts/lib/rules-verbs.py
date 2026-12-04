@@ -15,7 +15,7 @@ import sys
 import time
 
 import dash
-from say import held as end_held, need
+from say import SAY, held as end_held, need
 
 reg = dash.load("rules", dash.beside(sys.argv[1]))
 # What a record stores for a change a session made (agents.py SESSION_WORD).
@@ -155,7 +155,7 @@ elif op == "rm":
     if not rest:
         sys.exit('usage: aerie rules remove <name> ["why it went"]')
     if pending.held(proj, "rules", rest[0].strip().lower()) is not None:
-        sys.exit(f"[builderbot] ERROR: the rule {rest[0]} is still waiting for the "
+        sys.exit(f"{SAY} ERROR: the rule {rest[0]} is still waiting for the "
                  "operator's approval; there is nothing to drop yet. `aerie rules pending`")
     r = reg.remove(proj, rest[0], why=" ".join(rest[1:]), by=SESSION)
     need(r)
@@ -215,5 +215,5 @@ elif op == "list":
           "wrote: yours to `edit` or `rm`. The rest are the operator's: read "
           "them, and say in your reply if one looks wrong.")
 else:
-    print(f"[builderbot] ERROR: unknown: aerie rules {op}", file=sys.stderr)
+    print(f"{SAY} ERROR: unknown: aerie rules {op}", file=sys.stderr)
     sys.exit(1)

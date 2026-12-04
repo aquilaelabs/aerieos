@@ -19,7 +19,7 @@ import sys
 import time
 
 import bbapi
-from say import EXIT_DENIED, EXIT_UNANSWERED, ended, need
+from say import SAY, EXIT_DENIED, EXIT_UNANSWERED, ended, need
 
 
 def outcome(auth, rid, denied, unanswered=""):
@@ -40,16 +40,16 @@ def outcome(auth, rid, denied, unanswered=""):
         if st is None:
             missed += 1
             if missed >= 60:
-                sys.exit(f"[builderbot] ERROR: ask #{rid} was made, and the controller stopped answering while it waited "
+                sys.exit(f"{SAY} ERROR: ask #{rid} was made, and the controller stopped answering while it waited "
                          f"({o.get('error') or 'no answer'}): the bell says whether it is still waiting")
             continue
         missed = 0
         need(o)
         if o["state"] == "denied":
-            ended(f"[builderbot] {denied}", EXIT_DENIED)
+            ended(f"{SAY} {denied}", EXIT_DENIED)
         if o["state"] == "done":
             return o
-    ended("[builderbot] nobody answered within fifteen minutes" + (f": {unanswered}" if unanswered else ""), EXIT_UNANSWERED)
+    ended(f"{SAY} nobody answered within fifteen minutes" + (f": {unanswered}" if unanswered else ""), EXIT_UNANSWERED)
 
 
 def follow(auth, jid):

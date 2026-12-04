@@ -10,6 +10,7 @@ where the store is.
 """
 import os
 import sys
+from say import SAY
 
 import dash
 
@@ -46,7 +47,7 @@ def token():
     if args[1]:
         uid = (users.load()["users"].get(args[1]) or {}).get("uid") or ""
         if not uid:
-            sys.exit(f"[builderbot] ERROR: no account called {args[1]}")
+            sys.exit(f"{SAY} ERROR: no account called {args[1]}")
     print(users.mint_session(args[0], uid=uid))
 
 
@@ -130,7 +131,7 @@ def reset_2fa():
     """Every second factor of one account gone, and said."""
     u = users.load()["users"].get(args[0])
     if not u:
-        sys.exit(f"[builderbot] ERROR: no account called {args[0]}")
+        sys.exit(f"{SAY} ERROR: no account called {args[0]}")
     from pathlib import Path
     mfa = dash.load("mfa", dash.beside(py))
     mfa.configure(STATE=Path(os.environ["DASHBOARD_STATE"]), seal=None, unseal=None, sealing=lambda: False)

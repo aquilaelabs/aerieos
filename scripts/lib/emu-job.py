@@ -11,7 +11,7 @@ import sys
 
 import bbapi
 import waits
-from say import need
+from say import SAY, need
 
 
 auth, proj, *argv = sys.argv[1:]
@@ -23,9 +23,9 @@ r = call("/api/v1/jobs", {"action": "emu", "project": proj, "argv": argv, "files
                           "from": "session" if os.environ.get("CLAUDECODE") or os.environ.get("BB_AGENT") else "operator"})
 need(r)
 names = {n["id"]: n["name"] for n in (call("/api/v1/nodes").get("nodes") or [])}
-print(f"[builderbot] {r['job']}: aerie {' '.join(argv)} on {names.get(r['node'], r['node'])}", flush=True)
+print(f"{SAY} {r['job']}: aerie {' '.join(argv)} on {names.get(r['node'], r['node'])}", flush=True)
 j, state = waits.follow(auth, r["job"])
 arts = [o["path"] for o in (j.get("outputs") or []) if o.get("kind") == "artifact"]
-print(f"[builderbot] {r['job']} {state}" + (f": {j['error']}" if j.get("error") else "")
+print(f"{SAY} {r['job']} {state}" + (f": {j['error']}" if j.get("error") else "")
       + (", into dist/: " + ", ".join(a[5:] for a in arts) if arts else ""), flush=True)
 sys.exit(0 if state == "succeeded" else (j.get("exit_code") or 1))

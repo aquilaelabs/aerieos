@@ -6,6 +6,7 @@ Arguments: the verb, keep. HOME is the account's home on this machine.
 """
 import os
 import sys
+from say import SAY
 
 import bbapi
 
@@ -16,4 +17,4 @@ if sys.argv[1:] != ["keep"]:
 # out with nothing anywhere saying why.
 why = bbapi.keep_token(os.environ["BB_TOKEN"])
 if why:
-    sys.exit(f"[builderbot] ERROR: the session token was not kept under {os.environ.get('HOME', '?')}: {why}")
+    sys.exit(f"{SAY} ERROR: the session token was not kept under {os.environ.get('HOME', '?')}: {why}")

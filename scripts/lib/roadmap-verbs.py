@@ -13,7 +13,7 @@ import sys
 import time
 
 import dash
-from say import EXIT_HELD, held as end_held, need
+from say import SAY, EXIT_HELD, held as end_held, need
 
 _here = dash.beside(sys.argv[1])
 roadmap = dash.load("roadmap", _here)
@@ -74,7 +74,7 @@ def behind(n, verb, args, summary):
     if rec is None:
         return False
     if verb is None:
-        print(f"[builderbot] ERROR: {R(n)} is still waiting for the operator's "
+        print(f"{SAY} ERROR: {R(n)} is still waiting for the operator's "
               "approval; there is nothing to change yet. `aerie roadmap pending`",
               file=sys.stderr)
         sys.exit(1)
@@ -98,10 +98,10 @@ def ident(word):
     """
     n, err = ids.parse("roadmap", word)
     if err:
-        print(f"[builderbot] ERROR: {err}", file=sys.stderr)
+        print(f"{SAY} ERROR: {err}", file=sys.stderr)
         sys.exit(1)
     if n is None:
-        print(f"[builderbot] ERROR: not a roadmap item: {word!r}; they are "
+        print(f"{SAY} ERROR: not a roadmap item: {word!r}; they are "
               "numbered R1, R2, ...", file=sys.stderr)
         sys.exit(1)
     return n
@@ -186,7 +186,7 @@ def fresh():
     a flag would make the dishonest path shorter.
     """
     if roadmap.stale(proj, _who):
-        print("[builderbot] ERROR: the roadmap has changed since you last read "
+        print(f"{SAY} ERROR: the roadmap has changed since you last read "
               "it; run `aerie roadmap` and make this change against what it says "
               "now", file=sys.stderr)
         sys.exit(2)
@@ -241,7 +241,7 @@ elif op == "show":
     if r is None:
         r = next((x for x in roadmap.finished(proj) if x.get("id") == n), None)
     if r is None:
-        print(f"[builderbot] ERROR: no item {R(n)} here", file=sys.stderr)
+        print(f"{SAY} ERROR: no item {R(n)} here", file=sys.stderr)
         sys.exit(1)
     if fmt != "text":
         dump_records([r], as_of_now())
@@ -282,13 +282,13 @@ elif op == "add" and "--from" in rest:
     # item takes the next number.
     src = rest[rest.index("--from") + 1] if rest.index("--from") + 1 < len(rest) else ""
     if not src:
-        print("[builderbot] ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
     try:
         doc = records.load(sys.stdin.read() if src == "-" else open(src, encoding="utf-8").read())
     except (OSError, ValueError) as e:
-        print(f"[builderbot] ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "roadmap"):
-        print(f"[builderbot] ERROR: {src} holds {doc['kind']} records, not roadmap items", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: {src} holds {doc['kind']} records, not roadmap items", file=sys.stderr); sys.exit(1)
     any_held = False
     for rec in doc.get("records") or []:
         steps = [str(st.get("text") or "") for st in (rec.get("steps") or []) if isinstance(st, dict)]
@@ -322,21 +322,21 @@ elif op == "apply":
     if rest[0] != "-" and os.environ.get("BB_RELAYED"):
         real, top = os.path.realpath(rest[0]), os.path.realpath(os.getcwd())
         if not real.startswith(top + os.sep):
-            print(f"[builderbot] ERROR: {rest[0]} is not a file in this space: give one inside it, or - for stdin",
+            print(f"{SAY} ERROR: {rest[0]} is not a file in this space: give one inside it, or - for stdin",
                   file=sys.stderr); sys.exit(1)
     try:
         doc = records.load(sys.stdin.read() if rest[0] == "-" else open(rest[0], encoding="utf-8").read())
     except (OSError, ValueError) as e:
-        print(f"[builderbot] ERROR: {rest[0]}: {e}", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: {rest[0]}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("as_of") is not None and int(doc["as_of"]) != int(as_of_now()):
-        print("[builderbot] ERROR: the roadmap has changed since this was printed: print it again "
+        print(f"{SAY} ERROR: the roadmap has changed since this was printed: print it again "
               "(aerie roadmap show N --format ...) and make the edit against what it says now", file=sys.stderr)
         sys.exit(2)
     fresh()
     try:
         changes, adds = records.apply_plan(doc, roadmap.items(proj))
     except ValueError as e:
-        print(f"[builderbot] ERROR: {e}", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: {e}", file=sys.stderr); sys.exit(1)
     for rid, k, i, v in changes:
         if k == "text":
             r = roadmap.edit(proj, rid, v, step=i, by=SESSION, who=_who)
@@ -357,7 +357,7 @@ elif op == "add":
     while i < len(rest):
         if rest[i] == "--target":
             if i + 1 >= len(rest):
-                print("[builderbot] ERROR: --target needs the version after it, as 0.6.0",
+                print(f"{SAY} ERROR: --target needs the version after it, as 0.6.0",
                       file=sys.stderr)
                 sys.exit(1)
             target = rest[i + 1]; i += 2
@@ -366,7 +366,7 @@ elif op == "add":
             # title, so `aerie roadmap add "x" --step` quietly made an item called
             # "x --step" instead of saying what was missing.
             if i + 1 >= len(rest):
-                print("[builderbot] ERROR: --step needs the step after it",
+                print(f"{SAY} ERROR: --step needs the step after it",
                       file=sys.stderr)
                 sys.exit(1)
             steps.append(rest[i + 1]); i += 2
@@ -555,7 +555,7 @@ elif op == "info":
     if len(rest) >= 3 and rest[1].isdigit():
         n = int(rest[1])
         if n < 1:
-            print("[builderbot] ERROR: step numbers start at 1", file=sys.stderr)
+            print(f"{SAY} ERROR: step numbers start at 1", file=sys.stderr)
             sys.exit(1)
         if behind(item, "info", {"item_id": item, "text": " ".join(rest[2:]),
                                  "step": n - 1, "who": _who},
@@ -587,7 +587,7 @@ elif op == "step":
         """
         n = roadmap._int(word)
         if n is None or n < 1:
-            print(f"[builderbot] ERROR: step numbers start at 1 (got {word!r})",
+            print(f"{SAY} ERROR: step numbers start at 1 (got {word!r})",
                   file=sys.stderr)
             sys.exit(1)
         return n - 1
@@ -652,7 +652,7 @@ elif op == "step":
         if to == item:
             # Within its own item, to the place named.
             if pos is None:
-                sys.exit("[builderbot] ERROR: within its own item a step goes to a place: step mv N M N PLACE, or up|down")
+                sys.exit(f"{SAY} ERROR: within its own item a step goes to a place: step mv N M N PLACE, or up|down")
             r = roadmap.step_to(proj, item, step_index(srest[1]), pos, by=SESSION, who=_who); need(r)
             print(f"moved step {srest[1]} of {R(item)} to its place {r['step'] + 1}")
         else:
@@ -696,16 +696,16 @@ elif op == "split":
     while i < len(rest):
         if rest[i] == "--into":
             if i + 1 >= len(rest):
-                print("[builderbot] ERROR: --into needs the new item's title after it", file=sys.stderr); sys.exit(1)
+                print(f"{SAY} ERROR: --into needs the new item's title after it", file=sys.stderr); sys.exit(1)
             cur = {"text": rest[i + 1], "steps": []}; groups.append(cur); i += 2
         elif rest[i] == "--target" and cur is not None:
             if i + 1 >= len(rest):
-                print("[builderbot] ERROR: --target needs the version after it", file=sys.stderr); sys.exit(1)
+                print(f"{SAY} ERROR: --target needs the version after it", file=sys.stderr); sys.exit(1)
             cur["target"] = rest[i + 1]; i += 2
         elif cur is not None and rest[i].isdigit():
             cur["steps"].append(int(rest[i])); i += 1
         else:
-            print(f"[builderbot] ERROR: not a step number or --into: {rest[i]!r}", file=sys.stderr); sys.exit(1)
+            print(f"{SAY} ERROR: not a step number or --into: {rest[i]!r}", file=sys.stderr); sys.exit(1)
     behind(n, None, None, None); fresh()
     r = roadmap.split(proj, n, groups, by=SESSION, who=_who); need(r)
     if r.get("held"):
@@ -774,7 +774,7 @@ elif op in ("history", "log"):
                 try:
                     since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
                 except ValueError:
-                    print(f"[builderbot] ERROR: not a date or a day count: {v}",
+                    print(f"{SAY} ERROR: not a date or a day count: {v}",
                           file=sys.stderr); sys.exit(1)
             i += 2
         elif a in ("--find", "-f") and i + 1 < len(rest):
@@ -801,7 +801,7 @@ else:
     # `aerie bug note` has a twin here under another name; a session reaching
     # for it met the whole usage line.
     if op == "note":
-        print("[builderbot] ERROR: a roadmap item's notes are its details: "
+        print(f"{SAY} ERROR: a roadmap item's notes are its details: "
               "aerie roadmap info N [STEP] TEXT", file=sys.stderr)
         sys.exit(1)
     print("usage: aerie roadmap [list|show N|add TEXT [--step ...]|edit N TEXT|"

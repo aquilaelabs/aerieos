@@ -5,7 +5,7 @@
 // their gate, a log a person clears. Nothing goes back to the session that
 // made it: that loop worked only where AerieOS's own tracker sat beside
 // the sessions reporting to it.
-import { launch, newPage, ready, ok, done, saveDialog, URL, DIR, unfold, splitPick, prefsOf, OWNER as ADMIN, asUser, asSession, section, REPO, aerie } from './lib.mjs';
+import { launch, newPage, ready, ok, done, saveDialog, URL, DIR, unfold, splitPick, prefsOf, OWNER as ADMIN, asUser, asSession, section, REPO, aerie, SAY } from './lib.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
@@ -75,7 +75,7 @@ const bugsNow = () => { try { return (JSON.parse(readFileSync(`${DIR}/state/bugs
 const had = bugsNow();
 const own = bb(['bug', 'add', 'aerie devapp status says the env is the operator\'s'],
                { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
-ok(own.status !== 0 && /^\[builderbot\] not filed yet\. Send it with aerie report .*or add --here/.test(own.stderr)
+ok(own.status !== 0 && own.stderr.startsWith(`${SAY} not filed yet. Send it with aerie report `) && /or add --here/.test(own.stderr)
    && own.stderr.indexOf('aerie report') < 60 && own.stderr.indexOf('--here') < 200 && bugsNow() === had,
    `a bug that names AerieOS, filed in another space, is not filed there, and both ways on are in the first of what it says (${own.stderr.trim().slice(0, 110)})`);
 const colon = bb(['bug', 'add', 'bb: tests preflight runs every suite', '--sev', 'high'],

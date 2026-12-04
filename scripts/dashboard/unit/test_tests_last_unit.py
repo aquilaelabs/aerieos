@@ -9,6 +9,9 @@ import re
 import subprocess
 import tempfile
 import unittest
+import sys
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the names table's reader, in the library)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIB = os.path.join(HERE, "..", "..", "lib")
@@ -33,8 +36,8 @@ class Last(unittest.TestCase):
     def test_a_red_unit_tier_is_read_as_failed_with_its_tests_named(self):
         fails = [x for x in named("FAIL: test_what (test_sig.Signer.test_what)\nERROR: test_b (test_x.X.test_b)\nOK\n") if x]
         self.assertEqual(fails, ["FAIL  test_sig.Signer.test_what", "FAIL  test_x.X.test_b"])
-        log = ["[builderbot] preflight over main", "[builderbot] == unit ==", *fails, "0 passed, 2 failed",
-               "[builderbot] == home.mjs ==", "PASS  a thing", "47 passed, 0 failed"]
+        log = [f"{product.said} preflight over main", f"{product.said} == unit ==", *fails, "0 passed, 2 failed",
+               f"{product.said} == home.mjs ==", "PASS  a thing", "47 passed, 0 failed"]
         out = self.verdict(log)
         said = out.stdout + out.stderr
         self.assertIn("unit", said)

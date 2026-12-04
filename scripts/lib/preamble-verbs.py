@@ -11,6 +11,7 @@ says where the notebook's files are.
 import json
 import os
 import sys
+from say import SAY
 
 d, proj, op = sys.argv[1], sys.argv[2], sys.argv[3]
 arg = sys.argv[4] if len(sys.argv) > 4 else ""
@@ -94,7 +95,7 @@ if op == "--topic":
     t = preamble.topic(proj, arg.strip().lower())
     if t is None:
         names = ", ".join(s for s, _, _ in preamble.topics(proj))
-        sys.exit(f"[builderbot] ERROR: no topic called {arg!r} in the briefing; the topics: {names}")
+        sys.exit(f"{SAY} ERROR: no topic called {arg!r} in the briefing; the topics: {names}")
     print(t)
     sys.exit(0)
 if op == "--topics":

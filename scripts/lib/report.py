@@ -12,7 +12,7 @@ import os
 import sys
 
 import bbapi
-from say import need
+from say import SAY, need
 
 
 proj, sub, args = os.environ.get("BB_PROJECT", ""), os.environ["BB_R_SUB"], sys.argv[1:]
@@ -26,12 +26,12 @@ def flags(names):
         a = args[i]
         if a.startswith("--") and a[2:] in names:
             if i + 1 >= len(args):
-                sys.exit(f"[builderbot] ERROR: {a} needs a value after it")
+                sys.exit(f"{SAY} ERROR: {a} needs a value after it")
             got[a[2:]] = args[i + 1]
             i += 2
             continue
         if a.startswith("--"):
-            sys.exit(f"[builderbot] ERROR: aerie report: no such option {a}")
+            sys.exit(f"{SAY} ERROR: aerie report: no such option {a}")
         words.append(a)
         i += 1
     return words, got
@@ -42,13 +42,13 @@ if sub == "add":
     # Steps given say how often they showed it: a repro reads as a
     # sure thing whether or not it is one.
     if got.get("repro") and not got.get("reproduces"):
-        sys.exit("[builderbot] ERROR: say whether those steps reproduce it: --reproduces always, "
+        sys.exit(f"{SAY} ERROR: say whether those steps reproduce it: --reproduces always, "
                  "sometimes, once (seen the one time) or untried")
     d = post({"action": "add", "project": proj, "text": " ".join(words),
               "area": got.get("area", ""), "repro": got.get("repro", ""),
               "reproduces": got.get("reproduces", "")})
     need(d)
-    print(f"[builderbot] reported #{d['id']}: it is in AerieOS's diagnostics now, not this "
+    print(f"{SAY} reported #{d['id']}: it is in AerieOS's diagnostics now, not this "
           "space's tracker, and nothing more is needed from this session")
 else:
     if not args:

@@ -19,6 +19,8 @@ LIB = os.path.join(HERE, "..", "..", "lib")
 sys.path.insert(0, LIB)
 import say  # noqa: E402
 import waits  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the names table's reader, in the library)
 
 
 class TheCodes(unittest.TestCase):
@@ -47,8 +49,8 @@ class TheCodes(unittest.TestCase):
             with mock.patch.object(waits.bbapi, "request", lambda *a, **k: (200, {"state": "waiting"})), self.assertRaises(SystemExit) as quiet:
                 waits.outcome("", 8, "the operator said no", "the ask stays on the bell")
         self.assertEqual((no.exception.code, quiet.exception.code), (say.EXIT_DENIED, say.EXIT_UNANSWERED))
-        self.assertIn("[builderbot] the operator said no\n", err.getvalue())
-        self.assertIn("[builderbot] nobody answered within fifteen minutes: the ask stays on the bell\n", err.getvalue())
+        self.assertIn(f"{product.said} the operator said no\n", err.getvalue())
+        self.assertIn(f"{product.said} nobody answered within fifteen minutes: the ask stays on the bell\n", err.getvalue())
 
 
 class AVerbHeld(unittest.TestCase):

@@ -14,6 +14,9 @@ import time
 import urllib.error
 import urllib.request
 
+import libpath  # noqa: F401
+import product
+
 # Injected by configure(): the server's subprocess runner, and the nodes
 # module, or None when the node store would not open.
 run = None
@@ -64,7 +67,7 @@ def pins(path=None):
 
 def _why(r):
     why = (r["out"].strip().splitlines() or ["the helper printed nothing"])[-1]
-    return re.sub(r"^\[builderbot\] ERROR: ", "", why)[:200]
+    return re.sub(rf"^{re.escape(product.said)} ERROR: ", "", why)[:200]
 
 
 def mint(kind, node_id, slot, runner_id=""):

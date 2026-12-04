@@ -21,6 +21,7 @@ import os
 import signal
 import sys
 import time
+from say import SAY
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tidy  # noqa: E402  (proc_info, ancestors: the same reading of /proc)
@@ -94,7 +95,7 @@ def flag(argv, name, default):
         try:
             v = float(argv[i + 1])
         except (IndexError, ValueError):
-            sys.exit(f"[builderbot] ERROR: {name} takes a number of seconds")
+            sys.exit(f"{SAY} ERROR: {name} takes a number of seconds")
         del argv[i:i + 2]
         return v
     return default
@@ -110,13 +111,13 @@ def main(argv):
     timeout = flag(rest, "--timeout", 600.0)
     pattern = " ".join(rest)
     if verb != "list" and not pattern.strip():
-        sys.exit(f"[builderbot] ERROR: aerie proc {verb} takes a pattern: a word of the command line, "
+        sys.exit(f"{SAY} ERROR: aerie proc {verb} takes a pattern: a word of the command line, "
                  "never empty, so it cannot reach every process of yours")
     rows = matching(pattern)
     if verb == "list":
         if not rows:
-            print(f"[builderbot] nothing of yours runs with {pattern!r} in its command line" if pattern
-                  else "[builderbot] nothing of yours runs besides this call")
+            print(f"{SAY} nothing of yours runs with {pattern!r} in its command line" if pattern
+                  else f"{SAY} nothing of yours runs besides this call")
             return 1
         say(rows)
         return 0
@@ -126,14 +127,14 @@ def main(argv):
             time.sleep(0.5)
             rows = [r for r in matching(pattern) if alive(r[0])]
         if rows:
-            print(f"[builderbot] still running after {int(timeout)}s:", file=sys.stderr)
+            print(f"{SAY} still running after {int(timeout)}s:", file=sys.stderr)
             say(rows)
             return 1
-        print(f"[builderbot] nothing with {pattern!r} in its command line is running")
+        print(f"{SAY} nothing with {pattern!r} in its command line is running")
         return 0
     # stop
     if not rows:
-        print(f"[builderbot] nothing of yours runs with {pattern!r} in its command line: nothing ended")
+        print(f"{SAY} nothing of yours runs with {pattern!r} in its command line: nothing ended")
         return 0
     for pid, _ in rows:
         try:
@@ -152,7 +153,7 @@ def main(argv):
             pass
     killed = {p for p, _ in left}
     for pid, args in rows:
-        print(f"[builderbot] ended {pid}{' (killed: it ignored SIGTERM)' if pid in killed else ''}: {args[:160]}")
+        print(f"{SAY} ended {pid}{' (killed: it ignored SIGTERM)' if pid in killed else ''}: {args[:160]}")
     return 0
 
 

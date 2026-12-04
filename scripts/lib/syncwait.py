@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import time
+from say import SAY
 
 UP_S = 60
 DOWN_S = 60
@@ -60,7 +61,7 @@ def up(project, why="the controller acts on this space's tree"):
             least = left
         time.sleep(0.2)
     pending = int((st or {}).get("pending") or 0)
-    print(f"[builderbot] WARN: {pending or 'some'} change(s) here have not reached the controller in "
+    print(f"{SAY} WARN: {pending or 'some'} change(s) here have not reached the controller in "
           f"{round(time.time() - asked)}s{': ' + st['error'] if st and st.get('error') else ''}, and {why}", file=sys.stderr)
     return False
 
@@ -76,6 +77,6 @@ def down(project, rev):
         if st and int(st.get("rev") or 0) >= int(rev):
             return True
         time.sleep(0.2)
-    print(f"[builderbot] WARN: what the controller changed has not reached this copy in {DOWN_S}s; "
+    print(f"{SAY} WARN: what the controller changed has not reached this copy in {DOWN_S}s; "
           "it arrives on its own when the node is back in step", file=sys.stderr)
     return False

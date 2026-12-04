@@ -12,7 +12,7 @@ import os
 import sys
 
 import dash
-from say import need
+from say import SAY, need
 
 verb, py = sys.argv[1], sys.argv[2]
 arg = sys.argv[3] if len(sys.argv) > 3 else ""
@@ -101,7 +101,7 @@ def show(name):
         raise SystemExit(0) from None
     n = next((r for r in rows if name in (r["name"], r["id"])), None)
     if not n:
-        raise SystemExit(f"[builderbot] ERROR: no node called {name}; aerie nodes lists them: "
+        raise SystemExit(f"{SAY} ERROR: no node called {name}; aerie nodes lists them: "
                          + ", ".join(r["name"] for r in rows))
     ag = n.get("agent") or {}
     rows_out = [("node", f'{n["name"]} ({n["id"]})'), ("state", n["state"] + (", dialing in" if n.get("live") else "")),
@@ -134,12 +134,12 @@ def enroll_token():
     and the digest and the signature its first agent is held to."""
     rest = sys.argv[3:]
     if not rest or rest[0].startswith("-"):
-        sys.exit("[builderbot] ERROR: aerie nodes enroll-token NAME [--user U] [--own] [--pins]: which name?")
+        sys.exit(f"{SAY} ERROR: aerie nodes enroll-token NAME [--user U] [--own] [--pins]: which name?")
     name, user = rest[0], "bb"
     if "--user" in rest:
         i = rest.index("--user")
         if i + 1 >= len(rest):
-            sys.exit("[builderbot] ERROR: --user needs the account the node's jobs run as")
+            sys.exit(f"{SAY} ERROR: --user needs the account the node's jobs run as")
         user = rest[i + 1]
     nodes.configure(state=os.environ["DASHBOARD_STATE"])
     r = nodes.enroll_mint("user:shell", name, user=user, own="--own" in rest)

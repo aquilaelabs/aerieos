@@ -1163,7 +1163,7 @@ no_credential_here() {
     export GIT_TERMINAL_PROMPT=0
     export GIT_CONFIG_COUNT=2
     export GIT_CONFIG_KEY_0=credential.helper
-    export GIT_CONFIG_VALUE_0='!f() { echo "[builderbot] no git credential is on this machine, by design: the controller holds the keys. Use aerie git push, fetch, pull or ls-remote, which relay through it" >&2; exit 1; }; f'
+    export GIT_CONFIG_VALUE_0='!f() { echo "['"$PRODUCT_SAY"'] no git credential is on this machine, by design: the controller holds the keys. Use aerie git push, fetch, pull or ls-remote, which relay through it" >&2; exit 1; }; f'
     # ...and every tree taken as its own where an account is its own user:
     # its view maps its trees to it, and a tree the map could
     # not reach (a share) is still another's, which git refuses as dubious.

@@ -31,6 +31,7 @@ import re
 import shutil
 import sys
 import time
+from say import SAY
 
 COLS, WIDTH = 4, 480          # the sheet: four frames across, each 480px wide
 
@@ -339,7 +340,7 @@ def main():
         d = dry_run(video, work, a.threshold, a.fps, a.patch, a.max, span)
         how = f"--threshold {a.threshold:g}" if a.threshold is not None else f"--patch {a.patch:g}"
         runs = d["runs"]
-        print(f"[builderbot] dry run at {how}, --max {a.max}: {d['changed']} of {d['recorded']} frames changed"
+        print(f"{SAY} dry run at {how}, --max {a.max}: {d['changed']} of {d['recorded']} frames changed"
               + (f" (the last at {d['last']}s)" if d["last"] is not None else "")
               + f", in {len(runs)} run{'s' if len(runs) != 1 else ''} of motion; the sheet would keep {d['kept']}"
               + f" on {d['pages']} page{'s' if d['pages'] != 1 else ''}", file=sys.stderr)
@@ -348,18 +349,18 @@ def main():
         for t0, t1, n in runs:
             print(f"  {t0 if t0 is not None else '?':>7}s to {t1 if t1 is not None else '?':>7}s  {n:>4} frame{'s' if n != 1 else ''}")
         if d["kept"] < d["changed"]:
-            print(f"[builderbot] {d['changed'] - d['kept']} changed frames would be thinned out of runs of motion"
+            print(f"{SAY} {d['changed'] - d['kept']} changed frames would be thinned out of runs of motion"
                   f" (each run keeps where it starts and settles): --from S --to S reels one run whole, and"
                   f" --max higher keeps more of all of them", file=sys.stderr)
         if a.video is None:
-            print(f"[builderbot] the recording is at {video}; --video it to reel it without recording again",
+            print(f"{SAY} the recording is at {video}; --video it to reel it without recording again",
                   file=sys.stderr)
         return
     log = reel(video, out, work, a.threshold, a.fps, a.patch, a.max, span)
     with open(os.path.join(out, "frames.json"), encoding="utf-8") as f:
         rec = json.load(f)
     pages = rec.get("sheets") or ["sheet.png"]
-    print(f"[builderbot] {len(log)} frame{'s' if len(log) != 1 else ''} changed"
+    print(f"{SAY} {len(log)} frame{'s' if len(log) != 1 else ''} changed"
           + (f" over {log[-1]['t']}s" if log and log[-1]['t'] else "")
           + (f" ({rec['changed']} before runs of motion were thinned)" if rec.get("changed", len(log)) > len(log) else "")
           + f": {os.path.join(out, pages[0])}"
@@ -372,16 +373,16 @@ def main():
     # reel says so, and where the real timing is.
     had = recorded_fps(video)
     if had and had < 20:
-        print(f"[builderbot] the recording has about {had:g} frames a second, so anything shorter than "
+        print(f"{SAY} the recording has about {had:g} frames a second, so anything shorter than "
               f"{1000 / had:.0f} ms can fall between two of them"
               + (": framestats.txt beside the reel has the app's own frame timing" if a.emu is not None
                  else "") + "; a reel does not show motion finer than that", file=sys.stderr)
     # One frame is the first one alone: nothing moved enough to count, which
     # is not the same as nothing having happened, and says how to look closer.
     if len(log) == 1:
-        print(f"[builderbot] nothing changed: no patch of the screen moved past --patch {a.patch:g} from the "
+        print(f"{SAY} nothing changed: no patch of the screen moved past --patch {a.patch:g} from the "
               f"first frame; a fainter change needs --patch lower" if a.threshold is None else
-              f"[builderbot] nothing moved past a scene score of {a.threshold}: a smaller change (a typed "
+              f"{SAY} nothing moved past a scene score of {a.threshold}: a smaller change (a typed "
               f"letter is about 0.0004 on a phone screen) needs --threshold lower, or none at all, which "
               f"keeps any patch that changes", file=sys.stderr)
 

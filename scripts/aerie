@@ -46,7 +46,8 @@ usage() {
 # Who each verb is for, from lib/verb-audience, as the last block of the
 # help: the names in a row under their word, wrapped.
 usage_promise() {
-    cat <<'EOF'
+    # The word the command's own lines start with is the table's (lib/names).
+    sed "s/@SAY@/$PRODUCT_SAY/" <<'EOF'
 
 Who each verb is for, and what a release may change of it:
   public     a person's and a script's to rely on. Its name, its flags and what
@@ -68,7 +69,7 @@ works and is no longer shown. aerie forge keeps its git host's own words.
 
 How a verb ends, by its exit code, so a script tells them apart unread:
   0          done
-  1          failed, or refused: the line that starts [builderbot] ERROR says why
+  1          failed, or refused: the line that starts [@SAY@] ERROR says why
   10         held: asked, and it waits for a person; nothing has changed yet
   11         denied: a person answered no
   12         unanswered: asked, and nobody answered in the time the verb waits
@@ -2010,7 +2011,7 @@ cmd_ci_log() {
                     [ -n "$f" ] || { echo "no kept log for that run"; exit 0; }
                     n="$(wc -l < "$f")"
                     if [ '"$whole"' = 1 ] || [ "$n" -le 3000 ]; then cat "$f"
-                    else echo "[builderbot] the last 3000 of $n lines; --all prints all of it"; tail -n 3000 "$f"; fi'
+                    else echo "['"$PRODUCT_SAY"'] the last 3000 of $n lines; --all prints all of it"; tail -n 3000 "$f"; fi'
             fi
             return 0
         fi
@@ -2047,7 +2048,7 @@ bb_cat_tail() {
     local f="$1" whole="$2" more="$3" n
     n="$(wc -l < "$f" 2>/dev/null || echo 0)"
     if [ "$whole" = 1 ] || [ "$n" -le 3000 ]; then cat "$f"; return; fi
-    echo "[builderbot] the last 3000 of ${n} lines; ${more} prints all of it"
+    echo "[$PRODUCT_SAY] the last 3000 of ${n} lines; ${more} prints all of it"
     tail -n 3000 "$f"
 }
 
@@ -2114,15 +2115,14 @@ ci_log_reason() {
     # was under. A row that says only "failure" is easy to scroll past, which
     # is how twelve consecutive red lint runs went unnoticed here, taking the
     # deterministic linters' signal down with them.
-    awk '
-        /^\[builderbot\] == / {
-            sec = $0
-            sub(/^\[builderbot\] == /, "", sec)
+    awk -v say="[$PRODUCT_SAY] " '
+        index($0, say "== ") == 1 {
+            sec = substr($0, length(say) + 4)
             sub(/ ==[ \t]*$/, "", sec)
             next
         }
         /Timeout [0-9]+ms exceeded/ || /^[ \t]*\[FAIL\]/ \
-            || /^\[builderbot\] ERROR:/ || /^[ \t]*throw new Error/ \
+            || index($0, say "ERROR:") == 1 || /^[ \t]*throw new Error/ \
             || /: error:/ || /^Error:/ {
             line = $0
             sub(/^[ \t]+/, "", line)
@@ -3281,7 +3281,7 @@ cmd_tests() {
             # reported as a success. A test command that says nothing
             # and passes is possible, so there is a way to say yours is one.
             if [ ! -s "$log" ] && [ "${rc:-0}" = 0 ] && [ -z "${BB_TESTS_SILENT_OK:-}" ]; then
-                echo "[builderbot] ERROR: the test command printed nothing at all and exited 0," >&2
+                echo "[$PRODUCT_SAY] ERROR: the test command printed nothing at all and exited 0," >&2
                 echo "which is a run that did not happen rather than one that passed." >&2
                 echo "Run it again; if your tests really are silent, set BB_TESTS_SILENT_OK=1." >&2
                 rc=3
@@ -4547,7 +4547,7 @@ cmd_build_or_test() {
     # the node, which is what stops a suite that tests AerieOS from
     # running on the AerieOS it is running on.
     if [ "$role" = test ] && [ "$where" = node ]; then
-        echo "[builderbot] $proj's tests run on the node, as its settings say (Tests run)" >&2
+        echo "[$PRODUCT_SAY] $proj's tests run on the node, as its settings say (Tests run)" >&2
     elif [ "$role" = test ]; then
         local inst
         # The refusal kept rather than thrown away. This was `2>/dev/null`,
@@ -4563,7 +4563,7 @@ cmd_build_or_test() {
         fi
         rm -f "$inst_err"
         if [ "$(printf '%s\n' "$inst" | awk '$1 == "running" {print $2}')" = yes ]; then
-            echo "[builderbot] $proj's dev instance is up: the tests run inside it, as its settings say (Tests run)" >&2
+            echo "[$PRODUCT_SAY] $proj's dev instance is up: the tests run inside it, as its settings say (Tests run)" >&2
             BB_PROJECT="$proj" exec "$0" devapp test "$@"
         elif [ "$where" = only ]; then
             local name; name="$(printf '%s\n' "$inst" | awk '$1 == "instance" {print $2}')"
@@ -5227,6 +5227,11 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
     if _lint_own_tree && [ -f docs/compatibility.md ] && grep -qF '"held": held' "$BB_LIB/lint-checks.py"; then
         section "compatibility (docs/compatibility.md: every surface says who depends on it and names a test in the tree)"
         python3 "$BB_LIB/lint-checks.py" held || rc=1
+    fi
+    # The product's name is said in one table: its earlier name in no new place.
+    if _lint_own_tree && [ -f scripts/lib/names ] && grep -qF '"oldname": oldname' "$BB_LIB/lint-checks.py"; then
+        section "names (the product's earlier name: each file's count only falls)"
+        python3 "$BB_LIB/lint-checks.py" oldname || rc=1
     fi
     # What a released app or command reads the controller by: nothing its
     # contract named at the newest release is taken out here.
@@ -6839,7 +6844,7 @@ fi
 # `bb VERB -h`: the verb's own entries in the reference above, answered here
 # for every verb alike. Each verb had grown its own answer, and those
 # with none fell to their usage error: `aerie devapp -h` printed its usage as
-# "[builderbot] ERROR:" and exited 1, so asking for help read as a failure.
+# the command's own ERROR line and exited 1, so asking for help read as a failure.
 # Help is the same text on a node as on the controller, so it is never
 # relayed. A verb the reference does not name falls through to its own.
 case "${2:-}" in

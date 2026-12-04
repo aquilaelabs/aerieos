@@ -124,7 +124,7 @@ else
 fi
 
 cat <<EOF
-[builderbot] ready.
+[$PRODUCT_SAY] ready.
 
   A Claude session runs on its project's node, opened from the dashboard.
   A shell as ${SHELL_WHO}:

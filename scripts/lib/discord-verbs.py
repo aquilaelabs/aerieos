@@ -26,7 +26,7 @@ from pathlib import Path
 import bbapi
 import waits
 import repofiles
-from say import die
+from say import SAY, die
 
 PROJECT = os.environ.get("BB_PROJECT", "")
 USAGE = """usage: aerie discord [status]
@@ -113,12 +113,12 @@ def cmd_apply(args):
         print(f"  done: {s}")
     ask = r.get("asked") or (r.get("id") if not r.get("done") and not r.get("ok") else "")
     if ask:
-        print(f"[builderbot] asked {r.get('to') or 'the space owner'} (#{ask}): the changes left wait on their bell, "
+        print(f"{SAY} asked {r.get('to') or 'the space owner'} (#{ask}): the changes left wait on their bell, "
               "up to 15 minutes for Allow", file=sys.stderr)
         o = waits.outcome("", ask, "denied on the dashboard; the changes that ask were not made")
         if o.get("code"):
             die(o.get("out") or "refused")
-        print(f"[builderbot] allowed: {o.get('out') or 'applied'}")
+        print(f"{SAY} allowed: {o.get('out') or 'applied'}")
     elif r.get("ask_error"):
         die(f"the changes left could not be asked for: {r['ask_error']}")
     elif not r.get("done"):

@@ -67,7 +67,9 @@ scripts/
   lib/held-run.sh                one entry's steps run from what the entry declares and nothing else: the row read from standard input, its downloads fetched and held by sdk.sh's own mechanism, then the steps, cut from the network unless it says online, in one run or, where a root agent makes the cut for the session account, in two (--fetch, then --run inside the cut); how a node installs a coding agent from the recipe it is handed
   lib/preflight.sh               `aerie tests preflight`, sourced by aerie
   lib/bbapi.py                   the controller's API from aerie: one client, the loopback or BB_CONTROLLER, pinned https
-  lib/say.py                     the `[builderbot] ERROR:` line a helper ends on with exit code 1, and the check of an answer for one
+  lib/say.py                     the command's own `ERROR:` line a helper ends on with exit code 1, and the check of an answer for one
+  lib/names                      the product's names, said once: the name shown, the command, the word its own lines start with, the variables' prefix, the slug of paths and units, the addresses, and the earlier names still answered to; a shell sources it (lib/common.sh), lib/product.py reads it
+  lib/product.py                 the names table's reader for python: NAME, COMMAND, said and the rest, and env(), a variable under today's prefix or an earlier one
   lib/cmdmatch.py                which commands a shell line runs, read as a shell splits it, for a rule that refuses (R200)
   lib/rulehook.py                what a session's hooks keep about the house rules: what fired, the guard list, a refusal's words (R200); and what the hooks share, the node test, the word to the controller's hook endpoint and the stores' writer
   lib/owndir.py                  a folder of the user's own at a path known in advance: made 0700, refused where the name is a link, a file or another user's (bb_own_dir in common.sh is the shell's)
@@ -361,6 +363,7 @@ scripts/
     qr.py                        a QR code as an SVG, for an authenticator app to scan (R127)
     transcripts.py               an account's conversations with each agent as a text to download, from a notebook's Sessions view
     fields.py                    one field out of a request body, read one way by the server and the modules it calls
+    libpath.py                   the command's library (scripts/lib) on the import path, after the dashboard's own modules, for a module that reads one of its files
     timing.py                    where a request's time went: named parts and its own CPU, for aerie dashboard trace
     share.py                     a part's share of what a session is sent: the rules, the roadmap and the bugs say less per row before they leave one out
     layout.py                    what the page keeps here: each account's tabs and panes, the dock's terminals among them
@@ -487,6 +490,7 @@ tools/kept-bundles.py           a backup, a move bundle and a sealed value writt
 tools/readme-shots.mjs           the README's pictures (dashboard, notebook, nodes, toolchains, the phone's dashboard and terminal) from a running dashboard, normally the dev instance: default scheme, addresses scrubbed, nothing saved
 tools/sign-agent.py              the release's signatures over what a build sends its nodes (R227, R267 step 6): --keygen makes the key pair once, a release build signs the agent's digest and the list of the bundle's files (root's tools among them) into scripts/agent/agent.sig with the key from its secret, --check holds both to the committed public key, --digests prints what a tree would be signed as
 tools/cites-baseline.json       what aerie lint's cites check allows: each source file's count of tracker numbers and dated citations, which only falls (a file not named has none)
+tools/oldname-baseline.json     what aerie lint's names check allows: each file's count of the name the product had before, which only falls (a file not named has none)
 tools/entrynames-baseline.json  what aerie lint's entrynames check allows: each code file's count of a shipped entry's own name (an agent's, a toolchain's) as a quoted word, which only ever falls: what one entry needs is a field of its manifest
 tools/treegit-baseline.json     what aerie lint's treegit check allows: each dashboard module's count of git run in a tree with git -C, which only falls (a file not named has none; git.py's guarded runs are what to call)
 tools/bb-ref.sh                  writes the aerie block of docs/reference.md from aerie help; aerie lint holds the two equal

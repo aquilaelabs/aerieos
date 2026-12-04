@@ -22,7 +22,7 @@ import time
 
 import bbapi
 import waits
-from say import die
+from say import SAY, die
 
 PROJECT = os.environ.get("BB_PROJECT", "")
 USAGE = """usage: aerie schedule [list]
@@ -76,15 +76,15 @@ def cmd_add(args):
         die(r["error"])
     if r.get("asked"):
         to = r.get("to") or "the space's owner"
-        print(f"[builderbot] asked {to} (#{r['id']}): the schedule {head[0]} is on their bell, "
+        print(f"{SAY} asked {to} (#{r['id']}): the schedule {head[0]} is on their bell, "
               "waiting up to 15 minutes for Allow", file=sys.stderr)
         o = waits.outcome("", r["id"], "denied on the dashboard; no schedule was made")
         if o.get("code"):
             die(o.get("out") or "refused")
-        print(f"[builderbot] {o.get('out') or 'made'}")
+        print(f"{SAY} {o.get('out') or 'made'}")
         return
     s = r.get("schedule") or {}
-    print(f"[builderbot] {s.get('name')}: {s.get('words')}, {s.get('does')}; next {when(s.get('next_at'))}")
+    print(f"{SAY} {s.get('name')}: {s.get('words')}, {s.get('does')}; next {when(s.get('next_at'))}")
 
 
 def cmd_change(verb, args):
@@ -97,12 +97,12 @@ def cmd_change(verb, args):
         jid = r.get("job")
         if not jid:
             die("the controller started nothing")
-        print(f"[builderbot] {args[0]}: job {jid}", file=sys.stderr)
+        print(f"{SAY} {args[0]}: job {jid}", file=sys.stderr)
         _, state = waits.follow("", jid)
         if state != "succeeded":
             die(f"the run {state}: the job's log above says where")
         return
-    print(f"[builderbot] {args[0]} {'removed' if verb == 'rm' else 'paused' if verb == 'pause' else 'is on again'}")
+    print(f"{SAY} {args[0]} {'removed' if verb == 'rm' else 'paused' if verb == 'pause' else 'is on again'}")
 
 
 def main(argv):

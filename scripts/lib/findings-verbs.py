@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import time
+from say import SAY
 
 import dash
 
@@ -50,7 +51,7 @@ def history():
                 try:
                     since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
                 except ValueError:
-                    print(f"[builderbot] ERROR: not a date or a day count: {v}",
+                    print(f"{SAY} ERROR: not a date or a day count: {v}",
                           file=sys.stderr); sys.exit(1)
             i += 2
         elif a in ("--find", "-f") and i + 1 < len(argv):
@@ -116,7 +117,7 @@ def sample():
     # Relayed, it runs on the controller: a path is the project's own, or
     # a session could write over the controller's state (/config/users.json).
     if os.environ.get("BB_RELAYED") and not _in_project(args[0]):
-        sys.exit(f"[builderbot] ERROR: {args[0]} is not a file in this space; write it inside the space")
+        sys.exit(f"{SAY} ERROR: {args[0]} is not a file in this space; write it inside the space")
     with open(args[0], "w") as f:
         json.dump(doc, f, indent=1)
     print(f"{len(results)} sample findings, one each in {', '.join(names)} "

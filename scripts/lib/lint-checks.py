@@ -710,6 +710,68 @@ def cites():
     return 1 if bad else 0
 
 
+# The product's name is said once, in scripts/lib/names, and read from there
+# (lib/product.py, lib/common.sh). The name it had before is still spelled
+# across the tree: in what is printed, in variables, in paths on a disk.
+# Each tracked file's count of it, in any case, is held to
+# tools/oldname-baseline.json, where a file not named has none, and a count
+# only falls: what is left is taken out a kind at a time, each with what an
+# install needs to follow it. A migration that shipped is never edited and
+# is not counted; nor are the fixtures a release kept.
+OLDNAME_BASELINE = pathlib.Path("tools/oldname-baseline.json")
+_OLDNAME = re.compile("b" + "uilderbot", re.I)
+_OLDNAME_SKIP = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff2", ".zip", ".gz", ".xz", ".jar", ".keystore", ".pdf", ".apk",
+                 ".bin", ".bundle", ".bbbackup")
+_OLDNAME_KEPT = ("/statemigrations/", "/unit/packformat/", "/unit/keptbundles/", "/test/upgrade/", "CHANGELOG.md")
+
+
+def oldname_counts():
+    """{file: how many times it says the name the product had before}."""
+    import subprocess
+    out = {}
+    for f in subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=False).stdout.split("\n"):
+        if not f or f.lower().endswith(_OLDNAME_SKIP) or any(k in "/" + f for k in _OLDNAME_KEPT) or f == str(OLDNAME_BASELINE):
+            continue
+        try:
+            n = len(_OLDNAME.findall(pathlib.Path(f).read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if n:
+            out[f] = n
+    return out
+
+
+def oldname():
+    """The name the product had before is spelled in no new place, and in
+    fewer of the old ones each time: every file's count is held to
+    tools/oldname-baseline.json, and only falls (`--write` after a count
+    fell rewrites the baseline to what the tree holds)."""
+    import json
+    now = oldname_counts()
+    if args and args[0] == "--write":
+        OLDNAME_BASELINE.write_text(json.dumps(dict(sorted(now.items())), indent=1) + "\n", encoding="utf-8")
+        print(f"  [ok]   {OLDNAME_BASELINE}: {sum(now.values())} left in {len(now)} files")
+        return 0
+    base = json.loads(OLDNAME_BASELINE.read_text(encoding="utf-8")) if OLDNAME_BASELINE.exists() else {}
+    bad = []
+    for f, n in sorted(now.items()):
+        was = int(base.get(f, 0))
+        if n > was:
+            bad.append(f"{f}: says the product's earlier name {n} times, {was} allowed: read the name from scripts/lib/names "
+                       "(lib/product.py, lib/common.sh), and give what freezes a name that says nothing of the product")
+    lower = [f for f in base if int(base[f]) > now.get(f, 0)]
+    if lower and not bad:
+        bad.append(f"{len(lower)} file(s) say it less than {OLDNAME_BASELINE} allows ({', '.join(sorted(lower)[:4])}{'...' if len(lower) > 4 else ''}): "
+                   f"python3 scripts/lib/lint-checks.py oldname --write keeps the count down")
+    for b in bad[:40]:
+        print(f"  [FAIL] {b}")
+    if len(bad) > 40:
+        print(f"  [FAIL] ...and {len(bad) - 40} more")
+    if not bad:
+        print(f"  [ok]   the product's earlier name is in no new place: {sum(now.values())} left in {len(now)} files, and the count only falls")
+    return 1 if bad else 0
+
+
 # Git run in a folder obeys that folder's own .git: its config names
 # programs (a filesystem monitor for every status, drivers, a credential
 # helper), its hooks are scripts. A space's tree is a session's to write, so
@@ -1051,7 +1113,7 @@ def contracts():
     return 1 if bad else 0
 
 
-CHECKS = {"contracts": contracts, "held": held, "runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
+CHECKS = {"oldname": oldname, "contracts": contracts, "held": held, "runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
           "channels": channels, "shipped": shipped, "formats": formats, "packs": packs, "unraid": unraid,
           "changelog": changelog, "dupes": dupes, "releasekey": releasekey, "releasesigners": releasesigners}
 

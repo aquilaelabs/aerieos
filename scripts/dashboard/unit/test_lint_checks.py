@@ -66,7 +66,7 @@ class Verdicts(unittest.TestCase):
     def test_every_check_is_one_the_dispatcher_knows(self):
         self.assertEqual(set(checks.CHECKS), {"runner", "xml", "settings", "layout", "hosted", "pinned", "channels", "shipped",
                                               "formats", "packs", "unraid", "changelog", "dupes", "releasekey",
-                                              "releasesigners", "selectors", "forms", "cites", "treegit", "entrynames", "unsaid", "held", "contracts"})
+                                              "releasesigners", "selectors", "forms", "cites", "treegit", "entrynames", "unsaid", "held", "contracts", "oldname"})
 
     def test_from_1_0_the_state_floor_does_not_rise_within_a_major(self):
         os.makedirs(os.path.join(self.d, "scripts", "dashboard", "statemigrations"))

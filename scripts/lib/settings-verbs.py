@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+from say import SAY
 
 import dash
 
@@ -71,7 +72,7 @@ def set_field():
     field, value = os.environ["BB_SET_FIELD"], os.environ["BB_SET_VALUE"]
     r = prefs.session_set(proj, **{field: value})
     if r.get("error"):
-        print("[builderbot] ERROR: " + r["error"], file=sys.stderr); raise SystemExit(1)
+        print(f"{SAY} ERROR: " + r["error"], file=sys.stderr); raise SystemExit(1)
     if r.get("held"):
         from say import held as end_held
         end_held(f"held for approval: {field} for {proj} lands in its settings when the operator "
@@ -300,7 +301,7 @@ def set_node():
     want = os.environ["BB_SET_VALUE"].strip()
     with contextlib.suppress(OSError, ValueError):
         if (json.load(open(os.path.join(state, "devapps.json"))) or {}).get(proj):
-            sys.exit(f"[builderbot] ERROR: {proj} has containers: change its node on its Settings page, "
+            sys.exit(f"{SAY} ERROR: {proj} has containers: change its node on its Settings page, "
                      "which keeps them on the machine they run on")
     nodes = dash.load("nodes", dash.beside(os.path.join(here, "nodes.py")))
     # No store yet is no node yet: the first enrollment token makes it.
@@ -312,10 +313,10 @@ def set_node():
     hit = [n for n in rows if n.get("kind") == "agent" and n.get("state") != "retired"
            and want in (n.get("id"), n.get("name"))]
     if not hit:
-        sys.exit(f"[builderbot] ERROR: no node called {want}: aerie nodes lists them")
+        sys.exit(f"{SAY} ERROR: no node called {want}: aerie nodes lists them")
     body, code = prefs.dialog_save(proj, {"node": hit[0]["id"]}, "")
     if body.get("error"):
-        sys.exit("[builderbot] ERROR: " + body["error"])
+        sys.exit(f"{SAY} ERROR: " + body["error"])
     print(f"{proj} works on {hit[0]['name']} ({hit[0]['id']})")
 
 

@@ -1125,16 +1125,18 @@ case "$kind" in
     store)  cat > "$f"; echo stored; exit 0 ;;
     forget) rm -f "$f"; echo forgotten; exit 0 ;;
 esac
-[ -f "$f" ] || { echo "[builderbot] ERROR: no runner token stored for this runner on $node: add it in the runner section of the node's row on the Nodes page" >&2; exit 1; }
+[ -f "$f" ] || { echo "[@SAY@] ERROR: no runner token stored for this runner on $node: add it in the runner section of the node's row on the Nodes page" >&2; exit 1; }
 case "$kind" in
     --check)      grep -E '^RUNNER_(URL|FORGE)=' "$f"; exit 0 ;;
     --validate)   echo "token accepted"; exit 0 ;;
-    registration) [ -f "$store/mint-fail" ] && { echo "[builderbot] ERROR: GitHub denied the request (403) on /orgs/example-org/actions/runners/registration-token. This is an ORG-level call: the token needs Organization permissions -> 'Self-hosted runners': Read and write" >&2; exit 1; }
+    registration) [ -f "$store/mint-fail" ] && { echo "[@SAY@] ERROR: GitHub denied the request (403) on /orgs/example-org/actions/runners/registration-token. This is an ORG-level call: the token needs Organization permissions -> 'Self-hosted runners': Read and write" >&2; exit 1; }
                   echo AAAREGTOKEN; exit 0 ;;
     remove)       if grep -q '^RUNNER_FORGE=gitea' "$f"; then echo "remove $node $slot $4" >> "$store/calls.log"; echo removed; else echo AAAREMOVETOKEN; fi; exit 0 ;;
 esac
 echo "sudo: refused" >&2; exit 1
 EOF
+# The stand-in says its refusals as the real helper does, under the table's word.
+sed -i "s/@SAY@/${PRODUCT_SAY:-dashboard-test}/" "$S/bin/sudo"
 chmod +x "$S/bin/sudo"
 # alpha has a previous Claude conversation, so its Claude button offers the
 # Resume / New chooser rather than starting straight away.

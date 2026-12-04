@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+from say import SAY
 
 tree, argv = sys.argv[1], sys.argv[2:]
 if os.environ.get("RULES_JSON_FILE"):
@@ -81,7 +82,7 @@ if PATCH_FILES is not None:
     sys.exit(patch_scope(PATCH_FILES))
 due = [r for r in rules if r.get("check") and (want is None or r.get("name") == want)]
 if want is not None and not due:
-    sys.exit(f"[builderbot] ERROR: no rule called {want} carries a check")
+    sys.exit(f"{SAY} ERROR: no rule called {want} carries a check")
 if not everything:
     files = changed()
     due = [r for r in due if not r.get("paths") or any(covers(r, f) for f in files)]

@@ -12,6 +12,8 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import diag  # noqa: E402
+import libpath  # noqa: E402, F401
+import product  # noqa: E402
 
 
 class Log(unittest.TestCase):
@@ -22,7 +24,7 @@ class Log(unittest.TestCase):
                                                + "[dashboard] n_1 reports claude signed out for u_00000001\n"
                                                + "[dashboard] asked with token=bbs_abcdefghijklmnop\n")
         (self.d / "dashboard.log.2").write_text("[dashboard] two starts back\n")
-        (self.d / "builderbot.log").write_text("[builderbot] boot\n")
+        (self.d / "builderbot.log").write_text(f"{product.said} boot\n")
         p = mock.patch.object(diag, "log_dir", lambda: self.d)
         p.start()
         self.addCleanup(p.stop)
@@ -52,7 +54,7 @@ class Log(unittest.TestCase):
         self.assertIn("<redacted>", last)
 
     def test_another_log_and_an_earlier_start(self):
-        self.assertEqual(diag.log(stream="builderbot")["lines"], ["[builderbot] boot"])
+        self.assertEqual(diag.log(stream="builderbot")["lines"], [f"{product.said} boot"])
         self.assertEqual(diag.log(boot=2)["lines"], ["[dashboard] two starts back"])
         self.assertIn("no log is kept from 5 starts back", diag.log(boot=5)["error"])
         self.assertIn("this start has written none", diag.log(stream="docker")["error"])
@@ -65,7 +67,7 @@ class Log(unittest.TestCase):
         with mock.patch.dict(diag._BUILD, {s: (lambda: {}) for s in diag.SECTIONS}):
             self.assertNotIn("log", diag.report())
             got = diag.report(["log"], log_opts={"lines": 1, "grep": "boot", "stream": "builderbot", "nope": 1})
-        self.assertEqual(got["log"]["lines"], ["[builderbot] boot"])
+        self.assertEqual(got["log"]["lines"], [f"{product.said} boot"])
         self.assertIn("log", diag.report(["nope"])["error"])
 
 

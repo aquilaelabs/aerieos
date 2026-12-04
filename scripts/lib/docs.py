@@ -21,13 +21,13 @@ import subprocess
 import sys
 import tempfile
 
-from say import die
+from say import SAY, die
 
 MAX_PAGES = 20          # drawn when no --pages is given: a long PDF is read, not looked at
 
 
 def say(msg):
-    sys.stderr.write(f"[builderbot] {msg}\n")
+    sys.stderr.write(f"{SAY} {msg}\n")
 
 
 def read(files):

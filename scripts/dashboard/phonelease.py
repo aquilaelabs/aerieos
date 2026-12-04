@@ -37,6 +37,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import libpath  # noqa: F401
+import product
 import phone
 
 WORKSPACE = None
@@ -384,7 +386,7 @@ def use(project, op, args):
                 # Said, so a session reading a typed "H" for a glided word
                 # knows why (report #56): points are a tap and slides, not
                 # one held stroke.
-                r = dict(r, out=r["out"] + "[builderbot] this node cannot build the glide injector "
+                r = dict(r, out=r["out"] + f"{product.said} this node cannot build the glide injector "
                                            "(javac and Android build-tools), so the points were sent as "
                                            "separate swipes, which a keyboard reads as taps\n")
         if "bb-not-yours" in r["out"]:

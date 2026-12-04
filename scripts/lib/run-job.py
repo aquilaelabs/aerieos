@@ -12,7 +12,7 @@ import sys
 
 import bbapi
 import waits
-from say import need
+from say import SAY, need
 
 
 auth, proj, role, node, timeout, *argv = sys.argv[1:]
@@ -25,7 +25,7 @@ if node:
     got = call("/api/v1/nodes").get("nodes") or []
     hit = [n for n in got if n["id"] == node or n["name"] == node]
     if not hit:
-        sys.exit(f"[builderbot] ERROR: no node called {node}"
+        sys.exit(f"{SAY} ERROR: no node called {node}"
                  + (" that this session may use: a session sees only the nodes its space builds on"
                     if os.environ.get("CLAUDECODE") or os.environ.get("BB_AGENT") else " (aerie nodes lists them)"))
     nid = hit[0]["id"]
@@ -38,13 +38,13 @@ names = {n["id"]: n["name"] for n in (call("/api/v1/nodes").get("nodes") or [])}
 # run behind another says how many are ahead rather than looking stuck.
 ahead = [j for j in (call("/api/v1/jobs?active=1").get("jobs") or [])
          if j.get("node") == r["node"] and j.get("id") != r["job"] and j.get("state") in ("queued", "assigned", "running")]
-print(f"[builderbot] {r['job']} queued on {names.get(r['node'], r['node'])}: "
+print(f"{SAY} {r['job']} queued on {names.get(r['node'], r['node'])}: "
       f"snapshot {r['snapshot'][7:19]}, {r['files']} files"
       + (f"; {len(ahead)} job{'s' if len(ahead) != 1 else ''} ahead of it there ({', '.join(str(j.get('type')) for j in ahead)})" if ahead else ""), flush=True)
 j, state = waits.follow(auth, r["job"])
 arts = [o for o in (j.get("outputs") or []) if o.get("kind") == "artifact"]
 kept = [o for o in (j.get("outputs") or []) if o.get("kind") == "workspace"]
-line = f"[builderbot] {r['job']} {state}"
+line = f"{SAY} {r['job']} {state}"
 if j.get("error"):
     line += f": {j['error']}"
 if arts:

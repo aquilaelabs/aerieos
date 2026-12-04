@@ -13,6 +13,8 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the names table's reader, in the library)
 
 LIB = os.path.join(os.path.dirname(__file__), "..", "..", "lib")
 
@@ -29,7 +31,7 @@ class Controller(BaseHTTPRequestHandler):
         Controller.seen.append((self.path, body))
         if self.path == "/api/v1/bb":
             ask = 6 if "deny-me" in body.get("argv", []) else 5
-            out = {"held": ask, "code": 1, "out": "", "err": "[builderbot] held: 1 line looks sensitive\n"}
+            out = {"held": ask, "code": 1, "out": "", "err": f"{product.said} held: 1 line looks sensitive\n"}
         elif self.path == "/api/phone" and body.get("action") == "outcome":
             if body.get("id") == 6:
                 out = {"ok": True, "state": "denied", "out": "", "code": None, "why": "x"}

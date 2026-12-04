@@ -15,7 +15,7 @@ import sys
 import time
 
 import bbapi
-from say import need
+from say import SAY, need
 
 import urllib.parse
 
@@ -23,7 +23,7 @@ jid = sys.argv[2] if len(sys.argv) > 2 else ""
 try:
     n = int(sys.argv[1])
 except ValueError:
-    sys.exit(f"[builderbot] ERROR: -n takes a number, not {sys.argv[1]!r}")
+    sys.exit(f"{SAY} ERROR: -n takes a number, not {sys.argv[1]!r}")
 q = {"n": n} | {k: v for k, v in (("node", os.environ.get("BB_JOBS_NODE", "")),
                                   ("type", os.environ.get("BB_JOBS_TYPE", ""))) if v}
 d = bbapi.call(f"/api/v1/jobs?id={urllib.parse.quote(jid)}" if jid

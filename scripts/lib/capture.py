@@ -41,7 +41,7 @@ _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.append(_here)
 import owndir  # noqa: E402
-from say import die  # noqa: E402
+from say import SAY, die  # noqa: E402
 
 FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
          "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
@@ -297,7 +297,7 @@ def at_rest(grab, settle=True, quiet=4, cap=6.0):
         still = still + 1 if nxt == last else 0
         last = nxt
     if still < quiet:
-        print(f"[builderbot] still moving after {cap:.0f} seconds; shot as it is", file=sys.stderr)
+        print(f"{SAY} still moving after {cap:.0f} seconds; shot as it is", file=sys.stderr)
     return last
 
 
@@ -484,9 +484,9 @@ def main():
             print(f"  {c['kind']:<5} {c['name']:<32} {ago(c['at']):>8}  {c['by'] or 'nobody'}"
                   + (f"  {c['frames']} frames" if c["kind"] == "reel" else ""))
         if a.what == "prune":
-            print(f"[builderbot] {len(rows)} capture{'s' if len(rows) != 1 else ''} removed", file=sys.stderr)
+            print(f"{SAY} {len(rows)} capture{'s' if len(rows) != 1 else ''} removed", file=sys.stderr)
         elif not rows:
-            print("[builderbot] no captures in dist/reel, dist/emu or dist/shot", file=sys.stderr)
+            print(f"{SAY} no captures in dist/reel, dist/emu or dist/shot", file=sys.stderr)
         return
     if (a.emu is None) == (a.display is None):
         die("one source: --emu [PKG] or --display :N")

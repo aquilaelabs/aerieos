@@ -13,13 +13,13 @@ import sys
 import bbapi
 import hand
 import waits
-from say import need
+from say import SAY, need
 
 
 def status():
     d = bbapi.call("/api/phone")
     if d.get("error"):
-        sys.exit(f"[builderbot] ERROR: could not reach the dashboard at {bbapi.url()}: {d['error']}")
+        sys.exit(f"{SAY} ERROR: could not reach the dashboard at {bbapi.url()}: {d['error']}")
     rows = d.get("nodes") or []
     proj = os.environ.get("BB_PHONE_PROJECT", "")
     if not rows:
@@ -58,10 +58,10 @@ def run():
     need(r)
     rid = r["id"]
     if r.get("allowed"):
-        print(f"[builderbot] #{rid}: {r.get('to') or 'the owner'} allowed this session's commands to the phone",
+        print(f"{SAY} #{rid}: {r.get('to') or 'the owner'} allowed this session's commands to the phone",
               file=sys.stderr)
     else:
-        print(f"[builderbot] asked {r.get('to') or 'the operator'} (#{rid}), waiting up to 15 minutes "
+        print(f"{SAY} asked {r.get('to') or 'the operator'} (#{rid}), waiting up to 15 minutes "
               "for Approve in the bell, or the Phone page", file=sys.stderr)
     # Polled rather than pushed: this is a shell command waiting on a person, and
     # a person is slow in a way no callback improves.
@@ -84,10 +84,10 @@ def use(op, args=None, quiet=False):
                    timeout=900)
     if r.get("asked"):
         if r.get("allowed"):
-            print(f"[builderbot] #{r['asked']}: {r.get('to') or 'its owner'} allowed this session's commands "
+            print(f"{SAY} #{r['asked']}: {r.get('to') or 'its owner'} allowed this session's commands "
                   "to the phone", file=sys.stderr)
         else:
-            print(f"[builderbot] asked {r.get('to') or 'its owner'} (#{r['asked']}), waiting up to 15 minutes "
+            print(f"{SAY} asked {r.get('to') or 'its owner'} (#{r['asked']}), waiting up to 15 minutes "
                   "for Approve in their bell", file=sys.stderr)
         o = waits.outcome("", r["asked"], f"{r.get('to') or 'its owner'} said no")
         try:
@@ -108,7 +108,7 @@ def flag(argv, name, default=None):
     if name in argv:
         i = argv.index(name)
         if i + 1 >= len(argv):
-            sys.exit(f"[builderbot] ERROR: {name} takes a value")
+            sys.exit(f"{SAY} ERROR: {name} takes a value")
         v = argv[i + 1]
         del argv[i:i + 2]
         return v
@@ -173,7 +173,7 @@ def lent():
             try:
                 pts, hopts = hand.parse(rest[1:])
             except ValueError as e:
-                sys.exit(f"[builderbot] ERROR: {e}")
+                sys.exit(f"{SAY} ERROR: {e}")
             a.update(points=pts, hand=hopts)
             if ms:
                 a["ms"] = ms

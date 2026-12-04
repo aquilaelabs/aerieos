@@ -12,13 +12,13 @@ import sys
 
 import bbapi
 import waits
-from say import need
+from say import SAY, need
 
 
 def status():
     d = bbapi.call("/api/phone")
     if d.get("error"):
-        sys.exit(f"[builderbot] ERROR: could not reach the dashboard at {bbapi.url()}: {d['error']}")
+        sys.exit(f"{SAY} ERROR: could not reach the dashboard at {bbapi.url()}: {d['error']}")
     asks = [a for a in (d.get("asks") or []) if a.get("kind") == "root"]
     if not asks:
         print("root:    nothing is waiting")
@@ -33,7 +33,7 @@ def run():
         # that is said, and where to look, rather than the bare error.
         st, got = bbapi.request("/api/phone", body)
         if st is None:
-            sys.exit(f"[builderbot] ERROR: the controller did not answer the ask ({got.get('error') or 'no answer'}), "
+            sys.exit(f"{SAY} ERROR: the controller did not answer the ask ({got.get('error') or 'no answer'}), "
                      "so it may or may not have been made: aerie root status says whether one is waiting")
         return got
 
@@ -43,7 +43,7 @@ def run():
     # before the ask, since an approval spent on it could only fail.
     for a in sys.argv[2:]:
         if a.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) and os.path.exists(a):
-            sys.exit(f"[builderbot] ERROR: {a} is under a directory that is this session's own view; "
+            sys.exit(f"{SAY} ERROR: {a} is under a directory that is this session's own view; "
                      "the root command runs outside it and would not find the file there, so nobody was "
                      "asked. A path under the space tree is seen by both.")
     r = post({"action": "ask", "kind": "root", "why": os.environ["BB_PHONE_WHY"], "cmd": sys.argv[2:],
@@ -52,7 +52,7 @@ def run():
               **({"node": os.environ["BB_PHONE_NODE"]} if os.environ.get("BB_PHONE_NODE") else {})})
     need(r)
     rid = r["id"]
-    print(f"[builderbot] asked {r.get('to') or 'the administrators'} (#{rid}) for root on {r.get('node') or 'the node'}, "
+    print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{rid}) for root on {r.get('node') or 'the node'}, "
           "waiting up to 15 minutes for Approve on the dashboard's Nodes page or bell", file=sys.stderr)
     o = waits.outcome("", rid, "denied on the dashboard; nothing ran")
     sys.stdout.write(o.get("out") or "")

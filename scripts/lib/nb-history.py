@@ -10,6 +10,7 @@ files are.
 import os
 import sys
 import time
+from say import SAY
 
 import dash
 
@@ -42,7 +43,7 @@ while i < len(argv):
             try:
                 since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
             except ValueError:
-                print(f"[builderbot] ERROR: not a date or a day count: {v}",
+                print(f"{SAY} ERROR: not a date or a day count: {v}",
                       file=sys.stderr)
                 sys.exit(1)
         i += 2

@@ -10,6 +10,7 @@ project they are about.
 """
 import os
 import sys
+from say import SAY
 
 import bbapi
 
@@ -36,7 +37,7 @@ tree = bool(project) and bool(argv) and (argv[0] in TREE or argv[:2] in (["bug",
 if tree:
     import syncwait
     if not syncwait.up(project) and argv[0] == "git":
-        sys.exit("[builderbot] ERROR: not sent: the changes above have not reached the controller's copy "
+        sys.exit(f"{SAY} ERROR: not sent: the changes above have not reached the controller's copy "
                  "of this space, and git there would act on the older tree. Nothing was sent; the copy "
                  "goes on catching up by itself, so run the same command again in a few minutes")
 # The tree a tree verb is about: where the caller stands, or, standing in the
@@ -60,9 +61,9 @@ if argv[:1] in (["bug"], ["roadmap"]) and "add" in argv and "--from" in argv:
             with open(src, encoding="utf-8") as f:
                 stdin = f.read(1_000_001)
         except OSError as e:
-            sys.exit(f"[builderbot] ERROR: {src}: {e.strerror or e}")
+            sys.exit(f"{SAY} ERROR: {src}: {e.strerror or e}")
         if len(stdin) > 1_000_000:
-            sys.exit(f"[builderbot] ERROR: {src} is over a megabyte; split it into several files")
+            sys.exit(f"{SAY} ERROR: {src} is over a megabyte; split it into several files")
         argv = argv[:i + 1] + ["-"] + argv[i + 2:]
 r = bbapi.call("/api/v1/bb", {"argv": argv, "project": project,
                               "cwd": here,
@@ -81,7 +82,7 @@ r = bbapi.call("/api/v1/bb", {"argv": argv, "project": project,
                auth=auth, timeout=WAIT_LONG_S if argv[:1] == ["version"] and any(a in ("release", "rehearse") for a in argv[1:]) else WAIT_S)
 if r.get("error") and "code" not in r:
     # The controller's own sentence, and nothing of how it traveled.
-    sys.exit(f"[builderbot] ERROR: {r['error']}")
+    sys.exit(f"{SAY} ERROR: {r['error']}")
 if r.get("held"):
     # A push held for a person: the flagged lines wait on the bell,
     # and this waits on the answer the way aerie root run does; an approval
@@ -99,7 +100,7 @@ sys.stderr.write(r.get("err") or "")
 # A verb the controller ended (its time limit) printed nothing of its own:
 # the controller's sentence is the only word of why.
 if r.get("error") and not (r.get("out") or r.get("err")):
-    sys.stderr.write(f"[builderbot] ERROR: {r['error']}\n")
+    sys.stderr.write(f"{SAY} ERROR: {r['error']}\n")
 sys.stdout.flush()
 sys.stderr.flush()
 code = int(r.get("code") or 0)
@@ -119,7 +120,7 @@ if isinstance(ap, dict):
         with contextlib.suppress(OSError):
             os.remove(bundle)
         if u.returncode:
-            sys.exit(f"{u.stderr}[builderbot] ERROR: the objects the controller fetched did not go into this tree")
+            sys.exit(f"{u.stderr}{SAY} ERROR: the objects the controller fetched did not go into this tree")
     # The branch this tree has checked out moves by a fast-forward, which
     # brings the index and the files with it: update-ref moved the branch
     # alone, and the next commit carried the files as they were back over
@@ -131,13 +132,13 @@ if isinstance(ap, dict):
                     if not (here and n == here and v))
     if ff and git("rev-parse", "HEAD", text="").stdout.strip() != ff[0]:
         if subprocess.run(["git", "merge", "--ff-only", "-q", ff[0]], check=False).returncode:
-            sys.exit(f"[builderbot] ERROR: {here} moved on the controller to {ff[0][:9]}, and this tree could not "
+            sys.exit(f"{SAY} ERROR: {here} moved on the controller to {ff[0][:9]}, and this tree could not "
                      "follow it by a fast-forward (a change here in the way, or the branch moved here too): "
                      f"commit or stash, then git merge --ff-only {ff[0][:9]}")
     if lines:
         u = git("update-ref", "--stdin", text=lines)
         if u.returncode:
-            sys.exit(f"{u.stderr}[builderbot] ERROR: the refs the controller moved did not move here")
+            sys.exit(f"{u.stderr}{SAY} ERROR: the refs the controller moved did not move here")
     for branch, remote, merge in ap.get("upstream") or []:
         git("config", f"branch.{branch}.remote", remote)
         git("config", f"branch.{branch}.merge", merge)
@@ -164,7 +165,7 @@ if tree and code == 0 and pos is not None and len(pos) <= 1:
     head, pushed = rev("HEAD"), rev("@{upstream}")
     if head and pushed and head != pushed and not subprocess.run(
             ["git", "merge-base", "--is-ancestor", head, pushed], capture_output=True, check=False).returncode == 0:
-        sys.exit(f"[builderbot] ERROR: the controller pushed {pushed[:9]}, and this tree is at {head[:9]}: "
+        sys.exit(f"{SAY} ERROR: the controller pushed {pushed[:9]}, and this tree is at {head[:9]}: "
                  "what was committed here since had not reached the controller's copy. "
                  "The copy goes on catching up by itself: run aerie git push again in a few minutes")
 sys.exit(code)

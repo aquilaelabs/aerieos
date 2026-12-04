@@ -16,7 +16,7 @@ import time
 
 import bbapi
 import waits
-from say import die
+from say import SAY, die
 
 PROJECT = os.environ.get("BB_PROJECT", "")
 USAGE = """usage: aerie vm [list]
@@ -112,7 +112,7 @@ def own_key(path):
                             "-f", pub[:-4]], capture_output=True, text=True, check=False)
         if r.returncode:
             die(f"could not make an ssh key for the VM: {r.stderr.strip()}")
-        print(f"[builderbot] made {pub[:-4]} for the VM to let this session in", file=sys.stderr)
+        print(f"{SAY} made {pub[:-4]} for the VM to let this session in", file=sys.stderr)
     return open(pub, encoding="utf-8").read().strip()
 
 
@@ -125,12 +125,12 @@ def answered(r, what):
     if r.get("error"):
         die(r["error"])
     if r.get("id") and not r.get("job"):
-        print(f"[builderbot] asked {r.get('to') or 'the administrators'} (#{r['id']}): {what} is on their bell, "
+        print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{r['id']}): {what} is on their bell, "
               "waiting up to 15 minutes for Allow (Make VMs is ask)", file=sys.stderr)
         o = waits.outcome("", r["id"], "denied on the dashboard; nothing ran")
         if o.get("code"):
             die(o.get("out") or "refused")
-        print(f"[builderbot] allowed: {o.get('out')}")
+        print(f"{SAY} allowed: {o.get('out')}")
         return o.get("out")
     return r.get("job")
 
@@ -145,7 +145,7 @@ def wait_state(name, until, minutes=30):
             return None
         st = v.get("state") or ""
         if st != said:
-            print(f"[builderbot] {name}: {st}", file=sys.stderr)
+            print(f"{SAY} {name}: {st}", file=sys.stderr)
             said = st
         if st not in until:
             return v
@@ -220,7 +220,7 @@ def cmd_new(args):
     v = wait_state(name, ("making",))
     if not v or v.get("state") == "failed":
         die(f"{name} was not made: {(v or {}).get('error') or 'its job on the Jobs page says why'}")
-    print(f"[builderbot] {name} is made on {v.get('node_name')}: aerie vm ssh {name} once it has its address (aerie vm list)")
+    print(f"{SAY} {name} is made on {v.get('node_name')}: aerie vm ssh {name} once it has its address (aerie vm list)")
 
 
 def cmd_action(verb, args):
@@ -237,7 +237,7 @@ def cmd_action(verb, args):
     if "--force" in args:
         body["force"] = True
     job = answered(post(body), f"{verb} {name}")
-    print(f"[builderbot] {verb} {name}: queued" + (f" as {job}" if job else ""))
+    print(f"{SAY} {verb} {name}: queued" + (f" as {job}" if job else ""))
 
 
 def cmd_disk(verb, args):
@@ -254,7 +254,7 @@ def cmd_disk(verb, args):
         if verb == "grow":
             body["disk"] = rest[0] if len(rest) > 1 else "vda"
     job = answered(post(body), f"{verb} {name}")
-    print(f"[builderbot] {verb} {name}: queued" + (f" as {job}" if job else ""))
+    print(f"{SAY} {verb} {name}: queued" + (f" as {job}" if job else ""))
 
 
 def cmd_hardware(args):
@@ -267,7 +267,7 @@ def cmd_hardware(args):
     if left or not hw:
         die(USAGE)
     job = answered(post({"action": "hardware", "name": name, "hw": hw, "why": f"hardware of {name}"}), f"{name}'s hardware")
-    print(f"[builderbot] {name}'s hardware: queued" + (f" as {job}" if job else "") + "; it takes effect at its next start")
+    print(f"{SAY} {name}'s hardware: queued" + (f" as {job}" if job else "") + "; it takes effect at its next start")
 
 
 def cmd_devices(args):
@@ -306,7 +306,7 @@ def cmd_usb(args):
         die(USAGE)
     r = post({"action": f"usb-{verb}", "name": name, "usb": usb, "why": f"{verb} {dev} {'to' if verb == 'give' else 'from'} {name}"})
     job = answered(r, f"{dev} {'to' if verb == 'give' else 'back from'} {name}")
-    print(f"[builderbot] {dev} {'to' if verb == 'give' else 'back from'} {name}: queued" + (f" as {job}" if job else "")
+    print(f"{SAY} {dev} {'to' if verb == 'give' else 'back from'} {name}: queued" + (f" as {job}" if job else "")
           + "; a running VM has it now, a stopped one from its next start")
 
 
@@ -316,7 +316,7 @@ def cmd_autostart(args):
     on = args[1] == "on"
     answered(post({"action": "autostart", "name": args[0], "on": on, "why": f"autostart {args[1]} for {args[0]}"}),
              f"{args[0]} starting with its host")
-    print(f"[builderbot] {args[0]} {'starts' if on else 'no longer starts'} with its host")
+    print(f"{SAY} {args[0]} {'starts' if on else 'no longer starts'} with its host")
 
 
 def cmd_ip(args):

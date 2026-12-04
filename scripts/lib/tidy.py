@@ -35,6 +35,7 @@ import signal
 import subprocess
 import sys
 import time
+from say import SAY
 
 # The agents' ids and programs, from beside this file however it was loaded.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -415,7 +416,7 @@ def main(argv):
         if a == "--keep" and argv:
             k = argv.pop(0)
             if k not in KINDS:
-                sys.exit(f"[builderbot] ERROR: aerie tidy --keep takes one of {', '.join(KINDS)}, not '{k}'")
+                sys.exit(f"{SAY} ERROR: aerie tidy --keep takes one of {', '.join(KINDS)}, not '{k}'")
             keep.add(k)
         elif a == "--dry":
             dry = True
@@ -423,7 +424,7 @@ def main(argv):
             print((__doc__ or "").strip())
             return 0
         else:
-            sys.exit(f"[builderbot] ERROR: aerie tidy [--keep {'|'.join(KINDS)}]... [--dry]: not '{a}'")
+            sys.exit(f"{SAY} ERROR: aerie tidy [--keep {'|'.join(KINDS)}]... [--dry]: not '{a}'")
     card0 = card_used()
     procs = [p for p in processes() if p[2] not in keep]
     files = [] if "tmp" in keep else tmp_entries()

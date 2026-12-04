@@ -14,7 +14,7 @@ import sys
 
 import bbapi
 import waits
-from say import need
+from say import SAY, need
 
 
 def status():
@@ -38,15 +38,15 @@ def new():
     need(r)
     if not r.get("id"):
         # Done at once: the setting is auto and it is this project's own.
-        print(f"[builderbot] created {r.get('name') or 'it'}; the build is a job on the Jobs page")
+        print(f"{SAY} created {r.get('name') or 'it'}; the build is a job on the Jobs page")
         sys.exit(0)
     rid = r["id"]
-    print(f"[builderbot] asked {r.get('to') or 'the administrators'} (#{rid}): the compose file is on their "
+    print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{rid}): the compose file is on their "
           "bell, waiting up to 15 minutes for Approve", file=sys.stderr)
     o = waits.outcome("", rid, "denied on the dashboard; nothing ran")
     if o.get("code"):
-        print(f"[builderbot] ERROR: {o.get('out') or 'refused'}", file=sys.stderr); sys.exit(1)
-    print(f"[builderbot] allowed: {o.get('out')} (the build is a job on the Jobs page)")
+        print(f"{SAY} ERROR: {o.get('out') or 'refused'}", file=sys.stderr); sys.exit(1)
+    print(f"{SAY} allowed: {o.get('out')} (the build is a job on the Jobs page)")
     sys.exit(0)
 
 

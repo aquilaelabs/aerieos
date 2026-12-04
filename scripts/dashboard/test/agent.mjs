@@ -7,7 +7,7 @@
 // exists to prove.
 import { URL, launch, newPage, ok, done, ready, sleep, refreshUntil, DIR,
          tmuxNew, tmuxKill, tmuxFmt, tmuxCapture, openSection, quiet as quietFor,
-         api, OWNER, asSession, section, REPO, jobEnd, usersPy } from './lib.mjs';
+         api, OWNER, asSession, section, REPO, jobEnd, usersPy, SAY } from './lib.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, statSync, lstatSync, readlinkSync, writeFileSync, mkdirSync, readdirSync, openSync, rmSync, appendFileSync, realpathSync, copyFileSync, cpSync, chmodSync, symlinkSync } from 'node:fs';
@@ -735,7 +735,7 @@ store = tempfile.mkdtemp()
 os.makedirs(os.path.join(store, '.bb', 'current', 'scripts'))
 bb = os.path.join(store, '.bb', 'current', 'scripts', 'aerie')
 with open(bb, 'w') as f:
-    f.write('#!/bin/sh\\necho "[builderbot] ERROR: the session token was not kept under /nowhere: PermissionError" >&2\\nexit 1\\n')
+    f.write('#!/bin/sh\\necho "${SAY} ERROR: the session token was not kept under /nowhere: PermissionError" >&2\\nexit 1\\n')
 os.chmod(bb, 0o755)
 m.tc_root = lambda st: store
 a = object.__new__(m.Agent)
@@ -2540,14 +2540,14 @@ print(json.dumps(sorted(os.listdir(d))))
          `a node's finished toolchain job carries an errors field for the rows (${JSON.stringify(tcv?.job?.errors)})`);
       const log = [
         'toolchain', '== system packages for graphics: fonts-dejavu-core',
-        '== aerie toolchains install diagrams', '[builderbot] installing diagrams into /mnt/SDK/n_9381e721/diagrams',
+        '== aerie toolchains install diagrams', `${SAY} installing diagrams into /mnt/SDK/n_9381e721/diagrams`,
         '######################################################################## 100.0%',
-        '[builderbot] diagrams ready: new shells pick it up',
-        '== aerie toolchains install graphics', '[builderbot] installing graphics into /mnt/SDK/n_9381e721/graphics',
+        `${SAY} diagrams ready: new shells pick it up`,
+        '== aerie toolchains install graphics', `${SAY} installing graphics into /mnt/SDK/n_9381e721/graphics`,
         '#=#=#', '##O#-#',
         '##O=#  #                                                   curl: (22) The requested URL returned error: 404',
-        '[builderbot] ERROR: could not download https://example.invalid/ImageMagick-gcc-x86_64.AppImage',
-        '[builderbot] WARN: install failed (exit 1); removing the partial /mnt/SDK/n_9381e721/graphics',
+        `${SAY} ERROR: could not download https://example.invalid/ImageMagick-gcc-x86_64.AppImage`,
+        `${SAY} WARN: install failed (exit 1); removing the partial /mnt/SDK/n_9381e721/graphics`,
         '1 of 2 did not install', ''].join('\n');
       const parsed = JSON.parse(execFileSync('python3', ['-c', `
 import json, sys, types

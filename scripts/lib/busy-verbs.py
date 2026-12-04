@@ -16,7 +16,7 @@ import time
 import urllib.parse
 
 import bbapi
-from say import need
+from say import SAY, need
 
 project = os.environ.get("BB_PROJECT", "")
 node = os.environ.get("BB_BUSY_NODE", "")
@@ -120,9 +120,9 @@ def main(argv):
             elif a == "--timeout":
                 timeout = int(next(it, "600"))
             else:
-                sys.exit("[builderbot] ERROR: aerie node wait-quiet [--level quiet|busy] [--timeout SECONDS]")
+                sys.exit(f"{SAY} ERROR: aerie node wait-quiet [--level quiet|busy] [--timeout SECONDS]")
         if level not in ("quiet", "busy"):
-            sys.exit("[builderbot] ERROR: --level is quiet or busy")
+            sys.exit(f"{SAY} ERROR: --level is quiet or busy")
         start, calm = time.time(), 0
         while True:
             d = ask()
@@ -130,14 +130,14 @@ def main(argv):
             # two builds is a gap, not a quiet machine.
             calm = calm + 1 if RANK[d["verdict"]] <= RANK[level] else 0
             if calm >= 2:
-                print(f"[builderbot] {d['node']} is {d['verdict']}: measure now", file=sys.stderr)
+                print(f"{SAY} {d['node']} is {d['verdict']}: measure now", file=sys.stderr)
                 return 0
             if time.time() - start > timeout:
-                print(f"[builderbot] {d['node']} was not {level} in {timeout} s: it is {d['verdict']} "
+                print(f"{SAY} {d['node']} was not {level} in {timeout} s: it is {d['verdict']} "
                       f"({'; '.join(d['why'])}); a timing taken now says so with it", file=sys.stderr)
                 return 1
             time.sleep(10)
-    sys.exit("[builderbot] ERROR: aerie node busy [--json] | wait-quiet [--level quiet|busy] [--timeout SECONDS]")
+    sys.exit(f"{SAY} ERROR: aerie node busy [--json] | wait-quiet [--level quiet|busy] [--timeout SECONDS]")
 
 
 if __name__ == "__main__":

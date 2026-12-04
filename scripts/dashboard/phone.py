@@ -40,6 +40,8 @@ import threading
 import time
 from pathlib import Path
 
+import libpath  # noqa: F401
+import product
 import statefile
 from fields import field
 
@@ -320,7 +322,7 @@ def devices(nid, force=False):
         line = line.strip()
         if not line or "\t" not in line and " " not in line:
             continue
-        if line.startswith("[builderbot]") or line.startswith("*"):
+        if line.startswith(product.said) or line.startswith("*"):
             continue
         serial = line.split()[0]
         state = line.split()[1] if len(line.split()) > 1 else "?"

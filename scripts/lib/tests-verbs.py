@@ -10,7 +10,7 @@ import os
 import sys
 
 import dash
-from say import need
+from say import SAY, need
 
 reg = dash.load("testreg", dash.beside(sys.argv[1]))
 # What a record stores for a change a session made (agents.py SESSION_WORD).
@@ -95,7 +95,7 @@ elif op == "show":
     p = reg.payload(proj)
     t = next((x for x in p["tests"] if x["key"] == rest[0]), None)
     if t is None:
-        print(f"[builderbot] ERROR: no test called {rest[0]} here", file=sys.stderr)
+        print(f"{SAY} ERROR: no test called {rest[0]} here", file=sys.stderr)
         sys.exit(1)
     print(f"  {t['key']}  {secs(t['ms'])}  [{t['status'] or '?'}]")
     print(f"  {t['name']}")
@@ -207,5 +207,5 @@ elif op == "accept":
     print(f"{rest[0]}: " + ("no longer accepted; flagged again if it sits on a round number"
                             if rest[1] == "--no" else "accepted; it will not be flagged"))
 else:
-    print(f"[builderbot] ERROR: unknown: aerie tests {op}", file=sys.stderr)
+    print(f"{SAY} ERROR: unknown: aerie tests {op}", file=sys.stderr)
     sys.exit(1)

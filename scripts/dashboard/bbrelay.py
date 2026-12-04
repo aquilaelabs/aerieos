@@ -37,6 +37,8 @@ from pathlib import Path
 
 import agents
 import gitcreds
+import libpath  # noqa: F401
+import product
 from fields import field
 import refusals
 
@@ -395,7 +397,7 @@ def run(me, req, project):
             # session pushed three more times over a wait it was not told of).
             at = sorted({f"{f['path']}:{f['line']}" for f in r["held"] if f.get("path")})
             return {"held": a["id"], "code": 1, "out": "",
-                    "err": f"[builderbot] held: {pushscan.summary(r['held'])}"
+                    "err": f"{product.said} held: {pushscan.summary(r['held'])}"
                            + (f" ({', '.join(at[:8])}{', ...' if len(at) > 8 else ''})" if at else "")
                            + f". They wait on the bell for {a.get('to') or 'a person'} to approve "
                              "or deny; waiting up to 15 minutes. Tell the person in your reply which lines, and do "
@@ -455,6 +457,6 @@ ERR_MAX = 20000
 def _cut(out, err):
     out, err = out or "", err or ""
     if len(out) > OUT_MAX:
-        err = (f"[builderbot] the output was {len(out)} characters: only the last {OUT_MAX} are here\n" + err)
+        err = (f"{product.said} the output was {len(out)} characters: only the last {OUT_MAX} are here\n" + err)
         out = out[-OUT_MAX:]
     return {"out": out, "err": err[-ERR_MAX:]}

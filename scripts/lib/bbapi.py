@@ -37,6 +37,7 @@ import ssl
 import sys
 import time
 import urllib.parse
+from say import SAY
 
 import scopedir
 
@@ -253,7 +254,7 @@ def request(path, body=None, auth="", method="", timeout=30):
         st, got, again = _request_once(path, body, auth, method, timeout)
         if not again:
             if said and st is not None:
-                print("[builderbot] the controller is back", file=sys.stderr)
+                print(f"{SAY} the controller is back", file=sys.stderr)
             if budget and isinstance(got, dict) and got.get("agent_behind"):
                 return _agent_wait(path, body, auth, method, timeout, st, got)
             return st, got
@@ -262,7 +263,7 @@ def request(path, body=None, auth="", method="", timeout=30):
         if waited + step > budget:
             break
         if not said:
-            print(f"[builderbot] the controller is not answering (restarting after an update?): "
+            print(f"{SAY} the controller is not answering (restarting after an update?): "
                   f"waiting up to {budget}s", file=sys.stderr)
             said = True
         time.sleep(step)
@@ -282,14 +283,14 @@ AGENT_WAIT_S = 150
 
 def _agent_wait(path, body, auth, method, timeout, st, got):
     waited = 0
-    print("[builderbot] the node's agent is behind this controller and is being updated: "
+    print(f"{SAY} the node's agent is behind this controller and is being updated: "
           f"waiting up to {AGENT_WAIT_S}s to send this", file=sys.stderr)
     while waited < AGENT_WAIT_S:
         time.sleep(10)
         waited += 10
         st, got, _again = _request_once(path, body, auth, method, timeout)
         if not (isinstance(got, dict) and got.get("agent_behind")):
-            print("[builderbot] the node's agent is current: sent", file=sys.stderr)
+            print(f"{SAY} the node's agent is current: sent", file=sys.stderr)
             return st, got
     got = dict(got)
     got["error"] = (f"{got.get('error') or 'the node is behind'} (waited {waited}s for its agent's update; "

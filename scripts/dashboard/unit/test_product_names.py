@@ -1,0 +1,117 @@
+"""The product's names are said once (scripts/lib/names) and read from there:
+by python (lib/product.py), by a shell (lib/common.sh), and by nothing that
+spells one itself."""
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+LIB = os.path.join(ROOT, "scripts", "lib")
+sys.path.append(LIB)
+import product  # noqa: E402
+
+
+def lint_checks():
+    spec = importlib.util.spec_from_file_location("lint_checks_names", os.path.join(LIB, "lint-checks.py"))
+    m = importlib.util.module_from_spec(spec)
+    old = sys.argv
+    sys.argv = ["lint-checks.py"]
+    try:
+        spec.loader.exec_module(m)
+    finally:
+        sys.argv = old
+    return m
+
+
+class TheTable(unittest.TestCase):
+    def test_every_name_a_reader_asks_for_is_in_it(self):
+        t = product.read()
+        for key in ("NAME", "COMMAND", "SAY", "PREFIX", "SLUG", "DOMAIN", "MAKER", "REPOSITORY", "IMAGE",
+                    "EARLIER_COMMANDS", "EARLIER_PREFIXES", "EARLIER_SLUGS"):
+            self.assertIn(key, t, f"PRODUCT_{key} is in scripts/lib/names")
+        for key in ("NAME", "COMMAND", "SAY", "PREFIX", "SLUG", "DOMAIN"):
+            self.assertTrue(t[key], f"PRODUCT_{key} says something")
+
+    def test_a_shell_and_python_read_the_same_values(self):
+        got = subprocess.run(["bash", "-c", '. "$1"; printf "%s|" "$PRODUCT_NAME" "$PRODUCT_COMMAND" "$PRODUCT_SAY" "$PRODUCT_PREFIX" '
+                              '"$PRODUCT_SLUG" "$PRODUCT_EARLIER_PREFIXES"', "sh", os.path.join(LIB, "names")],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertEqual(got, "|".join((product.NAME, product.COMMAND, product.SAY, product.PREFIX, product.SLUG,
+                                        " ".join(product.EARLIER_PREFIXES))) + "|")
+
+    def test_the_table_is_nothing_but_plain_lines(self):
+        with open(os.path.join(LIB, "names"), encoding="utf-8") as f:
+            lines = f.read().split("\n")
+        for n, line in enumerate(lines, 1):
+            if not line or line.startswith("#"):
+                continue
+            self.assertRegex(line, r'^PRODUCT_[A-Z_]+="[A-Za-z0-9 ./:_-]*"$', f"line {n}: KEY=\"value\", nothing a shell would expand")
+
+    def test_a_renamed_table_is_what_is_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "names")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write('# a rename\nPRODUCT_NAME="Other"\nPRODUCT_COMMAND="oth"\nPRODUCT_EARLIER_COMMANDS="aerie bb"\n')
+            self.assertEqual(product.read(p), {"NAME": "Other", "COMMAND": "oth", "EARLIER_COMMANDS": "aerie bb"})
+        self.assertEqual(product.read(os.path.join(d, "gone")), {}, "a table that is not there reads as none, and never raises")
+
+
+class WhatIsSaid(unittest.TestCase):
+    def test_the_word_the_command_s_lines_start_with_is_the_table_s(self):
+        self.assertEqual(product.said, f"[{product.SAY}]")
+        import say
+        self.assertEqual(say.SAY, product.said)
+
+    def test_the_shell_s_own_lines_start_with_it(self):
+        got = subprocess.run(["bash", "-c", '. "$1/common.sh"; log one; warn two 2>&1; (die three) 2>&1', "sh", LIB],
+                             capture_output=True, text=True, check=False).stdout.splitlines()
+        self.assertEqual(got, [f"{product.said} one", f"{product.said} WARN: two", f"{product.said} ERROR: three"])
+
+
+class AVariable(unittest.TestCase):
+    def test_today_s_prefix_wins_and_an_earlier_one_still_answers(self):
+        first, *rest = (product.PREFIX, *product.EARLIER_PREFIXES)
+        self.assertEqual(product.env("THING", "none", {}), "none")
+        self.assertEqual(product.env("THING", "none", {f"{first}_THING": "new"}), "new")
+        if rest:
+            self.assertEqual(product.env("THING", "none", {f"{rest[0]}_THING": "old"}), "old", "an earlier prefix is still read")
+            self.assertEqual(product.env("THING", "none", {f"{rest[0]}_THING": "old", f"{first}_THING": "new"}), "new")
+            self.assertEqual(product.env("THING", "none", {f"{first}_THING": "", f"{rest[0]}_THING": "old"}), "old", "set and empty is not set")
+
+
+class TheEarlierName(unittest.TestCase):
+    """aerie lint's names check: each file's count of the name the product had
+    before is held to tools/oldname-baseline.json, and only falls."""
+
+    def setUp(self):
+        self.m = lint_checks()
+
+    def test_the_tree_holds_to_its_baseline(self):
+        import json
+        with open(os.path.join(ROOT, "tools", "oldname-baseline.json"), encoding="utf-8") as f:
+            base = json.load(f)
+        cwd = os.getcwd()
+        os.chdir(ROOT)
+        try:
+            now = self.m.oldname_counts()
+        finally:
+            os.chdir(cwd)
+        over = {f: (n, base.get(f, 0)) for f, n in now.items() if n > int(base.get(f, 0))}
+        self.assertEqual(over, {}, "no file says it more than its baseline allows")
+
+    def test_the_table_and_its_readers_say_it_only_as_an_earlier_name(self):
+        for name in ("product.py", "say.py"):
+            with open(os.path.join(LIB, name), encoding="utf-8") as f:
+                self.assertIsNone(self.m._OLDNAME.search(f.read()), name)
+
+    def test_what_a_release_kept_is_not_counted(self):
+        for kept in ("/statemigrations/", "/test/upgrade/", "/unit/keptbundles/", "/unit/packformat/"):
+            self.assertIn(kept, self.m._OLDNAME_KEPT)
+
+
+if __name__ == "__main__":
+    unittest.main()

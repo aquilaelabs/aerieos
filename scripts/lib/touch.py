@@ -51,7 +51,7 @@ import sys
 import time
 
 import hand
-from say import die
+from say import SAY, die
 
 EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
 ABS_MT_SLOT, ABS_MT_TOUCH_MAJOR, ABS_MT_POSITION_X, ABS_MT_POSITION_Y = 0x2F, 0x30, 0x35, 0x36
@@ -85,7 +85,7 @@ def ensure_root(a):
         die("this device's adb shell is not root and its build will not make it so "
             "(a user build: a phone, or a Play Store image), and sendevent needs root; "
             "adb shell input tap and swipe work without it, with adb's own timing")
-    sys.stderr.write("[builderbot] adb was not root here: running adb root, as aerie emu start does\n")
+    sys.stderr.write(f"{SAY} adb was not root here: running adb root, as aerie emu start does\n")
     subprocess.run([a, "root"], capture_output=True, text=True, timeout=30, check=False)
     subprocess.run([a, "wait-for-device"], capture_output=True, text=True, timeout=60, check=False)
     for _ in range(40):

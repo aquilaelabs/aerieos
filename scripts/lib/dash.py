@@ -14,6 +14,7 @@ import importlib.util
 import json
 import os
 import sys
+from say import SAY
 
 
 def beside(path):
@@ -98,5 +99,5 @@ def format_flag(words):
         else:
             out.append(words[i]); i += 1
     if fmt not in ("text", "json", "yaml", "markdown"):
-        raise SystemExit(f"[builderbot] ERROR: --format takes json, yaml, markdown or text, not {fmt}")
+        raise SystemExit(f"{SAY} ERROR: --format takes json, yaml, markdown or text, not {fmt}")
     return fmt, out

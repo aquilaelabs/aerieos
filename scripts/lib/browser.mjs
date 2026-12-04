@@ -30,7 +30,12 @@ import { join } from 'node:path';
 const HOME = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'builderbot', 'browser');
 const CHROME = process.env.BB_BROWSER_CHROME || '';
 const FIREFOX = process.env.BB_BROWSER_FIREFOX || '';
-const die = msg => { console.error(`[builderbot] ERROR: ${msg}`); process.exit(1); };
+// The word the command's own lines start with, from the table of names beside this file.
+const SAY = (() => {
+  try { return '[' + /^PRODUCT_SAY="([^"]*)"/m.exec(readFileSync(new URL('./names', import.meta.url), 'utf8'))[1] + ']'; }
+  catch { return '[browser]'; }
+})();
+const die = msg => { console.error(`${SAY} ERROR: ${msg}`); process.exit(1); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function freePort(){
@@ -305,7 +310,7 @@ async function main(argv){
     case 'shot': return shot(rest[0], rest[1]);
     case 'list': case undefined: {
       const rs = records();
-      if (!rs.length){ console.log('[builderbot] no browser of yours is open'); return; }
+      if (!rs.length){ console.log(`${SAY} no browser of yours is open`); return; }
       for (const r of rs) console.log(`${r.id}  ${r.kind.padEnd(7)}  port ${r.port}  pid ${r.pid}${alive(r.pid) ? '' : ' (exited)'}  ${r.ext}`);
       return;
     }
@@ -313,7 +318,7 @@ async function main(argv){
       const rs = rest[0] === '--all' ? records() : records().filter(r => r.id === rest[0]);
       if (!rest[0]) die('aerie browser stop ID, or --all');
       if (!rs.length) die(`no browser ${rest[0]} of yours`);
-      for (const r of rs){ await stopOne(r); console.log(`[builderbot] ended ${r.id} (${r.kind}, pid ${r.pid}) and removed its profile`); }
+      for (const r of rs){ await stopOne(r); console.log(`${SAY} ended ${r.id} (${r.kind}, pid ${r.pid}) and removed its profile`); }
       return;
     }
     case '-h': case '--help': {

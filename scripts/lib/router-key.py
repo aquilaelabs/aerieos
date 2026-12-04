@@ -12,9 +12,10 @@ import sys
 import urllib.parse
 
 import bbapi
+from say import SAY
 
 proj = os.environ.get("BB_PROJECT", "")
 if not proj:
-    sys.exit("[builderbot] ERROR: no space: run it inside one, or set BB_PROJECT")
+    sys.exit(f"{SAY} ERROR: no space: run it inside one, or set BB_PROJECT")
 d = bbapi.call("/api/router-key?project=" + urllib.parse.quote(proj), timeout=20)
 print(json.dumps(d))

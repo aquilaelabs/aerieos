@@ -33,6 +33,7 @@ script it prints them, one a line, with the summary on stderr.
 import math
 import random
 import sys
+from say import SAY
 
 DT = 10                 # ms between samples: a touch panel's own rate or finer
 MAX_MS = 6000           # a glide longer than this is a mistake in the points or the speed
@@ -191,7 +192,7 @@ def main(argv):
         rest, opts = parse(argv)
         r = path(list(zip(rest[0::2], rest[1::2], strict=True)), **opts)
     except ValueError as e:
-        sys.stderr.write(f"[builderbot] ERROR: {e}\n")
+        sys.stderr.write(f"{SAY} ERROR: {e}\n")
         return 1
     for t, x, y in r["samples"]:
         print(t, x, y)

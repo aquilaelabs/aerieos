@@ -10,6 +10,7 @@ the folder and the name, DASHBOARD_STATE and WORKSPACE say where.
 import os
 import re
 import sys
+from say import SAY
 
 sys.path.insert(0, sys.argv[1])
 import registry  # noqa: E402
@@ -18,11 +19,11 @@ import registry  # noqa: E402
 ws = os.environ.get("WORKSPACE", "/workspace")
 folder, name = os.environ["BB_ADOPT_DIR"].strip().strip("/"), os.environ.get("BB_ADOPT_NAME", "").strip()
 if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", folder):
-    sys.exit(f"[builderbot] ERROR: {folder!r} is not a folder name under {ws}")
+    sys.exit(f"{SAY} ERROR: {folder!r} is not a folder name under {ws}")
 if not os.path.isdir(os.path.join(ws, folder)):
-    sys.exit(f"[builderbot] ERROR: there is no folder {ws}/{folder}")
+    sys.exit(f"{SAY} ERROR: there is no folder {ws}/{folder}")
 registry.configure(state=os.environ.get("DASHBOARD_STATE", "/config"), workspace=ws, write_json=registry.statefile.write_json)
 if registry.get(folder):
-    sys.exit(f"[builderbot] ERROR: {folder} is a space already, or was one: the registry never hands a folder out twice")
+    sys.exit(f"{SAY} ERROR: {folder} is a space already, or was one: the registry never hands a folder out twice")
 r = registry.claim(folder, name or folder)
 print(f"{folder} is a space, shown as {r['name']} (P{r['id']})")

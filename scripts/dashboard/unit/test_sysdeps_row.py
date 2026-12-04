@@ -8,6 +8,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import toolchains  # noqa: E402
+import libpath  # noqa: E402, F401
+import product  # noqa: E402
 
 HERE = {"playwright", "node"}
 
@@ -66,8 +68,8 @@ class Reason(unittest.TestCase):
         tail = toolchains._job_tail("######################################################################## 100.0%\n"
                                     "gpgv: using EDDSA key 0016B9E1A994\n"
                                     "gpgv: Can't check signature: No public key\n"
-                                    "[builderbot] ERROR: kit: dl/data.bin does not carry its publisher's signature under kit.asc: nothing is installed\n"
-                                    "[builderbot] WARN: install failed (exit 1); removing the partial /srv/tc/kit\n")
+                                    f"{product.said} ERROR: kit: dl/data.bin does not carry its publisher's signature under kit.asc: nothing is installed\n"
+                                    f"{product.said} WARN: install failed (exit 1); removing the partial /srv/tc/kit\n")
         got = toolchains._reason(tail, "install failed (exit 1)")
         self.assertEqual(got, "ERROR: kit: dl/data.bin does not carry its publisher's signature under kit.asc: nothing is installed · install failed (exit 1)")
 
@@ -85,11 +87,11 @@ class Reason(unittest.TestCase):
         # was cut by characters from the end and began '3pack · * branch'.
         out = "Permission denied: " + "x" * 300
         got = self.why("== aerie toolchains install wordy\n"
-                       "[builderbot] fetching wordy at 047e27a1b2c3 into /mnt/bbdata/toolchains/n_6d799c7c/wordy\n"
+                       f"{product.said} fetching wordy at 047e27a1b2c3 into /mnt/bbdata/toolchains/n_6d799c7c/wordy\n"
                        "From http://192.168.1.16:3000/labadmin/r3pack\n"
                        " * branch            047e27a1b2c3d4e5f60718293a4b5c6d7e8f9012 -> FETCH_HEAD\n"
-                       f"[builderbot] ERROR: wordy installed but /mnt/bbdata/toolchains/n_6d799c7c/wordy/bin/wordy does not run: {out}\n"
-                       "[builderbot] WARN: install failed (exit 1); removing the partial /mnt/bbdata/toolchains/n_6d799c7c/wordy\n",
+                       f"{product.said} ERROR: wordy installed but /mnt/bbdata/toolchains/n_6d799c7c/wordy/bin/wordy does not run: {out}\n"
+                       f"{product.said} WARN: install failed (exit 1); removing the partial /mnt/bbdata/toolchains/n_6d799c7c/wordy\n",
                        name="wordy")
         self.assertTrue(got.startswith("ERROR: wordy installed but"), got[:80])
         self.assertNotIn("FETCH_HEAD", got)
@@ -103,10 +105,10 @@ class Reason(unittest.TestCase):
     def test_the_digests_a_download_is_held_to_stay_in_the_log(self):
         # sdk.sh says each digest on a line of its own before its refusal,
         # for whoever compares them in the job's log; the row says why alone.
-        got = toolchains._reason(["[builderbot] sha256 of what https://example.invalid/k.zip answered: " + "ab" * 32,
-                                  "[builderbot] sha256 expected: " + "cd" * 32,
-                                  "[builderbot] gpgv: using key " + "EF" * 20,
-                                  "[builderbot] ERROR: kotlin-lsp: k.zip is not the file its entry pins: nothing is installed"],
+        got = toolchains._reason([f"{product.said} sha256 of what https://example.invalid/k.zip answered: " + "ab" * 32,
+                                  f"{product.said} sha256 expected: " + "cd" * 32,
+                                  f"{product.said} gpgv: using key " + "EF" * 20,
+                                  f"{product.said} ERROR: kotlin-lsp: k.zip is not the file its entry pins: nothing is installed"],
                                  "install failed (exit 1)")
         self.assertEqual(got, "ERROR: kotlin-lsp: k.zip is not the file its entry pins: nothing is installed · install failed (exit 1)")
 

@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from say import SAY
 
 
 def git(*args):
@@ -58,9 +59,9 @@ def main(argv):
         good, bad = git("rev-parse", "--verify", a.good + "^{commit}"), git("rev-parse", "--verify", a.bad + "^{commit}")
         between = git("rev-list", "--reverse", "--ancestry-path", f"{good}..{bad}").split()
     except subprocess.CalledProcessError as e:
-        sys.exit(f"[builderbot] ERROR: {(e.stderr or '').strip() or 'not commits of this repository'}")
+        sys.exit(f"{SAY} ERROR: {(e.stderr or '').strip() or 'not commits of this repository'}")
     if not between or between[-1] != bad:
-        sys.exit(f"[builderbot] ERROR: {a.bad} does not come after {a.good} on one line of history")
+        sys.exit(f"{SAY} ERROR: {a.bad} does not come after {a.good} on one line of history")
     times = a.times or (3 if a.flakes and flaked(a.flakes, a.suite) else 1)
     logs = tempfile.mkdtemp(prefix="bb-bisect.")
     said = f" (a FAIL line holding {a.check!r})" if a.check else ""

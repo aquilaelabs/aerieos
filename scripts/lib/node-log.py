@@ -10,7 +10,7 @@ import os
 import sys
 
 import bbapi
-from say import need
+from say import SAY, need
 
 
 d = bbapi.call("/api/nodelog",
@@ -21,4 +21,4 @@ d = bbapi.call("/api/nodelog",
 need(d)
 sys.stdout.write(d.get("out") or "")
 if d.get("state") and d["state"] != "succeeded":
-    sys.exit(f"[builderbot] ERROR: the read {d['state']} on the node")
+    sys.exit(f"{SAY} ERROR: the read {d['state']} on the node")

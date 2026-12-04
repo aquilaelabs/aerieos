@@ -12,6 +12,7 @@ question is asked from one.
 import json
 import os
 import sys
+from say import SAY
 
 import dash
 
@@ -72,7 +73,7 @@ def fail(msg):
     # The page says this one in a person's words; a session is told the verbs
     # that settle it (it ran aerie changelog --help twice to find them).
     if "no Fixed line" in str(msg):
-        msg = (f"{msg}\n[builderbot] aerie changelog missing lists them; aerie changelog add \"...\" --cat Fixed "
+        msg = (f"{msg}\n{SAY} aerie changelog missing lists them; aerie changelog add \"...\" --cat Fixed "
                "--bug N gives one its line, aerie changelog skip N \"why\" says it needs none")
     print(msg, file=sys.stderr)
     raise SystemExit(1)
@@ -216,15 +217,15 @@ if argv and argv[0] == "release":
     r = bbapi.call("/api/version", {"action": "release", "project": proj, "component": comp, "why": why, "dev": dev,
                                     "pre": pre, "stable": stable, "unsigned": unsigned}, timeout=240)
     if r.get("error"):
-        fail(f"[builderbot] ERROR: {r['error']}")
+        fail(f"{SAY} ERROR: {r['error']}")
     if r.get("channel"):
-        print(f"[builderbot] {r['channel']}", file=sys.stderr)
+        print(f"{SAY} {r['channel']}", file=sys.stderr)
     if r.get("id") and not r.get("released"):
-        print(f"[builderbot] asked {r.get('to') or 'the space owner'} (#{r['id']}) to release, waiting up "
+        print(f"{SAY} asked {r.get('to') or 'the space owner'} (#{r['id']}) to release, waiting up "
               "to 15 minutes for Approve in their bell", file=sys.stderr)
         o = waits.outcome("", r["id"], "the release was not allowed")
         if o.get("code"):
-            fail(f"[builderbot] ERROR: {o.get('out') or 'it was not released'}")
+            fail(f"{SAY} ERROR: {o.get('out') or 'it was not released'}")
         print(o.get("out") or "released")
         raise SystemExit(0)
     rel = r.get("released") or {}
@@ -262,9 +263,9 @@ if argv and argv[0] == "rehearse-check":
     r = bbapi.call("/api/version", {"project": proj, "action": "release", "dev": True, "dry": True}, timeout=120)
     if not isinstance(r, dict) or r.get("error"):
         why = r.get("error") if isinstance(r, dict) else "the controller did not answer"
-        fail(f"[builderbot] ERROR: nothing is rehearsed, since the release would be refused: {why}")
+        fail(f"{SAY} ERROR: nothing is rehearsed, since the release would be refused: {why}")
     if r.get("unsigned"):
-        print(f"[builderbot] WARN: {r.get('tag') or 'the release'}'s Android APK could not be signed now ({r['unsigned']}): "
+        print(f"{SAY} WARN: {r.get('tag') or 'the release'}'s Android APK could not be signed now ({r['unsigned']}): "
               "put that right before the release, or release with --without-apk and sign it after", file=sys.stderr)
     raise SystemExit(0)
 
@@ -274,7 +275,7 @@ if argv and argv[0] == "rehearse-roll":
     # version rolled and its commit, or nothing where nothing was rolled.
     r = version.rehearsal_section(proj, comp)
     if r.get("error"):
-        fail(f"[builderbot] ERROR: no rehearsal: {r['error']}")
+        fail(f"{SAY} ERROR: no rehearsal: {r['error']}")
     if r.get("rolled"):
         print(f"the changelog's section for {r['rolled']} is committed ({r['commit']})"
               + (f", {r['folded']}'s, which no tag carries, folded into it" if r.get("folded") else "")
@@ -317,11 +318,11 @@ if argv and argv[0] == "rehearse":
         # GitHub starts a dispatch only for a workflow its default branch
         # also carries: until the rehearsal is merged there, it is said so.
         if "404" in r["error"] or "not found" in r["error"].lower() or "workflow_dispatch" in r["error"]:
-            fail(f"[builderbot] ERROR: GitHub would not start {wf} on {branch} ({r['error']}): it starts a "
+            fail(f"{SAY} ERROR: GitHub would not start {wf} on {branch} ({r['error']}): it starts a "
                  "workflow by hand only once the repository's default branch carries that file too, so the "
                  "rehearsal works from the first merge that brings it there. Meanwhile a branch push runs "
                  "the OS image's build and boot (os-image.yml)")
-        fail(f"[builderbot] ERROR: {r['error']}")
+        fail(f"{SAY} ERROR: {r['error']}")
     print(f"the release rehearsal is started on {branch} at {here.strip()[:7]}: aerie forge run list shows it, "
           "aerie ci-log reads it, and its summary lists what a release from here would carry")
     raise SystemExit(0)

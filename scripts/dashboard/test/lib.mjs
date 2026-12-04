@@ -1153,6 +1153,10 @@ export async function pageCall(page, path, body){
 // REPO: the checkout the suite runs from, with no trailing slash, for a
 // suite that reads a file of the tree or runs one of its scripts.
 export const REPO = fileURLToPath(new globalThis.URL('../../..', import.meta.url)).replace(/\/$/, '');
+// The word in brackets the command's own lines start with, from the one table
+// of the product's names (scripts/lib/names): a suite that writes or reads such
+// a line says SAY, never the word.
+export const SAY = '[' + /^PRODUCT_SAY="([^"]*)"/m.exec(readFileSync(new globalThis.URL('../../lib/names', import.meta.url), 'utf8'))[1] + ']';
 // aerie(args, { env, cwd, input, timeout }): the checkout's own aerie run with
 // those arguments, and what it printed. `env` is laid over this process's,
 // `input` is what it reads, and a run that fails throws as execFileSync does,

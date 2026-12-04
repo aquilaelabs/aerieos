@@ -8,12 +8,13 @@ BB_VERDICT_LOG is the run log's path.
 import os
 import re
 import sys
+from say import SAY
 
 try:
     with open(os.environ["BB_VERDICT_LOG"], errors="replace") as f:
         lines = f.read().splitlines()
 except OSError as e:
-    sys.exit(f"[builderbot] ERROR: no run log to read: {e}")
+    sys.exit(f"{SAY} ERROR: no run log to read: {e}")
 
 BANNER = re.compile(r"^\[(?:dashboard-test|builderbot)\] == (\S+) ==")
 # The same file run again, alone, after it failed in the whole run (run.sh):
@@ -77,7 +78,7 @@ for f in files:
         bad.append(f)
 
 if not files:
-    sys.exit("[builderbot] ERROR: that log has no test output in it")
+    sys.exit(f"{SAY} ERROR: that log has no test output in it")
 # A file that failed in the run and passed alone, in a world of its own, is
 # flaky: named, and not a failure. One that failed alone as well is.
 passed_alone = lambda f: (again.get(f["name"]) or {}).get("totals") and not again[f["name"]]["totals"][1]

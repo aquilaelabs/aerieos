@@ -26,6 +26,7 @@ import sys
 import agentids
 import bbapi
 import dash
+from say import SAY
 
 
 loud = len(sys.argv) > 1 and sys.argv[1] == "--loud"
@@ -40,11 +41,11 @@ NODE_ID = os.environ.get("BB_NODE_ID", "")
 
 
 def say(msg):
-    print(f"[builderbot] {msg}")
+    print(f"{SAY} {msg}")
 
 
 def warn(msg):
-    print(f"[builderbot] WARN: {msg}", file=sys.stderr)
+    print(f"{SAY} WARN: {msg}", file=sys.stderr)
 
 
 def readers():

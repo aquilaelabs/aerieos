@@ -4664,6 +4664,7 @@ import tunnel                                                    # noqa: E402
 import storage                                                   # noqa: E402
 import db                                                        # noqa: E402
 import nodes                                                     # noqa: E402
+import product                                                   # noqa: E402  (nodes put the library on the path)
 import history                                                   # noqa: E402
 import extmounts                                                 # noqa: E402
 import storebackups                                              # noqa: E402
@@ -8428,7 +8429,7 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         held["text"] = _ci_log_text(cilogs.log(name, int(run)))
                     except cilogs.Refused as e:
-                        held["text"] = f"[builderbot] {e}\n"
+                        held["text"] = f"{product.said} {e}\n"
                 return held["text"], "the run's log as GitHub keeps it"
             return read, None
         if kind == "dm":

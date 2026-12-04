@@ -14,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the names table's reader, in the library)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -62,7 +64,7 @@ class Record(unittest.TestCase):
         with open(p, "w") as f:
             f.write("[dashboard-test] == usb.mjs [chromium] ==\nPASS  Give to a VM queues it\n"
                     "[dashboard-test] == usb.mjs [firefox] ==\nFAIL  [firefox] Give to a VM queues it (undefined)\n"
-                    "[builderbot] == usb.mjs [webkit] again ==\nFAIL  a rerun's own\n")
+                    f"{product.said} == usb.mjs [webkit] again ==\nFAIL  a rerun's own\n")
         self.assertEqual(flakes.first_fails([p]), {"usb": "[firefox] Give to a VM queues it (undefined)"})
 
     def test_a_flake_is_a_line_with_the_first_check_that_failed_in_the_run(self):

@@ -271,7 +271,7 @@ cmd_tests_preflight() {
     local before_log=()
     if [ -n "$patch_line" ]; then
         printf '== patch: what a patch release may not change\n'
-        bash "$0" rules check --patch "${files[@]}" || { rc=1; before_log+=("[builderbot] == patch-rules ==" "FAIL  a rule a patch release keeps" "0 passed, 1 failed"); }
+        bash "$0" rules check --patch "${files[@]}" || { rc=1; before_log+=("[$PRODUCT_SAY] == patch-rules ==" "FAIL  a rule a patch release keeps" "0 passed, 1 failed"); }
     fi
     # The unit tier first: seconds, and a failure there is a failure of the
     # rule itself, so it is said before any browser suite starts. A red unit
@@ -287,13 +287,13 @@ cmd_tests_preflight() {
         if python3 "$BB_LIB/unitpar.py" "$unit" "${BB_REPO:-$PWD}/.bb-map/unit-times.tsv" \
                 "${BB_TEST_WORKERS:-$(nproc 2>/dev/null || echo 1)}" 2>&1 | tee "$unit_out"; then
             printf '  PASS  unit (exit 0)\n'
-            before_log+=("[builderbot] == unit ==" "1 passed, 0 failed")
+            before_log+=("[$PRODUCT_SAY] == unit ==" "1 passed, 0 failed")
         else
             printf '  FAIL  unit\n'; rc=1
             local named
             mapfile -t named < <(sed -n 's/^\(FAIL\|ERROR\): \([^ ]*\) (\(.*\))$/FAIL  \3/p' "$unit_out" | sort -u | head -40)
             [ "${#named[@]}" -gt 0 ] || named=("FAIL  the unit tier (its output above names what)")
-            before_log+=("[builderbot] == unit ==" "${named[@]}" "0 passed, ${#named[@]} failed")
+            before_log+=("[$PRODUCT_SAY] == unit ==" "${named[@]}" "0 passed, ${#named[@]} failed")
         fi
         rm -f "$unit_out"
     fi
@@ -305,7 +305,7 @@ cmd_tests_preflight() {
     # this run when it was the last: a flake named only in the terminal's
     # scroll was gone with the scroll.
     local rl="${BB_REPO:-$PWD}/.bb-test-run.log"
-    printf '[builderbot] preflight over %s, %s: %s\n' "$base" "$(date '+%d %b %H:%M')" "${suites[*]:-nothing}" > "$rl" 2>/dev/null || rl=/dev/null
+    printf '[%s] preflight over %s, %s: %s\n' "$PRODUCT_SAY" "$base" "$(date '+%d %b %H:%M')" "${suites[*]:-nothing}" > "$rl" 2>/dev/null || rl=/dev/null
     [ "${#before_log[@]}" -eq 0 ] || printf '%s\n' "${before_log[@]}" >> "$rl" 2>/dev/null || true
     # As conditions, so set -e and pipefail read a failed suite as rc=1
     # rather than ending this verb before its checks.

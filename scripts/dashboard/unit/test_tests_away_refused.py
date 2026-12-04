@@ -12,6 +12,9 @@ import subprocess
 import tempfile
 import textwrap
 import unittest
+import sys
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the names table's reader, in the library)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AERIE = open(os.path.join(HERE, "..", "..", "aerie"), encoding="utf-8").read()
@@ -44,7 +47,7 @@ class Refused(unittest.TestCase):
             return subprocess.run(["bash", "-c", script, stub], capture_output=True, text=True, timeout=60, check=False)
 
     def test_a_test_node_that_cannot_be_used_ends_the_run_with_why(self):
-        p = self.run_it(1, away_err="[builderbot] ERROR: the test node box is offline: the suites would wait on it\n")
+        p = self.run_it(1, away_err=f"{product.said} ERROR: the test node box is offline: the suites would wait on it\n")
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
         self.assertIn("the test node box is offline", p.stderr)
         self.assertNotIn("here", p.stdout, "never run here in its place")

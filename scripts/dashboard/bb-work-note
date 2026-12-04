@@ -164,7 +164,9 @@ def main():
     # transcript and the note is still on disk.
     json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                       "additionalContext": say}}, sys.stdout)
-    print(f"\n[builderbot] {say}", file=sys.stderr)
+    hooklib()                # the lib folder, where the product's names are read
+    import product
+    print(f"\n{product.said} {say}", file=sys.stderr)
 
 
 if __name__ == "__main__":

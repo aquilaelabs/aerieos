@@ -98,9 +98,19 @@ bb_keep_file() {
     _bb_keep="$d/keep"
 }
 
-log()  { printf '[builderbot] %s\n'      "$*"; }
-warn() { printf '[builderbot] WARN: %s\n' "$*" >&2; }
-die()  { printf '[builderbot] ERROR: %s\n' "$*" >&2; exit 1; }
+# The product's names, from the one table beside this file (lib/names):
+# PRODUCT_NAME, PRODUCT_COMMAND, PRODUCT_SAY and the rest. Nothing here or
+# in what sources this spells one.
+# A copy of this file with no table beside it (a script carried off alone)
+# says its lines under its own name.
+# shellcheck source=lib/names
+[ -r "${BASH_SOURCE[0]%/*}/names" ] && . "${BASH_SOURCE[0]%/*}/names"
+PRODUCT_SAY="${PRODUCT_SAY:-${0##*/}}"
+
+# What the command says of its own starts with the table's word in brackets.
+log()  { printf '[%s] %s\n'        "$PRODUCT_SAY" "$*"; }
+warn() { printf '[%s] WARN: %s\n'  "$PRODUCT_SAY" "$*" >&2; }
+die()  { printf '[%s] ERROR: %s\n' "$PRODUCT_SAY" "$*" >&2; exit 1; }
 
 # heavy_first: this process, and all it starts from here on, the kernel's
 # to take before the session that ran it when the machine's memory runs out
@@ -749,7 +759,7 @@ claude_projects_link() {
             # Nothing is printed: user_home's callers capture its output as
             # the home path (the server's home_for reads stdout and stderr
             # together), and a line here became part of the path: the login
-            # could not be found in "…/home\n[builderbot] claude: …". The
+            # could not be found in "…/home\n[word] claude: …". The
             # renamed original beside the link is the record, and the docs
             # say what it is.
         else

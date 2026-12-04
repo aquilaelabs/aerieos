@@ -16,6 +16,7 @@ own header (BB_AUTH_HEADER, from api_py in aerie).
 """
 import os
 import sys
+from say import SAY
 
 import bbapi
 import waits
@@ -90,17 +91,17 @@ else:
 if attach:
     import syncwait  # noqa: E402
     if not syncwait.up(proj, "the controller attaches the files from its copy"):
-        fail("[builderbot] ERROR: not asked: the files here have not reached the controller yet; try again in a moment")
+        fail(f"{SAY} ERROR: not asked: the files here have not reached the controller yet; try again in a moment")
 r = bbapi.call("/api/version", body, timeout=600)
 if r.get("error"):
-    fail(f"[builderbot] ERROR: {r['error']}")
+    fail(f"{SAY} ERROR: {r['error']}")
 what = f"withdraw {withdraw} and its tag" if withdraw else "take files off the release" if remove else "edit the release"
 if r.get("id") and not (r.get("edited") or r.get("removed") or r.get("withdrawn")):
-    print(f"[builderbot] asked {r.get('to') or 'the space owner'} (#{r['id']}) to {what}, "
+    print(f"{SAY} asked {r.get('to') or 'the space owner'} (#{r['id']}) to {what}, "
           "waiting up to 15 minutes for Approve in their bell", file=sys.stderr)
     o = waits.outcome("", r["id"], f"it was not allowed to {what}")
     if o.get("code"):
-        fail(f"[builderbot] ERROR: {o.get('out') or 'nothing changed'}")
+        fail(f"{SAY} ERROR: {o.get('out') or 'nothing changed'}")
     print(o.get("out") or "done")
     raise SystemExit(0)
 print(r.get("said") or "done")

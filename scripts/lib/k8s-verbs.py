@@ -21,7 +21,7 @@ import sys
 
 import bbapi
 import waits
-from say import die
+from say import SAY, die
 
 PROJECT = os.environ.get("BB_PROJECT", "")
 USAGE = """usage: aerie k8s [status] [ENV]
@@ -99,7 +99,7 @@ def cmd_change(verb, args):
     jid = r.get("job")
     if r.get("id") and not jid:
         to = r.get("to") or "the space's owner"
-        print(f"[builderbot] asked {to} (#{r['id']}): the {verb} of {words[0]} is on their bell, "
+        print(f"{SAY} asked {to} (#{r['id']}): the {verb} of {words[0]} is on their bell, "
               "waiting up to 15 minutes for Allow", file=sys.stderr)
         o = waits.outcome("", r["id"], f"denied on the dashboard; nothing was {'deployed' if verb == 'deploy' else 'rolled back'}")
         if o.get("code"):
@@ -107,7 +107,7 @@ def cmd_change(verb, args):
         jid = o.get("out")
     if not jid:
         die("the controller started nothing")
-    print(f"[builderbot] {verb} of {words[0]}: job {jid}" + (f", {r['tag']}" if r.get("tag") else ""), file=sys.stderr)
+    print(f"{SAY} {verb} of {words[0]}: job {jid}" + (f", {r['tag']}" if r.get("tag") else ""), file=sys.stderr)
     _, state = waits.follow("", jid)
     if state != "succeeded":
         die(f"the {verb} {state}: the job's log above says where")

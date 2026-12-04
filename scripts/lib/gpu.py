@@ -31,7 +31,7 @@ import subprocess
 import sys
 import time
 
-from say import die
+from say import SAY, die
 
 SYS_ROOT = os.environ.get("BB_SYS_ROOT", "/sys")
 # The lease: a lock every session on the node can reach. /run/lock is the
@@ -228,7 +228,7 @@ def run(argv):
             if time.time() > until:
                 die(f"the card's turn did not come free in {wait} s: held by {holder() or 'another session'}")
             if not said:
-                sys.stderr.write(f"[builderbot] waiting for the card's turn: held by {holder() or 'another session'}\n")
+                sys.stderr.write(f"{SAY} waiting for the card's turn: held by {holder() or 'another session'}\n")
                 said = True
             time.sleep(1)
     try:
@@ -237,7 +237,7 @@ def run(argv):
             if time.time() > until:
                 die(f"{mem} MB of the card's memory did not come free in {wait} s ({state()['free']} MB free)")
             if not said:
-                sys.stderr.write(f"[builderbot] waiting for {mem} MB of the card's memory ({state()['free']} MB free now)\n")
+                sys.stderr.write(f"{SAY} waiting for {mem} MB of the card's memory ({state()['free']} MB free now)\n")
                 said = True
             time.sleep(5)
         try:

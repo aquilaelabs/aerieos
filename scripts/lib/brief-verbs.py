@@ -14,7 +14,7 @@ import time
 import urllib.parse
 
 import bbapi
-from say import need
+from say import SAY, need
 
 verb = sys.argv[1] if len(sys.argv) > 1 else "show"
 proj = os.environ["BB_PROJECT"]
@@ -28,7 +28,7 @@ if verb == "take":
 
 d = bbapi.call("/api/brief?project=" + urllib.parse.quote(proj))
 if not isinstance(d, dict):
-    sys.exit("[builderbot] ERROR: the controller answered something that is not a brief")
+    sys.exit(f"{SAY} ERROR: the controller answered something that is not a brief")
 need(d)
 if d.get("pending"):
     print(f"{proj}'s brief, waiting for its first Claude session:\n")

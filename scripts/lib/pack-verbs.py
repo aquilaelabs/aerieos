@@ -19,7 +19,7 @@ import os
 import sys
 
 import bbapi
-from say import die, need
+from say import SAY, die, need
 
 USAGE = """usage: aerie tool search [WORDS...]
        aerie tool install NAME --why "what it is for\""""
@@ -30,9 +30,9 @@ def said(d):
     the controller's sentence, the job where there is one and how to read
     it."""
     job = d.get("job") or ""
-    print(f"[builderbot] {d.get('said') or d.get('out') or 'done'}" + (f": job {job}" if job and d.get("said") else ""))
+    print(f"{SAY} {d.get('said') or d.get('out') or 'done'}" + (f": job {job}" if job and d.get("said") else ""))
     if job:
-        print(f"[builderbot] aerie jobs {job} shows its log; a session started after it lands has the tool on its PATH")
+        print(f"{SAY} aerie jobs {job} shows its log; a session started after it lands has the tool on its PATH")
 
 
 def main(argv):
@@ -42,7 +42,7 @@ def main(argv):
         import urllib.parse
         d = bbapi.call("/api/catalog/search?q=" + urllib.parse.quote(" ".join(argv[1:])))
         if d.get("error") and not d.get("packs"):
-            sys.exit(f"[builderbot] ERROR: {d['error']}")
+            sys.exit(f"{SAY} ERROR: {d['error']}")
         rows = d.get("packs") or []
         if not rows:
             print("nothing in the vetted catalog matches" + (f" {' '.join(argv[1:])}" if argv[1:] else ""))
@@ -69,11 +69,11 @@ def main(argv):
     name = d.get("name") or rest[0]
     if d.get("note"):
         # Installed there already: nobody was asked.
-        print(f"[builderbot] {d['note']}")
+        print(f"{SAY} {d['note']}")
     elif d.get("id") and not d.get("job"):
         import waits
         where = d.get("node") or "this session's node"
-        print(f"[builderbot] asked {d.get('to') or 'the administrators'} (#{d['id']}): install {name} on {where} is on "
+        print(f"{SAY} asked {d.get('to') or 'the administrators'} (#{d['id']}): install {name} on {where} is on "
               "their bell, waiting up to 15 minutes for their answer (Install a tool pack is ask)", file=sys.stderr)
         o = waits.outcome("", d["id"], "denied on the bell: nothing was installed",
                           "nothing was installed; ask again when a person is there to answer")

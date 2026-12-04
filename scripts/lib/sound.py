@@ -40,6 +40,7 @@ import struct
 import subprocess
 import sys
 import wave
+from say import SAY
 
 RATE = 44100
 PRESETS = {
@@ -55,7 +56,7 @@ PRESETS = {
 
 
 def fail(msg):
-    sys.exit(f"[builderbot] ERROR: {msg}")
+    sys.exit(f"{SAY} ERROR: {msg}")
 
 
 class Params:

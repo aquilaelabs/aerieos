@@ -8,6 +8,7 @@ is bbapi's own (BB_AUTH_HEADER, from api_py in aerie) and BB_DIAG_JSON is
 import json
 import os
 import sys
+from say import SAY
 
 import bbapi
 
@@ -20,7 +21,7 @@ for key, env in (("lines", "BB_DIAG_LINES"), ("grep", "BB_DIAG_GREP"), ("stream"
         body[key] = os.environ[env]
 d = bbapi.call("/api/diag", body, timeout=60)
 if d.get("error") and len(d) == 1:
-    sys.exit(f"[builderbot] ERROR: {d['error']}")
+    sys.exit(f"{SAY} ERROR: {d['error']}")
 if os.environ["BB_DIAG_JSON"] == "1":
     # A document with its format number, as --json is on every verb.
     print(json.dumps({"format": 1, "kind": "diag", **d}, indent=2))

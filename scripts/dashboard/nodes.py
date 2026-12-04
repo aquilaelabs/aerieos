@@ -45,6 +45,8 @@ import db   # noqa: E402
 import turns   # noqa: E402
 import timing   # noqa: E402
 import enrollscript   # noqa: E402
+import libpath   # noqa: E402, F401
+import product   # noqa: E402
 from db import _exec, _lock, _rows, audit, mint   # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -8172,7 +8174,7 @@ def _cap_job_log(job_id):
     _exec(f"DELETE FROM job_logs WHERE job_id = ? AND seq IN ({','.join('?' * len(drop))})", (job_id, *drop))
     _exec("INSERT INTO job_logs (job_id, seq, at, chunk) VALUES (?, ?, ?, ?)",
           (job_id, drop[0], int(time.time()),
-           f"\n[builderbot] {size} characters of this job's output left out here: a job keeps "
+           f"\n{product.said} {size} characters of this job's output left out here: a job keeps "
            f"its first and its newest {JOB_LOG_MAX_CHUNKS * 32 // 1024} MB at most\n"))
 
 

@@ -23,7 +23,7 @@ import urllib.parse
 import bbapi
 import syncwait
 import waits
-from say import need
+from say import SAY, need
 
 
 def _auth():
@@ -171,7 +171,7 @@ def _client(instance=None):
         if d.get("error"):
             if patient and "timed out" in str(d["error"]).lower():
                 return None
-            sys.exit(f"[builderbot] ERROR: {d['error']}")
+            sys.exit(f"{SAY} ERROR: {d['error']}")
         return d.get("state") if isinstance(d.get("state"), dict) else d
 
     return post, look
@@ -197,7 +197,7 @@ def rebuild():
         # Not a refusal: the request reached the controller, which may have
         # started the build before this stopped waiting for its answer. The
         # poll below reports the build, or says that none appeared.
-        print("[builderbot] the controller has not answered the rebuild in three minutes; "
+        print(f"{SAY} the controller has not answered the rebuild in three minutes; "
               "it may have started it, so this watches for the build", file=sys.stderr)
         r = {}
     if r.get("hung_up"):
@@ -209,12 +209,12 @@ def rebuild():
         # reason in front of them, and the wait is theirs. Allowing starts the
         # build, and from there this is the same poll as any other rebuild.
         rid = r["id"]
-        print(f"[builderbot] asked {r.get('to') or 'the administrators'} (#{rid}), waiting up "
+        print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{rid}), waiting up "
               "to 15 minutes for Approve on the dashboard's Containers page or bell", file=sys.stderr)
         o = waits.outcome(auth, rid, "the rebuild was not allowed",
                           "the ask stays on the bell, and Approve there still builds it")
         if o.get("code"):
-            sys.exit(f"[builderbot] ERROR: {o.get('out') or 'the rebuild would not start'}")
+            sys.exit(f"{SAY} ERROR: {o.get('out') or 'the rebuild would not start'}")
         r = {"job": o.get("out")}
     _watch(look, was, auth, r.get("job") or "")
 
@@ -225,14 +225,14 @@ def _after_hang_up(look, post, was):
     the build or not. A look for ten seconds tells which; a build that
     started is watched, and one that did not is asked for once more, which
     cannot build twice since nothing is building."""
-    print("[builderbot] the controller hung up on the rebuild before answering; "
+    print(f"{SAY} the controller hung up on the rebuild before answering; "
           "looking whether it started", file=sys.stderr)
     for _ in range(4):
         time.sleep(2.5)
         st = look(patient=True)
         if st and ((st.get("job") or {}).get("running") or (st.get("built_rev") or "") != was):
             return {}
-    print("[builderbot] no build started: asking again", file=sys.stderr)
+    print(f"{SAY} no build started: asking again", file=sys.stderr)
     return post({"action": "rebuild", "why": os.environ.get("BB_DEV_WHY", "")}, timeout=180)
 
 
@@ -245,7 +245,7 @@ def _watch(look, was, auth, job_id=""):
     between two looks, since it saw neither a running job nor a new
     revision, and said no build appeared over one that had."""
     what = "rebuild" if was else "build"
-    print(f"[builderbot] {what}ing; it runs on the node's daemon and takes minutes",
+    print(f"{SAY} {what}ing; it runs on the node's daemon and takes minutes",
           file=sys.stderr)
     # Polled rather than streamed: the job's log belongs to the row, and what a
     # session needs is the step while it waits and the verdict at the end. A
@@ -257,7 +257,7 @@ def _watch(look, was, auth, job_id=""):
         if job_id:
             j = bbapi.call(f"/api/v1/jobs?id={job_id}", auth=auth)
             if j.get("error") and "state" not in j:
-                sys.exit(f"[builderbot] ERROR: {j['error']}")
+                sys.exit(f"{SAY} ERROR: {j['error']}")
             step = str(j.get("step") or "")
             if step and step != last:
                 print(f"  {step}", file=sys.stderr)
@@ -268,7 +268,7 @@ def _watch(look, was, auth, job_id=""):
                 tail = str(j.get("log") or "")[-1200:]
                 if tail:
                     print(tail)
-                sys.exit(f"[builderbot] ERROR: the {what} {j['state']}: {str(j.get('error') or '')[:200]}")
+                sys.exit(f"{SAY} ERROR: the {what} {j['state']}: {str(j.get('error') or '')[:200]}")
             seen, job_id = True, ""
         st = look(patient=True)
         if st is None:
@@ -285,7 +285,7 @@ def _watch(look, was, auth, job_id=""):
             tail = str(job.get("log") or "")[-1200:]
             if tail:
                 print(tail)
-            sys.exit(f"[builderbot] ERROR: the {what} failed: {str(job['error'])[:200]}")
+            sys.exit(f"{SAY} ERROR: the {what} failed: {str(job['error'])[:200]}")
         if seen or (st.get("built_rev") or "") != was:
             # Running is looked at again a few seconds on before it is said:
             # a container that exits as it starts (a dashboard refusing its
@@ -299,24 +299,24 @@ def _watch(look, was, auth, job_id=""):
                     if again is not None and not again.get("running"):
                         st, stopped = again, True
                         break
-            print(f"[builderbot] {'rebuilt' if was else 'built'} from {built_from(st)}; "
+            print(f"{SAY} {'rebuilt' if was else 'built'} from {built_from(st)}; "
                   f"{st.get('name') or 'the instance'} is "
                   + ("up" if st.get("running")
                      else "not running: it started and stopped within seconds" if stopped
                      else "built and not running" if st.get("await_env")
                      else "not running"))
             if stopped:
-                sys.exit("[builderbot] ERROR: its container stopped right after it started; "
+                sys.exit(f"{SAY} ERROR: its container stopped right after it started; "
                          "aerie devapp log says why")
             if st.get("await_env"):
-                print("[builderbot] its env is not filled in: aerie devapp env set FILE writes it where "
+                print(f"{SAY} its env is not filled in: aerie devapp env set FILE writes it where "
                       "the space's settings allow, else the operator's Env on the Containers page",
                       file=sys.stderr)
             raise SystemExit(0)
         if waited >= 21:
-            sys.exit("[builderbot] ERROR: no build appeared within twenty seconds; "
+            sys.exit(f"{SAY} ERROR: no build appeared within twenty seconds; "
                      "this space's row on the Containers page has what happened")
-    sys.exit(f"[builderbot] ERROR: the {what} is still going after an hour; its row on the Containers page has it")
+    sys.exit(f"{SAY} ERROR: the {what} is still going after an hour; its row on the Containers page has it")
 
 
 def new():
@@ -349,15 +349,15 @@ def new():
     inst = r.get("instance") or ""
     name = r.get("name") or inst
     if r.get("id"):
-        print(f"[builderbot] asked {r.get('to') or 'the administrators'} (#{r['id']}) to send it to "
+        print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{r['id']}) to send it to "
               f"Docker as {name}, waiting up to 15 minutes for Approve on the dashboard's Containers page "
               "or bell", file=sys.stderr)
         o = waits.outcome(auth, r["id"], "it was not allowed")
         if o.get("code"):
-            sys.exit(f"[builderbot] ERROR: {o.get('out') or 'it would not start'}")
+            sys.exit(f"{SAY} ERROR: {o.get('out') or 'it would not start'}")
         _watch(_client(inst)[1], "", auth, str(o.get("out") or ""))
         return
-    print(f"[builderbot] created {name}", file=sys.stderr)
+    print(f"{SAY} created {name}", file=sys.stderr)
     # The rebuild verb as it is, aimed at the container just made: the same
     # request, the same patience with a slow controller and the same watch.
     os.environ["BB_DEV_INSTANCE"], os.environ["BB_DEV_CONTAINER"] = inst, ""
@@ -381,12 +381,12 @@ def test():
     if r.get("error"):
         # The one refusal that does not mean nothing happened.
         if "timed out" in str(r["error"]).lower():
-            sys.exit(f"[builderbot] ERROR: the controller did not answer within {START_WAIT}s. The run MAY "
+            sys.exit(f"{SAY} ERROR: the controller did not answer within {START_WAIT}s. The run MAY "
                      "HAVE STARTED anyway: `aerie jobs` lists a `test` job on this space if it did, "
                      "`aerie jobs ID` is its log, and starting another run on top of it breaks both")
-        sys.exit(f"[builderbot] ERROR: {r['error']}")
+        sys.exit(f"{SAY} ERROR: {r['error']}")
     jid = r.get("job") or ""
-    print(f"[builderbot] testing {proj} inside its dev instance ({jid})", file=sys.stderr)
+    print(f"{SAY} testing {proj} inside its dev instance ({jid})", file=sys.stderr)
     shown = 0
     for _ in range(3600):
         time.sleep(1)
@@ -394,7 +394,7 @@ def test():
         # A row has an `error` of its own (the sentence the tab shows for how it
         # ended); only an answer with no job in it is the API refusing.
         if j.get("error") and "state" not in j:
-            sys.exit(f"[builderbot] ERROR: {j['error']}")
+            sys.exit(f"{SAY} ERROR: {j['error']}")
         log = j.get("log") or ""
         if len(log) > shown:
             sys.stdout.write(log[shown:]); sys.stdout.flush(); shown = len(log)
@@ -402,9 +402,9 @@ def test():
             code = j.get("exit_code")
             if j["state"] == "succeeded":
                 sys.exit(0)
-            print(f"[builderbot] {j.get('error') or 'the tests failed'} (exit {code})", file=sys.stderr)
+            print(f"{SAY} {j.get('error') or 'the tests failed'} (exit {code})", file=sys.stderr)
             sys.exit(code if isinstance(code, int) and code else 1)
-    sys.exit("[builderbot] ERROR: the tests are still going after an hour; the job is on the Jobs page")
+    sys.exit(f"{SAY} ERROR: the tests are still going after an hour; the job is on the Jobs page")
 
 
 
@@ -418,17 +418,17 @@ def follow_remove(jid, forgot=False, allowed=False):
     for _ in range(300 if jid else 0):
         j = bbapi.call(f"/api/v1/jobs?id={jid}", auth=auth)
         if j.get("error") and "state" not in j:
-            sys.exit(f"[builderbot] ERROR: {j['error']}")
+            sys.exit(f"{SAY} ERROR: {j['error']}")
         if j.get("state") in ("failed", "canceled"):
-            sys.exit(f"[builderbot] ERROR: not removed, and it is still in the manager: "
+            sys.exit(f"{SAY} ERROR: not removed, and it is still in the manager: "
                      f"{j.get('error') or j['state']} (aerie jobs {jid} is its log)")
         if j.get("state") == "succeeded":
             break
         time.sleep(1)
     else:
         if jid:
-            sys.exit(f"[builderbot] ERROR: the remove is still going after five minutes ({jid} on the Jobs page)")
-    print(("[builderbot] allowed, and removed" if allowed else "[builderbot] removed")
+            sys.exit(f"{SAY} ERROR: the remove is still going after five minutes ({jid} on the Jobs page)")
+    print((f"{SAY} allowed, and removed" if allowed else f"{SAY} removed")
           + (": its daemon did not answer, so the row is gone and whatever ran there still runs" if forgot
              else "; its env and data stay for a remake"))
 
@@ -448,7 +448,7 @@ def _warn_of_routes(proj, auth):
         routes = (i.get("route") or {}).get("routes") or []
         if routes:
             on = f" on {i['node_name']}" if i.get("node_name") else ""
-            print(f"[builderbot] warning: nginx{on} routes {', '.join(r.get('where', '') for r in routes)} to this "
+            print(f"{SAY} warning: nginx{on} routes {', '.join(r.get('where', '') for r in routes)} to this "
                   "container. Removing it leaves those routes in place, and they fail until something publishes "
                   "the port again or they are taken off that node's nginx page", file=sys.stderr)
 
@@ -468,7 +468,7 @@ def edit():
         text = d.get("text") or ""
         sys.stdout.write(text if not text or text.endswith("\n") else text + "\n")
         if d.get("seeded"):
-            print("[builderbot] nothing is stored yet: that is the space's .env.example",
+            print(f"{SAY} nothing is stored yet: that is the space's .env.example",
                   file=sys.stderr)
         raise SystemExit(0)
     if verb == "remove":
@@ -481,23 +481,23 @@ def edit():
     if r.get("id"):
         # On ask: Allow removes it, or writes the env and builds nothing,
         # since the card said env set and the rebuild is the next ask.
-        print(f"[builderbot] asked {r.get('to') or 'the administrators'} (#{r['id']}), waiting up "
+        print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{r['id']}), waiting up "
               "to 15 minutes for Approve on the dashboard's Containers page or bell", file=sys.stderr)
         o = waits.outcome(auth, r["id"], "it was not allowed")
         if o.get("code"):
-            sys.exit(f"[builderbot] ERROR: {o.get('out') or 'it would not start'}")
+            sys.exit(f"{SAY} ERROR: {o.get('out') or 'it would not start'}")
         if verb == "remove":
             # Allow queued the down as a job, whose id is the outcome's
             # words: followed like the direct remove's (report #111).
             out = str(o.get("out") or "")
             follow_remove(out if out.startswith("j_") else "", allowed=True)
         else:
-            print("[builderbot] allowed, and its env is saved; aerie devapp rebuild applies it")
+            print(f"{SAY} allowed, and its env is saved; aerie devapp rebuild applies it")
         raise SystemExit(0)
     if verb == "remove":
         follow_remove(r.get("job") or "", forgot=bool(r.get("forgot")))
     else:
-        print("[builderbot] its env is saved; aerie devapp rebuild applies it")
+        print(f"{SAY} its env is saved; aerie devapp rebuild applies it")
 
 
 def ls():
@@ -510,10 +510,10 @@ def ls():
                    timeout=180)
     if d.get("error") and not (d.get("instances") or d.get("containers")):
         if "timed out" in str(d["error"]).lower():
-            sys.exit("[builderbot] ERROR: the node did not list its containers in three minutes; "
+            sys.exit(f"{SAY} ERROR: the node did not list its containers in three minutes; "
                      "a build just started there is the usual reason, and aerie jobs says whether one "
                      "is running. Try again when it is done")
-        sys.exit(f"[builderbot] ERROR: {d['error']}")
+        sys.exit(f"{SAY} ERROR: {d['error']}")
     blind = bool(d.get("blind"))
     rows = []
     for i in d.get("instances") or []:
@@ -553,8 +553,8 @@ def ls():
         on = f"{node:<{wn}}  " if wn else ""
         print(f"  {name:<{w}}  {on}{kind:<14} {state:<8} {ports}".rstrip())
     if blind:
-        print("[builderbot] the daemon did not answer, so what is running is not known", file=sys.stderr)
-    print("[builderbot] aerie devapp log NAME reads one; aerie devapp start|stop|restart NAME, and "
+        print(f"{SAY} the daemon did not answer, so what is running is not known", file=sys.stderr)
+    print(f"{SAY} aerie devapp log NAME reads one; aerie devapp start|stop|restart NAME, and "
           "--container NAME on the other verbs, act on one where the space's settings allow",
           file=sys.stderr)
 
@@ -569,14 +569,14 @@ def ctl():
         sys.stdout.write(r.get("text") or "")
         raise SystemExit(0)
     if r.get("id"):
-        print(f"[builderbot] asked {r.get('to') or 'the administrators'} (#{r['id']}), waiting up "
+        print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{r['id']}), waiting up "
               "to 15 minutes for Approve on the dashboard's Containers page or bell", file=sys.stderr)
         o = waits.outcome(auth, r["id"], "it was not allowed")
         if o.get("code"):
-            sys.exit(f"[builderbot] ERROR: {o.get('out') or 'it did not happen'}")
-        print(f"[builderbot] allowed: {o.get('out') or verb}")
+            sys.exit(f"{SAY} ERROR: {o.get('out') or 'it did not happen'}")
+        print(f"{SAY} allowed: {o.get('out') or verb}")
         raise SystemExit(0)
-    print(f"[builderbot] {r.get('out') or verb}")
+    print(f"{SAY} {r.get('out') or verb}")
 
 
 def probe():
@@ -591,7 +591,7 @@ def probe():
         elif a == "--path" and args:
             path = args.pop(0)
         else:
-            sys.exit(f"[builderbot] ERROR: aerie devapp probe takes --port N and --path /x, not {a}")
+            sys.exit(f"{SAY} ERROR: aerie devapp probe takes --port N and --path /x, not {a}")
     d = bbapi.call("/api/devapp", {"project": _project(),
                                    "instance": os.environ.get("BB_DEV_INSTANCE", ""),
                                    "container": os.environ.get("BB_DEV_CONTAINER", ""),
@@ -618,7 +618,7 @@ def override():
     syncwait.up(_project(), "the controller reads the compose files from its copy")
     r = post({"action": "override", "file": os.environ.get("BB_DEV_OVERRIDE", "")})
     need(r)
-    print(f"[builderbot] {'its override is ' + r['override'] if r.get('override') else 'no override'}; "
+    print(f"{SAY} {'its override is ' + r['override'] if r.get('override') else 'no override'}; "
           "aerie devapp rebuild applies it", file=sys.stderr)
 
 

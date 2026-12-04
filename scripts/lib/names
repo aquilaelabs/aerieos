@@ -1,0 +1,35 @@
+# The product's names, said once. Everything that shows a name, answers to
+# one or builds one into a path reads it from here: the command and its
+# library (lib/common.sh sources this file), the dashboard and the python
+# behind the verbs (lib/product.py), and through them the page, the
+# briefing and the help. A rename is an edit to this file: the new name on
+# its line, and the one it replaces added to the earlier names of the same
+# kind, which is what keeps an install, a script or a session that still
+# says the old one answered.
+#
+# KEY="value" lines, read by a shell and by product.py alike: nothing else,
+# no expansion, one a line.
+
+# The name people read.
+PRODUCT_NAME="AerieOS"
+# The command people and sessions type.
+PRODUCT_COMMAND="aerie"
+# The word in brackets at the head of every line the command says of its
+# own (as against what a program it ran printed).
+PRODUCT_SAY="builderbot"
+# The prefix of the variables people and a repository's scripts set.
+PRODUCT_PREFIX="AERIE"
+# The name in paths, packages, units and images.
+PRODUCT_SLUG="aerieos"
+# Where the project lives.
+PRODUCT_DOMAIN="aerieos.org"
+PRODUCT_MAKER="aquilaeLabs"
+PRODUCT_REPOSITORY="aquilaelabs/aerieos"
+PRODUCT_IMAGE="ghcr.io/aquilaelabs/aerieos"
+
+# The names before these, still answered to, the newest first, apart by
+# spaces: a variable is read under each earlier prefix, a file is found
+# under each earlier slug.
+PRODUCT_EARLIER_COMMANDS=""
+PRODUCT_EARLIER_PREFIXES="BB BUILDERBOT"
+PRODUCT_EARLIER_SLUGS="builderbot"

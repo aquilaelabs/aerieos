@@ -13,7 +13,7 @@ import sys
 import time
 
 import dash
-from say import EXIT_HELD, held as end_held, need
+from say import SAY, EXIT_HELD, held as end_held, need
 
 _here = dash.beside(sys.argv[1])
 bugs = dash.load("bugs", _here)
@@ -59,7 +59,7 @@ def behind(n, verb, args, summary):
     if rec is None:
         return False
     if verb is None:
-        print(f"[builderbot] ERROR: {B(n)} is still waiting for the operator's "
+        print(f"{SAY} ERROR: {B(n)} is still waiting for the operator's "
               "approval; there is nothing to close or drop yet. `aerie bug pending`",
               file=sys.stderr)
         sys.exit(1)
@@ -74,10 +74,10 @@ def ident(word):
     stops here saying R12 is a roadmap item. See cmd_roadmap's twin."""
     n, err = ids.parse("bugs", word)
     if err:
-        print(f"[builderbot] ERROR: {err}", file=sys.stderr)
+        print(f"{SAY} ERROR: {err}", file=sys.stderr)
         sys.exit(1)
     if n is None:
-        print(f"[builderbot] ERROR: not a bug number: {word!r}; they are "
+        print(f"{SAY} ERROR: not a bug number: {word!r}; they are "
               "B1, B2, ...", file=sys.stderr)
         sys.exit(1)
     return n
@@ -146,14 +146,14 @@ def pull_flags(args):
                   "(aerie diag reports): its words, area, repro and whether it reproduces, unless given here")
             sys.exit(0)
         if args[i].startswith("--") and args[i] not in names:
-            print(f"[builderbot] ERROR: aerie bug add does not take {args[i]} (it takes --sev, --area, --repro, "
+            print(f"{SAY} ERROR: aerie bug add does not take {args[i]} (it takes --sev, --area, --repro, "
                   "--reproduces, --expected, --actual, --notes, --report and --here; -- before a title word "
                   "that starts with --)",
                   file=sys.stderr)
             sys.exit(1)
         if args[i] in names:
             if i + 1 >= len(args):
-                print(f"[builderbot] ERROR: {args[i]} needs a value after it",
+                print(f"{SAY} ERROR: {args[i]} needs a value after it",
                       file=sys.stderr)
                 sys.exit(1)
             out[names[args[i]]] = args[i + 1]; i += 2
@@ -222,7 +222,7 @@ elif op == "show":
     n = ident(rest[0])
     b = next((x for x in rows() if x.get("id") == n), None)
     if b is None:
-        print(f"[builderbot] ERROR: no bug {B(n)} here", file=sys.stderr)
+        print(f"{SAY} ERROR: no bug {B(n)} here", file=sys.stderr)
         sys.exit(1)
     if fmt != "text":
         dump_records([b]); sys.exit(0)
@@ -234,13 +234,13 @@ elif op == "add" and "--from" in rest:
     # next number and opens.
     src = rest[rest.index("--from") + 1] if rest.index("--from") + 1 < len(rest) else ""
     if not src:
-        print("[builderbot] ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
     try:
         doc = records.load(sys.stdin.read() if src == "-" else open(src, encoding="utf-8").read())
     except (OSError, ValueError) as e:
-        print(f"[builderbot] ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "bugs"):
-        print(f"[builderbot] ERROR: {src} holds {doc['kind']} records, not bug reports", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: {src} holds {doc['kind']} records, not bug reports", file=sys.stderr); sys.exit(1)
     any_held = False
     for rec in doc.get("records") or []:
         fields = {k: str(rec[k]) for k in ("area", "repro", "expected", "actual", "reproduces") if rec.get(k)}
@@ -268,7 +268,7 @@ elif op == "add":
             got = []
         rep = next((x for x in got if str(x.get("id")) == want), None)
         if rep is None:
-            print(f"[builderbot] ERROR: no diagnostics report #{want} (aerie diag reports lists them)", file=sys.stderr)
+            print(f"{SAY} ERROR: no diagnostics report #{want} (aerie diag reports lists them)", file=sys.stderr)
             sys.exit(1)
         text = " ".join(str(rep.get("text") or "").split())
         title = title or text
@@ -305,7 +305,7 @@ elif op == "add":
     if not here and prefs.get(proj).get("report") != "deny" \
             and not builderbot_tree(os.path.join(os.environ.get("BB_WORKSPACE", "/workspace"), proj)) \
             and re.search(r"\bbuilder ?bot\b|\baerie(?: ?os)?\b|\bbb\b", said, re.I):
-        print("[builderbot] not filed yet. Send it with aerie report \"what happened\" [--area A] "
+        print(f"{SAY} not filed yet. Send it with aerie report \"what happened\" [--area A] "
               f"[--repro \"...\"] if it is a problem with AerieOS itself, or add --here if it is "
               f"{proj}'s own bug. It names AerieOS or aerie, and AerieOS's problems go to its "
               f"maintainers, not into {proj}'s tracker, while {proj}'s setting Agents may: Report "
@@ -339,7 +339,7 @@ elif op == "note":
         if behind(n, "edit", {"bug_id": n, "act": "noted", "notes": body},
                   f"note on {B(n)}: {' '.join(rest[1:])}"):
             sys.exit(0)
-        print(f"[builderbot] ERROR: no bug {B(n)} here", file=sys.stderr)
+        print(f"{SAY} ERROR: no bug {B(n)} here", file=sys.stderr)
         sys.exit(1)
     body = (b.get("notes", "") + f"\n\n[{stamp}] " + " ".join(rest[1:])).strip()
     r = bugs.edit(proj, n, by=SESSION, act="noted", notes=body); need(r)
@@ -454,7 +454,7 @@ elif op in ("history", "log"):
                 try:
                     since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
                 except ValueError:
-                    print(f"[builderbot] ERROR: not a date or a day count: {v}",
+                    print(f"{SAY} ERROR: not a date or a day count: {v}",
                           file=sys.stderr)
                     sys.exit(1)
             i += 2

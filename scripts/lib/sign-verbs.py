@@ -13,11 +13,11 @@ import time
 
 import bbapi
 import waits
-from say import need
+from say import SAY, need
 
 project = os.environ.get("BB_PROJECT", "")
 if not project:
-    sys.exit("[builderbot] ERROR: run aerie sign inside a space's tree")
+    sys.exit(f"{SAY} ERROR: run aerie sign inside a space's tree")
 
 
 def ago(at):
@@ -65,7 +65,7 @@ def release_verb(why, rest):
     release whose signed APK is replaced by its own run's, signed again:
     the owner's answer whatever the dial."""
     if rest and (len(rest) != 2 or rest[0] != "--again"):
-        sys.exit("[builderbot] ERROR: aerie sign release [--again TAG] --why \"...\"")
+        sys.exit(f"{SAY} ERROR: aerie sign release [--again TAG] --why \"...\"")
     again = {"tag": rest[1]} if rest else {}
     # The look before this one, so its end is told by the controller's own
     # clock, never this machine's.
@@ -74,15 +74,15 @@ def release_verb(why, rest):
     r = bbapi.call("/api/signing", {"action": "release-sign", "project": project, "why": why} | again)
     need(r)
     if r.get("id") and not r.get("ok"):
-        print(f"[builderbot] asked {r.get('to') or 'the space owner'} (#{r['id']}), waiting up to "
+        print(f"{SAY} asked {r.get('to') or 'the space owner'} (#{r['id']}), waiting up to "
               "15 minutes for Approve in their bell", file=sys.stderr)
         o = waits.outcome("", r["id"], "the look was not allowed")
         if o.get("code"):
-            sys.exit(f"[builderbot] ERROR: {o.get('out') or 'it was not started'}")
+            sys.exit(f"{SAY} ERROR: {o.get('out') or 'it was not started'}")
     # The look is waited for and what it found said run by run:
     # "looking" alone left v0.9.0-dev.4501's missing APK
     # unexplained.
-    print("[builderbot] looking for unsigned release APKs, waiting for what the look finds", file=sys.stderr)
+    print(f"{SAY} looking for unsigned release APKs, waiting for what the look finds", file=sys.stderr)
     t0 = time.time()
     while time.time() - t0 < 900:
         time.sleep(5)
@@ -92,7 +92,7 @@ def release_verb(why, rest):
         if not rel.get("looking") and int(last.get("at") or 0) > before:
             break
     else:
-        sys.exit("[builderbot] ERROR: the look is still going after fifteen minutes: aerie sign status says how it went")
+        sys.exit(f"{SAY} ERROR: the look is still going after fifteen minutes: aerie sign status says how it went")
     said_look(last, rel.get("expect") or [])
 
 
@@ -129,25 +129,25 @@ def keys_verb(sub, route, why, rest):
         return
     if sub == "--rotate":
         if len(rest) != 2:
-            sys.exit("[builderbot] ERROR: aerie sign rotate OLD NEW --why \"...\" (two keys, each with a sideload key)")
+            sys.exit(f"{SAY} ERROR: aerie sign rotate OLD NEW --why \"...\" (two keys, each with a sideload key)")
         body = {"action": "rotate", "from": rest[0], "to": rest[1]}
     elif sub == "--key":
         if len(rest) != 2 or rest[0] != "new" or route not in ("play", "sideload"):
-            sys.exit("[builderbot] ERROR: aerie sign key add NAME --for play|sideload --why \"...\"")
+            sys.exit(f"{SAY} ERROR: aerie sign key add NAME --for play|sideload --why \"...\"")
         body = {"action": "generate", "key": rest[1], "route": route}
     else:
         if len(rest) != 2:
-            sys.exit("[builderbot] ERROR: aerie sign map PACKAGE KEY --why \"...\" (KEY \"\" unmaps it)")
+            sys.exit(f"{SAY} ERROR: aerie sign map PACKAGE KEY --why \"...\" (KEY \"\" unmaps it)")
         body = {"action": "map", "package": rest[0], "key": rest[1]}
     r = bbapi.call("/api/signing", body | {"project": project, "why": why}, timeout=180)
     need(r)
     if r.get("id") and not r.get("keys") and not r.get("key"):
-        print(f"[builderbot] asked {r.get('to') or 'the space owner'} (#{r['id']}), waiting up to "
+        print(f"{SAY} asked {r.get('to') or 'the space owner'} (#{r['id']}), waiting up to "
               "15 minutes for Approve in their bell", file=sys.stderr)
         o = waits.outcome("", r["id"], "the change was not allowed")
         if o.get("code"):
-            sys.exit(f"[builderbot] ERROR: {o.get('out') or 'it was not made'}")
-    print("[builderbot] done: aerie sign keys says what the space has now", file=sys.stderr)
+            sys.exit(f"{SAY} ERROR: {o.get('out') or 'it was not made'}")
+    print(f"{SAY} done: aerie sign keys says what the space has now", file=sys.stderr)
 
 
 if sys.argv[1] == "--status":
@@ -164,7 +164,7 @@ file, route, why = sys.argv[1], sys.argv[2], sys.argv[3]
 # goes up first.
 import syncwait  # noqa: E402
 if not syncwait.up(project, "the controller signs the build in its copy of dist/"):
-    sys.exit("[builderbot] ERROR: not asked: the build here has not reached the controller yet; try again in a moment")
+    sys.exit(f"{SAY} ERROR: not asked: the build here has not reached the controller yet; try again in a moment")
 def ask():
     return bbapi.call("/api/signing", {"action": "sign", "project": project, "file": file, "route": route,
                                        "key": os.environ.get("BB_SIGN_KEY", ""), "why": why}, timeout=60)
@@ -178,34 +178,34 @@ here = [os.path.join(d, "dist", file.removeprefix("dist/")) for d in (os.getcwd(
 until = time.time() + 300
 missing = f"no {file.removeprefix('dist/')} in "
 if str(r.get("error") or "").startswith(missing) and any(os.path.isfile(p) for p in here):
-    print(f"[builderbot] {file} is here and not yet on the controller's copy: waiting for it to land", file=sys.stderr)
+    print(f"{SAY} {file} is here and not yet on the controller's copy: waiting for it to land", file=sys.stderr)
     while str(r.get("error") or "").startswith(missing) and time.time() < until:
         time.sleep(float(os.environ.get("BB_SIGN_POLL_S") or 5))
         r = ask()
 need(r)
 job = r.get("job") or ""
 if not job and r.get("id"):
-    print(f"[builderbot] asked {r.get('to') or 'the space owner'} (#{r['id']}), waiting up to "
+    print(f"{SAY} asked {r.get('to') or 'the space owner'} (#{r['id']}), waiting up to "
           "15 minutes for Approve in their bell", file=sys.stderr)
     o = waits.outcome("", r["id"], "the signing was not allowed")
     if o.get("code"):
-        sys.exit(f"[builderbot] ERROR: {o.get('out') or 'the signing would not start'}")
+        sys.exit(f"{SAY} ERROR: {o.get('out') or 'the signing would not start'}")
     job = o.get("out") or ""
 if not job:
-    sys.exit("[builderbot] ERROR: the controller started no signing and said nothing about why")
-print(f"[builderbot] signing {file} for {route} on the space's node ({job})", file=sys.stderr)
+    sys.exit(f"{SAY} ERROR: the controller started no signing and said nothing about why")
+print(f"{SAY} signing {file} for {route} on the space's node ({job})", file=sys.stderr)
 for _ in range(600):
     time.sleep(2)
     j = bbapi.call(f"/api/v1/jobs?id={job}")
     if j.get("error") and "state" not in j:
-        sys.exit(f"[builderbot] ERROR: {j['error']}")
+        sys.exit(f"{SAY} ERROR: {j['error']}")
     if j.get("state") not in ("succeeded", "failed", "canceled"):
         continue
     log = str(j.get("log") or "")
     said = [ln for ln in log.splitlines() if ln.strip()]
     if j["state"] != "succeeded":
         print("\n".join(said[-6:]))
-        sys.exit(f"[builderbot] ERROR: the signing {j['state']}: {str(j.get('error') or '')[:200]}")
+        sys.exit(f"{SAY} ERROR: the signing {j['state']}: {str(j.get('error') or '')[:200]}")
     print(next((ln for ln in reversed(said) if ln.startswith("signed ")), "signed"))
     sys.exit(0)
-sys.exit(f"[builderbot] ERROR: the signing ({job}) had not finished in twenty minutes; aerie jobs {job} says where it is")
+sys.exit(f"{SAY} ERROR: the signing ({job}) had not finished in twenty minutes; aerie jobs {job} says where it is")

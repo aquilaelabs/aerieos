@@ -42,6 +42,8 @@ from pathlib import Path
 
 import git as gitview
 import gitcreds
+import libpath  # noqa: F401
+import product
 import membership
 
 # Which git host a remote is on, and the two things a host can be asked that
@@ -722,7 +724,7 @@ def _key_helper(argv, text=None):
         return "", f"the deploy-key helper did not run: {e}"
     if p.returncode != 0:
         said = (p.stderr or p.stdout).strip().splitlines()
-        return "", re.sub(r"^\[builderbot\] ERROR: ", "", said[-1] if said else f"exit {p.returncode}")[:200]
+        return "", re.sub(rf"^{re.escape(product.said)} ERROR: ", "", said[-1] if said else f"exit {p.returncode}")[:200]
     return p.stdout.strip(), ""
 
 
