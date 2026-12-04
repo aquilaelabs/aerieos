@@ -69,13 +69,20 @@ class BackupFolder(unittest.TestCase):
         import tempfile
         top = tempfile.mkdtemp()
         me = (os.getuid(), os.getgid())
+        names = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".names"]
+        today, *before = (f".{s}" for s in (names.SLUG, *names.EARLIER_SLUGS))
         self.pm.give_backup_dir(top, me)
-        back = os.path.join(top, ".builderbot", "backup")
+        back = os.path.join(top, today, "backup")
         st = os.stat(back)
-        self.assertEqual(((st.st_uid, st.st_gid), oct(st.st_mode & 0o777)), (me, "0o700"))
+        self.assertEqual(((st.st_uid, st.st_gid), oct(st.st_mode & 0o777)), (me, "0o700"), "a pool with none gets today's name")
+        kept = tempfile.mkdtemp()
+        os.makedirs(os.path.join(kept, before[0]))
+        self.pm.give_backup_dir(kept, me)
+        self.assertEqual(sorted(os.listdir(kept)), [before[0]], "a pool that has one under an earlier name keeps it")
+        self.assertTrue(os.path.isdir(os.path.join(kept, before[0], "backup")))
         other = tempfile.mkdtemp()
         top2 = tempfile.mkdtemp()
-        os.symlink(other, os.path.join(top2, ".builderbot"))
+        os.symlink(other, os.path.join(top2, today))
         self.pm.give_backup_dir(top2, me)
         self.assertFalse(os.path.exists(os.path.join(other, "backup")), "a link where the folder goes is not followed")
 

@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import time
 
+from . import names
 from .base import env_or, log, run_out, write_atomic, write_json
 from .accounts import accounts_moved
 from .stores import save_state
@@ -33,7 +34,7 @@ SMB_MAP = "/etc/samba/aerieos-users.map"
 NFS_FILE = "/etc/exports.d/builderbot.exports"
 # The accounts' SMB passwords as handed over, written for pdbedit to import
 # (smbpasswd's line format) and removed once read.
-SMB_USERS_FILE = "/run/builderbot/smbusers"
+SMB_USERS_FILE = os.path.join(names.found("/run", "{slug}"), "smbusers")
 # A share's name and its folder's path may hold single spaces between words
 # (TV Shows, as another NAS names one), never a leading, trailing or doubled
 # one, nor a character Samba's or NFS's file would read as its own.

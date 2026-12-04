@@ -49,6 +49,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import product  # noqa: E402  (the product's names: the database's file)
+
 HERE = Path(__file__).resolve().parent
 MIGRATIONS = HERE / "statemigrations"
 FILE = "state.json"
@@ -130,7 +133,7 @@ def _held(state, why):
 
 # A /config holding any of these has been used: one without state.json is
 # state 0, not a fresh install.
-RECORDS = ("users.json", "builderbot.db", "settings.json", "projects.json",
+RECORDS = ("users.json", *product.every("{slug}.db"), "settings.json", "projects.json",
            "roadmap.json", "bugs.json", "rules.json")
 
 

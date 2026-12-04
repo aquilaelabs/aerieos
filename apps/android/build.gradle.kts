@@ -23,8 +23,12 @@ val home: String? = System.getenv("HOME")
 val scratch: String? = System.getenv("AERIE_CACHE")
     ?: if (System.getenv("AERIE_NODE") != null && home != null) {
         val account = System.getenv("AERIE_ACCOUNT_UID"); val project = System.getenv("AERIE_PROJECT")
-        if (!account.isNullOrBlank() && !project.isNullOrBlank()) "$home/.cache/builderbot/u/$account/project/$project/gradle"
-        else "$home/.cache/builderbot-gradle"
+        // The account's folder in AerieOS's cache, under whatever name the
+        // home has that cache by: the folder in ~/.cache that holds u/ACCOUNT.
+        val cache = if (account.isNullOrBlank()) null
+            else File("$home/.cache").listFiles()?.firstOrNull { File(it, "u/$account").isDirectory }
+        if (cache != null && !project.isNullOrBlank()) "${cache.path}/u/$account/project/$project/gradle"
+        else "$home/.cache/gradle-builds"
     } else null
 if (scratch != null) {
     allprojects {

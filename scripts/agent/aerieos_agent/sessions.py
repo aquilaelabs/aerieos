@@ -1289,8 +1289,9 @@ class SessionsMixin:
         if not home:
             return []
         out = []
-        for pat in (os.path.join(home, ".cache", "builderbot", "u", "*", "project", "*", "held"),
-                    os.path.join(home, "users", "*", ".cache", "builderbot", "u", "*", "project", "*", "held")):
+        for pat in [p for slug in (names.SLUG, *names.EARLIER_SLUGS) for p in (
+                    os.path.join(home, ".cache", slug, "u", "*", "project", "*", "held"),
+                    os.path.join(home, "users", "*", ".cache", slug, "u", "*", "project", "*", "held"))]:
             for f in glob.glob(pat)[:32]:
                 parts = f.split(os.sep)
                 try:

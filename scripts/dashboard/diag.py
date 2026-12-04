@@ -28,6 +28,9 @@ import subprocess
 import time
 from pathlib import Path
 
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
+
 # Injected by configure(); declared here so a reader and ruff can see them.
 image_stamp = None        # () -> {"rev", "built", "version"}
 uptime = None             # () -> "1-02:03:04"
@@ -230,7 +233,7 @@ _FAULT = re.compile(r"Traceback|Error\b|ERROR|\[warn\]|\bWARN|exception|failed|r
 def errors(n=40, scan=4000):
     out = []
     d = log_dir()
-    for name in ("builderbot.log", "dashboard.log"):
+    for name in (_boot_log(), "dashboard.log"):
         try:
             with open(Path(d) / name, encoding="utf-8", errors="replace") as f:
                 tail = collections.deque(f, maxlen=scan)
@@ -245,7 +248,16 @@ def errors(n=40, scan=4000):
 # around it, so a sign-in a node reported gone could only be guessed at).
 # One stream of one start: the dashboard's own output in full, the boot log
 # with every warning after it, or the Docker manager's compose calls.
-LOG_STREAMS = ("dashboard", "builderbot", "docker")
+LOG_STREAMS = ("dashboard", "boot", "docker")
+# ...and the word the boot log was asked for by before, the slug it is
+# written under: each still answers for it.
+LOG_BOOT_WORDS = ("boot", *(w.split(".")[0] for w in product.every("{slug}.log")))
+
+
+def _boot_log():
+    """The boot log's file name on this install: today's slug's where it is
+    there or where none is, an earlier one's where only that is."""
+    return product.found(Path(log_dir()), "{slug}.log").name
 LOG_MAX = 5000
 LOG_LINE_MAX = 2000
 
@@ -255,6 +267,8 @@ def log(lines=300, grep="", stream="dashboard", boot=0):
     one), or the last of its lines that hold `grep`, a phrase in any case,
     never a pattern. Each line redacted as every section is."""
     stream = str(stream or "dashboard")
+    if stream in LOG_BOOT_WORDS:
+        stream = "boot"
     if stream not in LOG_STREAMS:
         return {"error": f"no log called {stream[:40]}: the logs are {', '.join(LOG_STREAMS)}"}
     try:
@@ -264,7 +278,7 @@ def log(lines=300, grep="", stream="dashboard", boot=0):
         return {"error": "lines and boot are numbers"}
     want = " ".join(str(grep or "").split())[:200]
     low = want.lower()
-    name = f"{stream}.log" + (f".{boot}" if boot else "")
+    name = (_boot_log() if stream == "boot" else f"{stream}.log") + (f".{boot}" if boot else "")
     try:
         with open(Path(log_dir()) / name, encoding="utf-8", errors="replace") as f:
             written = os.fstat(f.fileno()).st_mtime

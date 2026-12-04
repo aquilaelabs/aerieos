@@ -281,7 +281,7 @@ class InstallKey(unittest.TestCase):
     and no previous one starts, and one with both keeps both."""
     def run_it(self, env):
         d = tempfile.mkdtemp()
-        body = (f'eval "$(declare -f install_key_file | sed "s#/run/builderbot-key#{d}/key#")"\n'
+        body = (f'eval "$(declare -f install_key_file | sed "s#product_found /run .{{slug}}-key.#REPLY={d}/key#")"\n'
                 'AERIE_ACCOUNT=$(id -un); install_key_file; ls ' + d)
         return sh(body, env), d
 
@@ -364,7 +364,7 @@ class MadeKey(unittest.TestCase):
 
     def adopt(self, sec, env):
         d = tempfile.mkdtemp()
-        body = (f'eval "$(declare -f install_key_file | sed "s#/run/builderbot-key#{d}/key#")"\n'
+        body = (f'eval "$(declare -f install_key_file | sed "s#product_found /run .{{slug}}-key.#REPLY={d}/key#")"\n'
                 'AERIE_ACCOUNT=$(id -un); install_key_file; echo "$AERIE_INSTALL_KEY_IN $AERIE_INSTALL_KEY_ADOPTED"')
         r = sh(body, {"AERIE_SECRETS_DIR": sec, "DASHBOARD_STATE": d, **env})
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -393,7 +393,7 @@ class MadeKey(unittest.TestCase):
 
     def test_a_set_key_makes_none(self):
         d = tempfile.mkdtemp()
-        body = (f'eval "$(declare -f install_key_file | sed "s#/run/builderbot-key#{d}/key#")"\n'
+        body = (f'eval "$(declare -f install_key_file | sed "s#product_found /run .{{slug}}-key.#REPLY={d}/key#")"\n'
                 'AERIE_ACCOUNT=$(id -un); install_key_file; echo "$AERIE_INSTALL_KEY_IN"; ls ' + d)
         r = sh(body, {"INSTALL_KEY": "k" * 32, "AERIE_SECRETS_DIR": os.path.join(d, "no-secrets"), "DASHBOARD_STATE": d})
         self.assertEqual(r.returncode, 0, r.stderr)

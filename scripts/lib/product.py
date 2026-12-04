@@ -7,6 +7,7 @@
     product.said, product.unsaid(line)
     product.takeover(), product.env(NAME), product.unset(env, NAME)
     product.hand(env, NAME, value), product.mirror(env)
+    product.found(folder, "{slug}.db"), product.every("{slug}.db")
 
 A name is never spelled where it is used: it is read here, so a rename is
 an edit to the table. `said` is the bracketed word the command's own lines
@@ -91,6 +92,26 @@ def today(old):
         if old.startswith(p + "_"):
             return f"{PREFIX}_{RENAMED.get(old, old[len(p) + 1:])}"
     return ""
+
+
+def every(pattern):
+    """`pattern` ("{slug}.db", ".{slug}") under today's slug and each earlier
+    one, today's first: every name a file of that kind has on some machine."""
+    return tuple(pattern.format(slug=s) for s in (SLUG, *EARLIER_SLUGS))
+
+
+def found(folder, pattern):
+    """The path of a file or folder of that kind in `folder`: under today's
+    name where it is there or where none is, under an earlier one where only
+    that is. A machine set up before keeps the names it has; a new one gets
+    today's."""
+    names = every(pattern)
+    for n in names:
+        p = os.path.join(str(folder), n)
+        if os.path.lexists(p):
+            return type(folder)(p) if not isinstance(folder, str) else p
+    p = os.path.join(str(folder), names[0])
+    return type(folder)(p) if not isinstance(folder, str) else p
 
 
 def _earlier(name):

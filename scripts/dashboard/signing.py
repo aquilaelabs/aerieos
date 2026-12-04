@@ -44,6 +44,8 @@ import zipfile
 from pathlib import Path
 from fields import field
 import agents
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
 import refusals
 
 ROUTES = ("play", "sideload")
@@ -87,8 +89,9 @@ def configure(*, state, project_name, secret_file=None):
 # counter mode for the keystream (a fresh 16-byte nonce per seal) and a
 # second HMAC over the whole for its tag, checked before anything is opened
 # (encrypt-then-MAC, two keys derived from the secret apart).
-SECRET_FILE = "/run/builderbot-key"
-PREVIOUS_FILE = "/run/builderbot-key-previous"
+# Under the product's slug, or the one the boot before this release wrote.
+SECRET_FILE = product.found("/run", "{slug}-key")
+PREVIOUS_FILE = product.found("/run", "{slug}-key-previous")
 MAGIC = b"BBSEAL2\n"
 # The format before it, a cipher built here from HMAC-SHA256: no longer
 # opened. It is still known by its mark, so a seal of it is said to be one

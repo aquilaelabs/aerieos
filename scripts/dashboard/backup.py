@@ -3,7 +3,8 @@ bundle a move carries (move.pack: the state without its logs, the stores,
 the secrets, and the install key what they are sealed under opens with),
 sealed under a key the backup password derives, written after
 every change to the state (a quiet quarter of an hour after the last) onto
-every pool of the controller's own machine (/mnt/POOL/.builderbot/backup)
+every pool of the controller's own machine (/mnt/POOL/.SLUG/backup, under the
+product's slug the folder was first made with: product.found)
 and under the state, the five newest kept in each, and downloadable. A new
 install finds the copies on its pools at first run, takes the password and
 becomes the controller as it was (move.restore with the key). Pushing a
@@ -19,6 +20,9 @@ import shutil
 import threading
 import time
 from pathlib import Path
+
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
 
 STATE = Path("/config")
 # ...and the copies taken before each update (backups/), each a whole
@@ -102,12 +106,26 @@ def _save(d):
             json.dump(d, f)
 
 
+def pool_dir(top):
+    """A pool's own backup folder: under the name this pool has it by,
+    today's on a pool that has none."""
+    return product.found(Path(top), ".{slug}") / "backup"
+
+
+def name_ok(name):
+    """Whether `name` is a copy's file name as one is made, under today's
+    slug or one a copy was made under before."""
+    import re
+    return any(re.fullmatch(re.escape(s) + r"-backup-[A-Za-z0-9.+-]+-\d{8}-\d{6}(-\d+)?" + re.escape(SUFFIX), name)
+               for s in (product.SLUG, *product.EARLIER_SLUGS))
+
+
 def where():
     """The folders a copy goes to: under the state, and on each pool."""
     out = [STATE / "backup"]
     for d in _dirs() or []:
         if d and str(d).startswith(("/mnt/", "/srv/")):
-            out.append(Path(d) / ".builderbot" / "backup")
+            out.append(pool_dir(d))
     return out
 
 
@@ -135,7 +153,7 @@ def make(principal, why="asked"):
         return {"error": "no backup password set (eight characters at least): Controller settings, Backup"}
     salt = secrets.token_bytes(16)
     made_at = int(time.time())
-    base = f"builderbot-backup-{_version() or 'unstamped'}-{time.strftime('%Y%m%d-%H%M%S', time.gmtime(made_at))}"
+    base = f"{product.SLUG}-backup-{_version() or 'unstamped'}-{time.strftime('%Y%m%d-%H%M%S', time.gmtime(made_at))}"
     name = base + SUFFIX
     n = 1
     while any((d / name).exists() for d in where()):
@@ -198,7 +216,9 @@ def copies():
                 if m:
                     out.append({"where": str(d), "name": p.name, "size": p.stat().st_size, "made_at": int(m.get("made_at") or 0),
                                 "version": str(m.get("version") or ""), "state_version": int(m.get("state_version") or 0),
-                                "carries_key": bool(m.get("carries_key"))})
+                                "carries_key": bool(m.get("carries_key")),
+                                # Under the state, so the dashboard can hand it over.
+                                "own": d == STATE / "backup"})
         except OSError:
             continue
     out.sort(key=lambda c: -c["made_at"])
@@ -213,11 +233,11 @@ def status():
 
 def found(dirs):
     """What a fresh install finds on its disks: the copies
-    under each pool's .builderbot/backup, newest first, with their versions,
+    under each pool's backup folder, newest first, with their versions,
     before anybody owns it."""
     out = []
     for d in dirs or []:
-        base = Path(d) / ".builderbot" / "backup"
+        base = pool_dir(d)
         try:
             for p in base.glob("*" + SUFFIX):
                 m, _ = _manifest(str(p))

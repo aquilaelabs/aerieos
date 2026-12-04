@@ -32,7 +32,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib/common.sh"
 
-AERIE_RUN_DIR="${AERIE_RUN_DIR:-/run/builderbot}"
+product_found /run '{slug}'
+AERIE_RUN_DIR="${AERIE_RUN_DIR:-$REPLY}"
 # Under /config so a key survives the container being recreated; root-only,
 # so the dashboard and every session reach it only through this script. A
 # store named by the caller is the caller's own: the unit tests', which are

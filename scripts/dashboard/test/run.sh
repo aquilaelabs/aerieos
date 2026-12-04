@@ -481,7 +481,8 @@ rm -f "$LOCK" 2>/dev/null || true
 # a lock on it is the kernel's, so it goes with its holder however that
 # ends. It is held by a process of its own beside this one, so the suites'
 # servers do not inherit it: one left behind would hold it for good.
-NODE_LOCK="${AERIE_TEST_NODE_LOCK:-/run/builderbot-test.lock}"
+product_found /run '{slug}-test.lock'
+NODE_LOCK="${AERIE_TEST_NODE_LOCK:-$REPLY}"
 if [ -z "${AERIE_TEST_CONCURRENT:-}" ] && [ -w "$NODE_LOCK" ] && command -v flock >/dev/null 2>&1; then
     node_held="$(mktemp "${TMPDIR:-/tmp}/dashboard-test-node.XXXXXX")"
     node_who="$(id -un)"; [ -z "${GITHUB_ACTIONS:-}" ] || node_who="the CI runner ($node_who)"

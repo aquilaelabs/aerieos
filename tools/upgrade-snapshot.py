@@ -54,6 +54,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DASH = ROOT / "scripts" / "dashboard"
+sys.path.append(str(ROOT / "scripts" / "lib"))
+import product  # noqa: E402  (the product's names: the database's file)
 OUT = DASH / "test" / "upgrade"
 
 OWNER = ("owner", "owner-pass-0.5")
@@ -428,7 +430,7 @@ def manifest(c, version):
 def pack(world, dest):
     """config/ and workspace/ as one tarball, owned by nobody in particular,
     with what a running controller leaves that is not state left out."""
-    db = world / "config" / "builderbot.db"
+    db = product.found(world / "config", "{slug}.db")
     if db.exists():
         con = sqlite3.connect(db)
         con.execute("PRAGMA wal_checkpoint(TRUNCATE)")

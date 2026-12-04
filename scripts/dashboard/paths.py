@@ -23,6 +23,8 @@ import threading
 import time
 from pathlib import Path
 
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
 import statefile
 
 STATE = Path("/config")
@@ -102,9 +104,10 @@ def room():
         except OSError:
             pass
     size = 0
-    for name in ("builderbot.db", "builderbot.db-wal"):
+    db = product.found(STATE, "{slug}.db")
+    for f in (db, db.with_name(db.name + "-wal")):
         try:
-            size += (STATE / name).stat().st_size
+            size += f.stat().st_size
         except OSError:
             pass
     if size:

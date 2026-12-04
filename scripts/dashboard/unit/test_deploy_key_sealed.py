@@ -273,7 +273,7 @@ class Boot(unittest.TestCase):
         # Set in the environment: the file boot writes it to, and the one before beside it.
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
-        body = (f'eval "$(declare -f install_key_file | sed "s#/run/builderbot-key#{d}/key#")"\n'
+        body = (f'eval "$(declare -f install_key_file | sed "s#product_found /run .{{slug}}-key.#REPLY={d}/key#")"\n'
                 "AERIE_ACCOUNT=$(id -un); install_key_file")
         r = self.sh(body, {"AERIE_RUN_DIR": run, "AERIE_SECRETS_DIR": "/nonexistent", "INSTALL_KEY": "k" * 32})
         self.assertEqual(r.returncode, 0, r.stderr)

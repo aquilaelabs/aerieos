@@ -6,7 +6,7 @@
 // session; a tab popped out opens the same terminal on a page of its own
 // (terminal.html); a closed tab's socket goes with it. Driven through the
 // page, as a person at the dock would.
-import { launch, newPage, ok, done, ready, finger, until, quiet, URL, DIR, member, projectKey, OWNER, section, ENGINE, skip } from './lib.mjs';
+import { launch, newPage, ok, done, ready, finger, until, quiet, URL, DIR, member, projectKey, OWNER, section, ENGINE, skip, found } from './lib.mjs';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -211,7 +211,7 @@ ok(before === 1 && after.length === 0, `closing the tab closes its terminal (${b
 // A log in the dock: the page's own terminal, read-only, following the controller's log as it is written.
 await section("A log in the dock", async () => {
   mkdirSync(`${DIR}/state/logs`, { recursive: true });
-  appendFileSync(`${DIR}/state/logs/builderbot.log`, 'log-follow-first\n');
+  appendFileSync(found(`${DIR}/state/logs`, '{slug}.log'), 'log-follow-first\n');
   await page.evaluate(() => openLogTab('log:controller', 'Log: the controller'));
   await page.waitForSelector('#pane1 .slot.on.ownterm .xterm', { timeout: 20000 }).catch(() => {});
   const logText = () => page.evaluate(() => { const r = [...TERMS.values()].find(r => r.t.arg === 'log:controller' && r.term);
@@ -219,7 +219,7 @@ await section("A log in the dock", async () => {
     for (let i = 0; i < b.length; i++) out.push(b.getLine(i)?.translateToString(true) || ''); return out.join('\n'); });
   const seen = re => until(async () => re.test(await logText()), 10000, 250);
   const first = await seen(/log-follow-first/);
-  appendFileSync(`${DIR}/state/logs/builderbot.log`, 'log-follow-second\n');
+  appendFileSync(found(`${DIR}/state/logs`, '{slug}.log'), 'log-follow-second\n');
   const second = await seen(/log-follow-second/);
   const ro = await page.evaluate(() => [...TERMS.values()].find(r => r.t.arg === 'log:controller')?.term?.options.disableStdin === true);
   ok(first && second && ro, `the controller's log opens in the dock, read-only, and follows what is written to it (${first} ${second} ${ro})`);

@@ -118,7 +118,7 @@ def _session_secret():
     removed. Taking the key on signs everybody out once.
     """
     p = STATE / "dashboard-secret"
-    keyf = Path(os.environ.get("AERIE_SIGNING_SECRET_FILE") or "/run/builderbot-key")
+    keyf = Path(os.environ.get("AERIE_SIGNING_SECRET_FILE") or signing.SECRET_FILE)
     try:
         key = keyf.read_bytes().strip()
     except OSError:
@@ -278,7 +278,7 @@ RESTORE_FIELDS = """  <p class="note">A controller with a backup password keeps 
   <!--ERR-->
   <!--FOUND-->
   <!--POOLS-->
-  <label for="b">Or a copy you kept (builderbot-backup-VERSION-DATE.bbbackup)</label>
+  <label for="b">Or a copy you kept (a .bbbackup file)</label>
   <input id="b" name="bundle" type="file">
   <label for="t">The backup password</label>
   <input id="t" name="password" type="password" autocomplete="off" required>
@@ -5296,7 +5296,7 @@ import hooks                                                     # noqa: E402
 # Written by entrypoint.sh once every startup hook has finished. Named here as
 # well as in lib/common.sh, which is the cost of the marker crossing the
 # bash/python line; the comment there carries the reasoning.
-BOOT_READY_FILE = Path(os.environ.get("BOOT_READY_FILE", "/run/builderbot-ready"))
+BOOT_READY_FILE = Path(os.environ.get("BOOT_READY_FILE") or product.found("/run", "{slug}-ready"))
 BOOT_WAIT = 180
 BOOT_GRACE = 300
 
@@ -8381,7 +8381,7 @@ class Handler(BaseHTTPRequestHandler):
         if kind == "controller":
             if users.may(self._who(), "controller-read"):
                 return None, "reading the controller's log is an administrator's"
-            path = logs.log_dir() / "builderbot.log"
+            path = logs.log_dir() / logs.boot_name()
 
             def read():
                 try:
@@ -14940,7 +14940,7 @@ class Handler(BaseHTTPRequestHandler):
         download, the owner's; sealed, so a download is only ever a sealed
         file."""
         name = (self._q().get("name") or [""])[0]
-        if not re.fullmatch(r"builderbot-backup-[A-Za-z0-9.+-]+-\d{8}-\d{6}(-\d+)?\.bbbackup", name):
+        if not backup.name_ok(name):
             return self._json({"error": "which copy?"}, 400)
         p = Path(STATE) / "backup" / name
         if not p.is_file():

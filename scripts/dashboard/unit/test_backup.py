@@ -46,13 +46,13 @@ class Backup(unittest.TestCase):
                          dirs_fn=lambda: [str(self.tmp / "mnt" / "tank").replace(str(self.tmp), "", 1) and "/mnt/tank"],
                          version_fn=lambda: "0.9.0", state_version_fn=lambda: FLOOR, write_json_fn=write_json, host_fn=lambda: "nas")
         # The pool's folder is under /mnt in life; here it is the temp dir's, so where() is told by hand.
-        backup.where = lambda: [state / "backup", self.pool / ".builderbot" / "backup"]
+        backup.where = lambda: [state / "backup", backup.pool_dir(self.pool)]
 
     def test_a_copy_is_written_sealed_to_every_folder_and_the_newest_five_kept(self):
         r = backup.make("user:ann", "asked")
         self.assertTrue(r.get("ok"), r)
         self.assertEqual(len(r["where"]), 2)
-        for d in (self.state / "backup", self.pool / ".builderbot" / "backup"):
+        for d in (self.state / "backup", backup.pool_dir(self.pool)):
             files = list(d.glob("*.bbbackup"))
             self.assertEqual(len(files), 1, d)
             raw = files[0].read_bytes()

@@ -55,6 +55,8 @@ import urllib.parse
 import urllib.request
 import zlib
 
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
 import seams
 import statefile
 import stateversion
@@ -782,14 +784,21 @@ def pack(repos=False, carry_key=False, stores=None):
     return buf.getvalue(), counts
 
 
-DB_FILES = ("builderbot.db", "builderbot.db-wal", "builderbot.db-shm", "builderbot.db-journal")
+# The database's files under every name it has had: an install made before
+# keeps the name it made it under (product.found).
+DB_FILES = tuple(n + end for n in product.every("{slug}.db") for end in ("", "-wal", "-shm", "-journal"))
+
+
+def _db_name(state):
+    """The database's file name in `state`, as that install has it."""
+    return product.found(Path(state), "{slug}.db").name
 
 
 def _db_snapshot():
     """A consistent copy of the state's database, by SQLite's backup, in a
     file under the state the walk never packs (.move-); None where there is
     no database there or it could not be read, and the file goes as it is."""
-    src = STATE / DB_FILES[0]
+    src = STATE / _db_name(STATE)
     if not src.is_file():
         return None
     import sqlite3
@@ -853,7 +862,7 @@ def _pack_into(tar, repos=False, carry_key=False, stores=None):
         try:
             counts["state"] = _tar_tree(tar, STATE, "state", leave=LEAVE | (set(DB_FILES) if snap else set()))
             if snap:
-                tar.add(str(snap), arcname=f"state/{DB_FILES[0]}", recursive=False)
+                tar.add(str(snap), arcname=f"state/{_db_name(STATE)}", recursive=False)
         finally:
             if snap:
                 snap.unlink(missing_ok=True)
@@ -1930,7 +1939,7 @@ def carry_here(aside, state_dir, source_bare_metal=True):
     of its own is replaced. The lines said."""
     import sqlite3
     said = []
-    old_db, new_db = Path(aside) / "builderbot.db", Path(state_dir) / "builderbot.db"
+    old_db, new_db = Path(aside) / _db_name(aside), Path(state_dir) / _db_name(state_dir)
     if old_db.is_file() and new_db.is_file():
         try:
             src, dst = sqlite3.connect(str(old_db)), sqlite3.connect(str(new_db))

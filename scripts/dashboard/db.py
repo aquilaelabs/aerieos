@@ -16,7 +16,9 @@ The one-way doors this module owns were paid when the store first landed
   * nothing in the schema assumes one operator: pools, token kinds and
     principals are data, not booleans (door 8).
 
-Storage is /config/builderbot.db, SQLite. The notebook's JSON files are NOT this module's business: they
+Storage is /config's database file, SQLite: today's name ({slug}.db, the
+table's slug) on a new install, the name it had where an install made it
+before (product.found). The notebook's JSON files are NOT this module's business: they
 are small, human-edited and read whole, and they stay where they are.
 """
 
@@ -30,6 +32,9 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
 
 HERE = Path(__file__).resolve().parent
 MIGRATIONS = HERE / "migrations"
@@ -63,8 +68,8 @@ def open_readonly(state):
     there for the state gate to take as an old build's, so the controller
     never started on that machine. Raises FileNotFoundError instead.
     """
-    if not (Path(state) / "builderbot.db").is_file():
-        raise FileNotFoundError(f"{Path(state) / 'builderbot.db'} is not there yet: the controller makes it at its first start")
+    if not product.found(Path(state), DB_NAME).is_file():
+        raise FileNotFoundError(f"{product.found(Path(state), DB_NAME)} is not there yet: the controller makes it at its first start")
     globals()["STATE"] = Path(state)
     globals()["_audit_key"] = None
     _open()
@@ -73,9 +78,12 @@ def open_readonly(state):
 # ---------------------------------------------------------------------------
 # the engine
 
+# The database file's name, with the slug it is made under (product.found).
+DB_NAME = "{slug}.db"
+
 def _open():
     global _db
-    dbfile = STATE / "builderbot.db"
+    dbfile = product.found(STATE, DB_NAME)
     dbfile.parent.mkdir(parents=True, exist_ok=True)
     _db = sqlite3.connect(dbfile, check_same_thread=False)
     _db.row_factory = sqlite3.Row

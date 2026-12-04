@@ -22,7 +22,8 @@ from pathlib import Path
 import accountkeys
 import signing
 
-PREV_FILE = "/run/builderbot-key-previous"
+PREV_FILE = signing.PREVIOUS_FILE
+
 AGENT_DIR = ""      # the node agent's directory, set by configure()
 
 _ts = {}

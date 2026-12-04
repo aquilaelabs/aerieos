@@ -29,7 +29,10 @@ import os
 import resource
 import sys
 
-STATUS_FILE = "/run/builderbot-hardening.json"
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
+
+STATUS_FILE = product.found("/run", "{slug}-hardening.json")
 PR_SET_DUMPABLE = 4
 MCL_CURRENT, MCL_FUTURE, MCL_ONFAULT = 1, 2, 4
 

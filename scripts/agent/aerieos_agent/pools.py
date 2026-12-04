@@ -184,10 +184,12 @@ def controller_account():
 
 
 def give_backup_dir(top, acct):
-    """`top`/.builderbot/backup made, the account's alone (0700), with
-    .builderbot itself root's and walkable; a link where either should be
-    is left alone."""
-    base, back = os.path.join(top, ".builderbot"), os.path.join(top, ".builderbot", "backup")
+    """`top`'s backup folder made (.SLUG/backup, under the slug the pool has
+    it by, today's on one that has none: names.found), the account's alone
+    (0700), with the folder above it root's and walkable; a link where
+    either should be is left alone."""
+    base = names.found(top, ".{slug}")
+    back = os.path.join(base, "backup")
     try:
         if os.path.islink(base) or os.path.islink(back):
             return

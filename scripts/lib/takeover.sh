@@ -40,6 +40,21 @@ product_forget() {
     done
 }
 
+# product_found DIR PATTERN: in REPLY, the path of a file of that kind in DIR
+# (PATTERN with {slug} in it, as "{slug}.log"): under today's name where it
+# is there or where none is, under an earlier one where only that is. A
+# machine set up before keeps the names it has; a new one gets today's.
+product_found() {
+    local s n first=""
+    for s in "${PRODUCT_SLUG:-}" ${PRODUCT_EARLIER_SLUGS:-}; do
+        [ -n "$s" ] || continue
+        n="$1/${2//\{slug\}/$s}"
+        [ -n "$first" ] || first="$n"
+        if [ -e "$n" ] || [ -L "$n" ]; then REPLY="$n"; return 0; fi
+    done
+    REPLY="$first"
+}
+
 # product_today NAME: today's whole name of a variable, in REPLY: of one
 # under an earlier prefix its name now, of any other the name itself. For
 # what sorts variables by name (which are one account's, which a pack may

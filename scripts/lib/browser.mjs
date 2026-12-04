@@ -9,7 +9,7 @@
 //   aerie browser stop ID | --all
 //
 // Each browser runs detached in its own process group, on a debugging port
-// of its own and a profile of its own under ~/.cache/builderbot/browser, and
+// of its own and a profile of its own under ~/.cache/SLUG/browser (the slug the home's cache folder has), and
 // is ended by that group, never by a pattern: one space built a harness of
 // its own for this, and lost 45 minutes to browsers left from
 // earlier runs holding the port and to a cleanup that matched itself.
@@ -27,7 +27,17 @@ import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const HOME = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'builderbot', 'browser');
+const HOME = (() => {
+  const base = process.env.XDG_CACHE_HOME || join(homedir(), '.cache');
+  let slugs = [];
+  try {
+    const t = readFileSync(new URL('./names', import.meta.url), 'utf8');
+    const said = k => (new RegExp(`^PRODUCT_${k}="([^"]*)"`, 'm').exec(t) || [, ''])[1];
+    slugs = [said('SLUG'), ...said('EARLIER_SLUGS').split(' ')].filter(Boolean);
+  } catch { }
+  if (!slugs.length) return join(base, 'browser');
+  return join(slugs.map(s => join(base, s)).find(p => existsSync(p)) || join(base, slugs[0]), 'browser');
+})();
 const CHROME = process.env.AERIE_BROWSER_CHROME || '';
 const FIREFOX = process.env.AERIE_BROWSER_FIREFOX || '';
 // The word the command's own lines start with, from the table of names beside this file.

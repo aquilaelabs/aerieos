@@ -8044,7 +8044,7 @@ def job(job_id, with_log=True):
 # A job's log is the only copy of what a node's job wrote, and it lives in the
 # controller's store: nothing else has it, and until this there was no DELETE
 # for one anywhere in the tree. A build's log runs to megabytes, so a busy
-# project fills /config/builderbot.db and nothing says so.
+# project fills /config's database and nothing says so.
 #
 # The ROW is kept and only the CHUNKS go. The job list, its state, its exit
 # code and what it produced are the history and stay; what is dropped is the

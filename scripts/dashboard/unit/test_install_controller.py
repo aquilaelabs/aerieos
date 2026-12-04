@@ -12,10 +12,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
 import unittest
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -304,8 +308,9 @@ class TheWall(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             cover = re.search(r"^COVER=(.*)$", r.stdout, re.M).group(1).split(":")
             self.assertEqual(sorted(cover), sorted([
-                f"{d}/var/lib/aerieos-controller", f"{d}/etc/aerieos-controller", "/run/builderbot",
-                "/run/builderbot-key",
+                f"{d}/var/lib/aerieos-controller", f"{d}/etc/aerieos-controller",
+                # The run folder and the key file under every name a boot has made them by.
+                *(f"/run/{s}{end}" for s in (product.SLUG, *product.EARLIER_SLUGS) for end in ("", "-key")),
                 "/run/aerieos-controller", "/mnt/sdk", "/srv/aerieos/projects"]))
             self.assertIn("ACCOUNT=aerieos\nJOBS_USER=bb\n", r.stdout)
             self.assertIn("PORTS=\n", r.stdout)

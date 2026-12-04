@@ -19,6 +19,7 @@ import subprocess
 import threading
 import time
 
+from . import names
 from .base import SESSION, SHARE, log
 
 EVERY_S = 3600
@@ -179,8 +180,9 @@ def _account_builds(home):
     if not home or not os.path.isdir(home):
         return {}, None
     out = {}
-    roots = glob.glob(os.path.join(home, ".cache", "builderbot", "u", "*", "project")) + \
-        glob.glob(os.path.join(home, "users", "*", ".cache", "builderbot", "u", "*", "project"))
+    roots = [r for slug in (names.SLUG, *names.EARLIER_SLUGS)
+             for r in glob.glob(os.path.join(home, ".cache", slug, "u", "*", "project"))
+             + glob.glob(os.path.join(home, "users", "*", ".cache", slug, "u", "*", "project"))]
     for r in roots[:64]:
         got = _du_children(r) or {}
         for name, mb in got.items():

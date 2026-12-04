@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'module';
-import { writeFileSync, readFileSync } from 'fs';
+import { writeFileSync, readFileSync, existsSync } from 'fs';
 import { execFileSync } from 'child_process';
 // require, not import: ESM resolution ignores NODE_PATH, and the image's
 // Playwright is a global install (/usr/lib/node_modules), not a dependency
@@ -1156,7 +1156,16 @@ export const REPO = fileURLToPath(new globalThis.URL('../../..', import.meta.url
 // The word in brackets the command's own lines start with, from the one table
 // of the product's names (scripts/lib/names): a suite that writes or reads such
 // a line says SAY, never the word.
-export const SAY = '[' + /^PRODUCT_SAY="([^"]*)"/m.exec(readFileSync(new globalThis.URL('../../lib/names', import.meta.url), 'utf8'))[1] + ']';
+const NAMES = readFileSync(new globalThis.URL('../../lib/names', import.meta.url), 'utf8');
+const named = key => (new RegExp(`^PRODUCT_${key}="([^"]*)"`, 'm').exec(NAMES) || [, ''])[1];
+export const SAY = '[' + named('SAY') + ']';
+// The path of a file of that kind in a folder ("{slug}.db"), as product.found
+// has it: today's name where it is there or where none is, an earlier one
+// where only that is.
+export const found = (dir, pattern) => {
+  const names = [named('SLUG'), ...named('EARLIER_SLUGS').split(' ').filter(Boolean)].map(s => `${dir}/${pattern.replace('{slug}', s)}`);
+  return names.find(p => existsSync(p)) || names[0];
+};
 // aerie(args, { env, cwd, input, timeout }): the checkout's own aerie run with
 // those arguments, and what it printed. `env` is laid over this process's,
 // `input` is what it reads, and a run that fails throws as execFileSync does,

@@ -857,7 +857,7 @@ aerie diag [--json] [SECTION...]
                    the Debug page, and its account has Controller Write.
                    Its `reports` section is what sessions on any space
                    reported about AerieOS, kept until a person clears them
-aerie diag log [N] [--grep WORDS] [--file dashboard|builderbot|docker] [-p [STARTS]]
+aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]
                    the controller's own log whole, redacted as the rest: the
                    last N lines (300, at most 5000), or the last of those
                    holding WORDS in any case; the dashboard's own output
@@ -1554,7 +1554,8 @@ cmd_emu() {
             real="$(readlink -f "$avdm")"
             if [ -n "${ANDROID_HOME:-}" ] \
                && [ "$(dirname "$(dirname "$(dirname "$(dirname "$real")")")")" != "$(readlink -f "$ANDROID_HOME")" ]; then
-                shim="${XDG_CACHE_HOME:-$HOME/.cache}/builderbot/avd-sdk"
+                product_found "${XDG_CACHE_HOME:-$HOME/.cache}" '{slug}'
+                shim="$REPLY/avd-sdk"
                 mkdir -p "$shim/cmdline-tools/latest/bin" \
                     && cp -f "$real" "$shim/cmdline-tools/latest/bin/avdmanager" \
                     && ln -sfn "$(dirname "$(dirname "$real")")/lib" "$shim/cmdline-tools/latest/lib" \
@@ -2446,7 +2447,7 @@ logs_are_the_controllers() {
     on_node || return 0
     die "this is a node, and the logs are the controller's, read through its diagnostics:" \
         "\`aerie logs [N] [-p STARTS]\` its boot log, \`aerie diag log [N] [--grep WORDS]" \
-        "[--file dashboard|builderbot|docker]\` any of its three; \`aerie logs --node NAME --agent\`" \
+        "[--file dashboard|boot|docker]\` any of its three; \`aerie logs --node NAME --agent\`" \
         "for a node's own (each needs the space's Debug grants)"
 }
 
@@ -2460,7 +2461,7 @@ cmd_diag() {
     while [ $# -gt 0 ]; do
         case "$1" in
             --json) json=1 ;;
-            -h|--help) printf 'usage: aerie diag [--json] [controller|images|settings|tunnel|doctor|nodes|plugins|jobs|errors|audit|reports]...\n       aerie diag log [N] [--grep WORDS] [--file dashboard|builderbot|docker] [-p [STARTS]]\n'; return 0 ;;
+            -h|--help) printf 'usage: aerie diag [--json] [controller|images|settings|tunnel|doctor|nodes|plugins|jobs|errors|audit|reports]...\n       aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]\n'; return 0 ;;
             # The log section's own (diag.log): which lines, which log, which start.
             --grep) grep="${2:-}"; [ -n "$grep" ] || die "aerie diag log --grep takes the words to look for"; shift ;;
             --file) stream="${2:-}"; [ -n "$stream" ] || die "aerie diag log --file takes dashboard, builderbot or docker"; shift ;;
@@ -2472,7 +2473,7 @@ cmd_diag() {
         shift
     done
     if [ -n "$lines$grep$stream$boot" ] && [[ " ${sections[*]} " != *" log "* ]]; then
-        die "aerie diag: a line count, --grep, --file and -p are the log section's: aerie diag log [N] [--grep WORDS] [--file dashboard|builderbot|docker] [-p [STARTS]]"
+        die "aerie diag: a line count, --grep, --file and -p are the log section's: aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]"
     fi
     AERIE_DIAG_JSON="$json" AERIE_DIAG_LINES="$lines" AERIE_DIAG_GREP="$grep" AERIE_DIAG_STREAM="$stream" AERIE_DIAG_BOOT="$boot" \
         api_py diag.py "${sections[@]}"
@@ -2505,7 +2506,9 @@ cmd_report() {
 
 cmd_logs() {
     local base logfile follow=0 lines=100 gen="" want_node="" stream=""
-    base="$(bb_log_dir)/builderbot.log"
+    # The boot log, under the name this install made it with.
+    product_found "$(bb_log_dir)" '{slug}.log'
+    base="$REPLY"
     while [ $# -gt 0 ]; do
         case "$1" in
             --node) want_node="${2:-}"; shift ;;
@@ -2513,7 +2516,7 @@ cmd_logs() {
             -f) follow=1 ;;
             -l|--list)
                 # Every stream, newest first, so the top of the list is this
-                # boot. It used to list only builderbot.log's generations,
+                # boot. It used to list only the boot log's generations,
                 # which made the other two (the dashboard and docker, both of
                 # which rotate the same way now) look like they did not
                 # exist.
@@ -6230,7 +6233,8 @@ cmd_doctor() {
     # page says whether it is in force.
     if ! on_node && [ -n "$(dashboard_pid)" ]; then
         # A key the install made is in its own folder, not /run.
-        if [ -s "${AERIE_SIGNING_SECRET_FILE:-/run/builderbot-key}" ]; then
+        product_found /run '{slug}-key'
+        if [ -s "${AERIE_SIGNING_SECRET_FILE:-$REPLY}" ]; then
             printf '  [ok]   an install key is loaded: the settings'"'"' tokens, the signing keys and the git credentials are sealed under it\n'
             if [ "${AERIE_INSTALL_KEY_IN:-}" = state ]; then
                 printf '  [warn] the install key is kept beside the state, so a copy of /config carries it: map the secrets folder read-write and restart, and it moves there (docs/reference.md)\n'
@@ -6284,8 +6288,9 @@ PY
         rm -f "$tls_err"
         # What the dashboard's process does about the keys it holds,
         # as it said at its start.
-        if [ -r /run/builderbot-hardening.json ]; then
-            case "$(python3 -c 'import json; d = json.load(open("/run/builderbot-hardening.json")); print("ok" if d.get("core") and d.get("dumpable") and d.get("mlock") else "mlock" if d.get("core") and d.get("dumpable") else "no")' 2>/dev/null)" in
+        product_found /run '{slug}-hardening.json'
+        if [ -r "$REPLY" ]; then
+            case "$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print("ok" if d.get("core") and d.get("dumpable") and d.get("mlock") else "mlock" if d.get("core") and d.get("dumpable") else "no")' "$REPLY" 2>/dev/null)" in
                 ok) printf '  [ok]   the dashboard writes no core dump, cannot be read by another process of its user, and keeps its memory from swap\n' ;;
                 mlock) printf '  [warn] the dashboard'"'"'s memory may be swapped, since its memlock limit is too low (docs/security.md)\n' ;;
                 no) printf '  [warn] the dashboard could not turn core dumps off or make itself undumpable: a key it holds could land in a core file (docs/security.md)\n' ;;

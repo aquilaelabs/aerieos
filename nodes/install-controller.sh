@@ -43,6 +43,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The product's names, from the table of the release this runs from.
+# shellcheck source=../scripts/lib/names
+[ ! -r "$HERE/../scripts/lib/names" ] || . "$HERE/../scripts/lib/names"
 TREE="$(cd "$HERE/.." && pwd)"
 
 # Where everything goes. One prefix, empty on a real install, so the unit
@@ -757,7 +760,7 @@ cmd_install() {
     sudoers
     say "service: ${SERVICE}"
     service
-    wait_up || die "the controller did not answer on port ${PORT}: journalctl -u ${SERVICE} (or $(state_dir)/logs/builderbot.log) says why"
+    wait_up || die "the controller did not answer on port ${PORT}: journalctl -u ${SERVICE} (or the boot log in $(state_dir)/logs) says why"
     printf '   up: http://%s:%s\n' "$(lan_ip || echo localhost)" "$PORT"
     if [ "$NODE" = 1 ]; then
         # The wall before the node: its first hello asks bb-session whether
@@ -1286,8 +1289,10 @@ WALL_NFT="$P/etc/aerieos-controller/wall.nft"
 # wall_cover: the folders, from the env file as the controller reads it,
 # each once and none inside another.
 wall_cover() {
-    local p out=() kept=()
-    for p in "$VAR" "$ETC" /run/builderbot /run/builderbot-key "$(dirname "$(env_get SSH_AUTH_SOCK)")" \
+    local p s out=() kept=() runs=()
+    # The run folder and the key file under every name a boot has made them by.
+    for s in ${PRODUCT_SLUG:-} ${PRODUCT_EARLIER_SLUGS:-}; do runs+=("/run/$s" "/run/$s-key"); done
+    for p in "$VAR" "$ETC" ${runs[@]+"${runs[@]}"} "$(dirname "$(env_get SSH_AUTH_SOCK)")" \
              "$(env_get DASHBOARD_STATE)" "$(env_get BUILDER_HOME)" "$(env_get SDK_ROOT)" \
              "$(env_get WORKSPACE)" "$(env_get AERIE_SECRETS_DIR)"; do
         case "$p" in /?*) out+=("${p%/}") ;; esac

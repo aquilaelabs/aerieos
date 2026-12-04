@@ -64,6 +64,17 @@ def today(old):
     return ""
 
 
+def found(folder, pattern):
+    """The path of a file or folder of that kind in `folder` ("{slug}.db"):
+    under today's name where it is there or where none is, under an earlier
+    one where only that is, as lib/product.py's found()."""
+    names = [pattern.format(slug=s) for s in (SLUG, *EARLIER_SLUGS)]
+    for n in names:
+        if os.path.lexists(os.path.join(folder, n)):
+            return os.path.join(folder, n)
+    return os.path.join(folder, names[0])
+
+
 def _earlier(name):
     """Every earlier whole name the variable that is `name` today may be set under."""
     return [old for old, new in RENAMED.items() if new == name] + \

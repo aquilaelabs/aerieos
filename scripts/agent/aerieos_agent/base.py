@@ -107,7 +107,7 @@ UNIT_DROPIN = f"/etc/systemd/system/{names.unit()}.service.d/builderbot.conf"
 NEEDRESTART_DIR = "/etc/needrestart"
 # What the GPU display's unit last said (bb-sandbox gpu-display): one
 # line, read into the census so the row says it.
-GPU_DISPLAY_STATE = os.environ.get("AERIE_GPU_DISPLAY_STATE", "/run/builderbot-gpu-display")
+GPU_DISPLAY_STATE = os.environ.get("AERIE_GPU_DISPLAY_STATE") or names.found("/run", "{slug}-gpu-display")
 # The machine's sysfs, where the card and its driver are read from. The
 # suite's is a tree of its own with a card in it, so what it checks does
 # not depend on the box it runs on; lspci is not asked then.
@@ -138,7 +138,7 @@ ROOT_BUNDLE_DIR = os.environ.get("AERIE_ROOT_BUNDLE", "/usr/local/lib/builderbot
 # never a store. A data store may be a share squashed to one uid, the session
 # account's on the documented one, and a key written there was a session's to
 # read while the job ran. Root's, 0711, each job's folder its account's, 0700.
-SIGN_WORK = os.environ.get("AERIE_SIGN_WORK", "/run/builderbot/sign")
+SIGN_WORK = os.environ.get("AERIE_SIGN_WORK") or os.path.join(names.found("/run", "{slug}"), "sign")
 # Where a root agent keeps the relay's certificate and key: root's, 0700, on
 # the node's own disk. In the data store the key was the job account's to
 # read or replace, and with it every terminal the controller opens here.
@@ -746,7 +746,7 @@ def log_once(key, msg, every=3600):
 # and its own pids, so a lock there kept apart only one session's runs; /run
 # is the host's in every view, and only root can make a file in it, so the
 # agent makes this one for every account, the CI runner's included.
-TEST_LOCK = os.environ.get("AERIE_TEST_LOCK", "/run/builderbot-test.lock")
+TEST_LOCK = os.environ.get("AERIE_TEST_LOCK") or names.found("/run", "{slug}-test.lock")
 
 
 def test_lock_ready():

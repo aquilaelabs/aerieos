@@ -1161,7 +1161,7 @@ def main(argv):
 #          stop_hook_active) and a check cannot loop
 #   brief  the briefing this conversation was last handed, by its hash
 def marks_dir():
-    return os.path.join(os.environ.get("HOME", ""), ".cache", "builderbot", "turns")
+    return os.path.join(product.found(os.path.join(os.environ.get("HOME", ""), ".cache"), "{slug}"), "turns")
 
 
 def _mark(agent, sid, kind):

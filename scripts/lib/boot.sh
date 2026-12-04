@@ -28,7 +28,8 @@ AERIE_SECRETS_DIR="${AERIE_SECRETS_DIR:-/secrets}"
 # Root's own: the stash, the redaction table, the agent that holds the keys.
 # The same folder on both installs, since deploy-key names it; another one
 # only for the unit tests, which run as nobody's root.
-AERIE_RUN_DIR="${AERIE_RUN_DIR:-/run/builderbot}"
+product_found /run '{slug}'
+AERIE_RUN_DIR="${AERIE_RUN_DIR:-$REPLY}"
 
 # Shield secrets from the builder user (and therefore from Claude sessions).
 #
@@ -65,7 +66,9 @@ install_key_where() {
 }
 
 install_key_file() {
-    local f=/run/builderbot-key key="${INSTALL_KEY:-}"
+    local f key="${INSTALL_KEY:-}"
+    product_found /run '{slug}-key'
+    f="$REPLY"
     rm -f "$f"
     install_key_where ""
     if [ -z "$key" ] && [ -n "${SIGNING_SECRET:-}" ]; then
@@ -409,7 +412,10 @@ rotate_log() {
 setup_logging() {
     local logdir logfile f
     logdir="$(bb_log_dir)"
-    logfile="$logdir/builderbot.log"
+    # The boot log under the name this install first made it with (today's
+    # slug on a new one), the table's.
+    product_found "$logdir" '{slug}.log'
+    logfile="$REPLY"
     # Made, rotated and written as the account, never by root. Where the
     # logs go is the account's to say (paths.json, the state folder), and a
     # folder or a file it can name is one it can make a link: root's mkdir,
@@ -423,7 +429,7 @@ setup_logging() {
     # rather than only for this one. The other two used to be appended to
     # forever, which made "what did docker do on that boot" unanswerable and
     # left dashboard.log growing without limit.
-    for f in builderbot.log dashboard.log docker.log; do
+    for f in "${logfile##*/}" dashboard.log docker.log; do
         # shellcheck disable=SC2016  # the inner shell's own $1, on purpose
         run_as_builder bash -c "$(declare -f rotate_log)"'; rotate_log "$1"' _ "$logdir/$f" 2>/dev/null || true
     done

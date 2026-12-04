@@ -11,13 +11,15 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import db  # noqa: E402
+import product  # noqa: E402  (db put the library on the path)
 
 
 class Fold(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="dbfold-")
         db.configure(state=os.path.join(self.tmp, "state"))
-        self.file = os.path.join(self.tmp, "state", "builderbot.db")
+        # A new install's: the database is made under today's name.
+        self.file = os.path.join(self.tmp, "state", product.every("{slug}.db")[0])
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

@@ -85,6 +85,18 @@ import subprocess
 import sys
 import time
 
+# The product's words: the slug AerieOS's own cache folder in a home has (a
+# home made before today's has it under an earlier one), from the table,
+# which this file cannot read where it runs as root.
+# >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
+SLUG = "aerieos"
+EARLIER_SLUGS = ("builderbot",)
+PREFIX = "AERIE"
+EARLIER_PREFIXES = ("BUILDERBOT", "BB", "AERIEOS")
+RENAMED = {"AERIEOS_SLOT": "OS_SLOT", "AERIEOS_TAG": "RELEASE_TAG", "AERIEOS_TREE": "RELEASE_TREE", "BB_AERIEOS_SLOT": "OS_SLOT_TOOL", "BUILDERBOT_NODE": "NODE_ID", "BUILDERBOT_OS_RELEASE": "ETC_OS_RELEASE", "BUILDERBOT_PROJECT": "JOB_PROJECT", "BUILDERBOT_RUN_DIR": "SDK_RUN_DIR", "BUILDERBOT_WORKSPACE": "JOB_WORKSPACE"}
+HANDED = ("BUILDERBOT_ROLE", "BUILDERBOT_NODE", "BUILDERBOT_JOB", "BUILDERBOT_WORKSPACE", "BUILDERBOT_PROJECT", "BUILDERBOT_CACHE", "BB_TOKEN", "BB_PROJECT", "BB_CONTROLLER", "BB_CONTROLLER_PIN", "BB_NODE", "BB_ACCOUNT_UID", "BB_ACCOUNT_NAME", "BB_TREE", "BB_AGENT", "BB_SLOT", "BB_LIB", "BB_BUILD_REV", "BB_BUILD_AT", "BB_BUILD_VERSION", "BB_BUILD_TAG", "BB_DEV_DATA", "BB_DEV_DATA_DIR")
+# <<< the end of the product's words
+
 CONF = "/etc/bb-session.conf"
 STAGE = "/run/bb-session"
 PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
@@ -586,18 +598,20 @@ def plan(c, a, uid, wall=None):
     for h, keep in [(home, tuple(f"u/{account}/project/{p}" for p in [project] + works)
                      + (f"u/{account}/account", "machine"))] \
             + ([(home_root, ("machine",))] if base else []):
-        path = f"{h}/.cache/builderbot"
-        if os.path.lexists(path) and not _real_dir(path):
-            raise Refused(f"bb-session: {path} is not a directory, so the view could not leave other spaces out of it")
-        if _real_dir(path):
-            # Where it really is, which is one of the two places it can be:
-            # the home's own .cache, or the base home's that an account's
-            # .cache links to. A .cache the account pointed anywhere else
-            # chose what the view binds from.
-            real = os.path.realpath(path)
-            if real not in {f"{os.path.realpath(x)}/.cache/builderbot" for x in (home, home_root) if x}:
-                raise Refused(f"bb-session: {path} leads to {real}, not to a home's own cache")
-            caches.setdefault(real, set()).update(keep)
+        # Under each name the folder has had: a home made before keeps its own.
+        for slug in (SLUG, *EARLIER_SLUGS):
+            path = f"{h}/.cache/{slug}"
+            if os.path.lexists(path) and not _real_dir(path):
+                raise Refused(f"bb-session: {path} is not a directory, so the view could not leave other spaces out of it")
+            if _real_dir(path):
+                # Where it really is, which is one of the two places it can be:
+                # the home's own .cache, or the base home's that an account's
+                # .cache links to. A .cache the account pointed anywhere else
+                # chose what the view binds from.
+                real = os.path.realpath(path)
+                if real not in {f"{os.path.realpath(x)}/.cache/{slug}" for x in (home, home_root) if x}:
+                    raise Refused(f"bb-session: {path} leads to {real}, not to a home's own cache")
+                caches.setdefault(real, set()).update(keep)
     caches = sorted(caches.items())
     data, art = _real(c["DATA_STORE"]), _real(c["ARTIFACTS_STORE"])
     store = _real(c.get("TOOLCHAINS_STORE"))
@@ -1867,9 +1881,9 @@ def enter(c, a, command):
     envfile = a.get("env", "")
     project, home = a.get("project", ""), a.get("home", "").rstrip("/")
     account = a.get("account", "")
-    want = f"{home}/.cache/builderbot/u/{account}/project/{project}/"
-    if not envfile.startswith(want):
-        raise Refused(f"bb-session: the environment file {envfile or '(none)'} is not in the space's cache folder {want}")
+    wants = [f"{home}/.cache/{slug}/u/{account}/project/{project}/" for slug in (SLUG, *EARLIER_SLUGS)]
+    if not any(envfile.startswith(want) for want in wants):
+        raise Refused(f"bb-session: the environment file {envfile or '(none)'} is not in the space's cache folder {wants[0]}")
     # On the controller's own machine, the wall first: a session that
     # would not be walled off from the controller does not start.
     wall = wall_hold(c)

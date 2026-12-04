@@ -5,7 +5,9 @@ Four streams, one file each per container start, because one file per session
 means "what happened on that boot" is answerable by opening a file rather than
 by hunting for a boundary in an appended stream:
 
-    builderbot.log   the boot, and every warning or error after it
+    the boot log     the boot, and every warning or error after it, under the
+                     product's slug ({slug}.log: the name it was first made
+                     under on this install, product.found)
     dashboard.log    the dashboard server's own output, in full
     docker.log       every compose call the Docker manager made
 
@@ -31,6 +33,9 @@ import time
 import zipfile
 from pathlib import Path
 
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
+
 # What download() needs for the diagnostics, set by server.py: the report
 # aerie diag prints (diag.report), and the audit row a read of it writes.
 diag_report = None
@@ -45,7 +50,20 @@ _lock = threading.Lock()
 # The streams this container writes. Anything else there is somebody else's and is
 # listed but never pruned or cleared: /logs may be a share the operator put
 # other things in.
-STREAMS = ("builderbot.log", "dashboard.log", "docker.log")
+BOOT = "{slug}.log"
+OTHERS = ("dashboard.log", "docker.log")
+# ...every name a stream of ours has had, for what is ours to prune.
+OURS = (*product.every(BOOT), *OTHERS)
+
+
+def boot_name():
+    """The boot log's file name on this install."""
+    return product.found(log_dir(), BOOT).name
+
+
+def streams():
+    """The streams this install writes, the boot log first."""
+    return (boot_name(), *OTHERS)
 
 DEFAULT_DAYS = 30
 # A ceiling on generations, whatever the day count says. Rotation is per start,
@@ -114,7 +132,7 @@ def set_days(n):
 
 # --- what is there ---------------------------------------------------------
 
-# builderbot.log, and builderbot.log.3; the generation is the boot count back.
+# dashboard.log, and dashboard.log.3; the generation is the boot count back.
 _GEN = re.compile(r"^(?P<stem>[A-Za-z0-9._-]+?\.log)(?:\.(?P<gen>\d+))?$")
 
 
@@ -141,7 +159,7 @@ def _entries():
             "generation": int(m.group("gen") or 0),
             "bytes": st.st_size,
             "mtime": int(st.st_mtime),
-            "ours": m.group("stem") in STREAMS,
+            "ours": m.group("stem") in OURS,
         })
     out.sort(key=lambda e: (-e["mtime"], e["name"]))
     return out
@@ -228,7 +246,7 @@ def cap_live():
     """Copy-truncate a live stream past LIVE_MAX_BYTES into its next
     generation, shifting the older ones up. How many were cut."""
     d, cut = log_dir(), 0
-    for name in STREAMS:
+    for name in streams():
         live = d / name
         try:
             if live.stat().st_size <= LIVE_MAX_BYTES:
@@ -254,7 +272,8 @@ def sweep():
 # --- taking a copy ---------------------------------------------------------
 
 # What a session's bundle carries: every stream.
-SESSION_STREAMS = STREAMS
+def session_streams():
+    return streams()
 
 
 def session_bytes():
@@ -264,7 +283,7 @@ def session_bytes():
     is "what happened in this session" and the answer is spread across them.
     """
     out = []
-    for name in SESSION_STREAMS:
+    for name in session_streams():
         p = log_dir() / name
         try:
             body = p.read_text(errors="replace")
@@ -295,13 +314,13 @@ def archive_bytes():
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
             for e in es:
                 with open(d / e["name"], "rb") as f:
-                    info = tarfile.TarInfo(f"builderbot-logs/{e['name']}")
+                    info = tarfile.TarInfo(f"{product.SLUG}-logs/{e['name']}")
                     info.size = e["bytes"]
                     info.mtime = e["mtime"]
                     tar.addfile(info, f)
             for e in ci:
                 with open(e["path"], "rb") as f:
-                    info = tarfile.TarInfo(f"builderbot-logs/{e['arc']}")
+                    info = tarfile.TarInfo(f"{product.SLUG}-logs/{e['arc']}")
                     info.size = e["bytes"]
                     info.mtime = e["mtime"]
                     tar.addfile(info, f)
@@ -379,13 +398,13 @@ def download(what, principal):
                     text = conversation_text(r.get("id"))
                     if text:
                         z.writestr(f, text)
-        return (time.strftime("builderbot-diagnostics-%Y%m%d-%H%M.zip"), buf.getvalue(), "application/zip"), 200
+        return (time.strftime(f"{product.SLUG}-diagnostics-%Y%m%d-%H%M.zip"), buf.getvalue(), "application/zip"), 200
     if what == "archive":
         data, err = archive_bytes()
         if data is None:
             return {"error": err}, 500
-        return ("builderbot-logs.tar.gz", data, "application/gzip"), 200
-    return ("builderbot-session.log", session_bytes(), "text/plain; charset=utf-8"), 200
+        return (f"{product.SLUG}-logs.tar.gz", data, "application/gzip"), 200
+    return (f"{product.SLUG}-session.log", session_bytes(), "text/plain; charset=utf-8"), 200
 
 
 def verb(act, req):

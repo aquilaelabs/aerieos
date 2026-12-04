@@ -2,6 +2,14 @@
 # Shared helpers for AerieOS startup scripts.
 # shellcheck shell=bash
 
+# The product's names, from the one table beside this file (lib/names):
+# PRODUCT_NAME, PRODUCT_COMMAND, PRODUCT_SAY and the rest, and a variable
+# set under a prefix the product had before taken over under today's
+# (lib/takeover.sh). Nothing here or in what sources this spells a name.
+# shellcheck source=lib/takeover.sh
+. "${BASH_SOURCE[0]%/*}/takeover.sh"
+PRODUCT_SAY="${PRODUCT_SAY:-${0##*/}}"
+
 BUILDER_HOME="${BUILDER_HOME:-/home/builder}"
 WORKSPACE="${WORKSPACE:-/workspace}"
 
@@ -12,12 +20,14 @@ WORKSPACE="${WORKSPACE:-/workspace}"
 # a half-built container, and `aerie doctor`'s answer there is not just early, it
 # is wrong, and it is cached for half an hour, so it stays wrong.
 #
-# In /run rather than /run/builderbot, which is 0700 root because it holds the
+# In /run rather than the run folder (lib/boot.sh), which is 0700 root because it holds the
 # redaction table; the marker is meant to be read by the builder user. Cleared
 # at the top of every boot: neither /run nor /tmp is a mount of its own here,
 # so both survive a `docker restart` and a marker left from last time would say
 # "ready" before this boot had done anything. server.py names the same path.
-BOOT_READY_FILE="${BOOT_READY_FILE:-/run/builderbot-ready}"
+# Under the product's slug, or the one a boot before this release wrote.
+product_found /run '{slug}-ready'
+BOOT_READY_FILE="${BOOT_READY_FILE:-$REPLY}"
 
 # Which half of AerieOS this process is running on (roadmap #21, #24).
 #
@@ -69,7 +79,9 @@ bb_scope_dir() {
         base="/tmp/bb-scope-${UID:-$(id -u)}"
         bb_own_dir "$base" || { warn "$base is not this user's own folder (a link, a file, or another user's): remove it"; base="/nonexistent/bb-scope-refused"; }
     fi
-    _bb_scope="$base/builderbot/u/${who:-_none}/project/$1"
+    # Under the slug this home's cache folder has (today's on a new one).
+    product_found "$base" '{slug}'
+    _bb_scope="$REPLY/u/${who:-_none}/project/$1"
 }
 
 # bb_own_dir DIR - DIR as a folder only this user writes, for what is kept
@@ -98,13 +110,6 @@ bb_keep_file() {
     _bb_keep="$d/keep"
 }
 
-# The product's names, from the one table beside this file (lib/names):
-# PRODUCT_NAME, PRODUCT_COMMAND, PRODUCT_SAY and the rest, and a variable
-# set under a prefix the product had before taken over under today's
-# (lib/takeover.sh). Nothing here or in what sources this spells a name.
-# shellcheck source=lib/takeover.sh
-. "${BASH_SOURCE[0]%/*}/takeover.sh"
-PRODUCT_SAY="${PRODUCT_SAY:-${0##*/}}"
 
 
 # What the command says of its own starts with the table's word in brackets.
@@ -497,7 +502,7 @@ github_api() {
 #
 # Read by `aerie emu gpu` and `aerie doctor`. Named here because the hook writes it
 # and both of those read it, which is three files that must agree on one path.
-# A SIBLING of /run/builderbot, not a file inside it: the same shape
+# A SIBLING of the run folder, not a file inside it: the same shape
 # BOOT_READY_FILE above uses, and for the same reason. That directory is
 # 0700 root because it holds the secrets stash, so a state file inside it is
 # unreadable by the builder account, which is what `aerie emu gpu` and
@@ -506,7 +511,10 @@ github_api() {
 # software should be STATED rather than silent. Measured on the box 3 Sep:
 # the supervisor was running and had written 'up', and both commands printed
 # nothing.
-GPU_DISPLAY_STATE="${GPU_DISPLAY_STATE:-/run/builderbot-gpu-display}"
+# Written by the node's own display service, which the provisioner installs
+# and a release does not rewrite: under whichever name it writes.
+product_found /run '{slug}-gpu-display'
+GPU_DISPLAY_STATE="${GPU_DISPLAY_STATE:-$REPLY}"
 
 # What the hook last said about the display, or "" when it has said nothing.
 gpu_display_note() {

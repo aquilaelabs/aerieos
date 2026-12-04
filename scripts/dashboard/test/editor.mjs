@@ -7,7 +7,7 @@
 // own code, driven under a stand-in for VS Code's API against this server,
 // and its terminal, AerieOS's own on /termws.
 // No browser.
-import { ok, done, sleep, until, DIR, URL, OWNER, OWNER as ADMIN, asSession, section, REPO, aerie } from './lib.mjs';
+import { ok, done, sleep, until, DIR, URL, OWNER, OWNER as ADMIN, asSession, section, REPO, aerie, found } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, symlinkSync, existsSync, statSync, utimesSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -153,7 +153,7 @@ await section("reading and writing, as each", async () => {
 import sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
 print("\\n".join(f"{p} {a} {t}" for p, a, t in db.execute("SELECT principal, action, target FROM audit WHERE action LIKE 'files-%'")))`,
-    `${DIR}/state/builderbot.db`], { encoding: 'utf8' });
+    found(`${DIR}/state`, '{slug}.db')], { encoding: 'utf8' });
   ok(/user:ed\.rw files-write alpha:editor-probe\.txt/.test(rows) && !/ed\.r files-write/.test(rows),
      `every change is on the audit trail under the person's name, and a refused one is not (${rows.trim().split('\n')[0]})`);
 });

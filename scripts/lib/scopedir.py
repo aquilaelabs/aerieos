@@ -12,6 +12,8 @@ session: it loads nothing else to have it.
 """
 import os
 
+import product
+
 
 def _own_dir(path):
     """The folder with no home to keep it under, held as this user's own
@@ -32,5 +34,6 @@ def scope_dir(project, *parts):
     home = os.environ.get("HOME", "")
     base = os.environ.get("XDG_CACHE_HOME") or (home and os.path.join(home, ".cache")) \
         or _own_dir(f"/tmp/bb-scope-{os.getuid()}")
-    return os.path.join(base, "builderbot", "u", os.environ.get("AERIE_ACCOUNT_UID") or "_none",
+    # Under the slug this home's cache folder has (today's on a new one).
+    return os.path.join(product.found(base, "{slug}"), "u", os.environ.get("AERIE_ACCOUNT_UID") or "_none",
                         "project", project, *parts)

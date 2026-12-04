@@ -37,6 +37,8 @@ import urllib.request
 # entities, so XXE is not reachable; the remaining risk needs the mirror
 # itself to serve a hostile index, and a dependency to defend against that
 # is not worth it in a stdlib-only tool.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "lib"))
+import product  # noqa: E402  (the product's names: the cache folder)
 import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 from pathlib import Path
 
@@ -46,7 +48,7 @@ except ImportError:                          # older: the zstd indexes are skipp
     zstd = None
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "builderbot" / "sysdeps-index"
+CACHE = product.found(Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"), "{slug}") / "sysdeps-index"
 MAX_AGE = 7 * 86400
 
 UBU = "http://archive.ubuntu.com/ubuntu/dists/{}/{}/binary-amd64/Packages.gz"
