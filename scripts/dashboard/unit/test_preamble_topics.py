@@ -14,21 +14,21 @@ TEMPLATE = """Intro line.
 
 - Always this.
 
-<!-- BUILDERBOT:CORE-END -->
+<!-- BRIEFING:CORE-END -->
 
 ## This space
 
 Per-project line.
 
-<!-- BUILDERBOT:TOPICS -->
+<!-- BRIEFING:TOPICS -->
 
 ## Start here
-<!-- BUILDERBOT:TOPIC start: the machine -->
+<!-- BRIEFING:TOPIC start: the machine -->
 
 How the machine works, at length.
 
 ## Git
-<!-- BUILDERBOT:TOPIC git: pushing -->
+<!-- BRIEFING:TOPIC git: pushing -->
 
 Push with aerie git push.
 More about git.

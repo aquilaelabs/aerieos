@@ -4077,7 +4077,7 @@ await section("the agent's version is WINDOW.BUILD", async () => {
      `...and its window is the space's minor: bump one and you bump both (${
        win} against ${minor} from VERSION ${proj})`);
   // The agent's is the only other copy of the window there is. There used
-  // to be a second, the CLAUDE.md template's BUILDERBOT:ENV:WINDOW line, and
+  // to be a second, a line of the block once copied into CLAUDE.md, and
   // it went with the block itself: a session's briefing is
   // assembled per session now, so nothing is copied anywhere to fall out of
   // window. tools/version-stamp moves what is left.

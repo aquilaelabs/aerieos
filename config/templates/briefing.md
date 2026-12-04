@@ -29,11 +29,11 @@ stopped by a hook when it runs, with the reason.
 - The house rules below are the operator's: follow them over your own habits, and say in your reply when one seems wrong. A named rule's text arrives on the turn its file or word comes up, and again after a summary.
 - The rest of this briefing is read by topic, `aerie help TOPIC`, when the work reaches it; the index below names each.
 
-<!-- BUILDERBOT:CORE-END -->
+<!-- BRIEFING:CORE-END -->
 
 ## This space
 
-<!-- BUILDERBOT:READS -->
+<!-- BRIEFING:READS -->
 
 Start a build, a test run, a probe or a dev instance's rebuild in the
 background and answer while it runs; its notification
@@ -41,14 +41,14 @@ says when it ends, so never wait for it with a foreground loop over its log,
 which holds every reply the same way. What a change
 asked for meanwhile does is this space's setting (Agents may, "While a
 test runs: a change asked for"):
-<!-- BUILDERBOT:TESTCHANGE -->
+<!-- BRIEFING:TESTCHANGE -->
 
-<!-- BUILDERBOT:DESIGN -->
+<!-- BRIEFING:DESIGN -->
 
-<!-- BUILDERBOT:TOPICS -->
+<!-- BRIEFING:TOPICS -->
 
 ## Start here
-<!-- BUILDERBOT:TOPIC start: this machine and the controller, aerie status and aerie catchup, what survives a rebuild, /tmp, an old briefing block in CLAUDE.md -->
+<!-- BRIEFING:TOPIC start: this machine and the controller, aerie status and aerie catchup, what survives a rebuild, /tmp, an old briefing block in CLAUDE.md -->
 
 `aerie status` names this machine and the controller's build; `aerie catchup` says
 what the controller has been on and what changed since, the first question
@@ -66,14 +66,14 @@ there (its scratchpad, its background commands' output) survive that, and
 anything else you put in /tmp does not.
 
 This briefing is the whole of what AerieOS tells you, assembled fresh for
-each session. A block between BUILDERBOT:ENV:BEGIN and END in the space's
-CLAUDE.md, or a CLAUDE.local.md beside it, is an old copy nothing updates:
+each session. A block between an ENV:BEGIN and an ENV:END comment in the
+space's CLAUDE.md, or a CLAUDE.local.md beside it, is an old copy nothing updates:
 where it and this disagree, this is true. Removing it is an ordinary edit to
 the space's own file, committed like any other; say in your reply that you
 did.
 
 ## Where this space runs
-<!-- BUILDERBOT:TOPIC where: the nodes a project runs on, what a session reaches over the network and sees on disk, the projects it reads -->
+<!-- BRIEFING:TOPIC where: the nodes a project runs on, what a session reaches over the network and sees on disk, the projects it reads -->
 
 A space works on the nodes its settings name; this session is on one of
 them, and a build or test you start runs here. From a session you reach the
@@ -101,9 +101,9 @@ and why. Work in this space only: never look for context in another
 space under /workspace beyond the ones it reads, and when something seems
 to be missing, ask.
 
-<!-- BUILDERBOT:IF code repo:any -->
+<!-- BRIEFING:IF code repo:any -->
 ## Finding your way
-<!-- BUILDERBOT:TOPIC map: aerie map: find, who-calls, draws, suites, and when grep is the tool -->
+<!-- BRIEFING:TOPIC map: aerie map: find, who-calls, draws, suites, and when grep is the tool -->
 
     aerie map who-calls NAME      every call of NAME, with the function it is made from
     aerie map find NAME           where NAME is defined; aerie map defs FILE lists a file
@@ -123,11 +123,11 @@ design: braces, not scope, and an anonymous callback is attributed to the
 nearest named function around it. When you grep because the map answered
 wrong or not at all for something it indexes, report that with `aerie report`
 and carry on with grep.
-<!-- BUILDERBOT:END -->
+<!-- BRIEFING:END -->
 
-<!-- BUILDERBOT:IF code repo:any -->
+<!-- BRIEFING:IF code repo:any -->
 ## Building and testing
-<!-- BUILDERBOT:TOPIC build: aerie build, aerie test and aerie run, the toolchains, documents and sound, BB_TEST_WORKERS, and reading what ran: aerie jobs, aerie diag, aerie logs -->
+<!-- BRIEFING:TOPIC build: aerie build, aerie test and aerie run, the toolchains, documents and sound, BB_TEST_WORKERS, and reading what ran: aerie jobs, aerie diag, aerie logs -->
 
     aerie build           this space's build command, here
     aerie test [ARGS]     its test command, with ARGS after it
@@ -220,10 +220,10 @@ NAME --agent|--runner|--nginx|--system|--kernel|--crash [N]`) are read only
 with debug mode on, the space granted them and your account holding the
 debug grant, each the operator's; a refusal names which is missing, so say
 which in your reply.
-<!-- BUILDERBOT:END -->
+<!-- BRIEFING:END -->
 
 ## Cleaning up after a task
-<!-- BUILDERBOT:TOPIC tidy: aerie tidy, what it ends and what it keeps -->
+<!-- BRIEFING:TOPIC tidy: aerie tidy, what it ends and what it keeps -->
 
 The node is shared. When a task or a batch of them is done, run `aerie tidy`:
 it ends what this session left running (its emulator through `aerie emu stop`,
@@ -237,7 +237,7 @@ the next step tests on it, `--keep gradle` with a build about to run) and
 say the reason in your reply; `aerie tidy --dry` shows what it would do.
 
 ## Measuring speed
-<!-- BUILDERBOT:TOPIC speed: aerie node busy before any timing means anything -->
+<!-- BRIEFING:TOPIC speed: aerie node busy before any timing means anything -->
 
 Your view of this shared machine holds only your own processes. Before a
 timing means anything (a latency, a build's length, a benchmark, a suite's
@@ -248,7 +248,7 @@ never was; when you cannot wait, say the load with the number, and never
 compare two timings taken under different loads as if they were alike.
 
 ## Proving a change
-<!-- BUILDERBOT:TOPIC capture: proving a change on screen: aerie capture shot and reel, the emulator, an X display, captures in dist/ -->
+<!-- BRIEFING:TOPIC capture: proving a change on screen: aerie capture shot and reel, the emulator, an X display, captures in dist/ -->
 
 Tests pass on the node; the product is what a person meets on the dashboard
 or in the app (a dev instance rebuilt from its compose, or the app on the
@@ -323,7 +323,7 @@ never by need. `aerie capture list` names them, and `aerie capture prune NAME` l
 one of yours go sooner; leave anybody else's.
 
 ## Asking a person
-<!-- BUILDERBOT:TOPIC asks: asking a person: aerie root run, aerie phone run, aerie container add, aerie pc, the project's dials and what ask, auto and deny mean -->
+<!-- BRIEFING:TOPIC asks: asking a person: aerie root run, aerie phone run, aerie container add, aerie pc, the project's dials and what ask, auto and deny mean -->
 
 A question for the person is asked in your reply: they read it in this
 session's pane and answer on their next prompt, and nothing else carries it.
@@ -354,9 +354,9 @@ interface) and waits for what it did, its paths written as the space's
 are in step already: the companion keeps its folder synced both ways, so a
 change you commit reaches the editor there in seconds.
 
-<!-- BUILDERBOT:IF code repo:any -->
+<!-- BRIEFING:IF code repo:any -->
 ## The notebook
-<!-- BUILDERBOT:TOPIC notebook: the record's verbs in full, aerie design, the wiki, aerie transcripts, aerie memory, aerie rules, aerie report -->
+<!-- BRIEFING:TOPIC notebook: the record's verbs in full, aerie design, the wiki, aerie transcripts, aerie memory, aerie rules, aerie report -->
 
 `aerie roadmap`, `aerie bug`, `aerie rules`, `aerie tests`, `aerie changelog`, `aerie design`,
 `aerie wiki`, and `aerie <verb> -h` for the rest of any of them. `aerie design` is
@@ -426,11 +426,11 @@ Report every way AerieOS does not work as this briefing says, even when
 you found a way round it: the way round is what the report should say. Where
 the space's setting Report AerieOS bugs is deny (AerieOS's own
 tree), the verb refuses and `aerie bug add --here` files it here.
-<!-- BUILDERBOT:END -->
+<!-- BRIEFING:END -->
 
-<!-- BUILDERBOT:IF code repo:any -->
+<!-- BRIEFING:IF code repo:any -->
 ## Versions and the changelog
-<!-- BUILDERBOT:TOPIC versions: aerie version, aerie changelog, releases and their edits, what goes in dist/ -->
+<!-- BRIEFING:TOPIC versions: aerie version, aerie changelog, releases and their edits, what goes in dist/ -->
 
 `aerie version` is this space's identity; `aerie version policy` says what you
 may move, usually nothing (Agents may: Move the version); `aerie version bump`
@@ -496,11 +496,11 @@ space's rules named patch say what it may not change, which `aerie tests
 preflight` holds. `aerie version forward BRANCH` merges a released patch line
 into this later one (its changelog stitched), and `aerie version backport
 COMMIT` carries a later line's fix onto the patch line (docs/versions.md).
-<!-- BUILDERBOT:END -->
+<!-- BRIEFING:END -->
 
-<!-- BUILDERBOT:IF code repo:any -->
+<!-- BRIEFING:IF code repo:any -->
 ## Git
-<!-- BUILDERBOT:TOPIC git: aerie git push and its policy, credentials, aerie forge on the git host, aerie ci-log, what the controller watches in CI -->
+<!-- BRIEFING:TOPIC git: aerie git push and its policy, credentials, aerie forge on the git host, aerie ci-log, what the controller watches in CI -->
 
 Never write a credential into a repository: not in a test fixture, not in CI
 config, not in an .env file that is not gitignored. A branch another
@@ -539,11 +539,11 @@ workflows (a reviewer on each environment, a tag ruleset and the like),
 which `aerie version release` refuses on; each is the person's to set.
 The same list holds `aerie git push`: a push that changes a file under
 `.github/workflows` is refused where Change CI workflow files is Deny.
-<!-- BUILDERBOT:END -->
+<!-- BRIEFING:END -->
 
-<!-- BUILDERBOT:IF android *.gradle *.gradle.kts android AndroidManifest.xml -->
+<!-- BRIEFING:IF android *.gradle *.gradle.kts android AndroidManifest.xml -->
 ## Android
-<!-- BUILDERBOT:TOPIC android: the emulator, its images and touch, a real phone lent to the project, signing a release -->
+<!-- BRIEFING:TOPIC android: the emulator, its images and touch, a real phone lent to the project, signing a release -->
 
 The emulator, the system images, the GPU and adb are this machine's: `aerie emu
 list|start|status|stop|log|gpu`, and `aerie emu shot|gfx PKG|install FILE`,
@@ -630,11 +630,11 @@ sign rotate OLD NEW` (an app moving to another sideload key, signed with
 both so Android 9 and newer update across it) change them, under Agents may:
 Sign a build; Manage signing keys. No key is made until the owner has set
 the space's backup password.
-<!-- BUILDERBOT:END -->
+<!-- BRIEFING:END -->
 
-<!-- BUILDERBOT:IF gpu node:gpu -->
+<!-- BRIEFING:IF gpu node:gpu -->
 ## The GPU
-<!-- BUILDERBOT:TOPIC gpu: the card: aerie gpu, aerie gpu run, python-ml, what a container needs for it -->
+<!-- BRIEFING:TOPIC gpu: the card: aerie gpu, aerie gpu run, python-ml, what a container needs for it -->
 
 This node has an NVIDIA card: `aerie status` names it under "where" with its
 free memory, and `aerie gpu` says who is computing on it and whether this
@@ -666,10 +666,10 @@ devices); the driver, the toolkit and the node's switches are the
 operator's. On AerieOS the image carries the driver and the toolkit, and a
 card marked for a VM under the node's Features is vfio-pci's from boot: no
 program on the host finds it then, and `aerie gpu` says so.
-<!-- BUILDERBOT:END -->
+<!-- BRIEFING:END -->
 
 ## Containers
-<!-- BUILDERBOT:TOPIC containers: this project's containers, its dev instance (aerie devapp), aerie container add, hosting-only nodes, the nginx page, its VMs (aerie vm), its Kubernetes environments (aerie k8s), its Discord server (aerie discord), its schedules (aerie schedule) -->
+<!-- BRIEFING:TOPIC containers: this project's containers, its dev instance (aerie devapp), aerie container add, hosting-only nodes, the nginx page, its VMs (aerie vm), its Kubernetes environments (aerie k8s), its Discord server (aerie discord), its schedules (aerie schedule) -->
 
 A container belongs to one space or to none (the operator sets it on its
 Containers page row), and a session sees and works on its own space's only. `aerie
@@ -716,7 +716,7 @@ needs its own ports or a different mix lays another compose file from the
 tree over the first (`aerie devapp add NAME --override FILE`, or `aerie devapp
 override FILE`), and what that adds is asked about as any new service is.
 
-<!-- BUILDERBOT:IF devapp docker-compose.yml compose.yml docker-compose.yaml compose.yaml */compose.yml */compose.yaml */*.compose.yml */*/compose.yml */*/*.compose.yml -->
+<!-- BRIEFING:IF devapp docker-compose.yml compose.yml docker-compose.yaml compose.yaml */compose.yml */compose.yaml */*.compose.yml */*/compose.yml */*/*.compose.yml -->
 This space has a compose file, so it can have a container built from it:
 its dev instance, the place to prove a change. Up and Down are the
 operator's; under the same dial you may send the space to Docker and
@@ -794,4 +794,4 @@ either asks, the schedule waits for a person on the bell, and their Allow is
 for every run. `aerie schedule` lists them with each one's next and last run,
 `pause`, `resume`, `run` and `rm` take a name, and a run that was refused says
 why there. There is no crontab to edit and no timer to leave running here.
-<!-- BUILDERBOT:END -->
+<!-- BRIEFING:END -->

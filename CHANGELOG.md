@@ -43,6 +43,7 @@
 - What a repository carries for AerieOS has one home, .aerie/ at its top: version-stamp, release-files, after-release, discord.yml. The places they were read from before (tools/version-stamp, .release-files, deploy/discord.yml) are still read, so nothing has to move, and aerie discord pull writes a new layout to .aerie/discord.yml. (be164f5)
 - Listing, removing and making are one word each on every aerie verb: list, remove and add (aerie vm add, aerie container add, aerie wiki remove, aerie memory remove, aerie capture list). Every spelling there was before (ls, rm, new, create, forget) still works and is no longer shown in the help. (abfbc0e)
 - More is sealed at rest under the install key: the private keys of the certificates served through a node's nginx and the ACME account's key, each account's share password, and the settings of containers taken over from another system. Upgrading: nothing to do; an install seals them at its first start on this release, and a build from before it then refuses this configuration, so going back means the copy the update took first. (f06713e)
+- What aerie says of its own starts with [aerie], where it started with [builderbot]: `[aerie] ERROR: ...` is the line that says why a verb failed. Upgrading: a script that looked for the old word looks for the new one; logs kept from before are still read. (ee1ecd8)
 
 ### Fixed
 

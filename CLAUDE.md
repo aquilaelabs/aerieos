@@ -167,8 +167,8 @@ pass before anything is published; `aerie ci-log` reads a run's output.
   `docs/reference.md`, and `docs/unraid.md` when it needs host-side setup.
 - **The briefing** is `config/templates/briefing.md`, assembled per session
   by `preamble.py` with the project's rules, roadmap and bugs: the core
-  before `BUILDERBOT:CORE-END` and the project's own lines are in every
-  session's block, and each `## Heading` with a `BUILDERBOT:TOPIC slug:
+  before `BRIEFING:CORE-END` and the project's own lines are in every
+  session's block, and each `## Heading` with a `BRIEFING:TOPIC slug:
   gist` marker is a topic, named in the block's index and read with `aerie
   help TOPIC`. Nothing is copied into a project.
 

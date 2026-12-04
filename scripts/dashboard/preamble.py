@@ -53,14 +53,14 @@ SHARES = {"rules": 16 * 1024, "memory": 8 * 1024}
 # the briefing as reference. What is read first and short is
 # what is followed; a rule after five thousand words of how-to was read at
 # the same weight as the how-to.
-_CORE_END = "<!-- BUILDERBOT:CORE-END -->"
+_CORE_END = "<!-- BRIEFING:CORE-END -->"
 # The rest of the template is topics: each `## Heading` after the
 # core carries a TOPIC marker with its slug and a gist, the block carries
 # the index of them where the TOPICS marker stands, and `aerie help TOPIC`
 # prints one when the work reaches it. A session read the whole manual
 # on every conversation (38 KB of 62) and the rules at its volume.
-_TOPICS = "<!-- BUILDERBOT:TOPICS -->"
-_TOPIC = re.compile(r"^<!-- BUILDERBOT:TOPIC ([a-z][a-z0-9-]*): (.*?) -->$")
+_TOPICS = "<!-- BRIEFING:TOPICS -->"
+_TOPIC = re.compile(r"^<!-- BRIEFING:TOPIC ([a-z][a-z0-9-]*): (.*?) -->$")
 
 
 live_fn = None
@@ -115,7 +115,7 @@ def forge_said(project):
         return forge_line(project) or ""
     except Exception:                                    # noqa: BLE001 - a briefing never fails on it
         return ""
-_TESTCHANGE = "<!-- BUILDERBOT:TESTCHANGE -->"
+_TESTCHANGE = "<!-- BRIEFING:TESTCHANGE -->"
 # What a change asked for during a test run does, in the words a session
 # reads: the project's setting (prefs.TEST_CHANGE), one answer per project
 # where two house rules could say opposite things.
@@ -162,7 +162,7 @@ def person_part(reply, asks):
 # act on it: their trees are at /workspace/NAME read-only, and their
 # notebooks answer to bb from inside them. Nothing when there are none:
 # the shipped rule already says to stay in the project.
-_READS = "<!-- BUILDERBOT:READS -->"
+_READS = "<!-- BRIEFING:READS -->"
 
 
 def sees_line(project):
@@ -310,7 +310,7 @@ def reads_line(project):
 # one, so a project designed before its first line of code is built to the
 # design from the start: the themes, the pages by
 # name, the rules, and where aerie design show reads each.
-_DESIGN = "<!-- BUILDERBOT:DESIGN -->"
+_DESIGN = "<!-- BRIEFING:DESIGN -->"
 
 
 def design_line(project):
@@ -412,8 +412,8 @@ BRIEFING_PATHS = [Path(os.environ["BRIEFING_MD"])] if os.environ.get("BRIEFING_M
     Path("/opt/aerieos/templates/briefing.md"),
     Path(__file__).resolve().parents[2] / "config" / "templates" / "briefing.md",
 ]
-_IF = re.compile(r"<!-- BUILDERBOT:IF ([^>]*?) *-->")
-_END = "<!-- BUILDERBOT:END -->"
+_IF = re.compile(r"<!-- BRIEFING:IF ([^>]*?) *-->")
+_END = "<!-- BRIEFING:END -->"
 
 
 def briefing(project, gates=True):

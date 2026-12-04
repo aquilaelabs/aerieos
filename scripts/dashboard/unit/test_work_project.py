@@ -101,9 +101,9 @@ class Briefing(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
         t = Path(tmp) / "briefing.md"
-        t.write_text("core\n<!-- BUILDERBOT:CORE-END -->\n<!-- BUILDERBOT:TOPICS -->\n\n"
-                     "<!-- BUILDERBOT:IF code repo:any -->\n## Git\n<!-- BUILDERBOT:TOPIC git: pushing -->\n\ngit words\n"
-                     "<!-- BUILDERBOT:END -->\n\n## Containers\n<!-- BUILDERBOT:TOPIC containers: stacks -->\n\nstack words\n")
+        t.write_text("core\n<!-- BRIEFING:CORE-END -->\n<!-- BRIEFING:TOPICS -->\n\n"
+                     "<!-- BRIEFING:IF code repo:any -->\n## Git\n<!-- BRIEFING:TOPIC git: pushing -->\n\ngit words\n"
+                     "<!-- BRIEFING:END -->\n\n## Containers\n<!-- BRIEFING:TOPIC containers: stacks -->\n\nstack words\n")
         was = preamble.BRIEFING_PATHS
         preamble.BRIEFING_PATHS = [t]
         self.addCleanup(lambda: setattr(preamble, "BRIEFING_PATHS", was))
