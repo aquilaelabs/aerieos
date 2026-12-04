@@ -1385,9 +1385,11 @@ def release_rule(project, rule):
 # proves the next build can read.
 def no_upgrade_snapshot(project, comp, tgt):
     """Why `tgt` may not be released for want of its snapshot, or ""."""
+    if comp:
+        return ""
     UPGRADE_SNAPSHOTS = release_rule(project, "upgrade_snapshots")
     d = root(project) / UPGRADE_SNAPSHOTS
-    if comp or not UPGRADE_SNAPSHOTS or not d.is_dir():
+    if not UPGRADE_SNAPSHOTS or not d.is_dir():
         return ""
     mf = d / str(tgt) / "manifest.json"
     if not mf.is_file():
@@ -1486,8 +1488,10 @@ def host_owed(project, comp):
 def unrehearsed(project, comp, sha, section):
     """Why a pre-release may not be tagged on `sha` for want of a passed
     rehearsal of it, or "": nothing is said of a tree with no rehearsal."""
+    if comp or rehearsed is None:
+        return ""
     wf = release_rule(project, "rehearsal")
-    if comp or rehearsed is None or not wf or not (root(project) / wf).is_file():
+    if not wf or not (root(project) / wf).is_file():
         return ""
     if section:
         return ("the changelog has lines no section holds yet, so the release would tag a commit no rehearsal "
@@ -1509,8 +1513,10 @@ def floor_behind(project, comp=""):
     ships no floor. A tree that ships one is not released while the
     catalog's newest signed index cannot be read: an old floor would go
     out unseen."""
+    if comp or catalog_made is None:
+        return ""
     CATALOG_FLOOR = release_rule(project, "catalog_floor")
-    if comp or catalog_made is None or not CATALOG_FLOOR:
+    if not CATALOG_FLOOR:
         return ""
     f = root(project) / CATALOG_FLOOR
     if not f.is_file():
