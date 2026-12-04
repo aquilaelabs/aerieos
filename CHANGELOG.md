@@ -46,6 +46,7 @@
 - What aerie says of its own starts with [aerie], where it started with [builderbot]: `[aerie] ERROR: ...` is the line that says why a verb failed. Upgrading: a script that looked for the old word looks for the new one; logs kept from before are still read. (ee1ecd8)
 - What a job and a session are handed starts with AERIE_: AERIE_NODE_ID, AERIE_JOB, AERIE_JOB_WORKSPACE, AERIE_JOB_PROJECT, AERIE_CACHE and AERIE_ROLE. Upgrading: nothing to do; the names they had (BUILDERBOT_NODE, BUILDERBOT_JOB, BUILDERBOT_WORKSPACE, BUILDERBOT_PROJECT, BUILDERBOT_CACHE, BUILDERBOT_ROLE) are still set beside them, so a build script that reads one keeps working, and one a unit file or a profile still sets is still read. (b0429bb)
 - Every setting in the environment and every variable a session, a job or a build is handed starts with AERIE_, where it started with BB_ (AERIE_SECRETS_DIR, AERIE_ACCOUNT, AERIE_TOKEN, AERIE_PROJECT, AERIE_BUILD_VERSION and the rest; docs/reference.md lists them). Upgrading: nothing to do; an env file, a unit file or a script that still sets a BB_ name is read as before, and what a build script or a pack reads (the build's stamp, the session's token and space, the library's place) is still handed under its BB_ name too. (ab3bb76)
+- aerie diag log --file boot reads the boot log; the word it had before still works. A new install names its database, its boot log, a pool's backup folder and a backup copy after AerieOS; an install made before keeps the names it has. Upgrading: nothing to do. (9481e89)
 
 ### Removed
 
