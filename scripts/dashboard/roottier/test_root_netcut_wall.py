@@ -66,6 +66,7 @@ class Walled(unittest.TestCase):
             echo x > /etc/planted 2>/dev/null && echo "etc: WROTE" || echo "etc: refused"
             echo x > /tmp/scratch && echo "tmp: its own"
             echo "processes: $(ls /proc | grep -c '^[0-9]')"
+            echo "pid space: $(readlink /proc/self/ns/pid)"
             [ -S /run/docker.sock ] && echo "docker: SEEN" || echo "docker: gone"
             sed -n '3,$s/:.*//p' /proc/net/dev | tr -d ' ' | tr '\\n' ' '
         ''')
@@ -77,7 +78,9 @@ class Walled(unittest.TestCase):
             self.assertIn(line + "\n", out, out)
         seen = int(out.split("processes: ")[1].split()[0])
         self.assertLess(seen, 10, "it sees nothing but what it started")
-        self.assertLess(seen, sum(1 for n in os.listdir("/proc") if n.isdigit()))
+        # Its own process space, whatever runs outside it: a container
+        # running this tier may hold fewer processes than the wall does.
+        self.assertNotEqual(out.split("pid space: ")[1].split()[0], os.readlink("/proc/self/ns/pid"))
         self.assertEqual(out.strip().split("\n")[-1].split(), ["lo"], "no network but a loopback")
         # ...and outside the view everything is as it was, what it made is the account's.
         with open(os.path.join(self.mine, "made")) as f:
