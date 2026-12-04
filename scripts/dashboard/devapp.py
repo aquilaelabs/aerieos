@@ -225,7 +225,7 @@ def project_daemon(project):
 def container_nodes(project):
     """Every node this project's containers may be on, its own first: the
     nodes it works on, the ones it hosts its containers on, and
-    the node each of its instances was put on, which aerie devapp new --node
+    the node each of its instances was put on, which aerie devapp add --node
     makes one of neither. The one answer a session's container list, its
     container verbs and an instance's address all read: asking the
     project's own node alone left an instance on a hosting node unlisted
@@ -2745,7 +2745,7 @@ def _build_env(project, instance=MAIN):
     ref = (str(_read_rec(project, instance).get("ref") or "").strip()
            if instance else "")
     # A container with no project tree behind it (nginx's, one made with
-    # aerie container new) has no commit to stamp: asked anyway, git said
+    # aerie container add) has no commit to stamp: asked anyway, git said
     # "cannot change to /workspace/nginx-NODE" in the log on every
     # update (12 Oct), as _head and _dirty already knew not to.
     tree = (WORKSPACE / project).is_dir()
@@ -3277,7 +3277,7 @@ def new_refusal(project, key):
     if compose_file(project) is None:
         # Where AerieOS looks, said: a session that wrote its compose
         # somewhere else read "no compose file" as not having one at all,
-        # and went to aerie container new, which builds from an empty
+        # and went to aerie container add, which builds from an empty
         # directory.
         return (f"{project} has no compose file at its root to make an instance of: "
                 f"{', '.join(COMPOSE_NAMES)} is where it is looked for")
@@ -3672,7 +3672,7 @@ def container_net_own(node_id):
 def row_named(name):
     """(project, instance) of the instance or written container named
     `name`, by the name the Containers page lists it under or by the
-    instance's own (aerie devapp new NAME), or None. An instance renamed on
+    instance's own (aerie devapp add NAME), or None. An instance renamed on
     the page answers to both, which aerie devapp --container and --instance
     each knew only one of."""
     store = _load()
@@ -3790,7 +3790,7 @@ def send_name(project, compose=""):
     (tundra-lens-site, tundra-lens-prod), so two files are not offered one
     name. The project's own container while that is free, then -2, -3 and on,
     the first no container here holds. Send to Docker opens on it and `aerie
-    devapp new` takes it, so sending again makes another container beside
+    devapp add` takes it, so sending again makes another container beside
     the first rather than a refusal."""
     base = _slug(label_of(project)) or _slug(project) or "container"
     rel = str(compose or "")
@@ -4711,7 +4711,7 @@ def _beside_gate(project, instance=MAIN, yes=""):
         return ""
     return (f"the space's compose now runs {', '.join(new)} beside the app, which its last build did not "
             "ship: a person says whether that is part of the app by pressing Rebuild on its row on the "
-            "Containers page, where it is named; if it is not, it is a container of its own (aerie container new), "
+            "Containers page, where it is named; if it is not, it is a container of its own (aerie container add), "
             "not a service in the space's compose file")
 
 

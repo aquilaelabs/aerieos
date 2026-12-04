@@ -972,11 +972,11 @@ WORK_GUARD = {
     "name": "no-repository",
     "text": "This space has no repository: nothing here is under git, there is no code to build or test, "
             "no map, and no notebook to write to (its roadmap, bugs, rules, wiki, design and memories do not "
-            "exist). Its folder holds what a container or a VM needs, and the work is `aerie container new` "
+            "exist). Its folder holds what a container or a VM needs, and the work is `aerie container add` "
             "and `aerie vm`. What you would have put on the record goes in your reply.",
-    "refuse": ["git", "aerie git", "aerie build", "aerie test", "aerie tests", "aerie map", "aerie devapp new",
+    "refuse": ["git", "aerie git", "aerie build", "aerie test", "aerie tests", "aerie map", "aerie devapp add", "aerie devapp new",
                "aerie devapp rebuild", "aerie devapp override", "aerie version", "aerie changelog",
-               "aerie roadmap", "aerie bug", "aerie rules add", "aerie rules rm", "aerie rules edit",
+               "aerie roadmap", "aerie bug", "aerie rules add", "aerie rules remove", "aerie rules rm", "aerie rules edit",
                "aerie design", "aerie wiki", "aerie memory", "aerie forge", "aerie ci-log"],
 }
 

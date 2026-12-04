@@ -386,7 +386,7 @@ and which flavor, never whether. The four flavors, and why you would pick one:
 
 | Flavor | What it is |
 |---|---|
-| **Google APIs** | Play *services* (Maps, sign-in, push), but no Play Store app. Rootable: `adb root` works. The default, and what `aerie emu create` fetches |
+| **Google APIs** | Play *services* (Maps, sign-in, push), but no Play Store app. Rootable: `adb root` works. The default, and what `aerie emu add` fetches |
 | **Google APIs + Play Store** | The same plus the Play Store app itself, for anything that signs in to Play, checks a license or takes an in-app payment. A Play-certified build, so **not** rootable |
 | **Android TV** | Leanback layout, remote-control navigation |
 | **Wear OS** | What modern Galaxy and Pixel watches run |
@@ -756,7 +756,7 @@ accepted Google's terms for, is refused and sent to the Library.
 Nothing Android is in the image: the SDK, the emulator and the system images
 are a node's, in its toolchain store. An API level exists where that store
 holds a system image for it: add one on the Emulator page with the node picked,
-or let `aerie emu create <api>` fetch it on demand. Each is given an AVD named
+or let `aerie emu add <api>` fetch it on demand. Each is given an AVD named
 `builderbot-<api>`:
 
 ```bash

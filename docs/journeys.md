@@ -423,14 +423,14 @@ holding one container, `web-dev`, on `bb-dev-sandbox`.
    showed too, carrying the same ports sentence a second time; that one
    went (`b14541f`). Canceled there.
 4. **What a session is handed.** `web`'s briefing (the Overview's
-   source, `/api/preamble`) carries the new paragraph: `aerie devapp new
+   source, `/api/preamble`) carries the new paragraph: `aerie devapp add
    [NAME] [--branch REF]` is Send done from a session, and it, not `aerie
-   container new`, is how the space's own code goes into Docker. The old
+   container add`, is how the space's own code goes into Docker. The old
    *create it when it has none* is gone from it.
 
 - Alpha, new evidence: Send makes a second container of a space, named
   and built in the one gesture, on a real node.
-- Still dev: `aerie devapp new` from a real session on the dev pair, which has
+- Still dev: `aerie devapp add` from a real session on the dev pair, which has
   no Claude login and so no session token. The verb is proven by the
   harness instead: run as a session against the fixture server on auto and
   on ask (made, pinned, built; the card naming the container and its
@@ -447,7 +447,7 @@ command approved at its prompt, its outputs appended to a file in the
 space and read off the dev share. On `builderbot-dev` at 1f77097, then
 e8c11cc; `web`'s compose given `cap_add: CHOWN, SETUID` for the walk.
 
-1. **`aerie devapp ls`** listed `web` and `web-dev` as the space's own.
+1. **`aerie devapp list`** listed `web` and `web-dev` as the space's own.
    **`aerie devapp log web-dev`** resolved to `web-dev-web-1` (B307's fix)
    and then failed: `docker logs` went out over `ssh://bb@devnode.lan`,
    "Host key verification failed". Only the bare reads ran through the
@@ -462,7 +462,7 @@ e8c11cc; `web`'s compose given `cap_add: CHOWN, SETUID` for the walk.
    session's network, which is what the agent's refresh after a compose
    job is for. The compose carried capabilities and the setting was auto,
    so the build was not stopped at the confirmation.
-3. **Send from a session.** `aerie devapp new --env /tmp/e2` (WEB_PORT=8090)
+3. **Send from a session.** `aerie devapp add --env /tmp/e2` (WEB_PORT=8090)
    printed "created web-2", "built 58e7e92; web-2 is up", and `curl
    :8090` answered 200 straight after; `ls` then listed three.
 4. **Ask.** With the setting at ask, `aerie devapp --instance web-2 rebuild
@@ -474,7 +474,7 @@ e8c11cc; `web`'s compose given `cap_add: CHOWN, SETUID` for the walk.
 - Alpha, new evidence: a session sends its space to Docker, rebuilds
   it, reads its log and reaches its port, under each of the three
   settings, on a real node with a real session.
-- Still dev: `aerie container new` from a session was not walked; nor was a
+- Still dev: `aerie container add` from a session was not walked; nor was a
   session's `start`, `stop` or `restart` by an instance's name.
 
 ## 26 September, late: the operator's scanner stack on the dev pair

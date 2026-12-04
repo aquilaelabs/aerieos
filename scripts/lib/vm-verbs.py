@@ -21,10 +21,10 @@ from say import die
 PROJECT = os.environ.get("BB_PROJECT", "")
 USAGE = """usage: aerie vm [list]
        aerie vm os
-       aerie vm new NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE]
+       aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE]
                  [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "what it is for"
-       aerie vm start|stop|restart|rm NAME [--force]
-       aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-rm NAME SNAP
+       aerie vm start|stop|restart|remove NAME [--force]
+       aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
        aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
        aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--share PATH|none] [--ro]
        aerie vm autostart NAME on|off
@@ -199,9 +199,9 @@ def cmd_new(args):
             die(USAGE)
         opts[k.lstrip("-")] = rest.pop(0)
     if not opts["os"]:
-        die("aerie vm new needs --os: aerie vm os lists what there is")
+        die("aerie vm add needs --os: aerie vm os lists what there is")
     if not opts["why"]:
-        die('aerie vm new needs --why "what it is for": a person may read it before allowing')
+        die('aerie vm add needs --why "what it is for": a person may read it before allowing')
     body = {"action": "new", "name": name, "os": opts["os"], "node": opts["node"], "why": opts["why"],
             "keys": [own_key(opts["key"])], "user": opts["user"] or "builder", "node_agent": agent}
     if opts["vcpus"]:

@@ -78,7 +78,7 @@ def what(project, action, args):
         inst = devapp.instance_key(project, args[0]) if args else devapp.only_instance(project)
         if not inst or inst not in devapp.instances(project) or devapp.compose_file(project, inst) is None:
             return None, (f"{_shown(project)} has no container called {args[0]}: aerie devapp lists them" if args
-                          else f"{_shown(project)} has no container to rebuild: aerie devapp new makes one")
+                          else f"{_shown(project)} has no container to rebuild: aerie devapp add makes one")
         return {"action": "rebuild", "target": inst}, ""
     if not 1 <= len(args) <= 2:
         return None, f"usage: {a['usage']}"
@@ -121,7 +121,7 @@ def _row(project, s):
 
 
 def rows(project):
-    """A space's schedules, as its pages and `aerie schedule ls` show them."""
+    """A space's schedules, as its pages and `aerie schedule list` show them."""
     return [_row(project, s) for s in schedules.of_space(project)]
 
 
@@ -218,7 +218,7 @@ def change(project, act, name, *, session=False, by="", principal="", queue=None
     by the handler. (payload, status)."""
     s = next((x for x in schedules.of_space(project) if x.get("name") == name), None)
     if not s:
-        return {"error": f"{_shown(project)} has no schedule called {str(name)[:40] or 'nothing'}: aerie schedule ls lists them"}, 404
+        return {"error": f"{_shown(project)} has no schedule called {str(name)[:40] or 'nothing'}: aerie schedule list lists them"}, 404
     does = s.get("space") or {}
     action = does.get("action") if does.get("action") in ACTIONS else ""
     if session:

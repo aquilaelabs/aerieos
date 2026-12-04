@@ -520,7 +520,7 @@ aerie emu stop
 ```
 
 AVDs live in the node's home; the images and platforms in its store, so an
-update never re-downloads them. Need another level? `aerie emu create 34` on the
+update never re-downloads them. Need another level? `aerie emu add 34` on the
 node, or add the image on the Emulator page.
 
 ### Publishing packages

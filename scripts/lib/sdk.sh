@@ -2572,7 +2572,7 @@ sdk_remove() {
 # aerie emu images: the android system images actually installed here.
 #
 # Not a catalog matter: which exist depends on what has been installed, and an
-# image lands there by a choice on the Emulator tab or aerie emu create, never by
+# image lands there by a choice on the Emulator tab or aerie emu add, never by
 # a baseline. One TSV line each (id, API level, flavor, size, the AVDs built
 # on it) so the tab can offer to remove the ones nobody is using. Forty-four
 # gigabytes of them accumulated here before there was any way to see them.

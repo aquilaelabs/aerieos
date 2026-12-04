@@ -223,7 +223,9 @@ Three rules follow from that and are held on their own:
   for word, and whose last block says who each verb is for (public, a
   session's, or internal: `scripts/lib/verb-audience`) and how a verb ends
   by its exit code (done, failed, held, denied, unanswered). A public
-  verb's name, flags and exit codes stay within a major release.
+  verb's name, flags and exit codes stay within a major release. Listing,
+  removing and making are `list`, `remove` and `add` on every verb, and a
+  spelling a verb had before keeps working (`scripts/lib/verb-words`).
 - **Held by**: `scripts/dashboard/unit/test_cli_verbs.py` (every verb is
   said once, and every verb the briefing, the shipped rules, an agent's
   allow rules and the docs name exists),

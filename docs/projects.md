@@ -50,7 +50,7 @@ A space needs no repository at all. Press **Start agent** on an empty
 space's card and a session starts in a plain folder of the space's own
 (`/workspace/KEY`, with no git and no notebook), told that there is no code
 here: its work is containers and VMs on the space's node, made with
-`aerie container new` from a compose file it writes in that folder, or
+`aerie container add` from a compose file it writes in that folder, or
 `aerie vm`, under the space's Agents may dials. Name a space "Media
 server" and ask its session for a media server stack, or for a VM set up to
 your requirements, and nothing about code is ever on the screen: the card

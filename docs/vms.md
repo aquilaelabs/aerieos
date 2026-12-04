@@ -114,7 +114,7 @@ before a session changes a VM is the undo.
 
 ## Made a node
 
-New VM's **Make it a node** and `aerie vm new --node-agent` enroll the VM as a
+New VM's **Make it a node** and `aerie vm add --node-agent` enroll the VM as a
 node at its first boot: Enroll node's own script, for the OS's system, run by
 cloud-init and removed once it has run. It appears on the Nodes page marked
 as a VM on its host, and is retired with its credential revoked when the VM
@@ -270,7 +270,7 @@ one, VT-d or AMD-Vi is off in the firmware.
 ```
 aerie vm                       this project's VMs: state, OS, node, address, size, snapshots
 aerie vm os                    the operating systems there are
-aerie vm new db --os debian --mem 4G --disk 30 --why "a database to test the migration on"
+aerie vm add db --os debian --mem 4G --disk 30 --why "a database to test the migration on"
 aerie vm ssh db                in, as builder, with the session's own key (made when there is none)
 aerie vm snapshot db clean     before changing it
 aerie vm revert db clean       and back
@@ -280,7 +280,7 @@ aerie vm autostart db on       it starts when its node boots
 aerie vm devices               the USB devices on the project's VM hosts, each with what holds it
 aerie vm usb db give 0781:5583:4C53   a device to the VM, held for a person on the bell
 aerie vm usb db take 0781:5583:4C53   and back
-aerie vm rm db
+aerie vm remove db
 ```
 
 Each is under the same Make VMs setting as making one. A session's

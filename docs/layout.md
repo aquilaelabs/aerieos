@@ -61,6 +61,7 @@ scripts/
   lib/controller-packages.sh     the controller's package list read one way, for the Dockerfile and a bare-metal install (R90)
   lib/relay-verbs                the aerie verbs a node relays to the controller (aerie and bbrelay.py both read it)
   lib/verb-audience              who each verb of the command is for (public, session, internal), read by aerie help for its last block
+  lib/verb-words                 one word each for listing, removing and making (list, remove, add): where the word shown is turned into the word a verb was written with, before the verb or the relay reads it
   lib/repofiles.py               what AerieOS reads from a space's repository, the one list: each file under .aerie/ with the place it was read from before, and the release rules a repository asks for by name
   lib/sdk.sh                     the toolchain manager: `aerie toolchains`, sourced by aerie
   lib/held-run.sh                one entry's steps run from what the entry declares and nothing else: the row read from standard input, its downloads fetched and held by sdk.sh's own mechanism, then the steps, cut from the network unless it says online, in one run or, where a root agent makes the cut for the session account, in two (--fetch, then --run inside the cut); how a node installs a coding agent from the recipe it is handed

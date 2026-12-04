@@ -96,7 +96,7 @@ const TOUR_STEPS = {
   vms: [
     {say: "VMs: every space's virtual machines on a node with VM host installed, made from the cloud images of a dozen Linux systems."},
     {at: TOUR_MHEAD, say: "Pick the node here, as on Containers; the VMs sub-tab says when the node has no VM host."},
-    {at: TOUR_BAR, say: "Search, and switch between cards and a list; the line over it counts the node's VMs, and the chips narrow them to one space's. New VM is at the right; a session can make one too, with aerie vm new, where the space's Make VMs setting allows it."},
+    {at: TOUR_BAR, say: "Search, and switch between cards and a list; the line over it counts the node's VMs, and the chips narrow them to one space's. New VM is at the right; a session can make one too, with aerie vm add, where the space's Make VMs setting allows it."},
     {at: `${TOUR_PANE} .vmtab [data-vm-key]`, sample: () => vmGroupsHtml([{key: "example/db", project: "example", name: "db", state: "running",
       os_name: "Debian 13", node_name: "your-node", vcpus: 2, mem_mb: 2048, disk_gb: 20, ip: "10.232.0.12", user: "builder",
       snapshots: ["clean"], screen: true}]),

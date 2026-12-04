@@ -401,7 +401,7 @@ elif op in ("rm", "remove"):
     # history (`restore`, or the panel's Put back), and a note saying why it
     # went is what stops that happening by mistake.
     if not rest:
-        print("usage: aerie roadmap rm <n> [\"why it is going\"]", file=sys.stderr); sys.exit(1)
+        print("usage: aerie roadmap remove <n> [\"why it is going\"]", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None); fresh()
     r = roadmap.remove(proj, n, by=SESSION, why=" ".join(rest[1:]),
                     who=_who); need(r)

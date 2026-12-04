@@ -1,7 +1,7 @@
 """What a bb verb waits on, written once: a person's Allow, or a job's end.
 
 Six verbs put a request in front of a person and wait for the answer (aerie
-phone run, aerie root run, aerie container new, aerie devapp rebuild, new, env set,
+phone run, aerie root run, aerie container add, aerie devapp rebuild, new, env set,
 remove, start, stop, restart), and each carried the same fifteen-minute poll
 of /api/phone with its own copy of the three ways it ends. Two more (aerie run,
 aerie emu on a node) queue a job and stream its log until it stops, with the same

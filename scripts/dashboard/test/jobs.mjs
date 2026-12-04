@@ -352,7 +352,7 @@ await section("aerie jobs reads the same listing the tab does, through the API a
   ok(!theirs.some(id => mineOut.includes(id)) && (theirs.length ? /no such job/.test(bbs(theirs[0])) : true),
      `a session's aerie jobs lists its own space's jobs and answers "no such job" for another space's (${
         theirs.length} of others' kept out; ${mineOut.trim().split('\n')[0].slice(0, 70)})`);
-  // A container written for alpha (aerie container new --for alpha) carries
+  // A container written for alpha (aerie container add --for alpha) carries
   // its own name as its jobs' project, and those are alpha's to see:
   // its record says whose it is. And -n counts what the session sees, not
   // the node's last n before the filter: three of beta's queued after

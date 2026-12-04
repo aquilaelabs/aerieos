@@ -5,7 +5,7 @@ kept and fired by the controller (/api/space-schedules).
   aerie schedule add NAME "CRON" [--why "..."] -- ACTION [ARGS]
   aerie schedule pause NAME | resume NAME
   aerie schedule run NAME                         one run now
-  aerie schedule rm NAME
+  aerie schedule remove NAME
 
 A schedule runs one named action, never a script: rebuild [CONTAINER], or
 deploy ENV [BRANCH|TAG|COMMIT]. The timetable is cron's five fields in the
@@ -25,10 +25,10 @@ import waits
 from say import die
 
 PROJECT = os.environ.get("BB_PROJECT", "")
-USAGE = """usage: aerie schedule [ls]
+USAGE = """usage: aerie schedule [list]
        aerie schedule add NAME "MIN HOUR DAY MONTH WEEKDAY" [--why "what it is for"] -- ACTION [ARGS]
            ACTION is rebuild [CONTAINER] or deploy ENV [BRANCH|TAG|COMMIT]
-       aerie schedule pause NAME | resume NAME | run NAME | rm NAME"""
+       aerie schedule pause NAME | resume NAME | run NAME | remove NAME"""
 
 
 def post(body):

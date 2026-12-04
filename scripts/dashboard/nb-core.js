@@ -1331,7 +1331,7 @@ function nbCoreDrawVms(nb){
     : `<div class="field"><div class="hint nbempty">${!(vmsData.hosts || []).length
         ? `No node has VM host yet: a node's Features section on the ${pageLink("nodes", "Nodes page")} installs it.`
         : dial === "deny" ? "A session here may not make VMs (Make VMs is deny in this space's settings); a person makes one with New VM."
-        : "A session makes one with aerie vm new NAME --os debian, or a person with New VM."}</div></div>`);
+        : "A session makes one with aerie vm add NAME --os debian, or a person with New VM."}</div></div>`);
   wireVms($("nvList"));
 }
 

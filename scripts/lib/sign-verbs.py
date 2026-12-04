@@ -115,7 +115,7 @@ def said_look(last, expect):
 
 
 def keys_verb(sub, route, why, rest):
-    """aerie sign keys | key new NAME | map PACKAGE KEY."""
+    """aerie sign keys | key add NAME | map PACKAGE KEY (key new, its word before, is what arrives here)."""
     if sub == "--keys":
         d = bbapi.call("/api/signing", {"action": "keys", "project": project})
         need(d)
@@ -133,7 +133,7 @@ def keys_verb(sub, route, why, rest):
         body = {"action": "rotate", "from": rest[0], "to": rest[1]}
     elif sub == "--key":
         if len(rest) != 2 or rest[0] != "new" or route not in ("play", "sideload"):
-            sys.exit("[builderbot] ERROR: aerie sign key new NAME --for play|sideload --why \"...\"")
+            sys.exit("[builderbot] ERROR: aerie sign key add NAME --for play|sideload --why \"...\"")
         body = {"action": "generate", "key": rest[1], "route": route}
     else:
         if len(rest) != 2:

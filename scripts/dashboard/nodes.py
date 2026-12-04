@@ -9169,7 +9169,7 @@ def run_job(name, req, principal):
 
 
 # The project a job belongs to when it is not the one it names: a container
-# written for a project (aerie container new --for) carries the container's own
+# written for a project (aerie container add --for) carries the container's own
 # name as its project, and its owner is the record's. Set by server.py to
 # devapp.owner_of; None reads every job as its own project's.
 job_owner = None

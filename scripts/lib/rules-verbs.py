@@ -153,7 +153,7 @@ elif op == "edit":
     print(f"reworded {rest[0]}" if said else f"updated {rest[0]}: {', '.join(flags)}")
 elif op == "rm":
     if not rest:
-        sys.exit('usage: aerie rules rm <name> ["why it went"]')
+        sys.exit('usage: aerie rules remove <name> ["why it went"]')
     if pending.held(proj, "rules", rest[0].strip().lower()) is not None:
         sys.exit(f"[builderbot] ERROR: the rule {rest[0]} is still waiting for the "
                  "operator's approval; there is nothing to drop yet. `aerie rules pending`")

@@ -4,7 +4,7 @@ controller's API as the caller (wiki.py on the dashboard's side).
     aerie wiki                       the pages: name, size, who changed it last
     aerie wiki show NAME             one page's Markdown, as it is kept
     aerie wiki save NAME FILE|-      write a page whole (new or a rewrite)
-    aerie wiki rm NAME               take a page out
+    aerie wiki remove NAME               take a page out
     aerie wiki mv OLD NEW            rename one
     aerie wiki history               the last changes, newest first
 
@@ -32,7 +32,7 @@ fmt, argv = dash.format_flag(sys.argv[1:])
 verb = argv[0] if argv else "list"
 proj = os.environ["BB_PROJECT"]
 USAGE = ("usage: aerie wiki [list | show NAME [--rev] | save NAME FILE|- [--why \"...\"] [--base REV] | "
-         "rm NAME [--why \"...\"] | mv OLD NEW | history]")
+         "remove NAME [--why \"...\"] | mv OLD NEW | history]")
 
 
 def opt(name):

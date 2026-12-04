@@ -1228,7 +1228,7 @@ the pieces stack:
    hosting-only node may be ticked by whoever may set the space's node;
    the Node picker above the list never offers one, since it holds no code
    and runs no session). The space's sessions may then
-   make a container there (`aerie devapp new --node NAME`, built on the
+   make a container there (`aerie devapp add --node NAME`, built on the
    space's own node and shipped) and rebuild and remove the ones there,
    under its Agents may: Run its container, as on its own node; a node not
    named stays a person's to send to.
@@ -2242,12 +2242,12 @@ space's `dist/` by name through the new `file` agent verb (an APK for
 globs like a build's. Two catalog rows bootstrap a node for Android:
 `jdk` (Temurin 21) and `android-tools` (sdkmanager, linked in as
 `android/cmdline-tools/latest`), after which `android:emulator` and the
-system images install through them; `aerie emu create <api>` makes the AVD.
+system images install through them; `aerie emu add <api>` makes the AVD.
 New verbs on both sides: `create`, `install`, `shot` (a screenshot into
 `dist/emu/`), `gfx` (gfxinfo framestats into `dist/emu/`). The census
 reports `emulator` among the toolchains. Not proven: an emulator booting on
 a real node: the tests run `aerie emu list` from the bundle against an empty
-store; the first `aerie emu create` on the VM downloads a system image and is
+store; the first `aerie emu add` on the VM downloads a system image and is
 worth watching. Interactive network adb was not needed for the verbs that
 exist, and is left unbuilt. Bug #17 (the headless Xorg dying) stays this
 container's until the local emulator goes with phase 10.
@@ -2677,7 +2677,7 @@ do for a node's session is keep the one-Anthropic-account rule, which is
 the node's own. 10c landed 6 September: the image carries no JDK, no
 Android SDK, no emulator runtime and no X server, and the startup hook that
 built AVDs from `ANDROID_SYSTEM_IMAGES` is gone: an API level is what a
-store holds an image for, and `aerie emu create` fetches one. A node is a
+store holds an image for, and `aerie emu add` fetches one. A node is a
 MACHINE: the toolchains, the card and `/dev/kvm` are its own, from
 `nodes/provision-linux.sh` and the toolchain store. `aerie emu` on a
 controller with no node for the space refuses and says where it runs.

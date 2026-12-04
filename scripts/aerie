@@ -62,6 +62,10 @@ Who each verb is for, and what a release may change of it:
   internal   AerieOS's own plumbing, and the tools of AerieOS's own tree: may
              change in any release
 
+One word each for listing, removing and making, on every verb: list, remove
+and add. A spelling a verb had before (ls, rm, new, create, forget) still
+works and is no longer shown. aerie forge keeps its git host's own words.
+
 How a verb ends, by its exit code, so a script tells them apart unread:
   0          done
   1          failed, or refused: the line that starts [builderbot] ERROR says why
@@ -242,7 +246,7 @@ aerie changelog edit N "..."  reword one of them: a change that tweaks something
                    which is what a pass over the wording is
 aerie changelog merge N M "..."   one line for several, carrying all their commits
 aerie changelog split N     back into one line per commit it carries
-aerie changelog rm N        drop one that stopped being true
+aerie changelog remove N        drop one that stopped being true
 aerie changelog missing [TAG]  the bugs fixed since the last release (or TAG)
                    that it carried, or may have, with no Fixed line and no
                    answer: a release is refused while there are any
@@ -381,7 +385,7 @@ aerie devapp rebuild [--why "..."]
                    interpolate them, BB_BUILD_TAG, the version as an image tag
                    can carry it, and BB_DOCKER_GID, the node's docker group; its
                    other options are the compose file's own
-aerie devapp new [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE] [--why "..."]
+aerie devapp add [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE] [--why "..."]
                    send the space to Docker, as the Artifacts view's Send to Docker
                    manager does, under the same setting: a container made from its
                    own compose file on its node, then built and started, and this
@@ -411,7 +415,7 @@ aerie devapp override FILE|none
                    (compose's -f after -f), or none; the next rebuild takes it, and a
                    service it adds is asked about as any new one is. On ask it is a
                    person's, in the container's settings
-aerie devapp ls       every container that belongs to this space, with the nginx routes to it, on every node it has one
+aerie devapp list       every container that belongs to this space, with the nginx routes to it, on every node it has one
 aerie devapp log NAME one of those containers' log
 aerie devapp start|stop|restart NAME [--why "..."]
                    one of those, under the same setting; --container NAME on the
@@ -429,7 +433,7 @@ aerie sign FILE [--for play|sideload] [--why "..."]
                    mapped to, else the space's default
 aerie sign keys       the space's keys by name, their fingerprints and which
                    package each signs (never a key or a password)
-aerie sign key new NAME --for play|sideload --why "..."
+aerie sign key add NAME --for play|sideload --why "..."
 aerie sign map PACKAGE KEY --why "..."
 aerie sign rotate OLD NEW --why "..."
                    a new key made on the controller, or an app's package mapped
@@ -454,7 +458,7 @@ aerie sign release [--again TAG] --why "..."
                    a release is signed once: --again TAG replaces the signed
                    APK on TAG's release with its own run's, signed again,
                    which waits for the owner whatever the setting
-aerie emu create API  build the AVD for an API level, installing its image if missing
+aerie emu add API  build the AVD for an API level, installing its image if missing
 aerie emu install APK install an APK on the running emulator
 aerie emu shot [FILE] screenshot the emulator into dist/emu/
 aerie emu gfx PKG     a package's per-frame timings (gfxinfo framestats) into
@@ -486,7 +490,7 @@ aerie roadmap reopen N   put back one finished since the last release, for the s
 aerie roadmap shelve N   park one without dropping it; `mv N up|down` moves it
 aerie roadmap unshelve N [WHY]   ask for one back: held for a person on the space to approve
 aerie roadmap add "..." --step "..." --step "..."   an ordered group of steps
-aerie roadmap edit N "..."               reword one; `step add|edit|rm|done` for one step
+aerie roadmap edit N "..."               reword one; `step add|edit|remove|done` for one step
 aerie roadmap info N [M] "..."           add the technical details to one, or step M,
                                       under what is there (--replace sets them)
 aerie roadmap target N X.Y.Z             the release one is meant for (`none` clears); --target
@@ -584,7 +588,7 @@ aerie rules add NAME "..." [--files ...] [--words ...] [--doc PATH] [--check CMD
                    [--refuse "CMD, CMD"]: commands it refuses outright when a session runs one
                    [--replaces RULE]: the global rule it takes the place of in this space
                    [--why "..."]: the reason behind it, kept for show and the tab, never sent
-aerie rules edit NAME "..." | rm NAME ["why"]            change or drop yours
+aerie rules edit NAME "..." | remove NAME ["why"]            change or drop yours
 aerie rules check [NAME|--all]   run the checks of the rules whose files you changed
 aerie rules history   what has changed them, by either of you
 aerie rules pending   rules a session added that are waiting for your approval
@@ -621,7 +625,7 @@ aerie wiki save NAME FILE|- [--why "..."]   write a page whole, new or rewritten
                    for the operator, deny refuses it, hidden keeps the whole
                    wiki from a session, reading included. A page changed since the
                    save began is refused rather than overwritten
-aerie wiki rm NAME [--why "..."]   take a page out, under the same setting
+aerie wiki remove NAME [--why "..."]   take a page out, under the same setting
 aerie wiki mv OLD NEW   rename one; aerie wiki history: the last changes
 aerie transcripts     your own conversations on this space, from every coding agent
                    you use, each marked with its agent, newest first, as the
@@ -646,7 +650,7 @@ aerie memory show NAME   one of them whole
 aerie memory add NAME --type user|feedback|space|reference --about "one line" "what to remember"
                    save one, with its line in the index: a fact about one
                    repository on that repository
-aerie memory forget NAME   take one out
+aerie memory remove NAME   take one out
 aerie tests           the test registry: where the suite's time goes, slowest first
 aerie tests show KEY  one test: what it protects, what it exercises, its history
 aerie tests note KEY "..." [--how "..."]   what it protects, and what it really runs
@@ -686,7 +690,7 @@ aerie phone touch tap X Y | hold X Y [--ms N] | glide X Y X Y... [--hand NAME] [
                    layout under the same rule
 aerie vm [list]       this space's VMs (R91): state, OS, node, address, size, snapshots
 aerie vm os           the operating systems a VM is made from
-aerie vm new NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
+aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
                    a VM on one of the space's nodes with VM host installed,
                    letting in this session's ssh key (made when there is none);
                    the space's Make VMs setting decides: deny refuses, ask
@@ -695,10 +699,10 @@ aerie vm new NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [
                    an administrator always allows; --disks gives it up to
                    three more, --pin, --mem-max and --share are as aerie vm
                    hardware says, --autostart starts it when its node boots
-aerie vm start|stop|restart|rm NAME [--force]
+aerie vm start|stop|restart|remove NAME [--force]
                    one VM, under the same setting; stop asks it to shut down,
                    --force pulls the plug
-aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-rm NAME SNAP
+aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
                    its state saved under a name and gone back to; a running
                    VM's memory is kept too, so a revert lands mid-program
 aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
@@ -760,10 +764,10 @@ aerie schedule add NAME "MIN HOUR DAY MONTH WEEKDAY" [--why "..."] -- ACTION [AR
                    under the space's *Agents may: Set schedules* and the
                    action's own dial: refused at deny, asked at ask, made at
                    auto, and every run held to both again at its minute
-aerie schedule pause NAME | resume NAME | run NAME | rm NAME
+aerie schedule pause NAME | resume NAME | run NAME | remove NAME
                    one of them put to sleep, woken, run once now, or removed
 aerie container       what container asks are waiting on an administrator
-aerie container new --why "..." --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]
+aerie container add --why "..." --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]
                    a container built from a compose file the session wrote,
                    under the space's *Agents may: Run its container*: refused
                    at deny, asked at ask (an administrator reads the file on
@@ -935,7 +939,7 @@ aerie capture browsers | devices [WORDS]
                    the screen; --scheme dark|light and --set NAME=VALUE the
                    rest of what a browser's context takes (locale, timezoneId,
                    reducedMotion)
-aerie capture ls      the captures in this space's dist/ (reels and emulator
+aerie capture list      the captures in this space's dist/ (reels and emulator
                    shots), each with who asked and when: the Artifacts view's
                    Captures fold, in the terminal
 aerie capture prune [--days N] [NAME...]
@@ -1341,7 +1345,7 @@ emu_avd() {
     # the images: the store held a 37.0 image nobody had made an AVD for, so
     # the guess named builderbot-37.0, found nothing, fell back to the bare
     # name and `aerie emu start` said "AVD 'builderbot' not found" one minute
-    # after `aerie emu create 36` said its AVD was ready.
+    # after `aerie emu add 36` said its AVD was ready.
     local have
     have="$(avd_names | grep -E "^${prefix}-[0-9][0-9.]*$" | sort -V | tail -1)"
     if [ -n "$have" ]; then
@@ -1349,7 +1353,7 @@ emu_avd() {
         return
     fi
     # Nothing made yet: the newest whole API level the store holds an image
-    # for, which is what `aerie emu create` names and what a project's first
+    # for, which is what `aerie emu add` names and what a project's first
     # `aerie emu start` makes; a preview level (37.0) is never the guess.
     first="$(emu_apis | grep -E '^[0-9]+$' | tail -1)"
     printf '%s-%s' "$prefix" "${first:-36}"
@@ -1496,13 +1500,13 @@ cmd_emu() {
             # mistake: -h was taken as a level, and sdkmanager went looking for
             # android--h (report #69).
             case "$api" in
-                -h|--help|"") echo "usage: aerie emu create <api>: an AVD for that API level (36, 37.0), its system image and platform installed first if missing"; [ -n "$api" ]; return ;;
-                *[!0-9.]*) die "aerie emu create <api>: an API level is a number like 36 or 37.0, not '${api}'" ;;
+                -h|--help|"") echo "usage: aerie emu add <api>: an AVD for that API level (36, 37.0), its system image and platform installed first if missing"; [ -n "$api" ]; return ;;
+                *[!0-9.]*) die "aerie emu add <api>: an API level is a number like 36 or 37.0, not '${api}'" ;;
             esac
             command -v sdkmanager >/dev/null 2>&1 || die "no sdkmanager in this node's toolchain store: say so in your reply; the operator adds android-tools from the Library with this node picked"
             # Google names a level "37.0" or "36.1" in its index some years,
             # and a person says 37: the level given is looked up against what
-            # the index offers, so `aerie emu create 37` installs android-37.0
+            # the index offers, so `aerie emu add 37` installs android-37.0
             # rather than failing on a package that does not exist.
             if [ ! -d "${ANDROID_HOME:-/opt/android-sdk}/system-images/android-${api}/google_apis/x86_64" ]; then
                 local found
@@ -1628,10 +1632,10 @@ cmd_emu() {
             # AVD is named for its API level, so it can be made here.
             if ! avd_exists "$avd" && [[ "$avd" =~ ^builderbot-([0-9]+)$ ]]; then
                 log "this space has no phone of its own yet: making ${avd} (a minute or two, once)"
-                ( cmd_emu create "${BASH_REMATCH[1]}" ) || die "could not make ${avd}; aerie emu create ${BASH_REMATCH[1]} says why"
+                ( cmd_emu create "${BASH_REMATCH[1]}" ) || die "could not make ${avd}; aerie emu add ${BASH_REMATCH[1]} says why"
             fi
             avd_exists "$avd" \
-                || die "AVD '${avd}' not found; aerie emu create <api> builds one, and aerie emu list shows what is here"
+                || die "AVD '${avd}' not found; aerie emu add <api> builds one, and aerie emu list shows what is here"
             # A share that went stale under this session (the store's shared
             # half over NFS) reads as a missing image, and the emulator
             # said "Broken AVD system path", which sent a session after its AVD.
@@ -1878,7 +1882,7 @@ cmd_emu() {
             tail -n "${3:-200}" "$f"
             ;;
         list)
-            printf 'API levels with a system image here: %s\n' "$(emu_apis | paste -sd, - | sed 's/^$/none; aerie emu create <api> installs one/')"
+            printf 'API levels with a system image here: %s\n' "$(emu_apis | paste -sd, - | sed 's/^$/none; aerie emu add <api> installs one/')"
             printf 'default for `aerie emu start`: %s\n\n' "$(emu_avd)"
             # Read from the AVDs' own files, not avdmanager: it scans the
             # whole SDK on the shared store first and took 105 s on
@@ -3137,7 +3141,7 @@ cmd_tests() {
         if [ -z "$ok_gitea" ] && [ -z "$ok_ctl" ] && [ -z "$ok_vmhost" ]; then
             echo "lab: nothing answers, so every suite will skip and that is not a failure."
             echo "     A Gitea comes from the lab's own stack, lab/compose.yml, made with"
-            echo "     aerie container new beside the dev instance. A node comes from the three"
+            echo "     aerie container add beside the dev instance. A node comes from the three"
             echo "     variables BB_LAB_CONTROLLER, BB_LAB_TOKEN and BB_LAB_NODE, naming one"
             echo "     you are willing to have a job run on."
         fi
@@ -3505,12 +3509,12 @@ cmd_container() {
                     --env)     [ $# -ge 2 ] || die "--env needs the file after it"; envf="$2"; shift 2 ;;
                     --node)    [ $# -ge 2 ] || die "--node needs the node after it"; node="$2"; shift 2 ;;
                     --for)     [ $# -ge 2 ] || die "--for needs the space after it"; forp="$2"; shift 2 ;;
-                    *) die "usage: aerie container new --why \"what it is for\" --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]" ;;
+                    *) die "usage: aerie container add --why \"what it is for\" --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]" ;;
                 esac
             done
-            [ -n "$why" ] || die "aerie container new needs --why \"what it is for\""
-            [ -n "$name" ] || die "aerie container new needs --name"
-            [ -n "$compose" ] || die "aerie container new needs --compose FILE"
+            [ -n "$why" ] || die "aerie container add needs --why \"what it is for\""
+            [ -n "$name" ] || die "aerie container add needs --name"
+            [ -n "$compose" ] || die "aerie container add needs --compose FILE"
             [ -f "$compose" ] || die "no such file: $compose"
             [ -z "$envf" ] || [ -f "$envf" ] || die "no such file: $envf"
             BB_PHONE_WHY="$why" BB_C_NAME="$name" BB_C_COMPOSE="$compose" \
@@ -3589,7 +3593,7 @@ cmd_devapp() {
             --instance) [ $# -ge 2 ] || die "--instance needs the name after it"; inst="$2"; shift 2 ;;
             --instance=*) inst="${1#--instance=}"; shift ;;
             # One that belongs to this project and is not its own instance: a
-            # container written for it, named as aerie devapp ls lists it.
+            # container written for it, named as aerie devapp list lists it.
             --container) [ $# -ge 2 ] || die "--container needs the name after it"; ctr="$2"; shift 2 ;;
             --container=*) ctr="${1#--container=}"; shift ;;
             *) rest+=("$1"); shift ;;
@@ -3650,10 +3654,10 @@ EOT
             # Run its container): on `ask` one request carries it all and
             # Allow makes and builds it.
             local why="" file="" ref="" compose="" override="" host="" tmp="" rc=0
-            local usage="usage: aerie devapp new [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE|-] [--why \"...\"]"
+            local usage="usage: aerie devapp add [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE|-] [--why \"...\"]"
             shift || true
             if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
-                [ -z "$inst" ] || die "name it once: aerie devapp new NAME, or --instance NAME"
+                [ -z "$inst" ] || die "name it once: aerie devapp add NAME, or --instance NAME"
                 BB_DEV_INSTANCE="$1"; shift
             fi
             while [ $# -gt 0 ]; do
@@ -3717,7 +3721,7 @@ EOT
             ;;
         log|logs|start|stop|restart)
             # One container that belongs to this project, by the name bb
-            # devapp ls lists: its log, or start, stop and restart under the
+            # devapp list lists: its log, or start, stop and restart under the
             # project's Run its container setting.
             local verb="$sub" name="" why=""
             shift || true
@@ -5528,7 +5532,7 @@ aerie capture shot URL... [FILE|DIR] | --emu [PKG] [FILE] | --display :N [FILE] 
 aerie capture reel --video FILE | --url URL | --emu [PKG] | --display :N   [--seconds N] [--drive F] [--name N]
 aerie capture browsers
 aerie capture devices [WORDS]
-aerie capture ls
+aerie capture list
 aerie capture prune [--days N] [NAME...]
   shot:  one picture at rest (shots a quarter second apart until a second of
          them match; --now takes it at once)
@@ -6809,6 +6813,27 @@ elif [ -n "${BB_WORKS:-}" ] && w_here="$(project_here 2>/dev/null)" && [ -n "$w_
     unset BB_TOKEN
     w_top="$(git rev-parse --show-toplevel 2>/dev/null || true)"
     export BB_TREE="${w_top:-$WORKSPACE/$w_here}"
+fi
+
+# One word each for listing, removing and making (lib/verb-words): the word
+# people are shown is turned into the verb's own here, before the verb or
+# the relay reads it, so `aerie vm add` is the verb's own `new` to everything
+# below and the spelling a verb was written with keeps working.
+if [ $# -ge 2 ] && [ -r "$BB_SCRIPTS/lib/verb-words" ]; then
+    while read -r -a vw_line; do
+        [ "${#vw_line[@]}" -ge 3 ] && [ "${vw_line[0]:0:1}" != "#" ] || continue
+        vw_n=$(( ${#vw_line[@]} - 2 ))                 # the words before the one shown
+        [ $# -gt "$vw_n" ] || continue
+        vw_args=("$@")
+        [ "${vw_args[*]:0:$vw_n}" = "${vw_line[*]:0:$vw_n}" ] && [ "${vw_args[$vw_n]}" = "${vw_line[$vw_n]}" ] || continue
+        if [ "${vw_line[$((vw_n + 1))]}" = "-" ]; then
+            set -- "${vw_args[@]:0:$vw_n}" "${vw_args[@]:$((vw_n + 1))}"
+        else
+            set -- "${vw_args[@]:0:$vw_n}" "${vw_line[$((vw_n + 1))]}" "${vw_args[@]:$((vw_n + 1))}"
+        fi
+        break
+    done < "$BB_SCRIPTS/lib/verb-words"
+    unset vw_line vw_n vw_args
 fi
 
 # `bb VERB -h`: the verb's own entries in the reference above, answered here

@@ -29,7 +29,7 @@ space is built from that space's codebase, and rebuilding takes whatever
 that codebase says at the time. It opens on the space's own name while the
 space has no container and on `<project>-2`, `-3` after, so another one is
 the same press, and a session sends its space the same way with `aerie
-devapp new`, under the space's **Run its container** setting.
+devapp add`, under the space's **Run its container** setting.
 
 **The page at a glance.** Under the bar, one status line says how many
 containers run of how many are here, how many have an update due, how many
@@ -250,7 +250,7 @@ to the space picked when it was made, and one somebody else started belongs
 to none until an administrator picks a space on its row; that choice is kept
 by name on its node, so the same container recreated keeps it. The space it
 belongs to lists it in each of its notebooks' Docker view, and that space's
-sessions are the only ones that can see it: `aerie devapp ls` lists them and `aerie
+sessions are the only ones that can see it: `aerie devapp list` lists them and `aerie
 devapp log NAME` reads one, while rebuilding, changing the env, starting and
 stopping follow that space's *Agents may: Run its container*. An account
 that is not an administrator sees what belongs to its spaces.

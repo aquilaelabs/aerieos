@@ -5,7 +5,7 @@ them here, in the folder Claude Code reads for that repository, so a
 repository moved to another project keeps what was learned about it and a
 session of any agent sees them. `list` prints the index; `show NAME`
 one memory whole; `add NAME --type T --about "..." BODY` writes one and its
-index line; `forget NAME` removes it. `bb -p REPO memory ...` answers for
+index line; `remove NAME` takes it out (`forget`, its word before, still does). `bb -p REPO memory ...` answers for
 another repository of the project. BB_PROJECT is the repository. The auth
 header is bbapi's own (BB_AUTH_HEADER, from api_py in aerie).
 """
@@ -86,11 +86,11 @@ elif verb == "add":
     print(f"saved {r.get('file')} on {proj}")
 elif verb == "forget":
     if len(argv) < 2:
-        die("aerie memory forget NAME")
+        die("aerie memory remove NAME")
     m = named(read(), argv[1])
     if not m:
         die(f"no memory called {argv[1]} on {proj}")
     post({"action": "delete", "file": m["file"]})
     print(f"forgot {m['file']} on {proj}")
 else:
-    die("aerie memory [list | show NAME | add NAME --type T --about \"...\" BODY | forget NAME]")
+    die("aerie memory [list | show NAME | add NAME --type T --about \"...\" BODY | remove NAME]")

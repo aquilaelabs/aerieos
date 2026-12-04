@@ -1255,7 +1255,7 @@ def ask_keys(why, project, action, args, to_uid, to_name, asker_name=""):
     person says yes to it."""
     def cmd():
         if action == "generate":
-            return ["sign", "key", "new", str(args.get("key")), "--for", str(args.get("route"))]
+            return ["sign", "key", "add", str(args.get("key")), "--for", str(args.get("route"))]
         if action == "map":
             return ["sign", "map", str(args.get("package")), str(args.get("key") or "default")]
         if action == "rotate":
@@ -1302,7 +1302,7 @@ def ask_rebuild(why, project, instance, name, asker_uid="", asker_name="",
     override = str(override or "") if create else ""
     host = str(host or "") if create else ""
     cmd = (["devapp", ctl, name] if ctl
-           else ["devapp", "new", name] + (["--branch", ref] if ref else [])
+           else ["devapp", "add", name] + (["--branch", ref] if ref else [])
            + (["--compose", compose] if compose else []) + (["--override", override] if override else [])
            + (["--node", host_name or host] if host else []) if create
            else ["devapp", "remove", name] if remove
@@ -1341,7 +1341,7 @@ def ask_container(why, name, compose, env, nid, node_name, project, for_project=
         return {"error": "that is too long to put in front of somebody: a compose file "
                          "under 64kB and an env file under 16kB"}
     where = node_name or nid or "the default node"
-    return _queue("container", why, ["container", "create", name, "on", where],
+    return _queue("container", why, ["container", "add", name, "on", where],
                   nid, node_name, project, agents.SESSION_WORD, "admins", "the administrators",
                   asker_name,
                   extra={"name": name, "compose": compose, "env": str(env or ""),
@@ -1360,7 +1360,7 @@ def ask_vm(why, project, req, asker_name=""):
     name = str(req.get("name") or "")
     flags = [(f, str(req.get(k))) for f, k in (("--os", "os"), ("--vcpus", "vcpus"), ("--mem-mb", "mem_mb"),
                                                  ("--disk-gb", "disk_gb")) if req.get(k) not in (None, "")]
-    shown = (["vm", "new", name] + [x for pair in flags for x in pair]
+    shown = (["vm", "add", name] + [x for pair in flags for x in pair]
              if action == "new" else ["vm", action, name] + ([str(req.get("snapshot"))] if req.get("snapshot") else []))
     keep = {k: req.get(k) for k in ("action", "name", "os", "vcpus", "mem_mb", "disk_gb", "keys", "user", "node",
                                      "snapshot", "note", "force", "node_agent", "ctl", "hw", "autostart", "on",

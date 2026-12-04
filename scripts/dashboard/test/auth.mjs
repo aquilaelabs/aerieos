@@ -1540,7 +1540,7 @@ await section("the Profile tab", async () => {
       await bare('/api/prefs', { method: 'POST', headers: ownerAuth, body: JSON.stringify({ project: 'alpha', keys: 'deny' }) });
       const noKeys = await sign({ action: 'map', package: 'com.example.watch', key: 'watch', why: 'w' });
       ok(listed.status === 200 && 'default' in (listed.body.keys || {}) && !JSON.stringify(listed.body).includes('"pw"')
-         && keyAsk && keyAsk.kind === 'sign-key' && keyAsk.cmd.join(' ') === 'sign key new watch --for sideload'
+         && keyAsk && keyAsk.kind === 'sign-key' && keyAsk.cmd.join(' ') === 'sign key add watch --for sideload'
          && rotAsk && rotAsk.cmd.join(' ') === 'sign rotate default watch'
          && noKeys.status === 403 && /Manage signing keys/.test(noKeys.body.error || ''),
          `...a session reads the keys without a secret, proposes a new one for the owner to allow, and at Deny is refused naming the setting (${keyAsk?.cmd?.join(' ')})`);

@@ -212,7 +212,7 @@ READ_VERBS = (("status",), ("help",), ("catchup",), ("preamble",), ("brief",), (
               ("map",), ("drift",), ("jobs",), ("logs",), ("ci-log",), ("ci-labels",), ("diag",), ("doctor",),
               ("node",), ("nodes",), ("toolchains",), ("transcripts",), ("findings",), ("router-key",), ("proc",),
               ("lint",), ("build",), ("test",), ("emu",),
-              ("capture", "shot"), ("capture", "browsers"), ("capture", "devices"), ("capture", "ls"), ("capture", "prune"),
+              ("capture", "shot"), ("capture", "browsers"), ("capture", "devices"), ("capture", "list"), ("capture", "ls"), ("capture", "prune"),
               ("dashboard", "test"), ("dashboard", "status"), ("dashboard", "trace"),
               *(("tests", sub) for sub in ("run", "unit", "preflight", "keep", "coverage", "last", "log", "bisect", "flakes",
                                            "root", "lab", "projection", "accept", "show", "note", "describe", "ingest",

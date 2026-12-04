@@ -285,11 +285,11 @@ function renderVmsInto(i){
         pageLink("nodes", "Nodes page", `#/machines/nodes/${encodeURIComponent(vmsNode)}`)} installs it, where the machine has /dev/kvm. ${
         esc(hosts.map(h => h.name).join(", "))} ${hosts.length === 1 ? "has" : "have"} it.</div>`
     : vmsNode && !onNode.length && (vmsData.vms || []).length ? `<div class="empty vmnone">No VM on this node yet. ${Object.values(vmsData.can || {}).includes("write")
-        ? "Press <b>New VM</b>, or ask the agent in a session for one: <code>aerie vm new NAME --os debian</code>."
-        : "A space's sessions make them with <code>aerie vm new</code> where its settings allow it."}</div>`
+        ? "Press <b>New VM</b>, or ask the agent in a session for one: <code>aerie vm add NAME --os debian</code>."
+        : "A space's sessions make them with <code>aerie vm add</code> where its settings allow it."}</div>`
     : !(vmsData.vms || []).length ? `<div class="empty vmnone">No VM yet. ${Object.values(vmsData.can || {}).includes("write")
-        ? "Press <b>New VM</b>, or ask the agent in a session for one: <code>aerie vm new NAME --os debian</code>."
-        : "A space's sessions make them with <code>aerie vm new</code> where its settings allow it."}</div>`
+        ? "Press <b>New VM</b>, or ask the agent in a session for one: <code>aerie vm add NAME --os debian</code>."
+        : "A space's sessions make them with <code>aerie vm add</code> where its settings allow it."}</div>`
     : !rows.length ? `<div class="empty">No VM matches “${esc(vmsSearch)}”.</div>` : "";
   const head = off || vmsErr || !onNode.length ? "" : vmTiles(onNode, chips.length) + chipBar(chips, vmsChip, "data-vmchip");
   // Written only when it says something new, and then patched into what is

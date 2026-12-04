@@ -56,7 +56,7 @@ def _targets(name):
     remembered by a page from a listing five minutes old, is not that, so it
     is looked up again before it is used.
 
-    The second half is what `aerie devapp ls` prints: an instance under its
+    The second half is what `aerie devapp list` prints: an instance under its
     compose name, whose containers are named for it and its services
     (meadowpress-dev-meadowpress-1). Looked up by container name alone, that
     name found nothing, and a project's own dev instance was refused to its

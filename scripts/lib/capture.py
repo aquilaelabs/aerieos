@@ -479,7 +479,7 @@ def main():
         rows = prune(a.out, a.days, set(a.names)) if a.what == "prune" else captures(a.out)
         missing = set(a.names) - {c["name"] for c in rows}
         if missing:
-            die(f"no such capture: {', '.join(sorted(missing))}; aerie capture ls names them")
+            die(f"no such capture: {', '.join(sorted(missing))}; aerie capture list names them")
         for c in rows:
             print(f"  {c['kind']:<5} {c['name']:<32} {ago(c['at']):>8}  {c['by'] or 'nobody'}"
                   + (f"  {c['frames']} frames" if c["kind"] == "reel" else ""))

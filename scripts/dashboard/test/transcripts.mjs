@@ -302,7 +302,7 @@ ok(/alpha-deploys  \[project\]  alpha deploys from its main branch/.test(cli('me
 ok(/^your memories on beta|^no memories of yours on beta/.test(cli('-p', 'beta', 'memory')), 'bb -p NAME memory answers for another repository');
 ok(/^forgot alpha-deploys\.md on alpha/.test(cli('memory', 'forget', 'alpha-deploys'))
    && !(await page.evaluate(async () => ((await (await fetch('/api/memory?project=alpha')).json()).memories || []).some(m => m.name === 'alpha-deploys'))),
-   'aerie memory forget takes it out, the Memory view with it');
+   'aerie memory remove takes it out, the Memory view with it');
 await page.evaluate(async () => { await fetch('/api/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: 'alpha', reads: [] }) }); });
 await page.close();
 await done(browser);

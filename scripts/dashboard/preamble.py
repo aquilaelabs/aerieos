@@ -218,7 +218,7 @@ def identity_line(project):
                 f"new`, a VM's requirements for `aerie vm`, notes on what you set up. The work here is "
                 f"containers and VMs on this space's node (`aerie help containers`, `aerie help asks`): "
                 f"a stack asked for (a media server, a backup target, a database) is made with `aerie "
-                f"container new` from a compose file you write in this folder, each service's data on the "
+                f"container add` from a compose file you write in this folder, each service's data on the "
                 f"node's own store, and a VM with `aerie vm`, under the space's Agents may dials; the "
                 f"Library's apps (`aerie tool search`) are compose files already vetted. A repository added "
                 f"to the space later makes it a coding space; until then nothing here is code.")

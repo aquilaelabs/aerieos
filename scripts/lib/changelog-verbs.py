@@ -293,7 +293,7 @@ if argv and argv[0] == "split":
 
 if argv and argv[0] == "rm":
     if len(argv) < 2:
-        print("aerie changelog rm N [--for DIR]", file=sys.stderr)
+        print("aerie changelog remove N [--for DIR]", file=sys.stderr)
         raise SystemExit(1)
     r = changelog.remove(d, argv[1])
     if r.get("error"):
@@ -311,7 +311,7 @@ if argv:
           "                                 (--no-stamp: a correction, not a change)\n"
           'aerie changelog merge N M "..."     one line for several, carrying their commits\n'
           "aerie changelog split N             back into one line per commit\n"
-          "aerie changelog rm N                drop one that stopped being true\n"
+          "aerie changelog remove N                drop one that stopped being true\n"
           "aerie changelog missing [TAG]       the fixed bugs the last release (or TAG) carried with\n"
           "                                 no Fixed line: a release is refused while there are any\n"
           'aerie changelog skip N "why"        a fixed bug that needs no line, and why\n'

@@ -363,7 +363,7 @@ elif op in ("rm", "remove"):
     # project. A bug that was real and is dealt with gets `fix` or `wontfix`,
     # which keeps it; this does not, and says why in the log.
     if not rest:
-        print("usage: aerie bug rm <n> [\"why it should not have been filed\"]",
+        print("usage: aerie bug remove <n> [\"why it should not have been filed\"]",
               file=sys.stderr)
         sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None)

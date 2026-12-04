@@ -1577,7 +1577,7 @@ def act(project, instance, action, req, *, test_cmd="", gate=True):
                 return r | {"error": w["error"]}, 400
         return r, (400 if r.get("error") else 200)
     if instance not in devapp.instances(project):
-        # ...by the name aerie devapp ls shows it under, its compose project's
+        # ...by the name aerie devapp list shows it under, its compose project's
         # (the main instance of a repository is its folder's name), as well
         # as its own.
         instance = next((i for i in devapp.instances(project) if devapp._pname(project, i) == instance), instance)
@@ -1794,7 +1794,7 @@ def request(project, instance, action, req, *, me, principal, dial="", test_cmd=
     # request carries to Allow.
     if sess and dial == "ask" and action == "override":
         return {"error": "under ask, a container's override is set by a person in its settings on the Containers page; "
-                         "aerie devapp new --override names one for a new container, which Allow makes"}, 400
+                         "aerie devapp add --override names one for a new container, which Allow makes"}, 400
     if sess and dial == "ask" and action == "gpu":
         return {"error": "under ask, a container's GPU is given by a person in its settings on the Containers page"}, 400
     if sess and dial == "ask" and action in ("rebuild", "env-set", "new", "remove"):

@@ -5,7 +5,7 @@
 # it, and the lab is neither. Images only, nothing built from the tree, so it
 # is made as any container beside a project is:
 #
-#   aerie container new --why "the lab's Gitea and Forgejo for aerie tests lab" \
+#   aerie container add --why "the lab's Gitea and Forgejo for aerie tests lab" \
 #     --name builderbot-lab --compose lab/compose.yml --env lab/.env.example
 #
 # BB_LAB_HOST (lab/.env.example) is the address other machines reach it at.

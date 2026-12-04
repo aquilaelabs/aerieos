@@ -139,6 +139,83 @@ class WhoEachVerbIsFor(unittest.TestCase):
         self.assertIn("aerie toolchains", one)
 
 
+def words():
+    """lib/verb-words as [(the words before, the word shown, the verb's own)]."""
+    out = []
+    with open(os.path.join(SCRIPTS, "lib", "verb-words"), encoding="utf-8") as f:
+        for line in f:
+            w = line.split()
+            if len(w) >= 3 and not w[0].startswith("#"):
+                out.append((tuple(w[:-2]), w[-2], w[-1]))
+    return out
+
+
+class OneWordEach(unittest.TestCase):
+    """Listing, removing and making are list, remove and add on every verb.
+    A verb written with another word keeps it as its own, and the word
+    shown is turned into it before the verb reads it (lib/verb-words)."""
+
+    def run_verb(self, *words):
+        import subprocess
+        import tempfile
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "ws", "app"))
+        env = dict(os.environ, BUILDERBOT_ROLE="controller", BB_TOKEN="", DASHBOARD_STATE=d, WORKSPACE=os.path.join(d, "ws"), BB_PROJECT="app")
+        r = subprocess.run(["bash", os.path.join(SCRIPTS, "aerie"), *words], capture_output=True, text=True, env=env, check=False)
+        return r.returncode, (r.stdout + r.stderr).strip()
+
+    def test_the_table_names_verbs_and_the_three_words(self):
+        verbs = dispatched(text())
+        rows = words()
+        self.assertGreater(len(rows), 10)
+        for before, shown, own in rows:
+            self.assertIn(before[0], verbs, before)
+            self.assertIn(shown.split("-")[-1], ("list", "remove", "add"), (before, shown))
+            self.assertNotEqual(shown, own)
+        self.assertEqual(len({(b, s) for b, s, _o in rows}), len(rows))
+
+    def test_the_help_shows_the_word_and_never_the_verbs_own(self):
+        import subprocess
+        out = subprocess.run(["bash", os.path.join(SCRIPTS, "aerie"), "help"], capture_output=True, text=True, check=True).stdout
+        verbs_part = out[:out.index("Who each verb is for")]
+        shown_old = []
+        for before, _shown, own in words():
+            if own == "-":
+                continue
+            if re.search(rf"(?m)^aerie {' '.join(before)} (\S+\|)*{re.escape(own)}(\||\s|$)", verbs_part):
+                shown_old.append(" ".join((*before, own)))
+        self.assertEqual(shown_old, [], "a verb's own word still shown where list, remove or add is the one")
+        # ...nor the short spellings beside the whole word on any verb.
+        stray = re.findall(r"(?m)^aerie (?!forge)[a-z-]+ (?:\S+\|)*(ls|rm|forget)(?:\||\s|$)", verbs_part)
+        self.assertEqual(stray, [])
+        self.assertIn("One word each for listing, removing and making", out)
+
+    def test_the_word_shown_and_the_verbs_own_do_the_same(self):
+        new = self.run_verb("rules", "remove", "no-such-rule")
+        old = self.run_verb("rules", "rm", "no-such-rule")
+        self.assertEqual(new, old)
+        self.assertIn("no rule called no-such-rule", new[1])
+
+    def test_a_word_after_a_subcommand_is_turned_too_and_nothing_else_is(self):
+        """`aerie sign key add` is the verb's `key new`; a word that only
+        looks like one, further along, is left as it was typed."""
+        src = text()
+        block = src[src.index("# One word each for listing, removing and making (lib/verb-words)"):src.index("# `bb VERB -h`")]
+        script = block + '\nprintf "%s\\n" "$*"\n'
+        import subprocess
+
+        def turned(*argv):
+            return subprocess.run(["bash", "-c", script, "aerie", *argv], capture_output=True, text=True, check=True,
+                                  env=dict(os.environ, BB_SCRIPTS=SCRIPTS)).stdout.strip()
+        self.assertEqual(turned("sign", "key", "add", "upload", "--for", "play"), "sign key new upload --for play")
+        self.assertEqual(turned("vm", "add", "box", "--os", "debian"), "vm new box --os debian")
+        self.assertEqual(turned("jobs", "list"), "jobs")
+        self.assertEqual(turned("jobs", "list", "-n", "5"), "jobs -n 5")
+        self.assertEqual(turned("roadmap", "add", "list the remove words"), "roadmap add list the remove words")
+        self.assertEqual(turned("vm", "new", "box"), "vm new box", "the verb's own word is left alone")
+        self.assertEqual(turned("wiki", "show", "remove"), "wiki show remove")
+
+
 class Verbs(unittest.TestCase):
     def setUp(self):
         self.src = text()

@@ -288,7 +288,7 @@ aerie changelog edit N "..."  reword one of them: a change that tweaks something
                    which is what a pass over the wording is
 aerie changelog merge N M "..."   one line for several, carrying all their commits
 aerie changelog split N     back into one line per commit it carries
-aerie changelog rm N        drop one that stopped being true
+aerie changelog remove N        drop one that stopped being true
 aerie changelog missing [TAG]  the bugs fixed since the last release (or TAG)
                    that it carried, or may have, with no Fixed line and no
                    answer: a release is refused while there are any
@@ -427,7 +427,7 @@ aerie devapp rebuild [--why "..."]
                    interpolate them, BB_BUILD_TAG, the version as an image tag
                    can carry it, and BB_DOCKER_GID, the node's docker group; its
                    other options are the compose file's own
-aerie devapp new [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE] [--why "..."]
+aerie devapp add [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE] [--why "..."]
                    send the space to Docker, as the Artifacts view's Send to Docker
                    manager does, under the same setting: a container made from its
                    own compose file on its node, then built and started, and this
@@ -457,7 +457,7 @@ aerie devapp override FILE|none
                    (compose's -f after -f), or none; the next rebuild takes it, and a
                    service it adds is asked about as any new one is. On ask it is a
                    person's, in the container's settings
-aerie devapp ls       every container that belongs to this space, with the nginx routes to it, on every node it has one
+aerie devapp list       every container that belongs to this space, with the nginx routes to it, on every node it has one
 aerie devapp log NAME one of those containers' log
 aerie devapp start|stop|restart NAME [--why "..."]
                    one of those, under the same setting; --container NAME on the
@@ -475,7 +475,7 @@ aerie sign FILE [--for play|sideload] [--why "..."]
                    mapped to, else the space's default
 aerie sign keys       the space's keys by name, their fingerprints and which
                    package each signs (never a key or a password)
-aerie sign key new NAME --for play|sideload --why "..."
+aerie sign key add NAME --for play|sideload --why "..."
 aerie sign map PACKAGE KEY --why "..."
 aerie sign rotate OLD NEW --why "..."
                    a new key made on the controller, or an app's package mapped
@@ -500,7 +500,7 @@ aerie sign release [--again TAG] --why "..."
                    a release is signed once: --again TAG replaces the signed
                    APK on TAG's release with its own run's, signed again,
                    which waits for the owner whatever the setting
-aerie emu create API  build the AVD for an API level, installing its image if missing
+aerie emu add API  build the AVD for an API level, installing its image if missing
 aerie emu install APK install an APK on the running emulator
 aerie emu shot [FILE] screenshot the emulator into dist/emu/
 aerie emu gfx PKG     a package's per-frame timings (gfxinfo framestats) into
@@ -532,7 +532,7 @@ aerie roadmap reopen N   put back one finished since the last release, for the s
 aerie roadmap shelve N   park one without dropping it; `mv N up|down` moves it
 aerie roadmap unshelve N [WHY]   ask for one back: held for a person on the space to approve
 aerie roadmap add "..." --step "..." --step "..."   an ordered group of steps
-aerie roadmap edit N "..."               reword one; `step add|edit|rm|done` for one step
+aerie roadmap edit N "..."               reword one; `step add|edit|remove|done` for one step
 aerie roadmap info N [M] "..."           add the technical details to one, or step M,
                                       under what is there (--replace sets them)
 aerie roadmap target N X.Y.Z             the release one is meant for (`none` clears); --target
@@ -630,7 +630,7 @@ aerie rules add NAME "..." [--files ...] [--words ...] [--doc PATH] [--check CMD
                    [--refuse "CMD, CMD"]: commands it refuses outright when a session runs one
                    [--replaces RULE]: the global rule it takes the place of in this space
                    [--why "..."]: the reason behind it, kept for show and the tab, never sent
-aerie rules edit NAME "..." | rm NAME ["why"]            change or drop yours
+aerie rules edit NAME "..." | remove NAME ["why"]            change or drop yours
 aerie rules check [NAME|--all]   run the checks of the rules whose files you changed
 aerie rules history   what has changed them, by either of you
 aerie rules pending   rules a session added that are waiting for your approval
@@ -667,7 +667,7 @@ aerie wiki save NAME FILE|- [--why "..."]   write a page whole, new or rewritten
                    for the operator, deny refuses it, hidden keeps the whole
                    wiki from a session, reading included. A page changed since the
                    save began is refused rather than overwritten
-aerie wiki rm NAME [--why "..."]   take a page out, under the same setting
+aerie wiki remove NAME [--why "..."]   take a page out, under the same setting
 aerie wiki mv OLD NEW   rename one; aerie wiki history: the last changes
 aerie transcripts     your own conversations on this space, from every coding agent
                    you use, each marked with its agent, newest first, as the
@@ -692,7 +692,7 @@ aerie memory show NAME   one of them whole
 aerie memory add NAME --type user|feedback|space|reference --about "one line" "what to remember"
                    save one, with its line in the index: a fact about one
                    repository on that repository
-aerie memory forget NAME   take one out
+aerie memory remove NAME   take one out
 aerie tests           the test registry: where the suite's time goes, slowest first
 aerie tests show KEY  one test: what it protects, what it exercises, its history
 aerie tests note KEY "..." [--how "..."]   what it protects, and what it really runs
@@ -732,7 +732,7 @@ aerie phone touch tap X Y | hold X Y [--ms N] | glide X Y X Y... [--hand NAME] [
                    layout under the same rule
 aerie vm [list]       this space's VMs (R91): state, OS, node, address, size, snapshots
 aerie vm os           the operating systems a VM is made from
-aerie vm new NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
+aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
                    a VM on one of the space's nodes with VM host installed,
                    letting in this session's ssh key (made when there is none);
                    the space's Make VMs setting decides: deny refuses, ask
@@ -741,10 +741,10 @@ aerie vm new NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [
                    an administrator always allows; --disks gives it up to
                    three more, --pin, --mem-max and --share are as aerie vm
                    hardware says, --autostart starts it when its node boots
-aerie vm start|stop|restart|rm NAME [--force]
+aerie vm start|stop|restart|remove NAME [--force]
                    one VM, under the same setting; stop asks it to shut down,
                    --force pulls the plug
-aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-rm NAME SNAP
+aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
                    its state saved under a name and gone back to; a running
                    VM's memory is kept too, so a revert lands mid-program
 aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
@@ -806,10 +806,10 @@ aerie schedule add NAME "MIN HOUR DAY MONTH WEEKDAY" [--why "..."] -- ACTION [AR
                    under the space's *Agents may: Set schedules* and the
                    action's own dial: refused at deny, asked at ask, made at
                    auto, and every run held to both again at its minute
-aerie schedule pause NAME | resume NAME | run NAME | rm NAME
+aerie schedule pause NAME | resume NAME | run NAME | remove NAME
                    one of them put to sleep, woken, run once now, or removed
 aerie container       what container asks are waiting on an administrator
-aerie container new --why "..." --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]
+aerie container add --why "..." --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]
                    a container built from a compose file the session wrote,
                    under the space's *Agents may: Run its container*: refused
                    at deny, asked at ask (an administrator reads the file on
@@ -981,7 +981,7 @@ aerie capture browsers | devices [WORDS]
                    the screen; --scheme dark|light and --set NAME=VALUE the
                    rest of what a browser's context takes (locale, timezoneId,
                    reducedMotion)
-aerie capture ls      the captures in this space's dist/ (reels and emulator
+aerie capture list      the captures in this space's dist/ (reels and emulator
                    shots), each with who asked and when: the Artifacts view's
                    Captures fold, in the terminal
 aerie capture prune [--days N] [NAME...]
@@ -1037,6 +1037,10 @@ Who each verb is for, and what a release may change of it:
              way; its words are written for the agent and may be reworded
   internal   AerieOS's own plumbing, and the tools of AerieOS's own tree: may
              change in any release
+
+One word each for listing, removing and making, on every verb: list, remove
+and add. A spelling a verb had before (ls, rm, new, create, forget) still
+works and is no longer shown. aerie forge keeps its git host's own words.
 
 How a verb ends, by its exit code, so a script tells them apart unread:
   0          done

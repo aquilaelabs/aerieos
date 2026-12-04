@@ -4855,12 +4855,12 @@ await section("the tests inside the dev instance", async () => {
     body: JSON.stringify({ project: 'ep.silon', action: 'state' }) })).json()));
   ok((only.state || only).name === 'ep-silon' || (only.state || only).instance === 'main',
      `a request naming no instance is answered for the space's only one (${JSON.stringify(only.state || only).slice(0, 60)})`);
-  // ...and one named by the compose name aerie devapp ls shows it under is
+  // ...and one named by the compose name aerie devapp list shows it under is
   // that one too, where --instance took only `main`.
   const byName = await page.evaluate(async () => (await (await fetch('/api/devapp', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ project: 'ep.silon', instance: 'ep-silon', action: 'state' }) })).json()));
-  ok(!byName.error, `an instance named as aerie devapp ls shows it is found (${JSON.stringify(byName).slice(0, 80)})`);
+  ok(!byName.error, `an instance named as aerie devapp list shows it is found (${JSON.stringify(byName).slice(0, 80)})`);
   const bad = await asSession({ project: 'ep.silon', action: 'test', args: ['$(rm -rf /)'] });
   ok(bad.status === 400 && /argument the test command cannot take/.test(bad.error || ''),
      'an argument that is not a plain word is refused before anything runs');
@@ -5198,7 +5198,7 @@ await section("the project a container belongs to", async () => {
      && JSON.stringify(seen.refs) === '{}',
      `a session lists only what belongs to its space, on its node (${JSON.stringify([
        (seen.instances || []).map(d => d.name), (seen.containers || []).map(c => c.name)])})`);
-  // Anybody else naming the project reads the same node (aerie devapp ls outside a session).
+  // Anybody else naming the project reads the same node (aerie devapp list outside a session).
   const byProject = await api('/api/docker?project=ep.silon');
   const noProject = await api('/api/docker?project=no-such-project');
   ok(byProject.node === seen.node && noProject.status === 400,
@@ -5215,7 +5215,7 @@ await section("the project a container belongs to", async () => {
      `...reads one written for it by name, and not its own space's container sent to no space (${st.status}, ${theirs.error})`);
   const log = await as('/api/dockerctl', { action: 'logs', container: 'someone-elses' });
   ok(/hello from someone-elses/.test(log.text || ''), `...reads the log of one somebody else started, put under it (${log.status})`);
-  // ...and one of its own by the name aerie devapp ls prints, which is the
+  // ...and one of its own by the name aerie devapp list prints, which is the
   // compose name: its containers are named for it and its services, and
   // looked up by container name alone the name found nothing and the
   // project's own instance was refused to its session as not its own, its
@@ -5269,14 +5269,14 @@ await section("the project a container belongs to", async () => {
   const out = await as('/api/phone', { action: 'outcome', id: asked.id });
   ok(out.state === 'done' && !out.code && readFileSync(`${DIR}/dockerstate/ctl.log`, 'utf8').slice(before).includes('someone-elses'),
      `...and Allow stops it, the outcome going back to the session (${JSON.stringify(out).slice(0, 70)})`);
-  // aerie devapp ls, as a session runs it.
+  // aerie devapp list, as a session runs it.
   const cache = `${DIR}/cache-owners`;
   const ls = execFileSync('bash', [`${fileURLToPath(new globalThis.URL('../../../', import.meta.url))}scripts/aerie`, 'devapp', 'ls'],
     { encoding: 'utf8', env: { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
                                BB_TOKEN: tok, BB_PROJECT: 'ep.silon', XDG_CACHE_HOME: cache },
       stdio: ['ignore', 'pipe', 'pipe'] });
   ok(/helper-for-eps\s+written here/.test(ls) && /someone-elses\s+not ours/.test(ls) && !/loose/.test(ls),
-     `aerie devapp ls lists what belongs to the space and nothing else (${ls.trim().replace(/\s+/g, ' ').slice(0, 120)})`);
+     `aerie devapp list lists what belongs to the space and nothing else (${ls.trim().replace(/\s+/g, ' ').slice(0, 120)})`);
   // An administrator not on a project acts on none of its containers, as
   // anybody: the server refuses, and the page draws its group after
   // the administrator's own, dimmed, its controls dead and the way onto it
@@ -5635,7 +5635,7 @@ print(json.dumps({"asked": asked, "code": code}))`], { encoding: 'utf8' });
 });
 
 // An empty listing says what the session can do next. With a compose
-// file at the root that is its own aerie devapp new, not the operator's Docker
+// file at the root that is its own aerie devapp add, not the operator's Docker
 // tab, which is what it said to the aquilaeLabs session before its first
 // instance existed.
 await section("B537: an empty listing says what the session can do next", async () => {
@@ -5656,9 +5656,9 @@ try:
 except SystemExit:
     pass`], { encoding: 'utf8' }).stdout || '';
   const withFile = said(true), without = said(false);
-  ok(/aerie devapp new builds its dev instance/.test(withFile) && !/Containers page/.test(withFile)
+  ok(/aerie devapp add builds its dev instance/.test(withFile) && !/Containers page/.test(withFile)
      && /compose file at its root/.test(without),
-     `aerie devapp ls with nothing yet points at aerie devapp new, and says a compose file is what it needs where there is none (${withFile.trim().slice(0, 70)})`);
+     `aerie devapp list with nothing yet points at aerie devapp add, and says a compose file is what it needs where there is none (${withFile.trim().slice(0, 70)})`);
 });
 
 // aerie devapp rebuild follows the job its answer names: a rebuild of an
@@ -5722,12 +5722,12 @@ print(json.dumps({"ran": ran, "out": out}))`], { encoding: 'utf8' });
         (run.stderr || '').split('\n').filter(Boolean).pop() || JSON.stringify(got).slice(0, 80)})`);
 });
 
-// aerie devapp new sends the project to Docker the way Send does:
+// aerie devapp add sends the project to Docker the way Send does:
 // on auto it makes the container, then builds that one and waits
 // for the verdict; on ask the one request carries the branch, Allow makes
 // and builds it, and the verb follows that build rather than asking for
 // another. Driven in process the same way, once per dial.
-await section("aerie devapp new sends the project to Docker the way Send does", async () => {
+await section("aerie devapp add sends the project to Docker the way Send does", async () => {
   const LIB = new globalThis.URL('../../lib', import.meta.url).pathname;
   const run = spawnSync('python3', ['-c', `
 import importlib.util, itertools, json, os, sys, time
@@ -5768,7 +5768,7 @@ print(json.dumps(out))`], { encoding: 'utf8' });
   ok(got.auto?.code === 0 && got.auto.bodies[0].action === 'new' && !got.auto.bodies[0].instance
      && got.auto.bodies[0].ref === 'sendbranch' && acts('auto') === 'new state:alpha-2 rebuild:alpha-2 job:j1 state:alpha-2 state:alpha-2 state:alpha-2'
      && /created alpha-2/.test(run.stderr || '') && /built from commit ccc; alpha-2 is up/.test(run.stdout || ''),
-     `aerie devapp new on auto makes the container and builds that one, waiting for the verdict (${acts('auto')})`);
+     `aerie devapp add on auto makes the container and builds that one, waiting for the verdict (${acts('auto')})`);
   ok(got.ask?.code === 0 && acts('ask') === 'new job:j1 state:alpha-2 state:alpha-2 state:alpha-2'
      && /asked the administrators \(#7\) to send it to Docker as alpha-2/.test(run.stderr || ''),
      `...and on ask it follows the build Allow starts instead of asking for another (${acts('ask')})`);

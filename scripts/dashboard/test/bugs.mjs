@@ -381,7 +381,7 @@ bbBug('add', 'filed by a session in error');
 const oops = String(read().at(-1).id);
 bbBug('rm', oops, 'a mis-file: the session meant the other space');
 ok(!read().some(b => String(b.id) === oops),
-   'aerie bug rm deletes one, for the mis-file that closing would lie about');
+   'aerie bug remove deletes one, for the mis-file that closing would lie about');
 
 // ---- not applicable --------------------------------------------------------
 // The third way a bug leaves the open list: it was real, and it stopped

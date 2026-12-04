@@ -9628,7 +9628,7 @@ class Handler(BaseHTTPRequestHandler):
         sess = me.get("session") or ""
         # A session reads its own project's node, which is where it works,
         # whatever it asks for. Anybody else naming a project and no node
-        # reads that project's (aerie devapp ls outside a session).
+        # reads that project's (aerie devapp list outside a session).
         asked = q.get("node", [""])[0]
         proj = q.get("project", [""])[0]
         # A person naming a space and one of the nodes its containers may be
@@ -11512,7 +11512,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "copying or moving a container to another node is a person's: "
                                  "it puts the space's data on another machine"}, 403)
             return True
-        # A node named by its name (aerie devapp new --node NAME) is its id here.
+        # A node named by its name (aerie devapp add --node NAME) is its id here.
         if act == "new" and req.get("node") and not NODES_DOWN and not nodes.node(str(req["node"])):
             hit = [n for n in nodes.node_list() if n.get("name") == str(req["node"]) and n.get("state") != "retired"]
             if hit:
@@ -11574,7 +11574,7 @@ class Handler(BaseHTTPRequestHandler):
                 and on in ((prefs.get(name).get("hosts") or []) + (prefs.get(sess).get("hosts") or []))
             # ...and one on a node its repository or its space works on or
             # hosts containers on (Also works on, set on the space's door),
-            # however it got there: aerie devapp new --node, before the
+            # however it got there: aerie devapp add --node, before the
             # repository joined this space (the website on draconis, 7 Nov).
             shipped_there = shipped_there or on in [n for w in (name, sess) for n in
                                                      (devapp.nodes_of(w) or []) + (prefs.get(w).get("hosts") or [])]

@@ -56,7 +56,7 @@ def status():
                                    "action": "state"},
                    auth=_auth())
     # Asked bare where the space has several instances and none is its
-    # main: each one's state, as aerie devapp ls lists them, where the bare
+    # main: each one's state, as aerie devapp list lists them, where the bare
     # verb refused and was asked again with --instance every time.
     m = re.search(r"--instance names one of (.+)$", str(d.get("error") or ""))
     if m and not os.environ.get("BB_DEV_INSTANCE") and not os.environ.get("BB_DEV_CONTAINER"):
@@ -74,7 +74,7 @@ def status():
     st = d.get("state") if isinstance(d.get("state"), dict) else d
     if not st.get("compose"):
         print("no compose file at this space's root (docker-compose.yml or compose.yml), so there is "
-              "no dev instance: with one there, aerie devapp new builds it from this tree")
+              "no dev instance: with one there, aerie devapp add builds it from this tree")
         raise SystemExit(0)
     # Its own name, and the one the Containers page lists it under where it
     # was renamed there: either names it to every aerie devapp verb.
@@ -533,16 +533,16 @@ def ls():
                      " ".join(c.get("ports") or []), c.get("node_name") or ""))
     if not rows:
         # What the session can do next, not what the operator could:
-        # with a compose file at the root, its own aerie devapp new is the way
+        # with a compose file at the root, its own aerie devapp add is the way
         # in, and the Docker tab's row is for a container made elsewhere.
         st = bbapi.call("/api/devapp", {"project": proj, "action": "state"}, auth=_auth())
         st = st.get("state") if isinstance(st.get("state"), dict) else st
         if st.get("compose"):
-            print(f"nothing belongs to {proj} on any node yet: aerie devapp new builds its dev instance "
+            print(f"nothing belongs to {proj} on any node yet: aerie devapp add builds its dev instance "
                   "from the compose file at this space's root and starts it")
         else:
             print(f"nothing belongs to {proj} on any node: a compose file at its root "
-                  "(docker-compose.yml or compose.yml) and aerie devapp new make its dev instance, "
+                  "(docker-compose.yml or compose.yml) and aerie devapp add make its dev instance, "
                   "and a container made elsewhere is put under it on the Containers page by an administrator")
         raise SystemExit(0)
     # Which node each is on, where the project's containers are on more

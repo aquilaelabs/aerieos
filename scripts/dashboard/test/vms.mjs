@@ -355,7 +355,7 @@ ok(denied.status === 403 && /Make VMs is deny/.test(denied.error || ''), `at den
 await call('/api/prefs', { project: 'alpha', makevms: 'ask' });
 const asked = await call('/api/vms', { action: 'new', name: 'w1', os: 'debian', keys: [KEY], why: 'a test box' }, S);
 const bell = ((await call('/api/phone')).asks || []).find(a => a.id === asked.id);
-ok(asked.id && bell?.kind === 'vm' && /vm new w1 --os debian/.test((bell.cmd || []).join(' ')),
+ok(asked.id && bell?.kind === 'vm' && /vm add w1 --os debian/.test((bell.cmd || []).join(' ')),
    `at ask it waits on the bell with the verb shown (${(bell?.cmd || []).join(' ')})`);
 await call('/api/phone', { action: 'deny', id: asked.id });
 await call('/api/prefs', { project: 'alpha', makevms: 'auto' });

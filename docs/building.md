@@ -492,7 +492,7 @@ the default for a package with no line, unless the signing named one
 (`aerie sign FILE --key NAME`). Sharing one key between apps is allowed, and
 sensible for apps meant to trust each other; a key of their own keeps one
 app's lost key from being every app's. A session reads which keys exist and
-proposes a new one or a mapping (`aerie sign keys`, `aerie sign key new NAME --for
+proposes a new one or a mapping (`aerie sign keys`, `aerie sign key add NAME --for
 sideload`, `aerie sign map PACKAGE KEY`) under **Agents may: Manage signing
 keys**, ask by default, which puts it in front of the space's owner.
 

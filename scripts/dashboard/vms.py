@@ -449,7 +449,7 @@ def create(principal, project, req, nodes_allowed, session=False, admin=False):
     if bad:
         return {"error": f"not an ssh public key: {bad[0]}…"}
     if not keys and not iso:
-        return {"error": "a VM needs an ssh public key to let anyone in: give one (aerie vm new reads ~/.ssh/id_ed25519.pub)"}
+        return {"error": "a VM needs an ssh public key to let anyone in: give one (aerie vm add reads ~/.ssh/id_ed25519.pub)"}
     # A VM made a node gets its sessions' account from the enroll script
     # (builder, without sudo): its own account, which cloud-init gives sudo,
     # is another, or every session there would be root.
