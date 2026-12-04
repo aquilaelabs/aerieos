@@ -40,6 +40,7 @@
 - An aerie verb says how it ended by its exit code: 0 done, 1 failed or refused, 10 held for a person's answer (it was 0, the same as done), 11 denied by a person and 12 nobody answered (both were 1). A script that goes on after a success now stops at an ask that waits. aerie help ends with the codes and with who each verb is for: public, a session's, or AerieOS's own. (d30fb9c)
 - Every --json a verb prints is a document that says its format and kind first. aerie settings --json prints the settings its verb names and no longer the stored record as it stands, and aerie rules --json is the rules' document as aerie roadmap --json is; the plain list is aerie rules --effective. (d30fb9c)
 - What a repository carries for AerieOS has one home, .aerie/ at its top: version-stamp, release-files, after-release, discord.yml. The places they were read from before (tools/version-stamp, .release-files, deploy/discord.yml) are still read, so nothing has to move, and aerie discord pull writes a new layout to .aerie/discord.yml. (be164f5)
+- Listing, removing and making are one word each on every aerie verb: list, remove and add (aerie vm add, aerie container add, aerie wiki remove, aerie memory remove, aerie capture list). Every spelling there was before (ls, rm, new, create, forget) still works and is no longer shown in the help. (abfbc0e)
 
 ### Fixed
 
