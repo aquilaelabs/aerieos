@@ -36,7 +36,7 @@ _log = lambda m: print(m, file=sys.stderr, flush=True)   # noqa: E731  (the serv
 DEFAULT_MINUTES = 0
 # Seconds per "minute". The suite sets it to 1 so a rule of one minute can be
 # seen to act in a second; nothing else ever changes it.
-UNIT = float(os.environ.get("BUILDERBOT_IDLE_UNIT", "60"))
+UNIT = float(os.environ.get("AERIE_IDLE_UNIT", "60"))
 
 
 def configure(*, state, write_json, changed=None, log=None):

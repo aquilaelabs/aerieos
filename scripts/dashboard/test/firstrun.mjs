@@ -183,7 +183,7 @@ await section("a bare-metal install's first run", async () => {
         BB_CLAUDE_LATEST_URL: 'file:///nonexistent', BB_CLAUDE_CHECK_DELAY: '3600',
         BB_NGINX_CHECK_DELAY: '3600', BB_APPS_RELEASES_URL: 'file:///nonexistent', BB_APPS_BOOT_DELAY: '3600',
         BB_RELEASE_BOOT_DELAY: '3600',
-        BB_IMAGE_CHECK_DELAY: '3600', BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '',
+        BB_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '',
         ...(kind === 'bare' ? { BB_INSTALL: 'bare-metal' } : {}) } });
       ctrls.push(proc);
       let ended = false;

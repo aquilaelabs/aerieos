@@ -165,7 +165,7 @@ class CheckUpdate(unittest.TestCase):
         with open(agent, "wb") as f:
             f.write(bundle.build(SRC))
         self.write(dict(RECORD, release_key=self.pub))
-        env = dict(os.environ, BUILDERBOT_NODE_JSON=self.nj)
+        env = dict(os.environ, AERIE_NODE_JSON=self.nj)
 
         def run(*args):
             r = subprocess.run([sys.executable, agent, "check-update", *args], env=env, capture_output=True, text=True,

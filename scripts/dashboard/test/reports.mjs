@@ -48,7 +48,7 @@ ok(gone.every(r => r.status >= 400) && (await call('/api/reports', { action: 'ge
 
 // ---- the verb ------------------------------------------------------------------------
 // As a session on a node runs it: its token, its project, the controller's address.
-const node = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: token('alpha'),
+const node = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: token('alpha'),
                BB_PROJECT: 'alpha', XDG_CACHE_HOME: `${DIR}/cache-reports` };
 const bb = (args, env, cwd) => spawnSync('bash', [`${REPO}/scripts/aerie`, ...args],
   { encoding: 'utf8', env, cwd: cwd || `${DIR}/ws/alpha`, timeout: 60000 });
@@ -58,7 +58,7 @@ ok(/nothing more is needed/.test(said.stdout), '...and says nothing more is need
 const list = bb(['report'], node);
 ok(list.status !== 0 && /say what went wrong/.test(list.stderr),
    `aerie report alone asks for the words, with no listing of what became of earlier ones (${list.stderr.trim().slice(0, 100)})`);
-const admin = { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_AUTH: 'test:test',
+const admin = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_AUTH: 'test:test',
                 BB_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
 
 // ---- where a session is told --------------------------------------------------------
@@ -290,7 +290,7 @@ await section("The header's bug is the same dialog about no project in particula
 await section("and only from a project the person works on", async () => {
   execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'add', 'repadmin', '--role', 'admin'],
     { input: 'repadminpass1\nrepadminpass1\n', encoding: 'utf8',
-      env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } });
+      env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } });
   const as = asUser('repadmin', 'repadminpass1');
   const send = async p => { const r = await fetch(URL.replace(/\/$/, '') + '/api/reports', { method: 'POST', headers: as,
     body: JSON.stringify({ action: 'add', project: p, text: 'seen from outside', area: 'Something else' }) }); return { status: r.status, body: await r.json() }; };

@@ -478,7 +478,7 @@ PLACED = {"rev": 2, "fetch": [{"url": "https://x.example/{version}/codex-x64.tar
           "steps": [["mkdir", "-p", "{home}/.local/bin"], ["tar", "-xzf", "{dir}/dl/codex.tar.gz", "-C", "{home}/.local/bin"]],
           "pin": None, "env": {}, "bin": ".local/bin/codex", "also": [], "fresh": ""}
 # What a controller hands a node with a job in these tests, where a test's
-# own script stands in for the install (BUILDERBOT_<ID>_INSTALLER): a held
+# own script stands in for the install (AERIE_<ID>_INSTALLER): a held
 # recipe, since a node takes no other.
 SENT = {"codex-update": HELD,
         "opencode-update": {"rev": 2, "fetch": [{"url": "https://x.example/install", "sha256": H, "to": "dl/install"}], "online": SENTENCE,
@@ -629,12 +629,12 @@ class NodeAgent(unittest.TestCase):
         # runs its bundle's.
         fake.held_install = lambda job, how, who, home: self.mod.Agent.held_install(fake, job, how, who, home)
         fake.bundle = lambda job, who: REPO
-        env = {"HOME": self.home} | ({"BUILDERBOT_CODEX_INSTALLER": self.stub} if stub else {})
+        env = {"HOME": self.home} | ({"AERIE_CODEX_INSTALLER": self.stub} if stub else {})
         with mock.patch.dict(os.environ, env), \
                 mock.patch("os.path.expanduser", return_value=self.home), \
                 mock.patch("os.geteuid", return_value=0 if root else 1000):
             if not stub:
-                os.environ.pop("BUILDERBOT_CODEX_INSTALLER", None)
+                os.environ.pop("AERIE_CODEX_INSTALLER", None)
             for m in self.mod._mods:
                 if "sdk_env" in vars(m):
                     vars(m)["sdk_env"] = lambda state, **kw: {"HOME": self.home, "PATH": f"{self.bin}:/usr/bin:/bin", "FAKE_WEB": self.web, **(more or {})}
@@ -716,7 +716,7 @@ class NodeAgent(unittest.TestCase):
         # cut: what the recipe declares is fetched and held as the account
         # with the network, and the steps are then started through the
         # helper, as the account this node's sessions run as.
-        got, log = self.run_job({"to": "0.171.0", "recipe": self.placed()}, stub=False, root=True, more={"BUILDERBOT_NET_DEV": self.no_net})
+        got, log = self.run_job({"to": "0.171.0", "recipe": self.placed()}, stub=False, root=True, more={"AERIE_NET_DEV": self.no_net})
         self.assertEqual(got, ("succeeded", 0), log)
         self.assertIn("Codex CLI declares its downloads: its steps run with no network", log)
         self.assertNotIn("cannot cut the network", log)
@@ -744,7 +744,7 @@ class NodeAgent(unittest.TestCase):
         # and nothing left.
         good = self.placed()
         off = [f | {"sha256": ("0" if f["sha256"][0] != "0" else "1") + f["sha256"][1:]} for f in good["fetch"]]
-        got, log = self.run_job({"to": "0.171.0", "recipe": good | {"fetch": off}}, stub=False, root=True, more={"BUILDERBOT_NET_DEV": self.no_net})
+        got, log = self.run_job({"to": "0.171.0", "recipe": good | {"fetch": off}}, stub=False, root=True, more={"AERIE_NET_DEV": self.no_net})
         self.assertEqual(got, ("failed", self.mod.HELD_CHANGED), log)
         self.assertTrue(log.endswith("refused: Codex CLI's download is not the file its recipe pins: nothing was run\n"), log[-300:])
         self.assertFalse(os.path.exists(self.cut_log))
@@ -756,7 +756,7 @@ class NodeAgent(unittest.TestCase):
         # any word, changes nothing.
         spec = {"to": "0.171.0", "recipe": self.placed(), "user": "root", "uid": 0, "account": "root", "session_user": "root", "as": "root",
                 "env": {"SUDO_UID": "0"}, "SUDO_UID": "0"}
-        got, log = self.run_job(spec, stub=False, root=True, more={"BUILDERBOT_NET_DEV": self.no_net})
+        got, log = self.run_job(spec, stub=False, root=True, more={"AERIE_NET_DEV": self.no_net})
         self.assertEqual(got, ("succeeded", 0), log)
         with open(self.cut_log) as f:
             self.assertEqual([ln.split(" ", 1)[0] for ln in f.read().splitlines()], [str(os.getuid())])
@@ -764,7 +764,7 @@ class NodeAgent(unittest.TestCase):
         # environment: that is the install's, set once the helper has
         # become the account, and the helper was started with the agent's.
         got, log = self.run_job({"to": "0.171.0", "recipe": self.placed() | {"env": {"SUDO_UID": "0"}}}, stub=False, root=True,
-                                more={"BUILDERBOT_NET_DEV": self.no_net})
+                                more={"AERIE_NET_DEV": self.no_net})
         self.assertEqual(got, ("succeeded", 0), log)
         with open(self.cut_log + ".env") as f:
             self.assertIn(f"SUDO_UID={os.getuid()}\n", f.read())
@@ -810,7 +810,7 @@ class NodeAgent(unittest.TestCase):
                 self.assertEqual(cut(fake, who), "")
 
     def test_a_recipe_that_keeps_the_network_is_not_cut_by_a_root_agent_either(self):
-        got, log = self.run_job({"to": "0.171.0", "recipe": self.held()}, stub=False, root=True, more={"BUILDERBOT_NET_DEV": self.no_net})
+        got, log = self.run_job({"to": "0.171.0", "recipe": self.held()}, stub=False, root=True, more={"AERIE_NET_DEV": self.no_net})
         self.assertEqual(got, ("succeeded", 0), log)
         self.assertIn(f"Codex CLI keeps the network for its steps, as its entry says: {SENTENCE}", log)
         self.assertNotIn("its steps run with no network", log)
@@ -824,7 +824,7 @@ class NodeAgent(unittest.TestCase):
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(os.path.join(self.bin, "unshare"), 0o755)
         got, log = self.run_job({"to": "0.171.0", "recipe": self.placed()}, stub=False,
-                                more={"BUILDERBOT_NETCUT_BIN": os.path.join(self.tmp.name, "no-helper"), "BUILDERBOT_NET_DEV": self.no_net})
+                                more={"AERIE_NETCUT_BIN": os.path.join(self.tmp.name, "no-helper"), "AERIE_NET_DEV": self.no_net})
         self.assertEqual(got, ("succeeded", 0), log)
         self.assertIn("Codex CLI declares its downloads, but this node cannot cut the network for a step", log)
         self.assertNotIn("its steps run with no network", log)
@@ -834,7 +834,7 @@ class NodeAgent(unittest.TestCase):
         # The second run believes the cut only where it can see it: a
         # helper that made none (this stand-in, on a machine whose
         # interfaces are listed) has nothing run, and nothing left.
-        got, log = self.run_job({"to": "0.171.0", "recipe": self.placed()}, stub=False, root=True, more={"BUILDERBOT_NET_DEV": self.a_net})
+        got, log = self.run_job({"to": "0.171.0", "recipe": self.placed()}, stub=False, root=True, more={"AERIE_NET_DEV": self.a_net})
         self.assertEqual(got, ("failed", 1), log)
         self.assertIn("it was started as if the network had been cut for it, and this process still has one: nothing is run", log)
         self.assertNotIn("running mkdir", log)
@@ -846,7 +846,7 @@ class NodeAgent(unittest.TestCase):
         # from no other; and a word in its environment that the cut is
         # made, or that this is a second run, is not heard.
         helper = os.path.join(REPO, "scripts", "lib", "held-run.sh")
-        env = {"HOME": self.home, "PATH": f"{self.bin}:/usr/bin:/bin", "BUILDERBOT_NET_DEV": self.no_net, "SDK_CUT_MADE": "1", "SDK_PHASE": "run"}
+        env = {"HOME": self.home, "PATH": f"{self.bin}:/usr/bin:/bin", "AERIE_NET_DEV": self.no_net, "SDK_CUT_MADE": "1", "SDK_PHASE": "run"}
         elsewhere = os.path.join(self.tmp.name, "aerie-held.none")
         link = os.path.join(self.tmp.name, "aerie-held.link")
         real = os.path.join(self.tmp.name, "real")
@@ -872,7 +872,7 @@ class NodeAgent(unittest.TestCase):
         recipe = self.placed()
         row = {"name": "X CLI", "source": {"kind": "command", "fetch": recipe["fetch"], "keyring": {}, "steps": [["mkdir", "-p", "{home}/made"]], "offline": True}}
         p = subprocess.run(["bash", helper, "X CLI", f"home={self.home}"], input=json.dumps({"toolchains": [row]}), capture_output=True, text=True, check=False,
-                           env=env | {"FAKE_WEB": self.web, "BUILDERBOT_NETCUT_BIN": os.path.join(self.tmp.name, "no-helper")})
+                           env=env | {"FAKE_WEB": self.web, "AERIE_NETCUT_BIN": os.path.join(self.tmp.name, "no-helper")})
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertIn("fetching dl/codex.tar.gz", p.stdout)
         self.assertIn("this node cannot cut the network for a step", p.stdout)
@@ -897,7 +897,7 @@ class NodeAgent(unittest.TestCase):
         # Read from the agent's own environment, which on a node is the
         # unit root writes: the same in the tree and in a node's zip.
         base = self.mod.module("base")
-        with mock.patch.dict(os.environ, {"BUILDERBOT_CODEX_INSTALLER": "/tmp/planted"}):
+        with mock.patch.dict(os.environ, {"AERIE_CODEX_INSTALLER": "/tmp/planted"}):
             self.assertEqual(base.installer_stub("codex"), "/tmp/planted")
         self.assertFalse(hasattr(base, "IN_TREE"), "the agent tells no tree from an install")
         self.assertEqual(base.installer_stub("codex"), "")
@@ -939,7 +939,7 @@ class NodeAgent(unittest.TestCase):
         with open(old, "w") as f:
             f.write("#!/bin/sh\necho 1.0.0\n")
         os.chmod(old, 0o755)
-        with mock.patch.dict(os.environ, {"BUILDERBOT_OPEN_INSTALLER": stub}):
+        with mock.patch.dict(os.environ, {"AERIE_OPEN_INSTALLER": stub}):
             got, log = self.run_job({"to": "1.19.5"}, type_="opencode-update")
             self.assertEqual(got, ("succeeded", 0), log)
             self.assertIn("OpenCode 1.19.5 is what a session here runs now", log)
@@ -1030,7 +1030,7 @@ class NodeAgent(unittest.TestCase):
                     'printf "#!/bin/sh\\necho codex-cli ${CODEX_VERSION:-0.0.0}\\n" > "$HOME/.codex/bin/codex"\n'
                     'chmod +x "$HOME/.codex/bin/codex"\n')
         recipe = HELD | {"pin": ["CODEX_VERSION", "{v}"], "env": {}, "bin": ".codex/bin/codex", "also": [".local/bin/codex"]}
-        with mock.patch.dict(os.environ, {"BUILDERBOT_CODEX_INSTALLER": stub}):
+        with mock.patch.dict(os.environ, {"AERIE_CODEX_INSTALLER": stub}):
             self.stub = stub
             got, log = self.run_job({"to": "0.170.0", "recipe": recipe, "recipe_from": "catalog"})
             self.assertEqual(got, ("succeeded", 0), log)

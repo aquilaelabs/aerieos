@@ -28,6 +28,7 @@ import re
 import time
 
 import agentids
+import product
 
 from scopedir import scope_dir
 
@@ -44,7 +45,7 @@ def on_node():
     """True on a node, as common.sh's on_node answers the shell. There the
     notebook, the rules and the feed are the controller's and a hook asks
     for them with post_hook; on the controller it reads the store itself."""
-    return os.environ.get("BUILDERBOT_ROLE", "").lower() in ("node", "worker", "agent")
+    return product.env("ROLE").lower() in ("node", "worker", "agent")
 
 
 def post_hook(body, timeout=10):

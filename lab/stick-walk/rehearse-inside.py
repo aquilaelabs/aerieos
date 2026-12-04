@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-os.environ.setdefault("BUILDERBOT_VM_DIR", "/root/vmdir")
+os.environ.setdefault("AERIE_VM_DIR", "/root/vmdir")
 from aerieos_agent import adopt, array, vms, workspace  # noqa: E402
 
 FAILS = []

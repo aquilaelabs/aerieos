@@ -38,7 +38,7 @@ from .base import IPTABLES_BIN, NETWORKCTL_BIN, NETWORKD_DIR, _run, log, write_a
 
 BRIDGE = "br0"
 CONFIRM_S = 60
-SYS_NET = os.environ.get("BUILDERBOT_SYS_NET", "/sys/class/net")
+SYS_NET = os.environ.get("AERIE_SYS_NET", "/sys/class/net")
 
 
 # This module's own, not base.env_or: a variable set to nothing counts as
@@ -174,7 +174,7 @@ def _booted_recently(limit=900):
 
 def wanted(iface, os_image, booted, sys_net=None):
     """Why not to bridge now, or "" to go ahead."""
-    if _env("BUILDERBOT_NO_LAN_BRIDGE", ""):
+    if _env("AERIE_NO_LAN_BRIDGE", ""):
         return "switched off for this agent"
     if not os_image:
         return "not an AerieOS machine"

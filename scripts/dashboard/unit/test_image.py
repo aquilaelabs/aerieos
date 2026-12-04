@@ -293,7 +293,7 @@ class DebianOnTheImage(unittest.TestCase):
     def test_a_package_the_image_has_passes_and_one_it_lacks_is_named(self):
         with tempfile.TemporaryDirectory() as d:
             rel = os.path.join(d, "release")
-            open(rel, "w", encoding="utf-8").write("BUILDERBOT_OS_VERSION=test\n")
+            open(rel, "w", encoding="utf-8").write("AERIE_OS_VERSION=test\n")
             env = {"BB_OS_RELEASE": rel}
             r = sh(". nodes/families/deb.sh; pkg_refresh && pkg bash 'no-such-package-zz|bash'", env)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -574,7 +574,7 @@ class Workflow(unittest.TestCase):
             os.makedirs(os.path.join(opt, "scripts", "dashboard"))
             gate = os.path.join(opt, "scripts", "dashboard", "stateversion.py")
             open(gate, "w").write("import sys, os\nsys.exit(int(os.environ.get('GATE', '78')))\n")
-            rel = os.path.join(d, "release"); open(rel, "w").write("BUILDERBOT_OS_VERSION=0.9.0\n")
+            rel = os.path.join(d, "release"); open(rel, "w").write("AERIE_OS_VERSION=0.9.0\n")
             state = os.path.join(d, "var", "config"); os.makedirs(os.path.join(state, "logs"))
             open(os.path.join(state, "state.json"), "w").write('{"v": "newer"}')
             open(os.path.join(state, "logs", "today.log"), "w").write("kept")
@@ -758,7 +758,7 @@ class Workflow(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             fake = os.path.join(d, "lib"); os.makedirs(fake)
             shutil.copy(os.path.join(lib, "logo"), fake)
-            open(os.path.join(fake, "release"), "w").write("BUILDERBOT_OS_VERSION=0.9.0\n")
+            open(os.path.join(fake, "release"), "w").write("AERIE_OS_VERSION=0.9.0\n")
             open(os.path.join(fake, "slot"), "w").write("#!/bin/sh\necho a\n")
             os.chmod(os.path.join(fake, "slot"), 0o755)
             env_file = os.path.join(d, "controller.env")

@@ -81,7 +81,7 @@ class Store(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.state = self.tmp.name
         rules.configure(write_json=write_json, state=self.state)
-        self.env = {**os.environ, "DASHBOARD_STATE": self.state, "BUILDERBOT_ROLE": "",
+        self.env = {**os.environ, "DASHBOARD_STATE": self.state, "AERIE_ROLE": "",
                     "XDG_CACHE_HOME": os.path.join(self.state, "cache"), "BB_ACCOUNT_UID": "u_t"}
 
     def tearDown(self):

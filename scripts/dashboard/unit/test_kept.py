@@ -54,7 +54,7 @@ class World:
         os.makedirs(where)
         for p in ("vmlinuz", "initrd"):
             open(os.path.join(where, p), "w").write(p)
-        open(os.path.join(where, "release"), "w").write(f"BUILDERBOT_OS_VERSION={ver}\n" + ("BUILDERBOT_OS_BOOTS_KEPT=1\n" if boots else ""))
+        open(os.path.join(where, "release"), "w").write(f"AERIE_OS_VERSION={ver}\n" + ("AERIE_OS_BOOTS_KEPT=1\n" if boots else ""))
         if state:
             os.makedirs(os.path.join(self.env["BB_OS_WORK"], "before"), exist_ok=True)
             open(os.path.join(self.env["BB_OS_WORK"], "before", f"{ver}.tar.gz"), "w").write("copy")
@@ -208,7 +208,7 @@ class TheBoot(unittest.TestCase):
         self.assertIn("aeriekept=*", init)
         self.assertIn("/run/bbdata/lib/aerieos-os/kept/$kept/root.squashfs", init)
         self.assertIn("umount /run/bbdata", init, "free for init-bottom to mount read-write")
-        self.assertIn("BUILDERBOT_OS_BOOTS_KEPT=1", read(ROOT, "image", "build.sh"))
+        self.assertIn("%s_OS_BOOTS_KEPT=1", read(ROOT, "image", "build.sh"), "said under today's prefix and the one before")
         self.assertIn("boot-menu", read(EXTRA, "usr", "lib", "systemd", "system", "aerieos-os-restore.service"))
 
     def test_the_boot_menu_follows_the_image_but_not_on_a_visit(self):
@@ -239,7 +239,7 @@ class TheBoot(unittest.TestCase):
             os.makedirs(os.path.join(opt, "scripts", "dashboard"))
             open(os.path.join(opt, "scripts", "dashboard", "stateversion.py"), "w").write("import sys\nsys.exit(78)\n")
             rel = os.path.join(d, "release")
-            open(rel, "w").write("BUILDERBOT_OS_VERSION=0.9.1\n")
+            open(rel, "w").write("AERIE_OS_VERSION=0.9.1\n")
             state = os.path.join(d, "var", "config")
             os.makedirs(state)
             open(os.path.join(state, "state.json"), "w").write("yours")
@@ -286,7 +286,7 @@ class LogsKept(unittest.TestCase):
             open(os.path.join(opt, "scripts", "dashboard", "stateversion.py"), "w").write(
                 "import sys\nsys.exit(0 if sys.argv[1] == 'newer' else 78)\n")
             rel = os.path.join(d, "release")
-            open(rel, "w").write("BUILDERBOT_OS_VERSION=0.9.1\n")
+            open(rel, "w").write("AERIE_OS_VERSION=0.9.1\n")
             state = os.path.join(d, "var", "config")
             for sub in ("logs", "ci-logs"):
                 os.makedirs(os.path.join(state, sub))
@@ -321,7 +321,7 @@ class MenuPick(unittest.TestCase):
             open(os.path.join(opt, "scripts", "dashboard", "stateversion.py"), "w").write(
                 f"import sys\nsys.exit({newer_rc} if sys.argv[1] == 'newer' else 78)\n")
             rel = os.path.join(d, "release")
-            open(rel, "w").write("BUILDERBOT_OS_VERSION=0.9.1\n")
+            open(rel, "w").write("AERIE_OS_VERSION=0.9.1\n")
             state = os.path.join(d, "var", "config")
             os.makedirs(state)
             open(os.path.join(state, "state.json"), "w").write("newer")

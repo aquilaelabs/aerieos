@@ -2032,7 +2032,7 @@ def _room_loop():
     prune itself to the audit log. Nothing a container
     uses is touched, and a node with room is left alone. A node whose cache
     store is as short gets the projects' build caches (Gradle's, npm's,
-    pub's: whatever a build keeps under BUILDERBOT_CACHE) that no job has
+    pub's: whatever a build keeps under AERIE_CACHE) that no job has
     used for two weeks cleared by a cache-clear job, its log
     on the Jobs page. A node whose homes' disk is past 90% gets its idle
     phones' quick-boot snapshots removed by a phones-idle job."""

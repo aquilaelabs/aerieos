@@ -717,8 +717,13 @@ def cites():
 # tools/oldname-baseline.json, where a file not named has none, and a count
 # only falls: what is left is taken out a kind at a time, each with what an
 # install needs to follow it. A migration that shipped is never edited and
-# is not counted; nor are the fixtures a release kept.
+# is not counted; nor are the fixtures a release kept, nor the table itself,
+# which is where an earlier name is kept so that it is still answered to.
 OLDNAME_BASELINE = pathlib.Path("tools/oldname-baseline.json")
+OLDNAME_TABLE = "scripts/lib/names"
+# ...nor the table's words where a file that cannot read it carries them, in
+# the block tools/names-carry.py writes.
+_OLDNAME_CARRIED = re.compile(r"(?ms)^# >>> the product's words.*?^# <<< the end of the product's words$")
 _OLDNAME = re.compile("b" + "uilderbot", re.I)
 _OLDNAME_SKIP = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff2", ".zip", ".gz", ".xz", ".jar", ".keystore", ".pdf", ".apk",
                  ".bin", ".bundle", ".bbbackup")
@@ -730,10 +735,10 @@ def oldname_counts():
     import subprocess
     out = {}
     for f in subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=False).stdout.split("\n"):
-        if not f or f.lower().endswith(_OLDNAME_SKIP) or any(k in "/" + f for k in _OLDNAME_KEPT) or f == str(OLDNAME_BASELINE):
+        if not f or f.lower().endswith(_OLDNAME_SKIP) or any(k in "/" + f for k in _OLDNAME_KEPT) or f in (str(OLDNAME_BASELINE), OLDNAME_TABLE):
             continue
         try:
-            n = len(_OLDNAME.findall(pathlib.Path(f).read_text(encoding="utf-8")))
+            n = len(_OLDNAME.findall(_OLDNAME_CARRIED.sub("", pathlib.Path(f).read_text(encoding="utf-8"))))
         except (OSError, UnicodeDecodeError):
             continue
         if n:

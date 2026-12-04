@@ -49,7 +49,7 @@ class TheTable(unittest.TestCase):
         for n, line in enumerate(lines, 1):
             if not line or line.startswith("#"):
                 continue
-            self.assertRegex(line, r'^PRODUCT_[A-Z_]+="[A-Za-z0-9 ./:_-]*"$', f"line {n}: KEY=\"value\", nothing a shell would expand")
+            self.assertRegex(line, r'^PRODUCT_[A-Z_]+="[A-Za-z0-9 ./:_=-]*"$', f"line {n}: KEY=\"value\", nothing a shell would expand")
 
     def test_a_renamed_table_is_what_is_read(self):
         with tempfile.TemporaryDirectory() as d:
@@ -103,12 +103,94 @@ class AKeptLine(unittest.TestCase):
 class AVariable(unittest.TestCase):
     def test_today_s_prefix_wins_and_an_earlier_one_still_answers(self):
         first, *rest = (product.PREFIX, *product.EARLIER_PREFIXES)
+        self.assertNotIn(f"{rest[0]}_THING" if rest else "", product.RENAMED)
         self.assertEqual(product.env("THING", "none", {}), "none")
         self.assertEqual(product.env("THING", "none", {f"{first}_THING": "new"}), "new")
         if rest:
             self.assertEqual(product.env("THING", "none", {f"{rest[0]}_THING": "old"}), "old", "an earlier prefix is still read")
             self.assertEqual(product.env("THING", "none", {f"{rest[0]}_THING": "old", f"{first}_THING": "new"}), "new")
-            self.assertEqual(product.env("THING", "none", {f"{first}_THING": "", f"{rest[0]}_THING": "old"}), "old", "set and empty is not set")
+            self.assertEqual(product.env("THING", "none", {f"{first}_THING": "", f"{rest[0]}_THING": "old"}), "",
+                             "today's name emptied on purpose is not answered by an earlier one")
+
+
+class TakenOverAndHandedOn(unittest.TestCase):
+    """A variable set under an earlier prefix is read as today's, and one
+    handed to something older is set under both."""
+
+    def test_python_takes_an_earlier_variable_over_and_leaves_today_s_alone(self):
+        old = product.EARLIER_PREFIXES[0]
+        e = {f"{old}_ROLE": "node", f"{old}_NODE": "n_1", f"{product.PREFIX}_SHARE": "/new", f"{old}_SHARE": "/old", "PATH": "/bin"}
+        product.takeover(e)
+        self.assertEqual(e[f"{product.PREFIX}_ROLE"], "node")
+        self.assertEqual(e[f"{product.PREFIX}_NODE_ID"], "n_1", "a renamed one lands on today's name")
+        self.assertNotIn(f"{product.PREFIX}_NODE", e)
+        self.assertEqual(e[f"{product.PREFIX}_SHARE"], "/new", "today's, where set, is never overwritten")
+
+    def test_the_shell_takes_one_over_before_any_verb(self):
+        old = product.EARLIER_PREFIXES[0]
+        env = {"PATH": os.environ["PATH"], f"{old}_ROLE": "node", f"{old}_NODE": "n_1", f"{product.PREFIX}_SHARE": "/new", f"{old}_SHARE": "/old"}
+        got = subprocess.run(["bash", "-c", f'. "$1/common.sh"; printf "%s|" "${product.PREFIX}_ROLE" "${product.PREFIX}_NODE_ID" '
+                              f'"${product.PREFIX}_SHARE" "$(on_node && echo node)"; env | grep -c "^{product.PREFIX}_ROLE=node$"', "sh", LIB],
+                             capture_output=True, text=True, check=False, env=env).stdout
+        self.assertEqual(got, "node|n_1|/new|node|1\n", "taken over, exported, and what reads the role sees a node")
+
+    def test_handing_on_sets_today_s_name_and_each_it_had(self):
+        old = product.EARLIER_PREFIXES[0]
+        self.assertEqual(product.hand({}, "ROLE", "node"), {f"{product.PREFIX}_ROLE": "node", f"{old}_ROLE": "node"})
+        self.assertEqual(product.hand({}, "NODE_ID", "n_1"), {f"{product.PREFIX}_NODE_ID": "n_1", f"{old}_NODE": "n_1"},
+                         "a renamed one is handed under the name it had, never under a name it did not")
+        self.assertEqual(product.hand({f"{old}_ROLE": "controller"}, "ROLE", "node", unless_set=True),
+                         {f"{product.PREFIX}_ROLE": "node", f"{old}_ROLE": "controller"})
+        self.assertEqual(product.env("NODE_ID", "", {f"{old}_NODE": "n_1"}), "n_1")
+
+
+class WhatCannotReadTheTable(unittest.TestCase):
+    """The node agent and the provisioners run where the tree is not: each
+    carries the words in a block tools/names-carry.py writes from the table."""
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts", "agent"))
+        from aerieos_agent import names
+        self.names = names
+
+    def test_the_agent_s_words_are_the_table_s(self):
+        n = self.names
+        self.assertEqual((n.SLUG, n.PREFIX), (product.SLUG, product.PREFIX))
+        self.assertEqual((n.EARLIER_SLUGS, n.EARLIER_PREFIXES, n.RENAMED), (product.EARLIER_SLUGS, product.EARLIER_PREFIXES, product.RENAMED))
+
+    def test_every_carried_block_is_what_the_table_says(self):
+        got = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "names-carry.py"), "--check"], capture_output=True, text=True, check=False)
+        self.assertEqual(got.returncode, 0, got.stdout)
+
+    def test_the_agent_takes_over_and_hands_on_as_the_table_s_reader_does(self):
+        n = self.names
+        old = n.EARLIER_PREFIXES[0]
+        e = {f"{old}_NODE_JSON": "/x/node.json", f"{old}_RUN_DIR": "/r"}
+        n.takeover(e)
+        self.assertEqual((e[f"{n.PREFIX}_NODE_JSON"], e[f"{n.PREFIX}_SDK_RUN_DIR"]), ("/x/node.json", "/r"))
+        for name, value in (("NODE_ID", "n_1"), ("JOB_WORKSPACE", "/w"), ("ROLE", "node")):
+            self.assertEqual(n.hand({}, name, value), product.hand({}, name, value), name)
+        self.assertEqual(n.hand({f"{old}_ROLE": "controller"}, "ROLE", "node", unless_set=True), {f"{n.PREFIX}_ROLE": "node", f"{old}_ROLE": "controller"})
+        self.assertEqual(n.handed("ROLE", "node"), f"{n.PREFIX}_ROLE=node {old}_ROLE=node")
+
+    def test_an_image_s_release_file_is_read_under_either_prefix(self):
+        n = self.names
+        for prefix in (n.PREFIX, *n.EARLIER_PREFIXES):
+            self.assertEqual(n.kept({f"{prefix}_OS_VERSION": "0.9.1"}, "OS_VERSION"), "0.9.1", prefix)
+        self.assertEqual(n.kept({}, "OS_VERSION"), "")
+        with open(os.path.join(ROOT, "image", "build.sh"), encoding="utf-8") as f:
+            build = f.read()
+        self.assertIn('for p in "$PRODUCT_PREFIX" ${PRODUCT_EARLIER_PREFIXES%% *}; do', build, "and written under both, for a reader from before")
+
+    def test_a_provisioner_takes_an_earlier_variable_over(self):
+        old = product.EARLIER_PREFIXES[0]
+        with open(os.path.join(ROOT, "nodes", "provision-linux.sh"), encoding="utf-8") as f:
+            text = f.read()
+        head = text[text.index("# >>> the product's words"):text.index("unset _p _v _n _pair")]
+        got = subprocess.run(["bash", "-c", head + f'\nprintf "%s|" "${product.PREFIX}_HOME" "${product.PREFIX}_NODE_ID" "${product.PREFIX}_KEPT"'],
+                             capture_output=True, text=True, check=False,
+                             env={"PATH": os.environ["PATH"], f"{old}_HOME": "/foot", f"{old}_NODE": "n_1", f"{old}_KEPT": "old", f"{product.PREFIX}_KEPT": "new"})
+        self.assertEqual(got.stdout, "/foot|n_1|new|", got.stderr)
 
 
 class TheEarlierName(unittest.TestCase):

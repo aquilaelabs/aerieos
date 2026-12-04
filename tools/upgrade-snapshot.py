@@ -187,7 +187,7 @@ class Controller:
             BB_IMAGE_DIGESTS_FILE=str(world / "image-digests.json"), BB_IMAGE_CHECK_DELAY="3600",
             BB_SIGNING_SECRET_FILE=str(keys / "key"), BB_INSTALL_KEY_DIR=str(keys), BB_INSTALL_KEY_IN="state",
             BB_INSTALL_KEY_PREVIOUS_FILE=str(keys / "key-previous"),
-            BUILDERBOT_ROLE="controller", BB_TOKEN="")
+            AERIE_ROLE="controller", BB_TOKEN="")
         (world / "workspace").mkdir()
         self.env = env
         self.auth = None

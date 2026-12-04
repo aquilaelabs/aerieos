@@ -2003,7 +2003,7 @@ SDK_CUT_MADE=""
 # The file the kernel lists this process's network in: a job's seam, a
 # test's stand-in read only in the source tree.
 SDK_NET_DEV=/proc/self/net/dev
-[ -z "$SDK_IN_TREE" ] || SDK_NET_DEV="${BUILDERBOT_NET_DEV:-$SDK_NET_DEV}"
+[ -z "$SDK_IN_TREE" ] || SDK_NET_DEV="${AERIE_NET_DEV:-$SDK_NET_DEV}"
 # sdk_net_none: whether this process has no network: the interfaces of its
 # own network namespace, as the kernel lists them, are a loopback alone.
 sdk_net_none() {
@@ -2014,12 +2014,12 @@ sdk_net_none() {
 # The node's helper that cuts for this account: a job's seam, a test's
 # stand-in read only in the source tree.
 SDK_NETCUT_BIN=/usr/local/sbin/bb-netcut
-[ -z "$SDK_IN_TREE" ] || SDK_NETCUT_BIN="${BUILDERBOT_NETCUT_BIN:-$SDK_NETCUT_BIN}"
+[ -z "$SDK_IN_TREE" ] || SDK_NETCUT_BIN="${AERIE_NETCUT_BIN:-$SDK_NETCUT_BIN}"
 # Where the system's daemons keep their sockets, which a cut of the network
 # alone leaves in reach: a job's seam, a test's stand-in read only in the
 # source tree.
 SDK_RUN_DIR=/run
-[ -z "$SDK_IN_TREE" ] || SDK_RUN_DIR="${BUILDERBOT_RUN_DIR:-$SDK_RUN_DIR}"
+[ -z "$SDK_IN_TREE" ] || SDK_RUN_DIR="${AERIE_SDK_RUN_DIR:-$SDK_RUN_DIR}"
 # sdk_groups_reach: whether a group this account holds besides its own may
 # write a socket of the system's (a daemon's under /run, which has the
 # network and may be root: the docker daemon's, where the account is in its
@@ -2182,7 +2182,7 @@ sdk_wall() {
     # What is kept out of its sight, each by its real path where it is a
     # folder: this account's home, the workspace, AerieOS's state here.
     local -a hide=()
-    for h in "${HOME:-}" "${WORKSPACE:-}" "${BUILDERBOT_VAR:-/var/lib/builderbot}"; do
+    for h in "${HOME:-}" "${WORKSPACE:-}" "${AERIE_VAR:-/var/lib/builderbot}"; do
         [ -n "$h" ] && h="$(sdk_sys realpath -e -- "$h" 2>/dev/null)" && [ -d "$h" ] && [ "$h" != / ] || continue
         # Never the folder the store is in itself: its place there is made again by the helper.
         hide+=("$h")

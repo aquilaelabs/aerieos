@@ -53,6 +53,7 @@ release shipped unchanged, as it holds a shipped migration.
 No imports from the rest of the dashboard: the catalog's own check loads
 this beside toolpacks.py from a checkout of any release.
 """
+import os
 import re
 
 # The number this build reads, and every one before it.
@@ -885,10 +886,29 @@ ENV_KEPT = frozenset((
     # A download's options, the certificates it trusts and where it connects through.
     "TAR_OPTIONS", "CURL_HOME", "WGETRC", "GNUPGHOME", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
     "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"))
-ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_", "BB_", "BUILDERBOT_", "AERIEOS_")
+
+
+def _own_prefixes():
+    """The prefixes of AerieOS's own variables, the earlier ones first and
+    today's last, from the table of names in the library beside this folder
+    (scripts/lib/names), read here because this file imports nothing of the
+    dashboard's. None where the table is not there."""
+    said = {}
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib", "names"), encoding="utf-8") as f:
+            for line in f:
+                key, eq, value = line.strip().partition("=")
+                if eq and key in ("PRODUCT_PREFIX", "PRODUCT_EARLIER_PREFIXES"):
+                    said[key] = value.strip('"').split()
+    except OSError:
+        pass
+    return tuple(p + "_" for p in (*said.get("PRODUCT_EARLIER_PREFIXES", ()), "AERIEOS", *said.get("PRODUCT_PREFIX", ())))
+
+
+ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_", "BB_", *_own_prefixes())
 ENV_SAID = ("a name of capitals, digits and underscores, never one a loader, a shell, an interpreter, git, ssh, curl, tar, OpenSSL "
             "or AerieOS reads at its start (PATH, HOME, LD_*, BASH_ENV, PYTHONPATH, NODE_OPTIONS, GIT_SSH*, SSH_*, HTTPS_PROXY, "
-            "SSL_CERT_FILE, XDG_*, BB_* and their like)")
+            "SSL_CERT_FILE, XDG_*, AERIE_*, BB_* and their like)")
 
 
 def env_name_ok(name):

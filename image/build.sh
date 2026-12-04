@@ -108,7 +108,7 @@ if [ -z "$TREE" ]; then
     fi
     mkosi --directory "$HERE" --output-directory "$OUT/mkosi" --mirror "$MIRROR" \
           --include "$OUT/controller-packages.conf" "${pkgcache[@]}" \
-          --environment "BUILDERBOT_OS_VERSION=$VERSION" --environment "BUILDERBOT_OS_REV=$(git -C "$TREE_SRC" rev-parse HEAD 2>/dev/null || echo unstamped)" \
+          --environment "AERIE_OS_VERSION=$VERSION" --environment "AERIE_OS_REV=$(git -C "$TREE_SRC" rev-parse HEAD 2>/dev/null || echo unstamped)" \
           --force build
     TREE="$OUT/mkosi/tree"
 fi
@@ -134,10 +134,18 @@ else
     rm -f "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new"
     die "gh attestation trusted-root gave nothing: an update from a folder would have nothing to verify against"
 fi
-cat > "$TREE/usr/lib/aerieos-os/release" <<REL
-BUILDERBOT_OS_VERSION=${VERSION}
-BUILDERBOT_OS_BOOTS_KEPT=1
-BUILDERBOT_VERSION=$(head -1 "$TREE_SRC/VERSION" | tr -d '[:space:]')
+# The image's own keys are written under today's prefix and under the one
+# they had before (the table's first earlier prefix): the agent or the
+# installer that reads this file may be one from before, updating to this
+# image or keeping it as an older version.
+# shellcheck source=../scripts/lib/names
+. "$TREE_SRC/scripts/lib/names"
+{
+    for p in "$PRODUCT_PREFIX" ${PRODUCT_EARLIER_PREFIXES%% *}; do
+        printf '%s_OS_VERSION=%s\n%s_OS_BOOTS_KEPT=1\n%s_VERSION=%s\n' "$p" "$VERSION" "$p" "$p" "$(head -1 "$TREE_SRC/VERSION" | tr -d '[:space:]')"
+    done
+} > "$TREE/usr/lib/aerieos-os/release"
+cat >> "$TREE/usr/lib/aerieos-os/release" <<REL
 DEBIAN_SNAPSHOT=${SNAPSHOT}
 BUILT=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)
 REL
@@ -232,7 +240,7 @@ install -m 0644 "$HERE/iso-grub.cfg" "$ISO/boot/grub/grub.cfg"
 # with no reason (seen in CI, 30 Oct). What follows -- is xorriso's own
 # commands (-volid; -follow_links is none, which was the failure), the
 # squashfs being a copy so nothing needs following.
-if ! grub-mkrescue -o "$OUT/$NAME.iso" "$ISO" -- -volid BUILDERBOT_OS > "$OUT/grub-mkrescue.log" 2>&1; then
+if ! grub-mkrescue -o "$OUT/$NAME.iso" "$ISO" -- -volid "$(printf '%s' "$PRODUCT_SLUG" | tr '[:lower:]' '[:upper:]')_OS" > "$OUT/grub-mkrescue.log" 2>&1; then
     tail -n 25 "$OUT/grub-mkrescue.log" >&2
     die "grub-mkrescue did not make the ISO"
 fi

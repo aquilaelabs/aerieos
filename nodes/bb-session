@@ -1759,7 +1759,7 @@ def worktree_unfilled(wt):
 # only root writes: tty() writes it from the controller's answer, enter()
 # holds an account's own user to it. Under /run, so a restart of the machine,
 # which ends every session, ends every grant with them.
-GRANTS = os.environ.get("BUILDERBOT_SESSION_GRANTS", "/run/bb-session/grants")
+GRANTS = os.environ.get("AERIE_SESSION_GRANTS", "/run/bb-session/grants")
 
 
 def _names(v):

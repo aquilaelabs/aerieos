@@ -108,7 +108,7 @@ good() {
             grub-editenv "$ENVF" set "aerie_slot=$cur" aerie_trial=0 aerie_tries=0
         fi
     fi
-    ver="$( [ -r "$RELEASE" ] && sed -n 's/^BUILDERBOT_OS_VERSION=//p' "$RELEASE" | head -1 || true)"
+    ver="$( [ -r "$RELEASE" ] && sed -n 's/^[A-Z]*_OS_VERSION=//p' "$RELEASE" | head -1 || true)"
     if [ -n "$ver" ] && [ "$(envget "aerie_ver_$cur")" != "$ver" ]; then
         grub-editenv "$ENVF" set "aerie_ver_$cur=$ver"
     fi

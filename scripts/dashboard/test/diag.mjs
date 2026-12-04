@@ -55,7 +55,7 @@ await section("aerie diag, the way a person reads it", async () => {
   const out = (() => { try {
     return execFileSync('bash', [join(HERE, '..', 'aerie'), 'diag', 'controller', 'nodes', 'jobs'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', BB_CONTROLLER: base,
+        env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', BB_CONTROLLER: base,
                DASHBOARD_AUTH: 'test:test' } });
   } catch (e) { return `EXIT ${e.status}: ${e.stdout || ''}${e.stderr || ''}`; } })();
   ok(/== controller ==/.test(out) && /ships agent/.test(out) && /== jobs ==/.test(out)

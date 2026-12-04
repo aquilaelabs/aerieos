@@ -309,7 +309,7 @@ class OwnRules(unittest.TestCase):
         git("commit", "-qm", "one")
         aerie = os.path.normpath(os.path.join(LIB, "..", "aerie"))
         p = subprocess.run(["bash", aerie, "lint"], cwd=d, capture_output=True, text=True, check=False,
-                           env={k: v for k, v in os.environ.items() if not k.startswith(("BB_", "BUILDERBOT_", "DASHBOARD_"))})
+                           env={k: v for k, v in os.environ.items() if not k.startswith(("BB_", "AERIE_", "DASHBOARD_"))})
         said = p.stdout + p.stderr
         self.assertEqual(p.returncode, 0, said[-600:])
         for own in ("== " + WORD.lower(), "== changelog", "names defined twice", "agent version"):

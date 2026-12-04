@@ -173,7 +173,7 @@ class Update(unittest.TestCase):
         nj = os.path.join(self.d, "node.json")
         with open(nj, "w") as f:
             json.dump({"node_id": "n_x", "controller": "http://127.0.0.1:1", "token": "t"}, f)
-        p = mock.patch.dict(os.environ, {"BUILDERBOT_NODE_JSON": nj})
+        p = mock.patch.dict(os.environ, {"AERIE_NODE_JSON": nj})
         p.start()
         self.addCleanup(p.stop)
         self.real = _bundle().build(SRC)

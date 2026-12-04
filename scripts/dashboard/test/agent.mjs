@@ -349,36 +349,36 @@ mkdirSync(SHARE, { recursive: true });
 // its account's home, and with the runner's own the stub installers below
 // wrote ~/.local/bin/codex and claude into a real person's home.
 mkdirSync(`${DIR}/agenthome`, { recursive: true });
-const agentEnv = { ...process.env, HOME: `${DIR}/agenthome`, BUILDERBOT_NODE_JSON: NODE_JSON,
-  BUILDERBOT_SHARE: SHARE,
-  BUILDERBOT_SCREEN_PORT: String(SCREEN_PORT),
-  BUILDERBOT_SESSION_BIND: '127.0.0.1',
+const agentEnv = { ...process.env, HOME: `${DIR}/agenthome`, AERIE_NODE_JSON: NODE_JSON,
+  AERIE_SHARE: SHARE,
+  AERIE_SCREEN_PORT: String(SCREEN_PORT),
+  AERIE_SESSION_BIND: '127.0.0.1',
   // A PATH of the harness's own. The agent reports what it finds on PATH as
   // the fixture node's toolchains, and run from a session on a node this
   // process inherits that node's PATH: the real store, flutter included,
   // which made the fixture node "have" everything this machine has.
   DOCKER_STUB_STATE: `${DIR}/dockerstate`,
   PATH: `${DIR}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
-  BUILDERBOT_DPKG_BIN: `${DIR}/bin/dpkg`, BUILDERBOT_APT_BIN: `${DIR}/bin/apt-get-never`,
-  BUILDERBOT_IDLE_UNIT: '1',
+  AERIE_DPKG_BIN: `${DIR}/bin/dpkg`, AERIE_APT_BIN: `${DIR}/bin/apt-get-never`,
+  AERIE_IDLE_UNIT: '1',
   // The Claude Code installer, stood in for: the real one fetches a binary.
-  BUILDERBOT_CLAUDE_INSTALLER: `${DIR}/bin/claude-installer`,
+  AERIE_CLAUDE_INSTALLER: `${DIR}/bin/claude-installer`,
   // ...and Codex CLI's, which leaves a stub codex in the
   // account's ~/.local/bin that prints its version.
-  BUILDERBOT_CODEX_INSTALLER: `${DIR}/bin/codex-installer`,
-  BUILDERBOT_AGENTS_DIR: `${DIR}/agents-pinned`,
-  BUILDERBOT_SESSION_RETRY_S: '2',   // the restart cooldown, which a test waits out
-  BUILDERBOT_SYSTEMD: '1',      // this agent takes the service path whichever box runs the suite
-  BUILDERBOT_TAILSCALE_BIN: `${DIR}/bin/tailscale`,
-  BUILDERBOT_RUNNER_DIR: `${DIR}/runner`, BUILDERBOT_RUNNER_TARBALL: `${DIR}/runner.tar.gz`,
+  AERIE_CODEX_INSTALLER: `${DIR}/bin/codex-installer`,
+  AERIE_AGENTS_DIR: `${DIR}/agents-pinned`,
+  AERIE_SESSION_RETRY_S: '2',   // the restart cooldown, which a test waits out
+  AERIE_SYSTEMD: '1',      // this agent takes the service path whichever box runs the suite
+  AERIE_TAILSCALE_BIN: `${DIR}/bin/tailscale`,
+  AERIE_RUNNER_DIR: `${DIR}/runner`, AERIE_RUNNER_TARBALL: `${DIR}/runner.tar.gz`,
   // The runner's unit is written by the agent and driven with systemctl,
   // both stood in for here (never the runner's own svc.sh).
-  BUILDERBOT_UNIT_DIR: `${DIR}/units`, BUILDERBOT_SYSTEMCTL_BIN: `${DIR}/bin/runner-systemctl`,
-  BUILDERBOT_ACT_RUNNER_BIN: `${DIR}/bin/act_runner`,
-  BUILDERBOT_SANDBOX_BIN: `${DIR}/bin/bb-sandbox`, BB_SANDBOX_STATE: SANDBOX_STATE,
-  BB_GPU_STATE: `${DIR}/gpu-state`, BUILDERBOT_GPU_DISPLAY_STATE: `${DIR}/gpu-state`,
-  BUILDERBOT_SYS_ROOT: `${DIR}/sys`, BB_NV_STATE: `${DIR}/nv-installed`, BB_CTK_STATE: `${DIR}/ctk-installed`,
-  BUILDERBOT_NETPLAN_BIN: `${DIR}/bin/netplan`, BUILDERBOT_NETPLAN_DIR: `${DIR}/netplan` };
+  AERIE_UNIT_DIR: `${DIR}/units`, AERIE_SYSTEMCTL_BIN: `${DIR}/bin/runner-systemctl`,
+  AERIE_ACT_RUNNER_BIN: `${DIR}/bin/act_runner`,
+  AERIE_SANDBOX_BIN: `${DIR}/bin/bb-sandbox`, BB_SANDBOX_STATE: SANDBOX_STATE,
+  BB_GPU_STATE: `${DIR}/gpu-state`, AERIE_GPU_DISPLAY_STATE: `${DIR}/gpu-state`,
+  AERIE_SYS_ROOT: `${DIR}/sys`, BB_NV_STATE: `${DIR}/nv-installed`, BB_CTK_STATE: `${DIR}/ctk-installed`,
+  AERIE_NETPLAN_BIN: `${DIR}/bin/netplan`, AERIE_NETPLAN_DIR: `${DIR}/netplan` };
 await section("builderbot-agent enroll writes node.json, mode 0600", async () => {
   let out = '';
   try {
@@ -419,7 +419,7 @@ await section("builderbot-agent enroll writes node.json, mode 0600", async () =>
   let again = '';
   try {
     execFileSync('python3', [AGENT, 'enroll', '--controller', URL,
-      '--token', minted.token], { env: { ...agentEnv, BUILDERBOT_NODE_JSON: NODE_JSON + '.2' },
+      '--token', minted.token], { env: { ...agentEnv, AERIE_NODE_JSON: NODE_JSON + '.2' },
       encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) { again = String(e.stderr); }
   ok(/refused/.test(again) && !existsSync(NODE_JSON + '.2'),
@@ -788,7 +788,7 @@ print(json.dumps({
           ok(f'sudo -n ${bin} enter --project a;id -- {home}/alpha/claude-run.sh'), ok("bash -c 'id' /x/builderbot/project/a/claude-run.sh")],
   'iso': m.isolation_now(),
   'respawn': respawn(f'sudo -n ${bin} enter --project alpha --account u_0000abcd --cwd /workspace/alpha -- {home}/alpha/claude-run.sh')}))
-`], { encoding: 'utf8', env: { ...process.env, BUILDERBOT_SESSION_BIN: bin } }).trim());
+`], { encoding: 'utf8', env: { ...process.env, AERIE_SESSION_BIN: bin } }).trim());
       ok(existsSync(`${store}/.bb/current/nodes/bb-session`)
          && out.sudoers.includes(`Defaults!${bin} !use_pty, !lecture`)
          && out.sudoers.includes(`builder ALL=(root) NOPASSWD: ${bin}`)
@@ -1102,7 +1102,7 @@ print(json.dumps(sorted(os.listdir(d))))
       // bb itself, on a node, with the short token in its environment: the
       // renewed one lands in the cache file, and the next call sends THAT.
       const cache = `${DIR}/cache-renew`;
-      const env = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
+      const env = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
                     BB_TOKEN: short, BB_PROJECT: 'alpha', XDG_CACHE_HOME: cache,
                     BB_ACCOUNT_UID: 'u_0000abcd' };
       execFileSync('bash', [`${REPO}/scripts/aerie`, 'roadmap'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -1203,7 +1203,7 @@ print(json.dumps(sorted(os.listdir(d))))
       const run = (uid) => { try {
         return { code: 0, out: execFileSync('bash', [`${REPO}/scripts/aerie`, 'login', '--flow'],
           { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-            env: { ...process.env, BUILDERBOT_ROLE: 'node', BUILDER_HOME: base, HOME: base,
+            env: { ...process.env, AERIE_ROLE: 'node', BUILDER_HOME: base, HOME: base,
                    BB_ACCOUNT_UID: uid, BB_TOKEN: '', PATH: '/usr/bin:/bin',
                    BB_CLAUDE_PINNED: `${base}/no-pin` } }) };
       } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
@@ -1221,7 +1221,7 @@ print(json.dumps(sorted(os.listdir(d))))
       const out = (uid) => { try {
         return { code: 0, out: execFileSync('bash', [`${REPO}/scripts/aerie`, 'login', '--out'],
           { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-            env: { ...process.env, BUILDERBOT_ROLE: 'node', BUILDER_HOME: base, HOME: base,
+            env: { ...process.env, AERIE_ROLE: 'node', BUILDER_HOME: base, HOME: base,
                    BB_ACCOUNT_UID: uid, BB_TOKEN: '', PATH: '/usr/bin:/bin',
                    BB_CLAUDE_PINNED: `${base}/no-pin` } }) };
       } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
@@ -1314,7 +1314,7 @@ print(json.dumps(sorted(os.listdir(d))))
     {
       const forMe = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'test'],
         { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
-      const nodeEnv = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
+      const nodeEnv = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
                         BB_TOKEN: forMe, BB_NODE: 'agentbox', BB_TREE: '/workspace/alpha' };
       const hook = (name, args, input) => execFileSync('python3', [`${REPO}/scripts/dashboard/${name}`, ...args],
         { input, encoding: 'utf8', env: nodeEnv, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -1328,7 +1328,7 @@ print(json.dumps(sorted(os.listdir(d))))
         const gt = `${DIR}/gatetree`; mkdirSync(gt, { recursive: true });
         const cache = `${DIR}/gatecache`; mkdirSync(cache, { recursive: true });
         const genv = extra => ({ ...nodeEnv, BB_TREE: gt, XDG_CACHE_HOME: cache,
-                                 BUILDERBOT_ROLE: 'controller', ...extra });
+                                 AERIE_ROLE: 'controller', ...extra });
         const gate = extra => { try {
           execFileSync('python3', [`${REPO}/scripts/dashboard/bb-gate`, 'alpha', 'x'],
             { input: '{"tool_name":"Bash"}', encoding: 'utf8', env: genv(extra), stdio: ['pipe', 'pipe', 'pipe'] });
@@ -1651,7 +1651,7 @@ print(json.dumps(sorted(os.listdir(d))))
 
   // an exec job, end to end
   const j = await api('/api/v1/nodes', { action: 'exec', id: minted.id,
-    argv: ['sh', '-c', 'echo hello from $BUILDERBOT_NODE; echo two >&2; exit 3'] });
+    argv: ['sh', '-c', 'echo hello from $AERIE_NODE_ID; echo two >&2; exit 3'] });
   ok(j.ok && /^j_/.test(j.job), `exec queues a job (${j.job})`);
   const fin = await jobEnd(j.job, { ms: 15000, step: 200 });
   ok(fin && fin.state === 'failed' && fin.exit_code === 3,
@@ -2115,7 +2115,7 @@ print(json.dumps(sorted(os.listdir(d))))
       // and bb through .bb/current, so a shell open since before an update
       // still runs the bundle delivered last (bug #66).
       const sh = await termRun('shell:alpha',
-        'echo "W:$BB_ACCOUNT_UID:$BB_ACCOUNT_NAME:$BB_TREE_OWNER:${BB_TOKEN%%_*}:$BUILDERBOT_ROLE:$(command -v aerie | sed s,.*/.bb/,,)"\r', auth, /W:u_[0-9a-f]+:[^\s]*\s/);
+        'echo "W:$BB_ACCOUNT_UID:$BB_ACCOUNT_NAME:$BB_TREE_OWNER:${BB_TOKEN%%_*}:$AERIE_ROLE:$(command -v aerie | sed s,.*/.bb/,,)"\r', auth, /W:u_[0-9a-f]+:[^\s]*\s/);
       const said = (sh.out.match(/W:u_[0-9a-f]+:[^\s]*/g) || []).pop() || '';
       ok(said === `W:${uid}:test:1:bbs:node:current/scripts/aerie`,
          `a space shell on alpha opens on agentbox as the account, with its name, the owner mark, a session token, the node's role and its bb through .bb/current (${
@@ -2170,7 +2170,7 @@ print(json.dumps(sorted(os.listdir(d))))
       await api('/api/prefs', { project: 'beta', node: '' });
     }
     const run = await api('/api/v1/jobs', { action: 'run', project: 'alpha',
-      argv: ['sh', '-c', 'cat hello.txt; ls dist 2>/dev/null | wc -l; mkdir -p out; echo built > out/app-1.0.apk; echo notes > out/notes.txt; echo cached > "$BUILDERBOT_CACHE/x"'],
+      argv: ['sh', '-c', 'cat hello.txt; ls dist 2>/dev/null | wc -l; mkdir -p out; echo built > out/app-1.0.apk; echo notes > out/notes.txt; echo cached > "$AERIE_CACHE/x"'],
       outputs: ['out/*.apk'] });
     ok(run.ok && /^sha256:[0-9a-f]{64}$/.test(run.snapshot) && run.files > 0 && run.node === minted.id,
        `a run snapshots the tree and queues on the build node (${run.files} files, ${run.snapshot?.slice(0, 19)})`);
@@ -2426,7 +2426,7 @@ print(json.dumps(sorted(os.listdir(d))))
     // naming ANOTHER node used to be dropped without a word and run here
     // too, printing this machine's answer to a question about that one.
     {
-      const onNode = { ...env, BUILDERBOT_ROLE: 'node', BB_NODE: 'agentbox', BB_CONTROLLER: URL.replace(/\/$/, '') };
+      const onNode = { ...env, AERIE_ROLE: 'node', BB_NODE: 'agentbox', BB_CONTROLLER: URL.replace(/\/$/, '') };
       const here = execFileSync('bash', [`${REPO}/scripts/aerie`, 'run', '--', 'sh', '-c', 'echo ran on this node'],
         { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: onNode, stdio: 'pipe' });
       let other = '';
@@ -3613,8 +3613,8 @@ open(sys.argv[2], "wb").write(b.build(sys.argv[1]))`, `${R}/scripts/agent`, OLD]
       const was = execFileSync('python3', ['-c', 'import zipfile,sys,re; print(re.search(r\'AGENT_VERSION = "([^"]+)"\', zipfile.ZipFile(sys.argv[1]).read("aerieos_agent/__init__.py").decode()).group(1))', OLD], { encoding: 'utf8' }).trim();
       const what = across ? `${tag}, as an agent of the window before` : tag;
       const m = await api('/api/v1/nodes', { action: 'enroll', name: `released${i}`, user: 'nobody' });
-      const env = { ...agentEnv, HOME: `${R}/home`, BUILDERBOT_NODE_JSON: `${R}/node.json`, BUILDERBOT_SHARE: `${R}/workspace`,
-                    BUILDERBOT_SCREEN_PORT: String(SCREEN_PORT + 1 + i) };
+      const env = { ...agentEnv, HOME: `${R}/home`, AERIE_NODE_JSON: `${R}/node.json`, AERIE_SHARE: `${R}/workspace`,
+                    AERIE_SCREEN_PORT: String(SCREEN_PORT + 1 + i) };
       for (const d of ['home', 'workspace', 'data', 'toolchains']) mkdirSync(`${R}/${d}`, { recursive: true });
       let said = '';
       try {
@@ -3701,9 +3701,9 @@ ok(page.errors.length === 0,
 await section("the network revert, without a network to cut", async () => {
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, sys, tempfile, time
-os.environ['BUILDERBOT_NETPLAN_DIR'] = d = tempfile.mkdtemp()
-os.environ['BUILDERBOT_NETPLAN_BIN'] = ${JSON.stringify(`${DIR}/bin/netplan`)}
-os.environ['BUILDERBOT_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
+os.environ['AERIE_NETPLAN_DIR'] = d = tempfile.mkdtemp()
+os.environ['AERIE_NETPLAN_BIN'] = ${JSON.stringify(`${DIR}/bin/netplan`)}
+os.environ['AERIE_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
 log = ${JSON.stringify(`${DIR}/netplan.log`)}
 applied_before = open(log).read().count('apply')
 ${LOAD_AGENT}
@@ -3739,9 +3739,9 @@ print(json.dumps({'state': st, 'code': code, 'log': ''.join(j.lines),
 await section("the same network spec through NetworkManager", async () => {
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, sys, tempfile
-os.environ['BUILDERBOT_NETPLAN_BIN'] = '/nonexistent/netplan'
-os.environ['BUILDERBOT_NMCLI_BIN'] = ${JSON.stringify(`${DIR}/bin/nmcli`)}
-os.environ['BUILDERBOT_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
+os.environ['AERIE_NETPLAN_BIN'] = '/nonexistent/netplan'
+os.environ['AERIE_NMCLI_BIN'] = ${JSON.stringify(`${DIR}/bin/nmcli`)}
+os.environ['AERIE_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.DIAL_BACK_S = 1
@@ -3820,17 +3820,17 @@ case "$*" in "is-active systemd-networkd") echo active ;; *) echo inactive ;; es
   mkdirSync(`${DIR}/osrel`, { recursive: true });
   for (const [k, v] of Object.entries(SAMPLES)) writeFileSync(`${DIR}/osrel/${k}`, v);
   const NONE = ['NETPLAN', 'NMCLI', 'DPKG', 'RPM', 'PACMAN', 'APK', 'XBPS_QUERY', 'EMERGE', 'WICKED']
-    .map(k => `os.environ['BUILDERBOT_${k}_BIN'] = '/nonexistent/${k.toLowerCase()}'`).join('\n');
+    .map(k => `os.environ['AERIE_${k}_BIN'] = '/nonexistent/${k.toLowerCase()}'`).join('\n');
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, tempfile
 ${NONE}
 os.environ['PATH'] = ${JSON.stringify(NB)} + ':' + os.environ.get('PATH', '')
-os.environ['BUILDERBOT_NETWORKCTL_BIN'] = ${JSON.stringify(`${NB}/networkctl`)}
-os.environ['BUILDERBOT_NETWORKD_DIR'] = nd = tempfile.mkdtemp()
-os.environ['BUILDERBOT_INTERFACES_FILE'] = ifs = os.path.join(tempfile.mkdtemp(), 'interfaces')
-os.environ['BUILDERBOT_IFUP_BIN'] = ${JSON.stringify(`${NB}/ifup`)}
-os.environ['BUILDERBOT_IFDOWN_BIN'] = ${JSON.stringify(`${NB}/ifdown`)}
-os.environ['BUILDERBOT_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
+os.environ['AERIE_NETWORKCTL_BIN'] = ${JSON.stringify(`${NB}/networkctl`)}
+os.environ['AERIE_NETWORKD_DIR'] = nd = tempfile.mkdtemp()
+os.environ['AERIE_INTERFACES_FILE'] = ifs = os.path.join(tempfile.mkdtemp(), 'interfaces')
+os.environ['AERIE_IFUP_BIN'] = ${JSON.stringify(`${NB}/ifup`)}
+os.environ['AERIE_IFDOWN_BIN'] = ${JSON.stringify(`${NB}/ifdown`)}
+os.environ['AERIE_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.DIAL_BACK_S = 1
@@ -3902,15 +3902,15 @@ case "$*" in "is-active wicked") echo active ;; *) echo inactive ;; esac
     writeFileSync(`${NB}/${b}`, `#!/bin/sh\necho "${b} $*" >> "${DIR}/net2.log"\n`, { mode: 0o755 });
   writeFileSync(`${NB}/pgrep`, `#!/bin/sh\necho 4242\n`, { mode: 0o755 });
   const NONE = ['NETPLAN', 'NMCLI', 'NETWORKCTL', 'IFUP']
-    .map(k => `os.environ['BUILDERBOT_${k}_BIN'] = '/nonexistent/${k.toLowerCase()}'`).join('\n');
+    .map(k => `os.environ['AERIE_${k}_BIN'] = '/nonexistent/${k.toLowerCase()}'`).join('\n');
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, tempfile
 ${NONE}
 os.environ['PATH'] = ${JSON.stringify(NB)} + ':' + os.environ.get('PATH', '')
-os.environ['BUILDERBOT_WICKED_BIN'] = ${JSON.stringify(`${NB}/wicked`)}
-os.environ['BUILDERBOT_SYSCONFIG_NET_DIR'] = sc = tempfile.mkdtemp()
-os.environ['BUILDERBOT_DHCPCD_CONF'] = dc = os.path.join(tempfile.mkdtemp(), 'dhcpcd.conf')
-os.environ['BUILDERBOT_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
+os.environ['AERIE_WICKED_BIN'] = ${JSON.stringify(`${NB}/wicked`)}
+os.environ['AERIE_SYSCONFIG_NET_DIR'] = sc = tempfile.mkdtemp()
+os.environ['AERIE_DHCPCD_CONF'] = dc = os.path.join(tempfile.mkdtemp(), 'dhcpcd.conf')
+os.environ['AERIE_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.DIAL_BACK_S = 1
@@ -3969,7 +3969,7 @@ print(json.dumps({'w_backend': w_backend, 'r1': r1, 'w_files': w_files, 'r2': r2
 await section("the toolchain store, scoped by platform", async () => {
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, tempfile
-os.environ['BUILDERBOT_BREW_BIN'] = '/nonexistent/brew'
+os.environ['AERIE_BREW_BIN'] = '/nonexistent/brew'
 ${LOAD_AGENT}
 m = agentpkg.load()
 store = tempfile.mkdtemp()
@@ -4016,9 +4016,9 @@ import importlib.util, json, os, tempfile
 d = tempfile.mkdtemp()
 nftf = os.path.join(d, 'session-ports.nft')
 open(nftf, 'w').write('table inet builderbot_session {\\n    chain input {\\n        tcp dport { 7681, 7682 } iifname "lo" accept\\n        tcp dport { 7681, 7682 } ip saddr 10.0.0.9 accept\\n        tcp dport { 7681, 7682 } drop\\n    }\\n}\\n')
-os.environ['BUILDERBOT_SESSION_NFT'] = nftf
-os.environ['BUILDERBOT_NFT_BIN'] = ${JSON.stringify(`${NB}/nft`)}
-os.environ['BUILDERBOT_SESSION_BIND'] = ''
+os.environ['AERIE_SESSION_NFT'] = nftf
+os.environ['AERIE_NFT_BIN'] = ${JSON.stringify(`${NB}/nft`)}
+os.environ['AERIE_SESSION_BIND'] = ''
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.os.geteuid = lambda: 0
@@ -4122,8 +4122,8 @@ ${LOAD_AGENT}
 m = agentpkg.load()
 cat = {"toolchains": [{"name": "r", "system": {"apt": ["libnew|libold", "libplain"]}}]}
 print(json.dumps(m.sysdeps_missing(cat, "r", "apt", [m.DPKG_BIN, "-s"])[0]))`],
-      { encoding: 'utf8', env: { ...process.env, BUILDERBOT_DPKG_BIN: `${alt}/dpkg`,
-                                 BUILDERBOT_APT_CACHE_BIN: `${alt}/apt-cache` } }).trim().split('\n').pop());
+      { encoding: 'utf8', env: { ...process.env, AERIE_DPKG_BIN: `${alt}/dpkg`,
+                                 AERIE_APT_CACHE_BIN: `${alt}/apt-cache` } }).trim().split('\n').pop());
   };
   const a = run('libold libplain', 'libold libplain');
   const b = run('', 'libold libplain');

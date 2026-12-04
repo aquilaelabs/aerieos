@@ -104,7 +104,7 @@ class Store:
                 "BB_LIB": os.path.join(REPO, "scripts", "lib"), "SDK_ROOT": self.store, "BB_SDK_SCOPE": "here",
                 "HOME": os.path.join(self.root, "home"), "BUILDER_HOME": os.path.join(self.root, "home"),
                 "TMPDIR": os.path.join(self.root, "tmp"), "BB_TOOLPACKS_FILE_URLS": "1",
-                "BUILDERBOT_NETCUT_BIN": os.path.join(self.root, "no-helper"), **more}
+                "AERIE_NETCUT_BIN": os.path.join(self.root, "no-helper"), **more}
 
     def sh(self, script, **env):
         """Run `script` with sdk.sh sourced: (exit code, what it said)."""

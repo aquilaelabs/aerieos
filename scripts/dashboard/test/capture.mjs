@@ -286,7 +286,7 @@ await section("The sources refuse in their own words when the node lacks what th
   mkdirSync(`${S}/emusdk/system-images`, { recursive: true });
   const emu = (...a) => spawnSync('bash', [`${REPO}/scripts/aerie`, 'emu', ...a], { encoding: 'utf8',
     env: { ...process.env, ANDROID_AVD_HOME: home, ANDROID_AVD_NAME: 'builderbot-36', PATH: `${bin}:${process.env.PATH}`,
-           ANDROID_HOME: `${S}/emusdk`, BUILDERBOT_ROLE: 'node', HOME: `${S}/emuhome` } });
+           ANDROID_HOME: `${S}/emusdk`, AERIE_ROLE: 'node', HOME: `${S}/emuhome` } });
   const holder = spawn('flock', [`${home}/builderbot-36.avd/multiinstance.lock`, 'sleep', '600'], { detached: true, stdio: 'ignore' });
   // The lock as aerie emu asks after it: taken when a try for it is refused.
   const free = () => spawnSync('flock', ['-n', `${home}/builderbot-36.avd/multiinstance.lock`, 'true']).status === 0;

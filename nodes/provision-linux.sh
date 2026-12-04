@@ -38,6 +38,29 @@
 # source has CHANGED since last time is rewritten rather than left alone.
 set -euo pipefail
 
+# The product's words, as its table has them (scripts/lib/names). This script
+# runs on a machine that holds none of the tree, so it carries them, once, and
+# tools/names-carry.py writes them from it: today's word in a path or a unit
+# and the ones before it, and the same for the prefix of a variable. A
+# variable set under an earlier prefix is taken over under today's, which is
+# what is read below.
+# >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
+PRODUCT_SLUG=aerieos
+PRODUCT_EARLIER_SLUGS="builderbot"
+PRODUCT_PREFIX=AERIE
+PRODUCT_EARLIER_PREFIXES="BUILDERBOT"
+PRODUCT_RENAMED_VARIABLES="BUILDERBOT_NODE=NODE_ID BUILDERBOT_OS_RELEASE=ETC_OS_RELEASE BUILDERBOT_PROJECT=JOB_PROJECT BUILDERBOT_RUN_DIR=SDK_RUN_DIR BUILDERBOT_WORKSPACE=JOB_WORKSPACE"
+# <<< the end of the product's words
+for _p in $PRODUCT_EARLIER_PREFIXES; do
+    eval 'for _v in "${!'"$_p"'_@}"; do
+        _n="${_v#"$_p"_}"
+        for _pair in $PRODUCT_RENAMED_VARIABLES; do [ "${_pair%%=*}" = "$_v" ] && _n="${_pair#*=}"; done
+        _n="${PRODUCT_PREFIX}_$_n"
+        [ -n "${!_n+x}" ] || export "$_n=${!_v}"
+    done'
+done
+unset _p _v _n _pair
+
 USER_NAME="bb"
 # The session account (roadmap #24), with the uid:gid the CONTROLLER writes
 # files as (Unraid's nobody:users, the container template's PUID:PGID
@@ -765,7 +788,7 @@ agent_swap() {
 # Deliberately the same footprint provision-macos.sh lays down, in systemd's
 # words rather than launchd's, so "what is on my machine" has one answer
 # whichever kind of machine it is.
-guest_foot() { printf '%s' "${BUILDERBOT_HOME:-$HOME/.builderbot}"; }
+guest_foot() { printf '%s' "${AERIE_HOME:-$HOME/.builderbot}"; }
 GUEST_UNIT_NAME="builderbot-agent.service"
 
 guest_unit() { printf '%s' "$HOME/.config/systemd/user/$GUEST_UNIT_NAME"; }
@@ -773,9 +796,9 @@ guest_unit() { printf '%s' "$HOME/.config/systemd/user/$GUEST_UNIT_NAME"; }
 guest_remove() {
     local foot unit
     foot="$(guest_foot)"; unit="$(guest_unit)"
-    # Only a folder this laid down: BUILDERBOT_HOME left set to a home or
+    # Only a folder this laid down: AERIE_HOME left set to a home or
     # to / would otherwise be deleted whole.
-    case "${foot%/}" in ""|/|"${HOME%/}"|/home|/root) warn "BUILDERBOT_HOME is ${foot:-empty}, which is not the agent's own folder: nothing removed"; exit 1 ;; esac
+    case "${foot%/}" in ""|/|"${HOME%/}"|/home|/root) warn "AERIE_HOME is ${foot:-empty}, which is not the agent's own folder: nothing removed"; exit 1 ;; esac
     if [ -e "$foot" ] && [ ! -f "$foot/node.json" ] && [ ! -e "$foot/bin" ]; then
         warn "${foot} does not look like the agent's folder (no node.json or bin in it): nothing removed"; exit 1
     fi
@@ -855,7 +878,7 @@ guest_run() {
     # own row and nothing more.
     say "enrolling as $(id -un)"
     systemctl --user stop "$GUEST_UNIT_NAME" 2>/dev/null || true
-    BUILDERBOT_NODE_JSON="$node_json" python3 "$agent" enroll \
+    AERIE_NODE_JSON="$node_json" python3 "$agent" enroll \
         --controller "$CONTROLLER" --token "$TOKEN" --user "$(id -un)" \
         ${RELEASE_KEY:+--release-key "$RELEASE_KEY"} ${CONTROLLER_PIN:+--pin "$CONTROLLER_PIN"} \
         --store "data=$s_data" --store "toolchains=$toolchains" \
@@ -873,8 +896,8 @@ After=network-online.target
 
 [Service]
 ExecStart=${py} ${agent} run
-Environment=BUILDERBOT_NODE_JSON=${node_json}
-Environment=BUILDERBOT_RUNNER_DIR=${foot}/runner
+Environment=AERIE_NODE_JSON=${node_json}
+Environment=AERIE_RUNNER_DIR=${foot}/runner
 Restart=always
 RestartSec=5
 LimitCORE=0
@@ -2176,7 +2199,7 @@ else
         {
             printf '%s\n' "# Written by AerieOS's provision-linux.sh. A session on this node, at a console." \
                 'case "$(id -un)" in' "    ${SESSION_NAME})" \
-                '        export BUILDERBOT_ROLE=node WORKSPACE=/workspace' \
+                "        export ${PRODUCT_PREFIX}_ROLE=node$(printf ' %s_ROLE=node' $PRODUCT_EARLIER_PREFIXES) WORKSPACE=/workspace" \
                 '        export BB_NODE="$(hostname)"'
             [ -z "$prof_ctl" ] || printf "        export BB_CONTROLLER='%s'\n" "$prof_ctl"
             [ -z "$prof_ctl" ] || [ -z "$CTL_KEY" ] || printf "        export BB_CONTROLLER_PIN='%s'\n" "$CTL_KEY"

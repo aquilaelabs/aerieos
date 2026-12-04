@@ -32,7 +32,7 @@ KEPT = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "IFS", "ENV", "BAS
         "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "DYLD_INSERT_LIBRARIES",
         "PYTHONSTARTUP", "PYTHONPATH", "PERL5OPT", "RUBYOPT", "NODE_OPTIONS",
         "GIT_SSH", "GIT_SSH_COMMAND", "GIT_EXEC_PATH", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_COUNT", "SSH_AUTH_SOCK", "SSH_ASKPASS",
-        "BB_TOKEN", "BUILDERBOT_URL", "AERIEOS_HOME",
+        "BB_TOKEN", "AERIE_URL", "AERIEOS_HOME",
         # Each loads code into, or redirects, a tool another entry's install
         # is checked with: python, OpenSSL, the C library, tar, git, curl, java.
         "PYTHONHOME", "PYTHONUSERBASE", "OPENSSL_CONF", "GCONV_PATH", "TAR_OPTIONS", "GIT_TEMPLATE_DIR", "GIT_ASKPASS",

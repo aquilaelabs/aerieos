@@ -27,7 +27,7 @@ const settled = id => jobEnd(id, { ms: 20000, step: 200 });
 // ---- a job on the local node, run by the controller itself ----------------
 await section("a job on the local node, run by the controller itself", async () => {
   const q = await exec({ id: 'local',
-    argv: ['sh', '-c', 'echo hi from $BUILDERBOT_NODE; echo err >&2; exit 0'] });
+    argv: ['sh', '-c', 'echo hi from $AERIE_NODE_ID; echo err >&2; exit 0'] });
   ok(q.ok && /^j_/.test(q.job), `exec on local queues a job (${q.job})`);
   const j = await settled(q.job);
   ok(j && j.state === 'succeeded' && j.exit_code === 0 && j.node === 'local',
@@ -61,7 +61,7 @@ await section("placement by selector", async () => {
   // watcher looks. That is placement working: a selector job is frozen to
   // whichever node takes it. `labels.arch` is on the controller's own seeded
   // row and on nothing else. No capability: local declares none since 10c.
-  const q2 = await exec({ argv: ['sh', '-c', 'echo placed on $BUILDERBOT_NODE'],
+  const q2 = await exec({ argv: ['sh', '-c', 'echo placed on $AERIE_NODE_ID'],
     select: { arch, labels: { arch } } });
   ok(q2.ok, `a selector only local fits (arch=${arch}, label arch) is taken`);
   const j = await settled(q2.job);
@@ -314,7 +314,7 @@ await section("The tab at a glance", async () => {
 // on the machine holding the controller's state showed a session every
 // project's jobs).
 await section("aerie jobs reads the same listing the tab does, through the API as the", async () => {
-  const admin = { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_AUTH: 'test:test',
+  const admin = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_AUTH: 'test:test',
                   BB_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
   const bbj = (...a) => execFileSync('bash', ['scripts/aerie', 'jobs', ...a], { encoding: 'utf8', cwd: REPO, env: admin });
   const out = bbj();
@@ -343,7 +343,7 @@ await section("aerie jobs reads the same listing the tab does, through the API a
   const theirs = all.filter(j => j.project && j.project !== 'alpha').map(j => j.id);
   const tok = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'test'],
     { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
-  const sess = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: tok, BB_PROJECT: 'alpha',
+  const sess = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: tok, BB_PROJECT: 'alpha',
                  XDG_CACHE_HOME: `${DIR}/cache-jobs` };
   const bbs = (...a) => { try { return execFileSync('bash', [`${REPO}/scripts/aerie`, 'jobs', ...a],
     { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: sess, stdio: ['ignore', 'pipe', 'pipe'] }); }

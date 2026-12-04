@@ -882,7 +882,7 @@ await section("step 3: the policy, and Send to Claude", async () => {
     const r = await fetch(URL.replace(/\/$/, '') + path, { method: 'POST', headers, body: JSON.stringify(body) });
     return { status: r.status, ...(await r.json().catch(() => ({}))) };
   };
-  const bbEnv = { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+  const bbEnv = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
                   WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'beta' };
   const bb = (...a) => { try { return execFileSync('bash', [`${REPO}/scripts/aerie`, ...a], { encoding: 'utf8', env: bbEnv, cwd: B }); }
                          catch (e) { return `${e.stdout || ''}${e.stderr || ''}`; } };
@@ -1110,7 +1110,7 @@ await section("step 3: the policy, and Send to Claude", async () => {
 
     // From a node, bb finishes the job in its own tree: the objects a pull
     // fetched, the refs that moved, the merge; an upstream after push -u.
-    const nodeEnv = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
+    const nodeEnv = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
                       BB_TOKEN: tok, BB_NODE: 'agentbox', BB_PROJECT: 'beta', WORKSPACE: `${DIR}/ws` };
     const onNode = (...a) => { try { return execFileSync('bash', [`${REPO}/scripts/aerie`, ...a], { encoding: 'utf8', env: nodeEnv, cwd: B, stdio: ['ignore', 'pipe', 'pipe'] }); }
                                catch (e) { return `FAILED ${e.status}: ${e.stdout || ''}${e.stderr || ''}`; } };

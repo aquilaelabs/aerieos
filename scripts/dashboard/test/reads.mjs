@@ -195,7 +195,7 @@ await section("the places on its node a project is shown", async () => {
      && /a share or disk mounted on the\s+node, another space's build cache or container data, and the home of the\s+account sessions run as are not in its view/.test(where),
      'the block says which shares this space is shown, and the where topic that the rest of the node is not in its view');
   const shown = execFileSync('bash', [`${REPO}/scripts/aerie`, 'settings'],
-    { encoding: 'utf8', env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+    { encoding: 'utf8', env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
       WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha' } });
   ok(/^\s+sees\s+\/mnt\/media, \/srv\/samples$/m.test(shown), `aerie settings lists them (${(shown.match(/^.*sees.*$/m) || ['nothing'])[0].trim()})`);
   // The dialog: a field beside the node's, there when there is a node to

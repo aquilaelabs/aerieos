@@ -69,7 +69,7 @@ class Follow(unittest.TestCase):
         # On a node the space's repositories are the controller's to say; when
         # it gives no answer the verb says that, never ending without a word.
         env = {"PATH": os.environ["PATH"], "HOME": tempfile.mkdtemp(), **GIT_ENV, "WORKSPACE": str(self.ws),
-               "BUILDERBOT_ROLE": "node", "BB_PROJECT": "alpha", "BB_VERSION_PROJECT": "alpha",
+               "AERIE_ROLE": "node", "BB_PROJECT": "alpha", "BB_VERSION_PROJECT": "alpha",
                "BB_CONTROLLER": "http://127.0.0.1:1", "BB_CONTROLLER_WAIT": "0"}
         p = subprocess.run(["bash", str(AERIE), "version", "follow", "v1.0.0", "--check"], cwd=str(self.ws / "alpha"),
                            capture_output=True, text=True, env=env, check=False)
@@ -82,7 +82,7 @@ class Follow(unittest.TestCase):
         # ends: it used to go on to the controller with no header and wait
         # out its patience (ninety seconds) for a refusal.
         env = {"PATH": os.environ["PATH"], "HOME": tempfile.mkdtemp(), **GIT_ENV, "WORKSPACE": str(self.ws),
-               "BUILDERBOT_ROLE": "node", "BB_PROJECT": "alpha", "BB_CONTROLLER": "http://127.0.0.1:1"}
+               "AERIE_ROLE": "node", "BB_PROJECT": "alpha", "BB_CONTROLLER": "http://127.0.0.1:1"}
         p = subprocess.run(["bash", str(AERIE), "settings", "--json"], cwd=str(self.ws / "alpha"),
                            capture_output=True, text=True, env=env, check=False, timeout=20)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)

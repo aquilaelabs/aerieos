@@ -1,33 +1,106 @@
-"""Where a node keeps what is AerieOS's, under its own name.
+"""Where a node keeps what is AerieOS's, under its own name, and the
+variables it reads and hands on.
 
-A node kept its record in /etc/builderbot and its state in
-/var/lib/builderbot, and ran builderbot-agent, the name the product had
-before it was AerieOS. They are /etc/aerieos, /var/lib/aerieos and
-aerieos-agent now, and a node comes to them in two steps, neither of which
-moves anything under a running agent (an agent that cannot find its
-node.json crash-loops with no way to reach it remotely):
+A node set up while the product had another name kept its record and its
+state in folders of that name and ran its agent as a service of that name.
+A machine set up now gets today's names, and one set up before comes to
+them in two steps, neither of which moves anything under a running agent
+(an agent that cannot find its node.json crash-loops with no way to reach
+it remotely):
 
   * every agent, as it starts as root, makes the new names answer where
-    they do not yet (`ensure`): /etc/aerieos and /var/lib/aerieos as links
-    to the folders that are there, and aerieos-agent as a command that runs
-    the one installed. Nothing is moved; both names name the same thing.
+    they do not yet (`ensure`): the two folders as links to the folders
+    that are there, and the agent's command as one that runs the one
+    installed. Nothing is moved; both names name the same thing.
   * the Enroll script, run on the machine by a person, makes the new names
     the real ones (the folders moved, the old names left as links to them,
-    the service installed as aerieos-agent, builderbot-agent a command that
+    the service installed under the new name, the old one a command that
     runs it), so a path a record still holds under the old name goes on
     resolving.
 
 So this file answers with whichever is really there: the new name where it
 exists, the old where only that does, the new on a machine with neither.
-No import but the standard library: the provisioner's tools read it too.
+
+The words themselves are the table's (scripts/lib/names), which this
+package cannot read where it is installed: it carries them in the block
+below, which tools/names-carry.py writes from the table and aerie lint
+holds to it. No import but the standard library: the provisioner's tools
+read this file too.
 """
 import os
 
-OLD_ETC, NEW_ETC = "/etc/builderbot", "/etc/aerieos"
-OLD_VAR, NEW_VAR = "/var/lib/builderbot", "/var/lib/aerieos"
-OLD_UNIT, NEW_UNIT = "builderbot-agent", "aerieos-agent"
-OLD_CMD, NEW_CMD = "/usr/local/sbin/builderbot-agent", "/usr/local/sbin/aerieos-agent"
+# Today's word in a path, a unit or a package, and the ones before it, the
+# newest first. The prefix of every variable the agent reads or hands on,
+# and the ones before it: a unit file, a profile or a build script written
+# then still says an earlier one, so it is taken over at start (takeover)
+# and handed on beside today's (hand). And each variable whose name changed
+# with its prefix, because another of today's already had the plain one:
+# {its whole earlier name: today's without the prefix}.
+# >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
+SLUG = "aerieos"
+EARLIER_SLUGS = ("builderbot",)
+PREFIX = "AERIE"
+EARLIER_PREFIXES = ("BUILDERBOT",)
+RENAMED = {"BUILDERBOT_NODE": "NODE_ID", "BUILDERBOT_OS_RELEASE": "ETC_OS_RELEASE", "BUILDERBOT_PROJECT": "JOB_PROJECT", "BUILDERBOT_RUN_DIR": "SDK_RUN_DIR", "BUILDERBOT_WORKSPACE": "JOB_WORKSPACE"}
+# <<< the end of the product's words
+
+# The name a machine set up before has for each thing, and today's.
+OLD_ETC, NEW_ETC = f"/etc/{EARLIER_SLUGS[0]}", f"/etc/{SLUG}"
+OLD_VAR, NEW_VAR = f"/var/lib/{EARLIER_SLUGS[0]}", f"/var/lib/{SLUG}"
+OLD_UNIT, NEW_UNIT = f"{EARLIER_SLUGS[0]}-agent", f"{SLUG}-agent"
+OLD_CMD, NEW_CMD = f"/usr/local/sbin/{OLD_UNIT}", f"/usr/local/sbin/{NEW_UNIT}"
 OLD_SANDBOX, NEW_SANDBOX = "/usr/local/sbin/bb-sandbox", "/usr/local/sbin/aerie-sandbox"
+
+
+def _earlier(name):
+    """Every earlier whole name of the variable that is `name` today."""
+    was = [old for old, new in RENAMED.items() if new == name]
+    return was or [f"{p}_{name}" for p in EARLIER_PREFIXES if f"{p}_{name}" not in RENAMED]
+
+
+def takeover(environ=None):
+    """Every variable set under an earlier prefix is set under today's as
+    well, where today's is not: a unit file or a profile written before
+    still names the earlier one, and everything here reads today's."""
+    e = os.environ if environ is None else environ
+    for p in EARLIER_PREFIXES:
+        head = p + "_"
+        for k in [k for k in e if k.startswith(head)]:
+            e.setdefault(f"{PREFIX}_{RENAMED.get(k, k[len(head):])}", e[k])
+
+
+def hand(env, name, value, unless_set=False):
+    """`name` (without its prefix) set in `env` for what the agent starts: a
+    session, a job, a build script. Under today's prefix and under each
+    earlier name it had, which a script written before still reads.
+    `unless_set` leaves a value that is there already."""
+    for k in (f"{PREFIX}_{name}", *_earlier(name)):
+        if not (unless_set and k in env):
+            env[k] = value
+    return env
+
+
+def keys(name):
+    """The names a key of a kept file has had, today's first: an image's
+    release file written before says an earlier one."""
+    return (f"{PREFIX}_{name}", *(f"{p}_{name}" for p in EARLIER_PREFIXES))
+
+
+def kept(record, name, default=""):
+    """`name` out of a {key: value} read from such a file, under today's
+    prefix or the earlier one."""
+    for k in keys(name):
+        if record.get(k) not in (None, ""):
+            return record[k]
+    return default
+
+
+def handed(name, value):
+    """The same as a shell's words: `A=v B=v`, for an export line."""
+    return " ".join(f"{k}={v}" for k, v in hand({}, name, value).items())
+
+
+takeover()
 
 
 def _home(new, old):

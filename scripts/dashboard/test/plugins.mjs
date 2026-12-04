@@ -125,7 +125,7 @@ await section("aerie diag names every account", async () => {
      && row.plugins.includes('feature-dev@claude-plugins-official 1.0.0 (space alpha)'),
      `aerie diag names every account's plugins on every node (${row ? row.plugins.length : 'none'})`);
   const out = execFileSync('bash', [BB, 'diag', 'plugins'], { encoding: 'utf8',
-    env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', BB_CONTROLLER: base, DASHBOARD_AUTH: 'test:test' } });
+    env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', BB_CONTROLLER: base, DASHBOARD_AUTH: 'test:test' } });
   ok(/== plugins ==/.test(out) && /test on plugbox: .*code-simplifier/.test(out),
      `...and prints them readably (${out.trim().split('\n')[1]?.slice(0, 70)})`);
 });

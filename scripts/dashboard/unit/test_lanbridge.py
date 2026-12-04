@@ -73,7 +73,7 @@ class Bridge(unittest.TestCase):
         self.assertIn("next boot", w("enp3s0", boot=False))
         self.assertIn("already", w("br0"))
         self.assertIn("not a wired card", w("wlan0"))
-        with mock.patch.dict(os.environ, {"BUILDERBOT_NO_LAN_BRIDGE": "1"}):
+        with mock.patch.dict(os.environ, {"AERIE_NO_LAN_BRIDGE": "1"}):
             self.assertIn("switched off", w("enp3s0"))
 
     def test_macvtap_vms_move_to_the_bridge(self):

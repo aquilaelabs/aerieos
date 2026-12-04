@@ -28,7 +28,7 @@ command -v mise >/dev/null 2>&1 && eval "$(mise activate bash)"
 
 [ -f "$HOME/.bash_aliases" ] && . "$HOME/.bash_aliases"
 
-if [ -z "${BUILDERBOT_MOTD_SHOWN:-}" ]; then
-    export BUILDERBOT_MOTD_SHOWN=1
+if [ -z "${AERIE_MOTD_SHOWN:-}" ]; then
+    export AERIE_MOTD_SHOWN=1
     echo "AerieOS: 'aerie status' for an overview, 'claude' to start a session."
 fi

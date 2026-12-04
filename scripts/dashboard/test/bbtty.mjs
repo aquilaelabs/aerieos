@@ -1120,7 +1120,7 @@ sleep 60
   }
 
   // ---- the same script on a NODE (roadmap #24) ------------------------------
-  // BUILDERBOT_ROLE=node is what the agent exports into every session it
+  // AERIE_ROLE=node is what the agent exports into every session it
   // starts, and it changes three answers: there is no owner (nothing on a
   // node is anyone's original, so every account is prefixed and homed under
   // users/, the owner included); the account's name and a session token
@@ -1128,7 +1128,7 @@ sleep 60
   // and no key to mint one with; and a project's directory is never worked
   // in directly: every session gets a worktree.
   {
-    const node = { BUILDERBOT_ROLE: 'node', BB_CI_LOG_DIR: '/x/ci-logs', BB_CONTROLLER: URL };
+    const node = { AERIE_ROLE: 'node', BB_CI_LOG_DIR: '/x/ci-logs', BB_CONTROLLER: URL };
     // A node's bb-tty asks the controller whose terminal it is, so
     // what rides in on these URLs is real: tokens minted by the harness's own
     // server, for the owner and for two accounts made here and removed at the
@@ -1668,7 +1668,7 @@ esac
       return execFileSync('bash', [BBTTY, arg], {
         encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, PATH: `${dbin}:${bin}:${process.env.PATH}`, BB_TTY_CTR: '1',
-               BUILDERBOT_ROLE: role, BB_CONTROLLER: URL, HOME: join(DIR, 'home'), DASHBOARD_STATE: join(DIR, 'state') } });
+               AERIE_ROLE: role, BB_CONTROLLER: URL, HOME: join(DIR, 'home'), DASHBOARD_STATE: join(DIR, 'state') } });
     } catch (e) { return `${e.stdout || ''}${e.stderr || ''}`; }
   };
   const here = ctrMode('controller', 'ctr:alpha:main:alpha-app-1');

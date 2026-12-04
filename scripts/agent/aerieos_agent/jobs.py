@@ -14,6 +14,7 @@ import traceback
 import urllib.request
 
 from . import http80
+from . import names
 from .base import AGENT_IDS, AGENT_INSTALLS, AGENT_LOGINS, AGENT_LOGOUTS, FIRST_AGENT, ROOT_BUNDLE_DIR, NotHeld, fs_holds, log, oom_first, pack_signins, root_docker_env
 from .toolchains import sdk_env
 
@@ -526,8 +527,8 @@ class Job(threading.Thread):
         """
         who_name = self.agent.session_account()
         env = dict(sdk_env(self.agent.state))
-        env.update({"BUILDERBOT_NODE": self.agent.state.get("node_id", ""),
-                    "BUILDERBOT_JOB": self.job["id"]})
+        names.hand(env, "NODE_ID", self.agent.state.get("node_id", ""))
+        names.hand(env, "JOB", self.job["id"])
         if not who_name:
             self.say("refused: this node reports no session account, so there is "
                      "no home for a Claude login to land in\n")
@@ -562,7 +563,7 @@ class Job(threading.Thread):
         if spec.get("token"):
             env["BB_TOKEN"] = str(spec["token"])
         env.setdefault("BB_CONTROLLER", str(self.agent.state.get("controller") or ""))
-        env.setdefault("BUILDERBOT_ROLE", "node")
+        names.hand(env, "ROLE", "node", unless_set=True)
         env.setdefault("BB_NODE", str(self.agent.state.get("name") or ""))
         argv = ["bash", os.path.join(into, "scripts", "aerie"), "login", "--flow"] + (["--agent", agent] if agent else [])
         # Where sign-ins are sealed, the folder its opened copy lives
@@ -664,7 +665,7 @@ class Job(threading.Thread):
         env.setdefault("HOME", os.path.expanduser("~"))
         env["BUILDER_HOME"] = base or env["HOME"]
         env["BB_ACCOUNT_UID"] = uid
-        env.setdefault("BUILDERBOT_ROLE", "node")
+        names.hand(env, "ROLE", "node", unless_set=True)
         env.setdefault("BB_NODE", str(self.agent.state.get("name") or ""))
         self.say(f"signing out of {agent or 'Claude'} on this machine\n")
         try:
@@ -702,8 +703,8 @@ class Job(threading.Thread):
         # whole store exists for, and it was the one case that did not get
         # them (bug #45).
         env = dict(sdk_env(self.agent.state))
-        env.update({"BUILDERBOT_NODE": self.agent.state.get("node_id", ""),
-                    "BUILDERBOT_JOB": self.job["id"]})
+        names.hand(env, "NODE_ID", self.agent.state.get("node_id", ""))
+        names.hand(env, "JOB", self.job["id"])
         # Docker work on the controller's own machine runs from the root
         # agent (docker_by_root), on the system's programs alone; on any
         # other node the mark means nothing and the job drops as ever.
@@ -716,8 +717,8 @@ class Job(threading.Thread):
             return "failed", 77
         if by_root:
             env = root_docker_env()
-            env.update({"BUILDERBOT_NODE": self.agent.state.get("node_id", ""),
-                        "BUILDERBOT_JOB": self.job["id"]})
+            names.hand(env, "NODE_ID", self.agent.state.get("node_id", ""))
+            names.hand(env, "JOB", self.job["id"])
         who = {} if by_root else self.agent.drop_privileges(env)
         bbv = [str(a) for a in (spec.get("bb") or [])]
         if bbv:
@@ -780,7 +781,7 @@ class Job(threading.Thread):
             if ws is None:
                 return "failed", 66
             cwd = ws
-            env["BUILDERBOT_WORKSPACE"] = ws
+            names.hand(env, "JOB_WORKSPACE", ws)
             project = re.sub(r"[^A-Za-z0-9._-]", "_", str(src.get("project") or spec.get("project") or "project"))
             cache = os.path.join(stores.get("cache") or "/tmp", project)
             self.agent.own_dir(cache, who)
@@ -791,8 +792,8 @@ class Job(threading.Thread):
                 with open(os.path.join(cache, ".used"), "a"):
                     pass
                 os.utime(os.path.join(cache, ".used"))
-            env["BUILDERBOT_CACHE"] = cache
-            env["BUILDERBOT_PROJECT"] = project
+            names.hand(env, "CACHE", cache)
+            names.hand(env, "JOB_PROJECT", project)
             self.say(f"workspace {ws} ({src.get('files', '?')} files); cache {cache}\n")
         try:
             timeout = float(spec.get("timeout") or 3600)

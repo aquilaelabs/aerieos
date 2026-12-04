@@ -2515,7 +2515,7 @@ await section("The Tests view needs rows to be measured on, and one of them a co
     + 'PASS  [+0.1s] ...and a continuation of it, whose follows line is drawn under the name\n'
     + '2 passed, 0 failed in 0.2s\n');
   execFileSync(join(HERE, '..', '..', 'aerie'), ['tests', 'ingest', '.bb-test-run.log'],
-    { cwd: `${DIR}/ws/alpha`, env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '',
+    { cwd: `${DIR}/ws/alpha`, env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
       DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha' } });
 });
 // Measured on the document AND on the document box, because the box scrolls

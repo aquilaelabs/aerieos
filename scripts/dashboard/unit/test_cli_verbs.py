@@ -160,7 +160,7 @@ class OneWordEach(unittest.TestCase):
         import tempfile
         d = tempfile.mkdtemp()
         os.makedirs(os.path.join(d, "ws", "app"))
-        env = dict(os.environ, BUILDERBOT_ROLE="controller", BB_TOKEN="", DASHBOARD_STATE=d, WORKSPACE=os.path.join(d, "ws"), BB_PROJECT="app")
+        env = dict(os.environ, AERIE_ROLE="controller", BB_TOKEN="", DASHBOARD_STATE=d, WORKSPACE=os.path.join(d, "ws"), BB_PROJECT="app")
         r = subprocess.run(["bash", os.path.join(SCRIPTS, "aerie"), *words], capture_output=True, text=True, env=env, check=False)
         return r.returncode, (r.stdout + r.stderr).strip()
 

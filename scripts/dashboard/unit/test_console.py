@@ -34,7 +34,7 @@ class Apply(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.rel, self.hash = os.path.join(d, "release"), os.path.join(d, "hash")
         self.open = os.path.join(d, "open")
-        open(self.rel, "w").write("BUILDERBOT_OS_VERSION=1\n")
+        open(self.rel, "w").write("AERIE_OS_VERSION=1\n")
         os.environ.update(BB_OS_RELEASE=self.rel, BB_CONSOLE_HASH=self.hash, BB_CONSOLE_OPEN=self.open, BB_CONSOLE_DOOR="door")
         self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("BB_OS_RELEASE", "BB_CONSOLE_HASH", "BB_CONSOLE_OPEN", "BB_CONSOLE_DOOR")])
         self.euid = os.geteuid

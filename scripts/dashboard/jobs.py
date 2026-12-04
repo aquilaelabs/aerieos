@@ -38,6 +38,9 @@ import threading
 import time
 import traceback
 
+import libpath  # noqa: F401
+import product
+
 nodes = None
 RUNNERS = {}
 _runs = {}                       # job id -> Run, for the watcher and cancel
@@ -300,8 +303,8 @@ def run_exec(job, run):
                     "error": f"not enrolled for {c}"}
     timeout = int(spec.get("timeout") or 600)
     env = dict(os.environ)
-    env["BUILDERBOT_NODE"] = job["node"]
-    env["BUILDERBOT_JOB"] = job["id"]
+    product.hand(env, "NODE_ID", job["node"])
+    product.hand(env, "JOB", job["id"])
     # Only local work reaches this runner. Everything on a node is the
     # agent's, compose included, and runner_of places it there, so a job
     # arriving here for another node is a placement fault, not something to

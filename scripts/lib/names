@@ -17,7 +17,8 @@ PRODUCT_COMMAND="aerie"
 # The word in brackets at the head of every line the command says of its
 # own (as against what a program it ran printed).
 PRODUCT_SAY="aerie"
-# The prefix of the variables people and a repository's scripts set.
+# The prefix of every variable: a setting in .env, what a session and a job
+# are handed, a test's stand-in.
 PRODUCT_PREFIX="AERIE"
 # The name in paths, packages, units and images.
 PRODUCT_SLUG="aerieos"
@@ -27,11 +28,16 @@ PRODUCT_MAKER="aquilaeLabs"
 PRODUCT_REPOSITORY="aquilaelabs/aerieos"
 PRODUCT_IMAGE="ghcr.io/aquilaelabs/aerieos"
 
-# The names before these, still answered to, the newest first, apart by
-# spaces: a variable is read under each earlier prefix, a file is found
-# under each earlier slug, and a kept log's lines are read under each
-# earlier word.
+# The names before these, still answered to, apart by spaces: a variable
+# set under an earlier prefix is taken over under today's at start (the
+# first of them is the one a kept file's keys were written with, and is
+# written beside today's), a file is found under each earlier slug, and a
+# kept log's lines are read under each earlier word.
 PRODUCT_EARLIER_COMMANDS=""
 PRODUCT_EARLIER_SAYS="builderbot"
-PRODUCT_EARLIER_PREFIXES="BB BUILDERBOT"
+PRODUCT_EARLIER_PREFIXES="BUILDERBOT"
+# A variable whose name changed with its prefix, because another of today's
+# already had the plain one: its whole earlier name, and today's without the
+# prefix.
+PRODUCT_RENAMED_VARIABLES="BUILDERBOT_NODE=NODE_ID BUILDERBOT_OS_RELEASE=ETC_OS_RELEASE BUILDERBOT_RUN_DIR=SDK_RUN_DIR BUILDERBOT_WORKSPACE=JOB_WORKSPACE BUILDERBOT_PROJECT=JOB_PROJECT"
 PRODUCT_EARLIER_SLUGS="builderbot"

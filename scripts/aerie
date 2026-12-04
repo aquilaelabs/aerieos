@@ -5242,6 +5242,8 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
     if _lint_own_tree && [ -f scripts/lib/names ] && grep -qF '"oldname": oldname' "$BB_LIB/lint-checks.py"; then
         section "names (the product's earlier name: each file's count only falls)"
         python3 "$BB_LIB/lint-checks.py" oldname || rc=1
+        # ...and what cannot read the table carries what it says.
+        [ ! -f tools/names-carry.py ] || python3 tools/names-carry.py --check || rc=1
     fi
     # What a released app or command reads the controller by: nothing its
     # contract named at the newest release is taken out here.

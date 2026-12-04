@@ -27,7 +27,7 @@ BOOT_READY_FILE="${BOOT_READY_FILE:-/run/builderbot-ready}"
 # starts Claude there, in the node's synced copy of the project, with this
 # library answering for a machine that keeps no /config and has no owner.
 #
-# BUILDERBOT_ROLE is not a setting on this image: the AGENT sets it, in the
+# AERIE_ROLE is not a setting on this image: the AGENT sets it, in the
 # environment every session it starts on a node inherits. This container is
 # always a controller. Read here rather than only in the entrypoint because
 # bb, bb-tty and the account helpers below all have a node answer that
@@ -35,7 +35,7 @@ BOOT_READY_FILE="${BOOT_READY_FILE:-/run/builderbot-ready}"
 # Matched in the shell, in either case, with no process started: this is
 # asked dozens of times in one aerie call.
 bb_role() {
-    case "${BUILDERBOT_ROLE:-controller}" in
+    case "${AERIE_ROLE:-controller}" in
         [Nn][Oo][Dd][Ee]|[Ww][Oo][Rr][Kk][Ee][Rr]|[Aa][Gg][Ee][Nn][Tt]) printf 'node' ;;
         *) printf 'controller' ;;
     esac
@@ -44,7 +44,7 @@ bb_role() {
 # on_node: true on a node. The four account helpers, bb's notebook verbs
 # and bb-tty all branch on it, so it is one word rather than a case each.
 on_node() {
-    case "${BUILDERBOT_ROLE:-controller}" in
+    case "${AERIE_ROLE:-controller}" in
         [Nn][Oo][Dd][Ee]|[Ww][Oo][Rr][Kk][Ee][Rr]|[Aa][Gg][Ee][Nn][Tt]) return 0 ;;
     esac
     return 1
@@ -106,6 +106,23 @@ bb_keep_file() {
 # shellcheck source=lib/names
 [ -r "${BASH_SOURCE[0]%/*}/names" ] && . "${BASH_SOURCE[0]%/*}/names"
 PRODUCT_SAY="${PRODUCT_SAY:-${0##*/}}"
+
+# A variable set under a prefix the product had before is taken over under
+# today's, where today's is not set: an .env, a unit file or a profile
+# written before still names the earlier one, and everything from here on
+# reads today's. No fork: this runs before every verb.
+product_takeover() {
+    local p v n pair
+    for p in ${PRODUCT_EARLIER_PREFIXES:-}; do
+        eval 'for v in "${!'"$p"'_@}"; do
+            n="${v#"$p"_}"
+            for pair in ${PRODUCT_RENAMED_VARIABLES:-}; do [ "${pair%%=*}" = "$v" ] && n="${pair#*=}"; done
+            n="${PRODUCT_PREFIX}_$n"
+            [ -n "${!n+x}" ] || export "$n=${!v}"
+        done'
+    done
+}
+[ -z "${PRODUCT_PREFIX:-}" ] || product_takeover
 
 # What the command says of its own starts with the table's word in brackets.
 log()  { printf '[%s] %s\n'        "$PRODUCT_SAY" "$*"; }

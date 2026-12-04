@@ -83,7 +83,7 @@ async function startOnce(w, dash, build){
     BB_NGINX_CHECK_DELAY: '3600',
     BB_APPS_RELEASES_URL: 'file:///nonexistent', BB_APPS_BOOT_DELAY: '3600',
     BB_IMAGE_DIGESTS_FILE: `${w}/image-digests.json`, BB_IMAGE_CHECK_DELAY: '3600',
-    BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '', ...keyEnv(w) } });
+    AERIE_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '', ...keyEnv(w) } });
   const exited = new Promise(res => proc.on('exit', code => res(code)));
   const base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < patience(120); i++){

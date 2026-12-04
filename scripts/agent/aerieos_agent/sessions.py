@@ -14,6 +14,7 @@ import sys
 import tarfile
 import threading
 import time
+from . import names
 from .jobs import watched
 from .base import (
     AGENT_INSTALLS,
@@ -278,8 +279,8 @@ class SessionsMixin:
                 continue
             env = dict(env0)
             env.update({"BUILDER_HOME": env.get("HOME", ""), "BB_ACCOUNT_UID": uid,
-                        "BB_PROJECT": project, "BB_TOKEN": token,
-                        "BUILDERBOT_ROLE": "node"})
+                        "BB_PROJECT": project, "BB_TOKEN": token})
+            names.hand(env, "ROLE", "node")
             # Kept by the account's own user where its home is that user's:
             # the session account cannot write there any more.
             run_bb, run_who = bb, who
@@ -394,10 +395,12 @@ class SessionsMixin:
         # which the job account owns: a session's `aerie emu create` has to be
         # able to write where its emulator keeps state.
         env.pop("ANDROID_AVD_HOME", None)
-        env.update({"BUILDER_HOME": home, "BUILDERBOT_ROLE": "node",
+        env.update({"BUILDER_HOME": home,
                     "BB_CONTROLLER": self.ctl.url, "BB_CONTROLLER_PIN": self.state.get("pin", ""),
-                    "BB_NODE": self.state.get("name") or "", "BUILDERBOT_NODE": self.state.get("node_id", ""),
+                    "BB_NODE": self.state.get("name") or "",
                     "WORKSPACE": SHARE, "LANG": "C.UTF-8"})
+        names.hand(env, "ROLE", "node")
+        names.hand(env, "NODE_ID", self.state.get("node_id", ""))
         return env, who
 
     def session_bind(self):
@@ -472,9 +475,11 @@ class SessionsMixin:
         link = os.path.join(store, ".bb", "current") if store else ""
         bbdir = link if link and os.path.isdir(link) else os.path.dirname(os.path.dirname(os.path.dirname(bbtty)))
         env["PATH"] = os.path.join(bbdir, "scripts") + ":" + env["PATH"]
-        env.update({"BUILDERBOT_ROLE": "node", "BB_CONTROLLER": self.ctl.url,
+        env.update({"BB_CONTROLLER": self.ctl.url,
                     "BB_CONTROLLER_PIN": self.state.get("pin", ""), "BB_NODE": self.state.get("name") or "",
-                    "BUILDERBOT_NODE": self.state.get("node_id", ""), "LANG": "C.UTF-8", "BB_TTY_CTR": "1"})
+                    "LANG": "C.UTF-8", "BB_TTY_CTR": "1"})
+        names.hand(env, "ROLE", "node")
+        names.hand(env, "NODE_ID", self.state.get("node_id", ""))
         self.term_kinds = dict(getattr(self, "term_kinds", None) or {},
                                ctr={"argv": [bbtty], "env": dict(env), "who": who,
                                     "cwd": env["HOME"] if os.path.isdir(env["HOME"]) else "/"})

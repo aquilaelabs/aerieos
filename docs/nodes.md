@@ -1046,7 +1046,7 @@ settings for phases 7 and 9). The agent fetches by digest into its cache
 store once (a folder of its own there, `@snapshots`, which no space's cache
 can be named, kept to the last few used), checks it, unpacks it as the job's
 account under `<data>/jobs/<id>/workspace`, runs
-there with `BUILDERBOT_WORKSPACE` and a per-space `BUILDERBOT_CACHE`
+there with `AERIE_JOB_WORKSPACE` and a per-space `AERIE_CACHE`
 under the cache store, uploads what the outputs globs match through the
 `artifact` verb: into the space's `dist/` by basename, with
 `dist/.provenance/<name>.json` beside it (job, node, snapshot digest,

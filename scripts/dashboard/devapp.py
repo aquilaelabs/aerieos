@@ -4313,7 +4313,7 @@ def _read_sources(sv):
     return [p for p in out if p.startswith("/")]
 
 
-WALL_FILE = os.environ.get("BUILDERBOT_SESSION_WALL", "/etc/bb-session.wall")
+WALL_FILE = os.environ.get("AERIE_SESSION_WALL", "/etc/bb-session.wall")
 SYSTEM_ROOTS = ("/etc", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/boot", "/root",
                 "/var", "/proc", "/sys", "/dev", "/run", "/home", "/opt")
 

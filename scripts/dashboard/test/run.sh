@@ -50,16 +50,24 @@ export BB_TEST_ENGINES
 die() { printf '[dashboard-test] ERROR: %s\n' "$*" >&2; exit 1; }
 # What a run takes out of the environment it starts in, for a fresh world's
 # own shell and for a suite attached to a kept one. Run from a session ON A
-# NODE, this script inherits BUILDERBOT_ROLE=node, the real controller's
+# NODE, this script inherits AERIE_ROLE=node, the real controller's
 # address and pin, and the account the session runs as, and every `bash
 # scripts/aerie` a test makes then relays to the real controller with no
 # token, or reads a node's home. The suite drives the checkout's aerie as the
 # CONTROLLER's, against its own server; the tests that mean a node say so in
 # their own env. BB_EMU_LOCAL says "already on the node's store": aerie emu
 # would run here.
-SCRUB=(BUILDERBOT_ROLE BB_CONTROLLER BB_CONTROLLER_PIN BB_NODE BUILDERBOT_NODE
+SCRUB=(AERIE_ROLE BB_CONTROLLER BB_CONTROLLER_PIN BB_NODE AERIE_NODE_ID
        BB_ACCOUNT_NAME BB_ACCOUNT_UID BB_PROJECT BB_TREE BB_TREE_OWNER BB_CI_LOG_DIR
        BB_NODE_TOOLCHAINS BB_EMU_LOCAL)
+# ...and the role and the node's id under every name each had before (the
+# table's): a session an agent from before started sets those, and the
+# checkout's aerie would take them over.
+# shellcheck source=../../lib/names
+. "$HERE/../../lib/names" 2>/dev/null || true
+for _p in ${PRODUCT_EARLIER_PREFIXES:-}; do SCRUB+=("${_p}_ROLE"); done
+for _pair in ${PRODUCT_RENAMED_VARIABLES:-}; do [ "${_pair#*=}" != NODE_ID ] || SCRUB+=("${_pair%%=*}"); done
+unset _p _pair
 # The root tier is the one thing here that is root's to run:
 # what the root agent does in a folder an account controls. `aerie devapp test
 # root-tier` reaches it through the space's test command inside its dev
@@ -1883,12 +1891,12 @@ rm -rf "$S/agentsrc"; cp -r "$DASH/../agent" "$S/agentsrc"
     BB_RELEASE_SIGNERS="$S/release-signers" \
     BB_TOOLPACKS_FILE_URLS=1 BB_CATALOG_OFFLINE=1 \
     BB_IMAGE_DIGESTS_FILE="$S/image-digests.json" BB_IMAGE_CHECK_DELAY=3600 \
-    BUILDERBOT_IDLE_UNIT=1 \
+    AERIE_IDLE_UNIT=1 \
     BB_COMPAT_SWEEP=1 \
     BB_CLOUDFLARED="$DASH/test/cloudflared-stub.sh" \
     BB_TUNNEL_ROUTE_BASE="http://127.0.0.1:$PORT" \
     BB_DISCORD_API="http://127.0.0.1:${DISCORD_PORT:-9}" \
-    BUILDERBOT_ROLE=controller BB_TOKEN= \
+    AERIE_ROLE=controller BB_TOKEN= \
     DEBUG_MODE=1 \
     python3 "$DASH/server.py" >> "$S/server.log" 2>&1 &
   echo $! > "$PIDF" )

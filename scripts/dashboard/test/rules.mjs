@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BB = join(HERE, '..', '..', 'aerie');
 const FILE = `${DIR}/state/rules.json`;
-const ENV = { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '',
+const ENV = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
               DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`,
               BB_PROJECT: 'alpha' };
 const bb = (...a) => execFileSync(BB, ['rules', ...a], { env: ENV }).toString();
@@ -295,7 +295,7 @@ await section("while a new file under its files makes bare check run it", async 
   // check that did not run, not one that failed: the stop goes, and nothing
   // is stamped, so the next hand-back checks for real.
   const away = execFileSync('python3', [join(HERE, '..', 'bb-check-relay'), 'alpha', 'u_test'],
-    { env: { ...ENV, BB_TREE: `${DIR}/ws/alpha`, XDG_CACHE_HOME: `${DIR}/cache-away`, BUILDERBOT_ROLE: 'node',
+    { env: { ...ENV, BB_TREE: `${DIR}/ws/alpha`, XDG_CACHE_HOME: `${DIR}/cache-away`, AERIE_ROLE: 'node',
              BB_CONTROLLER: 'http://127.0.0.1:9', BB_TOKEN: 'bbs_nothing',
              // Not ninety seconds of waiting out a restart (bbapi): the
              // answer is the same, nobody answered.

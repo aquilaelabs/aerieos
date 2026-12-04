@@ -124,7 +124,7 @@ sdk_meta() {{
 """
         p = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False,
                            env={**os.environ, "BB_TOOLPACKS_FILE_URLS": "1",
-                                "BUILDERBOT_NETCUT_BIN": os.path.join(self.root, "no-helper"), **(env or {})})
+                                "AERIE_NETCUT_BIN": os.path.join(self.root, "no-helper"), **(env or {})})
         return p.returncode, p.stdout + p.stderr
 
     def fields(self, sha, url=None, to="dl/a.tgz"):
@@ -181,7 +181,7 @@ sdk_meta() {{
             os.chmod(path, 0o755)
         tmp = os.path.join(self.root, "tmp")
         os.makedirs(tmp)
-        return {"BUILDERBOT_NETCUT_BIN": tool, "PATH": bin_ + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "TMPDIR": tmp}, tmp
+        return {"AERIE_NETCUT_BIN": tool, "PATH": bin_ + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "TMPDIR": tmp}, tmp
 
     def test_where_the_account_cannot_the_nodes_helper_cuts_it(self):
         env, tmp = self.helper()
@@ -228,7 +228,7 @@ sdk_meta() {{
             with open(os.path.join(bin_, name), "w") as f:
                 f.write(text)
             os.chmod(os.path.join(bin_, name), 0o755)
-        return {**env, "BUILDERBOT_RUN_DIR": run}
+        return {**env, "AERIE_SDK_RUN_DIR": run}
 
     CUT_BODY = 'sdk_net_cut hexkit {d}; cat {d}/.bb-net; "${{SDK_CUT[@]}}" sh -c \'echo "via=$VIA"\''
 

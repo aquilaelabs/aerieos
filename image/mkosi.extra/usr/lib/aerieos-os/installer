@@ -37,7 +37,7 @@ export NEWT_COLORS='root=,black roottext=white,black window=white,black border=w
 [ -d "$LIVE/live" ] || bye "This is not the AerieOS medium: $LIVE/live is not here."
 SQ="$(find "$LIVE/live" -maxdepth 1 -name '*.squashfs' | head -1)"
 [ -f "$SQ" ] || bye "No root image on the medium (live/*.squashfs)."
-VER="$(sed -n 's/^BUILDERBOT_OS_VERSION=//p' "$LIVE/live/release" 2>/dev/null | head -1)"
+VER="$(sed -n 's/^[A-Z]*_OS_VERSION=//p' "$LIVE/live/release" 2>/dev/null | head -1)"
 
 # The disks to offer, one "NAME<tab>what it is" a line: the list the page on
 # the machine's own screen offers too (install-disks beside this file), which

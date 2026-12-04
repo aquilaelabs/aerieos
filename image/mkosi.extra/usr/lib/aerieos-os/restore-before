@@ -35,7 +35,7 @@ if [ -z "$kept" ] && [ -s "$MARK" ]; then
 fi
 # The mark is read and left for the health check, which says it.
 [ -d "$STATE" ] || exit 0
-ver="$(sed -n "s/^BUILDERBOT_OS_VERSION=//p" "$RELEASE" 2>/dev/null | head -1 || true)"
+ver="$(sed -n "s/^[A-Z]*_OS_VERSION=//p" "$RELEASE" 2>/dev/null | head -1 || true)"
 bbver="$(sed -n "s/^BB_VERSION=//p" "$OPT/build.env" 2>/dev/null | head -1 || true)"
 if [ -z "$kept" ] && [ "$(bash "$SLOT" fell-back keep 2>/dev/null)" != yes ]; then
     # Not a fall back: the older slot picked by hand from the boot menu.

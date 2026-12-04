@@ -685,7 +685,7 @@ await section("phase 2: the settings graduation", async () => {
      '...which describes what is on it and nothing about what lives elsewhere');
   // The idle rule for Claude sessions (idle.py): a controller setting the
   // page applies, and this container enforces on its own tmux. The suite's
-  // server counts a "minute" as a second (BUILDERBOT_IDLE_UNIT), so a rule
+  // server counts a "minute" as a second (AERIE_IDLE_UNIT), so a rule
   // of one minute ends an untouched session within a few seconds. Claude
   // sessions only: the shell beside it stays.
   ok(await page.$eval('.settingstab #idleMin', e => e.value === '0'),

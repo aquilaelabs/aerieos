@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import tempfile
 import urllib.request
+from . import names
 from .base import env_or, write_atomic
 from .stores import path_plain
 
@@ -357,12 +358,12 @@ def version_key(v):
 
 
 def release_version(path):
-    """The BUILDERBOT_OS_VERSION an image's release file names, or ""."""
+    """The OS version an image's release file names, or ""."""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 k, _, v = line.strip().partition("=")
-                if k == "BUILDERBOT_OS_VERSION":
+                if k in names.keys("OS_VERSION"):
                     return v[:40]
     except OSError:
         pass
@@ -383,7 +384,7 @@ def os_release():
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 k, _, v = line.strip().partition("=")
-                if k == "BUILDERBOT_OS_VERSION":
+                if k in names.keys("OS_VERSION"):
                     out["version"] = v[:40]
                 elif k == "DEBIAN_SNAPSHOT":
                     out["snapshot"] = v[:20]
@@ -449,7 +450,7 @@ def keep_state_before(say, running):
 # A version an update pushes out of its slot is kept as files on the data
 # partition, its root, kernel, initrd and release, with the configuration's
 # copy from when it was left, and is a boot menu entry of its own. Only an
-# image that says it can boot that way (BUILDERBOT_OS_BOOTS_KEPT): an older
+# image that says it can boot that way (its release file's OS_BOOTS_KEPT): an older
 # initramfs does not know aeriekept=. Keeping never stops an update.
 KEPT_VER = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,59}")
 KEEP_DEFAULT = 3
@@ -577,13 +578,13 @@ def _keep_slot(say, dev, where, keep):
             rel = dict(ln.strip().partition("=")[::2] for ln in f if "=" in ln)
     except OSError:
         return                                          # an empty slot: nothing to keep
-    ver = rel.get("BUILDERBOT_OS_VERSION", "")
+    ver = names.kept(rel, "OS_VERSION")
     if not KEPT_VER.fullmatch(ver):
         return
     if keep <= 0:
         _prune_kept(0, say)
         return
-    if rel.get("BUILDERBOT_OS_BOOTS_KEPT") != "1":
+    if names.kept(rel, "OS_BOOTS_KEPT") != "1":
         say(f"{ver} is not kept as an older version: it was built before an older version could boot from its files\n")
         return
     d = os.path.join(kept_dir(), ver)

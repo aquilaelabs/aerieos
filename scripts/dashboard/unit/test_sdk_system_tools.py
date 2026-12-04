@@ -196,7 +196,7 @@ class Installed(unittest.TestCase):
 
 
 class Seams(Installed):
-    ENV = {"BUILDERBOT_NET_DEV": "/tmp/planted-net-dev", "BUILDERBOT_NETCUT_BIN": "/tmp/planted-netcut", "BUILDERBOT_RUN_DIR": "/tmp/planted-run",
+    ENV = {"AERIE_NET_DEV": "/tmp/planted-net-dev", "AERIE_NETCUT_BIN": "/tmp/planted-netcut", "AERIE_SDK_RUN_DIR": "/tmp/planted-run",
            "BB_TOOLCHAINS_JSON": "/tmp/planted-catalog.json", "BB_TOOLPACKS_FILE_URLS": "1"}
 
     def sh(self, lib, script):
@@ -267,7 +267,7 @@ class Seams(Installed):
         away = os.path.join(self.d, "node", "agent")
         shutil.copytree(os.path.join(pkg, "aerieos_agent"), os.path.join(away, "aerieos_agent"), ignore=shutil.ignore_patterns("__pycache__"))
         ask = "from aerieos_agent import base; print(base.NETCUT_BIN, base.installer_stub('codex') or '-')"
-        env = {"PATH": "/usr/bin:/bin", "BUILDERBOT_NETCUT_BIN": "/tmp/planted-netcut", "BUILDERBOT_CODEX_INSTALLER": "/tmp/planted.sh"}
+        env = {"PATH": "/usr/bin:/bin", "AERIE_NETCUT_BIN": "/tmp/planted-netcut", "AERIE_CODEX_INSTALLER": "/tmp/planted.sh"}
         for where, want in ((away, "/tmp/planted-netcut /tmp/planted.sh"), (pkg, "/tmp/planted-netcut /tmp/planted.sh")):
             p = subprocess.run([sys.executable, "-c", ask], capture_output=True, text=True, check=False, cwd=where,
                                env=dict(env, PYTHONPATH=where))

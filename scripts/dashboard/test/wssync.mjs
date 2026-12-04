@@ -43,9 +43,9 @@ for (const name of ['syncone', 'synctwo']){
   const minted = await api('/api/v1/nodes', { action: 'enroll', name, user: process.env.USER || 'builder' });
   const home = `${DIR}/${name}`;
   mkdirSync(`${home}/workspace`, { recursive: true });
-  const env = { ...process.env, BUILDERBOT_NODE_JSON: `${home}/node.json`, BUILDERBOT_SHARE: `${home}/workspace`,
-    BUILDERBOT_SCREEN_PORT: String(20000 + Math.floor(Math.random() * 20000)),
-    BUILDERBOT_SESSION_BIND: '127.0.0.1', BUILDERBOT_IDLE_UNIT: '1',
+  const env = { ...process.env, AERIE_NODE_JSON: `${home}/node.json`, AERIE_SHARE: `${home}/workspace`,
+    AERIE_SCREEN_PORT: String(20000 + Math.floor(Math.random() * 20000)),
+    AERIE_SESSION_BIND: '127.0.0.1', AERIE_IDLE_UNIT: '1',
     PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' };
   execFileSync('python3', [RUN, 'enroll', '--controller', URL, '--token', minted.token,
     '--user', process.env.USER || 'builder', '--store', `data=${home}/data`, '--store', `toolchains=${home}/tc`],

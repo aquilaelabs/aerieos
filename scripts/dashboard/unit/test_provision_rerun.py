@@ -74,7 +74,7 @@ class Bash(unittest.TestCase):
         """This tree's agent as the file a node runs, on this test's record."""
         path = os.path.join(self.d, "aerieos-agent")
         with open(path, "w") as f:
-            f.write(f'#!/bin/sh\nBUILDERBOT_NODE_JSON="{self.record}" exec "{sys.executable}" "{ENTRY}" "$@"\n')
+            f.write(f'#!/bin/sh\nAERIE_NODE_JSON="{self.record}" exec "{sys.executable}" "{ENTRY}" "$@"\n')
         os.chmod(path, 0o755)
         return path
 

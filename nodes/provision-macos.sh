@@ -21,7 +21,24 @@
 #
 set -eu
 
-FOOT="${BUILDERBOT_HOME:-$HOME/.builderbot}"
+# The product's words, as its table has them (scripts/lib/names). This script
+# runs on a machine that holds none of the tree, so it carries them, once, and
+# tools/names-carry.py writes them from it: today's word in a path and the
+# ones before it, and the same for the prefix of a variable. The folder's
+# variable set under an earlier prefix is taken over under today's.
+# >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
+PRODUCT_SLUG=aerieos
+PRODUCT_EARLIER_SLUGS="builderbot"
+PRODUCT_PREFIX=AERIE
+PRODUCT_EARLIER_PREFIXES="BUILDERBOT"
+PRODUCT_RENAMED_VARIABLES="BUILDERBOT_NODE=NODE_ID BUILDERBOT_OS_RELEASE=ETC_OS_RELEASE BUILDERBOT_PROJECT=JOB_PROJECT BUILDERBOT_RUN_DIR=SDK_RUN_DIR BUILDERBOT_WORKSPACE=JOB_WORKSPACE"
+# <<< the end of the product's words
+for _p in $PRODUCT_EARLIER_PREFIXES; do
+    eval "AERIE_HOME=\"\${AERIE_HOME:-\${${_p}_HOME:-}}\""
+done
+unset _p
+
+FOOT="${AERIE_HOME:-$HOME/.builderbot}"
 PLIST="$HOME/Library/LaunchAgents/dev.builderbot.agent.plist"
 LABEL="dev.builderbot.agent"
 CONTROLLER=""; TOKEN=""; TOOLCHAINS=""; REMOVE=0; CHECK_ONLY=0
@@ -83,7 +100,7 @@ token and prints this line with the address and the token in it.
                        what you want), and nothing else, because nothing
                        else was put there.
 
-The footprint is ~/.builderbot (BUILDERBOT_HOME to move it) and one launchd
+The footprint is ~/.builderbot (AERIE_HOME to move it) and one launchd
 agent, ~/Library/LaunchAgents/dev.builderbot.agent.plist, that runs as you
 at login. No root is used or asked for.
 EOF
@@ -452,7 +469,7 @@ chmod 755 "${AGENT}.new"; mv -f "${AGENT}.new" "$AGENT"
 # signed, or as its console allows.
 say "enrolling as $(id -un)"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-BUILDERBOT_NODE_JSON="$NODE_JSON" "$AGENT" enroll --controller "$CONTROLLER" --token "$TOKEN" \
+AERIE_NODE_JSON="$NODE_JSON" "$AGENT" enroll --controller "$CONTROLLER" --token "$TOKEN" \
     --user "$(id -un)" ${RELEASE_KEY:+--release-key "$RELEASE_KEY"} ${CONTROLLER_PIN:+--pin "$CONTROLLER_PIN"} \
     --store "data=$FOOT/data" --store "toolchains=$TOOLCHAINS" \
     --store "cache=$FOOT/cache" --store "artifacts=$FOOT/artifacts"
@@ -472,8 +489,8 @@ cat > "$PLIST" <<EOF
   <array><string>$(command -v python3)</string><string>${AGENT}</string><string>run</string></array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>BUILDERBOT_NODE_JSON</key><string>${NODE_JSON}</string>
-    <key>BUILDERBOT_RUNNER_DIR</key><string>${FOOT}/runner</string>
+    <key>AERIE_NODE_JSON</key><string>${NODE_JSON}</string>
+    <key>AERIE_RUNNER_DIR</key><string>${FOOT}/runner</string>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>HOME</key><string>${HOME}</string>
   </dict>

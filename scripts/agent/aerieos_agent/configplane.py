@@ -882,7 +882,7 @@ class ConfigPlaneMixin:
             "# Written by AerieOS's agent. A session on this node, at a console.\n"
             'case "$(id -un)" in\n'
             f"    {who})\n"
-            "        export BUILDERBOT_ROLE=node WORKSPACE=/workspace\n"
+            f"        export {names.handed('ROLE', 'node')} WORKSPACE=/workspace\n"
             '        export BB_NODE="$(hostname)"\n'
             + (f"        export BB_CONTROLLER='{ctl}'\n" if ctl else "")
             + (f"        export BB_CONTROLLER_PIN='{pin}'\n" if ctl and pin else "")

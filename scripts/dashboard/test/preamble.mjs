@@ -139,7 +139,7 @@ ok((p.parts || []).map(x => x.name).join(',') === 'core,rules,briefing,live,road
 const hook = input => execFileSync('python3', [`${REPO}/scripts/dashboard/bb-prompt-relay`, 'alpha', 'u_pre'],
   { input: JSON.stringify(input), encoding: 'utf8',
     env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`,
-           XDG_CACHE_HOME: `${DIR}/cache-pre`, BB_ACCOUNT_UID: 'u_pre', BUILDERBOT_ROLE: '' } });
+           XDG_CACHE_HOME: `${DIR}/cache-pre`, BB_ACCOUNT_UID: 'u_pre', AERIE_ROLE: '' } });
 const named = hook({ prompt: 'the picker is wrong: look at the ROADMAPMARK thing to do', session_id: 'pre-1' });
 ok(/R1 ROADMAPMARK a thing to do with the picker \(1 step open\): `aerie roadmap show R1`/.test(named)
    && /B1 \[high\] BUGMARK something is wrong with the picker: `aerie bug show B1`/.test(named),
@@ -249,11 +249,11 @@ await section("aerie status tells a refusal from a silence", async () => {
     } catch (e) { return `${e.stdout || ''}${e.stderr || ''}` || `THREW ${e}`; }
   };
   const line = out => (out.split('\n').find(l => /^\s*controller /.test(l)) || out.split('\n').slice(0, 2).join(' | ')).trim();
-  const refused = line(run({ BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
+  const refused = line(run({ AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
                              BB_TOKEN: 'bbs_nonsense', BB_PROJECT: 'alpha' }));
   ok(/refused this session/.test(refused) && !/did not answer/.test(refused),
      `a credential the controller rejects reads as a refusal, not as silence (${refused})`);
-  const away = line(run({ BUILDERBOT_ROLE: 'node', BB_CONTROLLER: 'https://127.0.0.1:59999',
+  const away = line(run({ AERIE_ROLE: 'node', BB_CONTROLLER: 'https://127.0.0.1:59999',
                           BB_TOKEN: 'bbs_nonsense', BB_PROJECT: 'alpha' }));
   ok(/did not answer/.test(away),
      `...and a controller that is really not there reads as silence (${away})`);

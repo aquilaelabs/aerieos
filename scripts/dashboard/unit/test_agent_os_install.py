@@ -55,7 +55,7 @@ class World:
             with open(os.path.join(live, name), "w") as f:
                 f.write(name)
         with open(os.path.join(live, "release"), "w") as f:
-            f.write("BUILDERBOT_OS_VERSION=0.9.0\n")
+            f.write("AERIE_OS_VERSION=0.9.0\n")
         with open(os.path.join(self.d, "cpuinfo"), "w") as f:
             f.write("processor\t: 0\nflags\t\t: fpu vme vmx sse\n")
         self.laid = os.path.join(self.d, "laid")
@@ -165,7 +165,7 @@ class TheAgent(unittest.TestCase):
 
 LSBLK = {"blockdevices": [
     {"name": "/dev/sda", "size": 8 * 10**9, "model": "Flash_Drive", "tran": "usb", "type": "disk", "mountpoints": [None],
-     "children": [{"name": "/dev/sda1", "size": 8 * 10**9, "fstype": "iso9660", "label": "BUILDERBOT_OS", "type": "part", "mountpoints": ["/run/live/medium"]}]},
+     "children": [{"name": "/dev/sda1", "size": 8 * 10**9, "fstype": "iso9660", "label": "AERIEOS_OS", "type": "part", "mountpoints": ["/run/live/medium"]}]},
     {"name": "/dev/sdb", "size": 500 * 10**9, "model": "WDC  WD5000", "tran": "sata", "type": "disk", "mountpoints": [None],
      "children": [{"name": "/dev/sdb1", "size": 499 * 10**9, "fstype": "ntfs", "label": "Data", "type": "part", "mountpoints": [None]}]},
     {"name": "/dev/sdc", "size": 10**12, "model": None, "tran": "sata", "type": "disk", "mountpoints": [None],

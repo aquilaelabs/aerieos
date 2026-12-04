@@ -21,7 +21,7 @@ const read = () => existsSync(FILE)
 // relays the notebook verbs to the real controller. The harness's bb is the
 // controller's copy talking to the harness's own state.
 const bb = (...a) => execFileSync(BB, ['tests', ...a], { env: { ...process.env,
-  BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+  AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
   WORKSPACE: `${DIR}/ws`, BB_TESTS_PROJECT: 'alpha' } }).toString();
 
 // A run log in the runner's own shape. Durations are what BB_TEST_TIMING=1
@@ -499,7 +499,7 @@ await section("`aerie tests run` is the loop this file's subject was missing", a
   let out = '';
   try {
     out = execFileSync(BB, ['tests', 'run'], { env: { ...process.env,
-    BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+    AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
     WORKSPACE: `${DIR}/ws`, BB_TESTS_PROJECT: 'alpha',
       DASHBOARD_PORT: new globalThis.URL(URL).port, DASHBOARD_AUTH: 'test:test' },
       stdio: ['ignore', 'pipe', 'pipe'] }).toString();
@@ -535,7 +535,7 @@ await section("The bundle a node gets carries bb and its library and none of the
   let out = '';
   try {
     out = execFileSync(`${B}/scripts/aerie`, ['tests', 'run'], { env: { ...process.env,
-      BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+      AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
       WORKSPACE: `${DIR}/ws`, BB_TESTS_PROJECT: 'alpha',
       DASHBOARD_PORT: new globalThis.URL(URL).port, DASHBOARD_AUTH: 'test:test' },
       stdio: ['ignore', 'pipe', 'pipe'] }).toString();

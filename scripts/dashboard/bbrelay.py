@@ -340,7 +340,7 @@ def run(me, req, project):
                 # 1): a verb whose answer changed with a number answers an
                 # older command as it did.
                 "BB_CLI_API": str(req.get("api") if isinstance(req.get("api"), int) and not isinstance(req.get("api"), bool) and 0 < req.get("api") < 1000 else 1),
-                "BUILDERBOT_ROLE": "controller"})
+                f"{product.PREFIX}_ROLE": "controller"})
     # Which seat the caller sits in, so a node's session is the same one
     # here: it is what says whether the roadmap has moved since that
     # session last read it, and whether a change was its own (#26, #27).

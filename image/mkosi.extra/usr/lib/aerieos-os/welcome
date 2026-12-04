@@ -10,7 +10,7 @@ set -euo pipefail
 LIB="${BB_OS_LIB:-/usr/lib/aerieos-os}"
 OUT="${BB_ISSUE_DIR:-/run/issue.d}/10-aerieos.issue"
 ENV="${BB_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
-ver="$(sed -n 's/^BUILDERBOT_OS_VERSION=//p' "$LIB/release" 2>/dev/null | head -n 1 || true)"
+ver="$(sed -n 's/^[A-Z]*_OS_VERSION=//p' "$LIB/release" 2>/dev/null | head -n 1 || true)"
 port="$(sed -n 's/^DASHBOARD_PORT=//p' "$ENV" 2>/dev/null | tail -n 1 | tr -dc '0-9' || true)"
 mkdir -p "$(dirname "$OUT")"
 {

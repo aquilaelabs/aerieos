@@ -18,7 +18,7 @@ from .names import ETC, VAR
 
 # Where the enrollment lands. Overridable for tests, which run a throwaway
 # agent against a throwaway controller and must not touch /etc.
-NODE_JSON = os.environ.get("BUILDERBOT_NODE_JSON", ETC + "/node.json")
+NODE_JSON = os.environ.get("AERIE_NODE_JSON", ETC + "/node.json")
 DEFAULT_STORES = {"data": VAR + "/data",
                   "toolchains": VAR + "/toolchains",
                   "cache": VAR + "/cache",
@@ -45,8 +45,8 @@ DEFAULT_STORES = {"data": VAR + "/data",
 # dials in from another machine, and the firewall keeps the port to it. The
 # port is a seam for the suite alone, which runs several agents on one box;
 # the census says it, so the controller dials what the node listens on.
-SCREEN_PORT = int(os.environ.get("BUILDERBOT_SCREEN_PORT") or 7684)
-SESSION_BIND = os.environ.get("BUILDERBOT_SESSION_BIND", "")
+SCREEN_PORT = int(os.environ.get("AERIE_SCREEN_PORT") or 7684)
+SESSION_BIND = os.environ.get("AERIE_SESSION_BIND", "")
 # What the census reports about it, kept by the Agent and read by census():
 # the census is a function of the machine, and the session's state is the
 # one part of the machine this process itself is holding.
@@ -100,18 +100,18 @@ STORE_DENY_UNDER = ("/bin/", "/boot/", "/dev/", "/etc/", "/lib/", "/lib32/",
 # its presence is what says this node was set up as a sandbox, and a
 # `system` job is refused without it. The netplan seams exist so the tests
 # can stand in for both without a root shell.
-SANDBOX_BIN = os.environ.get("BUILDERBOT_SANDBOX_BIN", names.sandbox_bin())
+SANDBOX_BIN = os.environ.get("AERIE_SANDBOX_BIN", names.sandbox_bin())
 # Where the agent's own unit is kept through a restart it did not ask for:
 # a systemd drop-in, and needrestart's configuration directory.
 UNIT_DROPIN = f"/etc/systemd/system/{names.unit()}.service.d/builderbot.conf"
 NEEDRESTART_DIR = "/etc/needrestart"
 # What the GPU display's unit last said (bb-sandbox gpu-display): one
 # line, read into the census so the row says it.
-GPU_DISPLAY_STATE = os.environ.get("BUILDERBOT_GPU_DISPLAY_STATE", "/run/builderbot-gpu-display")
+GPU_DISPLAY_STATE = os.environ.get("AERIE_GPU_DISPLAY_STATE", "/run/builderbot-gpu-display")
 # The machine's sysfs, where the card and its driver are read from. The
 # suite's is a tree of its own with a card in it, so what it checks does
 # not depend on the box it runs on; lspci is not asked then.
-SYS_ROOT = os.environ.get("BUILDERBOT_SYS_ROOT", "/sys")
+SYS_ROOT = os.environ.get("AERIE_SYS_ROOT", "/sys")
 # The NVIDIA driver's name in a toolchain job: alone, or with the package
 # apt is to install after a colon (nvidia-driver:nvidia-driver-610-open).
 DRIVER = "nvidia-driver"
@@ -121,28 +121,28 @@ TOOLKIT = "nvidia-container-toolkit"
 # tells it this machine's layout, and the sudo rule that is the session
 # account's only way to it. Installed and kept by this agent from the bundle,
 # on a node set up as a sandbox; the seams are for the suite.
-SESSION_BIN = os.environ.get("BUILDERBOT_SESSION_BIN", "/usr/local/sbin/bb-session")
+SESSION_BIN = os.environ.get("AERIE_SESSION_BIN", "/usr/local/sbin/bb-session")
 # Where root keeps its own copy of the two tools it installs from a bundle
 # (bb-sandbox out of the provisioner, and bb-session): root-owned, 0700,
 # written from the tar as it is unpacked and never from the toolchain store,
 # which belongs to the job account. Reading them from the store let any job,
 # and so any session through aerie run, plant root code that landed on the
 # next hello (the review of 26 Sep).
-TOOLS_DIR = os.environ.get("BUILDERBOT_TOOLS_DIR", VAR + "/agent/tools")
+TOOLS_DIR = os.environ.get("AERIE_TOOLS_DIR", VAR + "/agent/tools")
 # The bundle a terminal runs where accounts are their own users: a
 # root-owned copy on the node's own disk, unpacked from the checked tar, so
 # nothing outside a view can change what every account's terminal runs (the
 # toolchain store is a share squashed to one uid).
-ROOT_BUNDLE_DIR = os.environ.get("BUILDERBOT_ROOT_BUNDLE", "/usr/local/lib/builderbot/bundle")
+ROOT_BUNDLE_DIR = os.environ.get("AERIE_ROOT_BUNDLE", "/usr/local/lib/builderbot/bundle")
 # Where a signing job works with a key: this machine's own memory,
 # never a store. A data store may be a share squashed to one uid, the session
 # account's on the documented one, and a key written there was a session's to
 # read while the job ran. Root's, 0711, each job's folder its account's, 0700.
-SIGN_WORK = os.environ.get("BUILDERBOT_SIGN_WORK", "/run/builderbot/sign")
+SIGN_WORK = os.environ.get("AERIE_SIGN_WORK", "/run/builderbot/sign")
 # Where a root agent keeps the relay's certificate and key: root's, 0700, on
 # the node's own disk. In the data store the key was the job account's to
 # read or replace, and with it every terminal the controller opens here.
-RELAY_KEYS = os.environ.get("BUILDERBOT_RELAY_KEYS", VAR + "/agent/relay")
+RELAY_KEYS = os.environ.get("AERIE_RELAY_KEYS", VAR + "/agent/relay")
 ROOT_TOOLS = ("nodes/provision-linux.sh", "nodes/bb-session", "nodes/bb-netcut")
 # The list of every file a release ships in the bundle, a line each with its
 # sha256, and the release's signature over that list's digest, as the bundle
@@ -155,7 +155,7 @@ LIST_MOST = 1 << 20
 CLAUDE_DIR = "/usr/local/lib/builderbot/claude"
 # ...and the other coding agents, each in a folder of its own
 # under this one: AGENTS_DIR/codex/codex, AGENTS_DIR/copilot/copilot.
-AGENTS_DIR = os.environ.get("BUILDERBOT_AGENTS_DIR", "/usr/local/lib/builderbot/agents")
+AGENTS_DIR = os.environ.get("AERIE_AGENTS_DIR", "/usr/local/lib/builderbot/agents")
 # Which coding agent a job installs, by the job the controller's agent
 # table names for it (scripts/dashboard/agents.py update_job): its id, its
 # command, the name a person reads, its census key, and where its program
@@ -167,7 +167,7 @@ AGENTS_DIR = os.environ.get("BUILDERBOT_AGENTS_DIR", "/usr/local/lib/builderbot/
 # below. Every controller that ships this agent sends one, so these rows
 # carry no installer of their own to fall back on: an install asked for
 # with no recipe is refused, never run from a copy here that nothing
-# holds. A test stands its own script in with BUILDERBOT_<ID>_INSTALLER,
+# holds. A test stands its own script in with AERIE_<ID>_INSTALLER,
 # read from this agent's own environment, which on a node is the service
 # unit root writes and nothing a job or a pack sets.
 # Each coding agent's sign-in and sign-out jobs, by the controller's agent
@@ -268,7 +268,8 @@ _RECIPE_ENV_KEPT = frozenset((
     "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "TAR_OPTIONS", "CURL_HOME", "WGETRC", "GNUPGHOME", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
     "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"))
-_RECIPE_ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_", "BB_", "BUILDERBOT_", "AERIEOS_")
+_RECIPE_ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_", "BB_",
+                             *(p + "_" for p in names.EARLIER_PREFIXES), "AERIEOS_", names.PREFIX + "_")
 _RECIPE_VALUE = re.compile(r"[A-Za-z0-9._/{}:=-]{0,200}")
 _RECIPE_PATH = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._{}-]{1,60}){1,5}")
 
@@ -409,7 +410,7 @@ def recipe_checked(r):
 
 
 # Two kinds of seam, one rule each. The agent's own: a test's stand-in in
-# the agent's environment (BUILDERBOT_*, BB_OS_*), which is its service
+# the agent's environment (AERIE_*, BB_OS_*), which is its service
 # unit's, root's alone, so it is read wherever the agent runs. A job's: what
 # the installer the agent starts as a job's account reads (scripts/lib/
 # sdk.sh, sdkmeta.py, held-run.sh), which a job's environment reaches, so a
@@ -419,25 +420,25 @@ def recipe_checked(r):
 
 def installer_stub(agent_id):
     """The script a test stands in for an agent's install recipe
-    (BUILDERBOT_<ID>_INSTALLER), or "": from this agent's own environment,
+    (AERIE_<ID>_INSTALLER), or "": from this agent's own environment,
     which a job never sets. The browser suite runs the agent as a node
     keeps it, a zip, and stands its installers in this way."""
-    return os.environ.get(f"BUILDERBOT_{str(agent_id).upper()}_INSTALLER") or ""
+    return os.environ.get(f"AERIE_{str(agent_id).upper()}_INSTALLER") or ""
 
 
-SESSION_CONF = os.environ.get("BUILDERBOT_SESSION_CONF", "/etc/bb-session.conf")
-SESSION_SUDOERS = os.environ.get("BUILDERBOT_SESSION_SUDOERS", "/etc/sudoers.d/builderbot-session")
+SESSION_CONF = os.environ.get("AERIE_SESSION_CONF", "/etc/bb-session.conf")
+SESSION_SUDOERS = os.environ.get("AERIE_SESSION_SUDOERS", "/etc/sudoers.d/builderbot-session")
 # The root helper that cuts the network for a declared pack's install steps
 # where the job account cannot make a network namespace itself, and
 # the one sudo rule that lets that account run it.
-NETCUT_BIN = os.environ.get("BUILDERBOT_NETCUT_BIN") or "/usr/local/sbin/bb-netcut"
-NETCUT_SUDOERS = os.environ.get("BUILDERBOT_NETCUT_SUDOERS", "/etc/sudoers.d/builderbot-netcut")
+NETCUT_BIN = os.environ.get("AERIE_NETCUT_BIN") or "/usr/local/sbin/bb-netcut"
+NETCUT_SUDOERS = os.environ.get("AERIE_NETCUT_SUDOERS", "/etc/sudoers.d/builderbot-netcut")
 # The wall the installer writes on a controller's own machine (docs/decisions.md),
 # and where the root agent keeps that machine's compose files: under /var/lib
 # and root's alone, since the job account owns the data store and could swap
 # anything kept under it between the write and the run.
-SESSION_WALL = os.environ.get("BUILDERBOT_SESSION_WALL", "/etc/bb-session.wall")
-OWN_COMPOSE = os.environ.get("BUILDERBOT_OWN_COMPOSE", "/var/lib/aerieos-docker/compose")
+SESSION_WALL = os.environ.get("AERIE_SESSION_WALL", "/etc/bb-session.wall")
+OWN_COMPOSE = os.environ.get("AERIE_OWN_COMPOSE", "/var/lib/aerieos-docker/compose")
 
 
 def root_docker_env():
@@ -454,12 +455,12 @@ def root_docker_env():
 # is), the table it keeps, the range sessions are addressed from, and the mark
 # the table puts on what it let through, which is all Docker's forwarding is
 # told to let past: a table that is gone lets nothing through, not everything.
-SESSNET_DIR = os.environ.get("BUILDERBOT_SESSNET_DIR", "/run/bb-session-net")
+SESSNET_DIR = os.environ.get("AERIE_SESSNET_DIR", "/run/bb-session-net")
 SESSNET_TABLE = "builderbot_sessnet"
 SESSNET_CIDR = "10.231.0.0/16"
 SESSNET_MARK = 0x10000000
-IPTABLES_BIN = os.environ.get("BUILDERBOT_IPTABLES_BIN", "iptables")
-DOCKER_BIN = os.environ.get("BUILDERBOT_DOCKER_BIN", "docker")
+IPTABLES_BIN = os.environ.get("AERIE_IPTABLES_BIN", "iptables")
+DOCKER_BIN = os.environ.get("AERIE_DOCKER_BIN", "docker")
 RESOLV_UPSTREAM = ("/run/systemd/resolve/resolv.conf", "/etc/resolv.conf")
 # What is not the internet: every private, shared, loopback, link-local and
 # multicast range. A session reaches none of it but what the sets name.
@@ -468,7 +469,7 @@ SESSNET_LOCAL = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169
 # Where the node's synced copy of its projects is, which is what a
 # session works in. The seam is for the suite: it runs its agent as a session account, and inside a
 # session's view /workspace is the view's own read-only root.
-SHARE = os.environ.get("BUILDERBOT_SHARE", "/workspace")
+SHARE = os.environ.get("AERIE_SHARE", "/workspace")
 # The live coding agents, each its id, its command and its session's
 # prefix at once: the live rows of the controller's agent table
 # (scripts/dashboard/agents.py), from the rows this agent carries as data
@@ -484,20 +485,20 @@ _PATHCH = r"[A-Za-z0-9._/@+-]"
 RESPAWNABLE = (rf"(?:sudo -n {re.escape(SESSION_BIN)} enter(?: --[a-z]+ {_PATHCH}+)* -- )?"
                rf"{_PATHCH}*/builderbot/(?:u/u_[0-9a-f]{{8}}/)?"
                rf"project/[A-Za-z0-9._-]+/(?:{'|'.join(AGENT_IDS)})(?:-[2-9])?-run\.sh")
-NETPLAN_DIR = os.environ.get("BUILDERBOT_NETPLAN_DIR", "/etc/netplan")
-NETPLAN_BIN = os.environ.get("BUILDERBOT_NETPLAN_BIN", "netplan")
+NETPLAN_DIR = os.environ.get("AERIE_NETPLAN_DIR", "/etc/netplan")
+NETPLAN_BIN = os.environ.get("AERIE_NETPLAN_BIN", "netplan")
 NETPLAN_FILE = "90-builderbot.yaml"
 # How long a network change has to dial back in before it is reverted.
 DIAL_BACK_S = 180
 # The Actions runner as a per-node service (docs/nodes.md §14, phase 7):
 # where it lives, and, for the tests, a tarball to unpack instead of the
 # GitHub release download.
-RUNNER_DIR = os.environ.get("BUILDERBOT_RUNNER_DIR", VAR + "/runner")
+RUNNER_DIR = os.environ.get("AERIE_RUNNER_DIR", VAR + "/runner")
 # The machine's package manager, for a recipe's `system` packages. Seams for
 # the suite, which must not touch the box it runs on.
-APT_BIN = os.environ.get("BUILDERBOT_APT_BIN", "apt-get")
+APT_BIN = os.environ.get("AERIE_APT_BIN", "apt-get")
 # Seconds per "minute" of the idle rule; the suite sets 1.
-IDLE_UNIT = float(os.environ.get("BUILDERBOT_IDLE_UNIT", "60"))
+IDLE_UNIT = float(os.environ.get("AERIE_IDLE_UNIT", "60"))
 # The session names a coding agent runs under (claude-<project>).
 AGENT_PREFIXES = tuple(f"{a}-" for a in AGENT_IDS)
 _pack_ids = {"stamp": None, "ids": ()}
@@ -660,62 +661,62 @@ def has_systemd():
     """Whether the runner can be a service here. A VM has systemd; a
     container (this image in the node role) and a guest machine without it
     run the runner in the foreground under the agent instead. The suite
-    pins the answer with BUILDERBOT_SYSTEMD so both paths are exercised
+    pins the answer with AERIE_SYSTEMD so both paths are exercised
     whichever box runs it."""
-    pin = os.environ.get("BUILDERBOT_SYSTEMD", "")
+    pin = os.environ.get("AERIE_SYSTEMD", "")
     if pin in ("0", "1"):
         return pin == "1"
     return os.path.isdir("/run/systemd/system")
-DPKG_BIN = os.environ.get("BUILDERBOT_DPKG_BIN", "dpkg")
+DPKG_BIN = os.environ.get("AERIE_DPKG_BIN", "dpkg")
 # ...and the RHEL family's pair, for a node provisioned on Rocky (nodes/provision-linux.sh
 # takes either): a recipe names its packages per family under `system.apt`
 # and `system.dnf`, and the agent uses the list for the manager it has.
-DNF_BIN = os.environ.get("BUILDERBOT_DNF_BIN", "dnf")
-RPM_BIN = os.environ.get("BUILDERBOT_RPM_BIN", "rpm")
+DNF_BIN = os.environ.get("AERIE_DNF_BIN", "dnf")
+RPM_BIN = os.environ.get("AERIE_RPM_BIN", "rpm")
 # NetworkManager's CLI, the network backend where there is no netplan (the
 # RHEL family). Settable for the same reason as netplan's: the suite stubs it.
-NMCLI_BIN = os.environ.get("BUILDERBOT_NMCLI_BIN", "nmcli")
+NMCLI_BIN = os.environ.get("AERIE_NMCLI_BIN", "nmcli")
 # The other package managers and network backends this agent can drive:
 # one pair per family, detected on the machine, never told by the
 # controller. Each settable so the suite can point one at a stub or at a
 # path that does not exist.
-PACMAN_BIN = os.environ.get("BUILDERBOT_PACMAN_BIN", "pacman")
-ZYPPER_BIN = os.environ.get("BUILDERBOT_ZYPPER_BIN", "zypper")
-APK_BIN = os.environ.get("BUILDERBOT_APK_BIN", "apk")
-XBPS_QUERY_BIN = os.environ.get("BUILDERBOT_XBPS_QUERY_BIN", "xbps-query")
+PACMAN_BIN = os.environ.get("AERIE_PACMAN_BIN", "pacman")
+ZYPPER_BIN = os.environ.get("AERIE_ZYPPER_BIN", "zypper")
+APK_BIN = os.environ.get("AERIE_APK_BIN", "apk")
+XBPS_QUERY_BIN = os.environ.get("AERIE_XBPS_QUERY_BIN", "xbps-query")
 # What apt's repositories carry, as opposed to what dpkg has installed: asked
 # only to pick among a recipe's alternatives ("libasound2t64|libasound2").
-APT_CACHE_BIN = os.environ.get("BUILDERBOT_APT_CACHE_BIN", "apt-cache")
-XBPS_INSTALL_BIN = os.environ.get("BUILDERBOT_XBPS_INSTALL_BIN", "xbps-install")
-EMERGE_BIN = os.environ.get("BUILDERBOT_EMERGE_BIN", "emerge")
-BREW_BIN = os.environ.get("BUILDERBOT_BREW_BIN", "brew")
+APT_CACHE_BIN = os.environ.get("AERIE_APT_CACHE_BIN", "apt-cache")
+XBPS_INSTALL_BIN = os.environ.get("AERIE_XBPS_INSTALL_BIN", "xbps-install")
+EMERGE_BIN = os.environ.get("AERIE_EMERGE_BIN", "emerge")
+BREW_BIN = os.environ.get("AERIE_BREW_BIN", "brew")
 # The session ports' firewall rule the provisioner wrote, which names the
 # controller's address: the agent keeps it true when that address moves.
-NFT_BIN = os.environ.get("BUILDERBOT_NFT_BIN", "nft")
-FIREWALL_CMD = os.environ.get("BUILDERBOT_FIREWALL_CMD", "firewall-cmd")
-SESSION_NFT = os.environ.get("BUILDERBOT_SESSION_NFT", ETC + "/session-ports.nft")
+NFT_BIN = os.environ.get("AERIE_NFT_BIN", "nft")
+FIREWALL_CMD = os.environ.get("AERIE_FIREWALL_CMD", "firewall-cmd")
+SESSION_NFT = os.environ.get("AERIE_SESSION_NFT", ETC + "/session-ports.nft")
 FIREWALL_EVERY_S = 60
-NETWORKD_DIR = os.environ.get("BUILDERBOT_NETWORKD_DIR", "/etc/systemd/network")
-NETWORKCTL_BIN = os.environ.get("BUILDERBOT_NETWORKCTL_BIN", "networkctl")
-INTERFACES_FILE = os.environ.get("BUILDERBOT_INTERFACES_FILE", "/etc/network/interfaces")
-IFUP_BIN = os.environ.get("BUILDERBOT_IFUP_BIN", "ifup")
-IFDOWN_BIN = os.environ.get("BUILDERBOT_IFDOWN_BIN", "ifdown")
-WICKED_BIN = os.environ.get("BUILDERBOT_WICKED_BIN", "wicked")
-SYSCONFIG_NET_DIR = os.environ.get("BUILDERBOT_SYSCONFIG_NET_DIR", "/etc/sysconfig/network")
-DHCPCD_CONF = os.environ.get("BUILDERBOT_DHCPCD_CONF", "/etc/dhcpcd.conf")
-OS_RELEASE = os.environ.get("BUILDERBOT_OS_RELEASE", "/etc/os-release")
+NETWORKD_DIR = os.environ.get("AERIE_NETWORKD_DIR", "/etc/systemd/network")
+NETWORKCTL_BIN = os.environ.get("AERIE_NETWORKCTL_BIN", "networkctl")
+INTERFACES_FILE = os.environ.get("AERIE_INTERFACES_FILE", "/etc/network/interfaces")
+IFUP_BIN = os.environ.get("AERIE_IFUP_BIN", "ifup")
+IFDOWN_BIN = os.environ.get("AERIE_IFDOWN_BIN", "ifdown")
+WICKED_BIN = os.environ.get("AERIE_WICKED_BIN", "wicked")
+SYSCONFIG_NET_DIR = os.environ.get("AERIE_SYSCONFIG_NET_DIR", "/etc/sysconfig/network")
+DHCPCD_CONF = os.environ.get("AERIE_DHCPCD_CONF", "/etc/dhcpcd.conf")
+OS_RELEASE = os.environ.get("AERIE_ETC_OS_RELEASE", "/etc/os-release")
 # A runner's download is the file the controller's pin names (runners.py);
 # a tarball or a program named here stands in for it, for the suite.
-RUNNER_TARBALL = os.environ.get("BUILDERBOT_RUNNER_TARBALL", "")
+RUNNER_TARBALL = os.environ.get("AERIE_RUNNER_TARBALL", "")
 # Gitea's runner: one static binary. gitea/act_runner became gitea/runner
 # upstream (its files are gitea-runner-<ver>-<os>-<arch>); the binary keeps
 # the act_runner command set, and keeps its name here.
-ACT_RUNNER_BIN = os.environ.get("BUILDERBOT_ACT_RUNNER_BIN", "")
+ACT_RUNNER_BIN = os.environ.get("AERIE_ACT_RUNNER_BIN", "")
 
 
 # Tailscale, for Funnel (docs/nodes.md §7, phase 8): a seam so the tests can
 # stand in for it, like the rest of the tools the agent drives.
-TAILSCALE_BIN = os.environ.get("BUILDERBOT_TAILSCALE_BIN", "tailscale")
+TAILSCALE_BIN = os.environ.get("AERIE_TAILSCALE_BIN", "tailscale")
 
 
 def log(msg):
@@ -745,7 +746,7 @@ def log_once(key, msg, every=3600):
 # and its own pids, so a lock there kept apart only one session's runs; /run
 # is the host's in every view, and only root can make a file in it, so the
 # agent makes this one for every account, the CI runner's included.
-TEST_LOCK = os.environ.get("BUILDERBOT_TEST_LOCK", "/run/builderbot-test.lock")
+TEST_LOCK = os.environ.get("AERIE_TEST_LOCK", "/run/builderbot-test.lock")
 
 
 def test_lock_ready():
@@ -1477,7 +1478,7 @@ def read_json(path, default, kind=dict):
 # the old file back, leaving why in FILE.back. This side begins a trial, ends
 # it at the first answer from the controller, gives way when none came in
 # TRIAL_S, and says a way back taken to the controller.
-TRIAL_S = int(os.environ.get("BUILDERBOT_AGENT_TRIAL_S", "600") or 600)
+TRIAL_S = int(os.environ.get("AERIE_AGENT_TRIAL_S", "600") or 600)
 SELFCHECK_S = 120
 
 

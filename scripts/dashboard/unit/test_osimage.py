@@ -57,7 +57,7 @@ class World:
         self.d = tempfile.mkdtemp()
         self.release = os.path.join(self.d, "release")
         with open(self.release, "w") as f:
-            f.write(f"BUILDERBOT_OS_VERSION={version}\nDEBIAN_SNAPSHOT=20261020T000000Z\nBUILT=2026-10-20T00:00:00Z\n")
+            f.write(f"AERIE_OS_VERSION={version}\nDEBIAN_SNAPSHOT=20261020T000000Z\nBUILT=2026-10-20T00:00:00Z\n")
         self.nextf = os.path.join(self.d, "next")
         self.tool = os.path.join(self.d, "slot")
         self.trialf = os.path.join(self.d, "trial")
@@ -112,7 +112,7 @@ class World:
         d = os.path.join(self.d, "rel", "v" + version)
         os.makedirs(d, exist_ok=True)
         files = {"root.squashfs": b"hsqs" + version.encode() * 300, "vmlinuz": b"MZkernel" + version.encode(),
-                 "initrd": b"initrd" + version.encode(), "release": f"BUILDERBOT_OS_VERSION={version}\n".encode()}
+                 "initrd": b"initrd" + version.encode(), "release": f"AERIE_OS_VERSION={version}\n".encode()}
         if sealed:
             root, want = sealedroot.seal(sealedroot.root(version.encode(), blocks=200))
             files.update({"root.squashfs": root, "verity": (want + "\n").encode(),
@@ -354,7 +354,7 @@ class TheAgent(unittest.TestCase):
         w = World(slot="a")
         w.publish("0.9.1")
         os.makedirs(os.path.join(w.esp, "aerieos", "b"), exist_ok=True)
-        open(os.path.join(w.esp, "aerieos", "b", "release"), "w").write("BUILDERBOT_OS_VERSION=0.8.9\n")
+        open(os.path.join(w.esp, "aerieos", "b", "release"), "w").write("AERIE_OS_VERSION=0.8.9\n")
         os.chmod(w.dev["b"], 0o400)
         self.addCleanup(os.chmod, w.dev["b"], 0o600)
         if os.access(w.dev["b"], os.W_OK):

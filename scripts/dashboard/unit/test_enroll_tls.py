@@ -296,7 +296,7 @@ class TheProvisioner(Case):
                 self.assertTrue('--pinnedpubkey "$CTL_KEY"' in ln or '--pinnedpubkey "$held"' in ln, f"{name}: {ln.strip()[:120]}")
                 # ...and a fetch held to a key dials the address, the name as its Host header.
                 self.assertIn('${PIN_HOST[@]+"${PIN_HOST[@]}"}', ln, f"{name}: {ln.strip()[:120]}")
-            enrolls = len(re.findall(r'(?m)^\s*(?:BUILDERBOT_NODE_JSON="\$\w+" )?(?:python3 )?"\$(?:AGENT|agent)" enroll\b', text))
+            enrolls = len(re.findall(r'(?m)^\s*(?:AERIE_NODE_JSON="\$\w+" )?(?:python3 )?"\$(?:AGENT|agent)" enroll\b', text))
             self.assertEqual((enrolls, text.count('${CONTROLLER_PIN:+--pin "$CONTROLLER_PIN"}')),
                              ((1, 1) if name.endswith("macos.sh") else (2, 2)), f"{name}: every enroll is handed the pin")
             self.assertIn("--controller-pin) CONTROLLER_PIN=", text)

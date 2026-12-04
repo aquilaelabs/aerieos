@@ -4816,7 +4816,7 @@ await section("the tests inside the dev instance", async () => {
   // an image built to ship carries no tests and a run inside one found none
   // and passed; inside it only where the project says so.
   {
-    const nodeEnv = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
+    const nodeEnv = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
                       BB_TOKEN: tok, BB_NODE: 'agentbox', BB_PROJECT: 'ep.silon',
                       BB_TREE: '/workspace/ep.silon' };
     const { spawnSync } = await import('node:child_process');
@@ -4883,7 +4883,7 @@ await section("the tests inside the dev instance", async () => {
                                   body: JSON.stringify({ project: 'ep.silon', tests_in: v }) });
     }, w);
     await setWhere('only');
-    const nodeEnv = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
+    const nodeEnv = { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
                       BB_TOKEN: tok, BB_NODE: 'agentbox', BB_PROJECT: 'ep.silon',
                       BB_TREE: '/workspace/ep.silon' };
     let out = '', code = 0;
@@ -5272,7 +5272,7 @@ await section("the project a container belongs to", async () => {
   // aerie devapp list, as a session runs it.
   const cache = `${DIR}/cache-owners`;
   const ls = execFileSync('bash', [`${fileURLToPath(new globalThis.URL('../../../', import.meta.url))}scripts/aerie`, 'devapp', 'ls'],
-    { encoding: 'utf8', env: { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
+    { encoding: 'utf8', env: { ...process.env, AERIE_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
                                BB_TOKEN: tok, BB_PROJECT: 'ep.silon', XDG_CACHE_HOME: cache },
       stdio: ['ignore', 'pipe', 'pipe'] });
   ok(/helper-for-eps\s+written here/.test(ls) && /someone-elses\s+not ours/.test(ls) && !/loose/.test(ls),

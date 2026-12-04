@@ -340,18 +340,18 @@ ok(gitc('user.name') === 'dashboard test' && gitc('user.email') === 'test@exampl
    '...without writing anything into the repository\'s own config, which keeps the fixture\'s');
 const owner = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
 const st = JSON.parse(execFileSync('bash', [join(HERE, '..', '..', 'aerie'), 'settings', '--json'],
-  { encoding: 'utf8', env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '',
+  { encoding: 'utf8', env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
     DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha', BB_ACCOUNT_UID: owner } }));
 ok(st.git_name === 'T. Person' && st.git_email === 'tp@users.noreply.invalid',
    '...and aerie settings --json carries it for the seat asking, which is how bb-tty puts it in a session');
 const bare = JSON.parse(execFileSync('bash', [join(HERE, '..', '..', 'aerie'), 'settings', '--json'],
-  { encoding: 'utf8', env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '',
+  { encoding: 'utf8', env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
     DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: '', BB_ACCOUNT_UID: owner }, cwd: '/' }));
 ok(bare.git_name === 'T. Person', '...for a shell with no project too');
 // The projects this one reads (prefs.reads) show in aerie settings, so a
 // session knows its own list without the briefing.
 await section("The projects this one reads", async () => {
-  const envs = { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha', BB_ACCOUNT_UID: owner };
+  const envs = { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha', BB_ACCOUNT_UID: owner };
   await page.evaluate(async () => (await (await fetch('/api/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ project: 'alpha', reads: ['beta'] }) })).json()));
   const text = execFileSync('bash', [join(HERE, '..', '..', 'aerie'), 'settings'], { encoding: 'utf8', env: envs });
@@ -376,12 +376,12 @@ await saveDialog(page);
 ok(gitc('user.name') === 'dashboard test' && gitc('user.email') === 'test@example.invalid',
    '...and saving it still writes nothing into the repository, which is what the old one got wrong');
 const over = JSON.parse(execFileSync('bash', [join(HERE, '..', '..', 'aerie'), 'settings', '--json'],
-  { encoding: 'utf8', env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '',
+  { encoding: 'utf8', env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
     DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha', BB_ACCOUNT_UID: owner } }));
 ok(over.git_name === 'Alter Ego' && over.git_email === 'alter@example.invalid',
    `...and a session here is handed it instead of the Profile's (${over.git_name} <${over.git_email}>)`);
 const elsewhere = JSON.parse(execFileSync('bash', [join(HERE, '..', '..', 'aerie'), 'settings', '--json'],
-  { encoding: 'utf8', env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '',
+  { encoding: 'utf8', env: { ...process.env, AERIE_ROLE: 'controller', BB_TOKEN: '',
     DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'beta', BB_ACCOUNT_UID: owner } }));
 ok(elsewhere.git_name === 'T. Person',
    `...on that space only, with every other one still the Profile's (${elsewhere.git_name})`);

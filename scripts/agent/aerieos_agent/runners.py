@@ -67,8 +67,8 @@ def slot_ok(slot):
 # runs a script from it (svc.sh and the unit template it reads
 # were the CI job's to change, and root ran them).
 UNIT_RE = re.compile(r"actions\.runner\.[A-Za-z0-9._-]{1,200}\.service")
-UNIT_DIR = os.environ.get("BUILDERBOT_UNIT_DIR", "/etc/systemd/system")
-SYSTEMCTL = os.environ.get("BUILDERBOT_SYSTEMCTL_BIN", "systemctl")
+UNIT_DIR = os.environ.get("AERIE_UNIT_DIR", "/etc/systemd/system")
+SYSTEMCTL = os.environ.get("AERIE_SYSTEMCTL_BIN", "systemctl")
 ACCOUNT_RE = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 # GitHub's own template for the runner's unit (bin/actions.runner.service.template),
 # written by the agent: the runner's copy is the CI job's to change.
