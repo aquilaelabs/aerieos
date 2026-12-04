@@ -1161,6 +1161,15 @@ export function aerie(args, { env = {}, cwd, input, timeout } = {}){
   return execFileSync('bash', [`${REPO}/scripts/aerie`, ...args],
     { encoding: 'utf8', env: { ...process.env, ...env }, cwd, input, timeout });
 }
+// held(run): what a verb printed when its ask is held for a person, which it
+// says with exit code 10 (scripts/lib/say.py EXIT_HELD). `run` runs the
+// verb, as aerie() or execFileSync does; one that ends any other way throws,
+// so a call here is also the check that held is told apart from done.
+export function held(run){
+  try { run(); }
+  catch (e) { if (e.status === 10) return String(e.stdout || ''); throw e; }
+  throw new Error('the verb ended 0 where its ask was to be held (exit code 10)');
+}
 // usersPy(expr): users.py asked for `expr` over the fixture's own state, and
 // what it printed. mint(project, who, ttl): a session's token for a space,
 // made as the server makes one, for the account `who` (by name) when said.

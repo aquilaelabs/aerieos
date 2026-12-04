@@ -19,6 +19,45 @@ import dash
 
 verb, here, proj = sys.argv[1], sys.argv[2], sys.argv[3]
 
+# `aerie settings --json`: a document with a format number, and of a space's
+# settings the fields named here and no others, each of the type said (the
+# contracts' words: string, number, boolean, array, object; KEY? where only
+# some answers carry it). It was the stored record as it stood, so whatever
+# the store gained was printed and whatever it renamed was gone from every
+# reader. A setting the record gains is printed once it is named here; one
+# named is not retyped or dropped within a format
+# (unit/test_settings_show.py holds the list to what is printed).
+JSON_FORMAT = 1
+JSON_FIELDS = {
+    "project": "string", "node": "string", "nodes": "array", "test_node": "string", "hosts": "array", "hosts_off": "array",
+    "reads": "array", "sees": "array", "reaches": "array", "tc_off": "array", "toolchains_off": "array", "packs_on": "array",
+    "packs_disabled": "array", "agents_off": "array", "agent_default": "string", "agent_slots": "number",
+    "model": "string", "effort": "string", "build": "string", "test": "string", "outputs": "array", "build_local": "boolean",
+    "gitpol": "object", "forgepol": "object", "gate": "object", "overrides": "array",
+    "devbuild": "string", "makevms": "string", "kube": "string", "discord": "string", "installpacks": "string", "schedules": "string",
+    "report": "string", "sign": "string", "keys": "string", "release": "string", "pc": "string", "vm_caps": "object",
+    "tests_in": "string", "test_change": "string", "gpu": "string", "release_gate": "string",
+    "capture_days": "number", "snapshot_days": "number", "dev_keep": "number",
+    "files_table": "boolean", "files": "array", "log_from": "array", "diag": "boolean",
+    "locked": "boolean", "push": "object", "git_name": "string", "git_email": "string", "git_ready?": "boolean",
+    # A repository of a space of several: the space's own beside it.
+    "project_dials?": "object", "space_hosts?": "array", "repos_of?": "string", "space_repos?": "array",
+}
+# ...and the account's own pick for each coding agent, AGENT_model and
+# AGENT_effort, a string each, whichever agents there are.
+JSON_PICKS = re.compile(r"[a-z][a-z0-9-]*_(model|effort)")
+
+
+def as_json(rec):
+    """The document aerie settings --json prints for this record."""
+    doc = {"format": JSON_FORMAT, "kind": "settings"}
+    for key in JSON_FIELDS:
+        k = key.rstrip("?")
+        if k in rec:
+            doc[k] = rec[k]
+    doc.update({k: v for k, v in rec.items() if JSON_PICKS.fullmatch(k) and isinstance(v, str)})
+    return doc
+
 
 def set_field():
     sys.path.insert(0, here)
@@ -34,8 +73,9 @@ def set_field():
     if r.get("error"):
         print("[builderbot] ERROR: " + r["error"], file=sys.stderr); raise SystemExit(1)
     if r.get("held"):
-        print(f"held for approval: {field} for {proj} lands in its settings when the operator "
-              "approves it on the notebook; you are told on a later turn what they decided")
+        from say import held as end_held
+        end_held(f"held for approval: {field} for {proj} lands in its settings when the operator "
+                 "approves it on the notebook; you are told on a later turn what they decided")
     else:
         print(f"set {field} for {proj}: {value}")
 
@@ -186,7 +226,7 @@ def show():
     if _found:
         rec["git_ready"] = bool(rec["git_name"] and rec["git_email"])
     if os.environ.get("BB_SETTINGS_JSON") == "1":
-        print(json.dumps(rec))
+        print(json.dumps(as_json(rec)))
         raise SystemExit(0)
     print(f"{proj}:")
     # Nodes by the names the Nodes page shows: the record keeps ids,
@@ -223,31 +263,8 @@ def show():
     # found: the list showed two dials of seven, and a session told that
     # its save goes through Add to the design could not see that dial (two
     # reports from other projects, 29 Sep).
-    gate = rec.get("gate") if isinstance(rec.get("gate"), dict) else {}
-    for label, key in (("Add to roadmap", "roadmap"), ("File bugs", "bugs"), ("Add rules", "rules"),
-                       ("Fill in build and test", "settings"), ("Add to the design", "design"),
-                       ("Write the wiki", "wiki")):
-        print(f"    Agents may: {label:<28} {gate.get(key) or 'auto'}")
-    for label, key, dflt in (("Run its container", "devbuild", "deny"),
-                             # Its VMs, aerie vm.
-                             ("Make VMs", "makevms", "deny"),
-                             # Aerie k8s deploy and rollback.
-                             ("Deploy to Kubernetes", "kube", "deny"),
-                             # Aerie discord apply.
-                             ("Manage Discord", "discord", "deny"),
-                             # Aerie schedule: its named actions on a timetable.
-                             ("Set schedules", "schedules", "ask"),
-                             # A pack from the vetted catalog.
-                             ("Install a tool pack", "installpacks", "ask"),
-                             ("Report AerieOS bugs", "report", "auto"),
-                             # Signing a build, and its keys and mapping.
-                             ("Sign a build", "sign", "ask"),
-                             ("Manage signing keys", "keys", "ask"),
-                             # The tag and the forge's release.
-                             ("Tag and publish a release", "release", "ask"),
-                             # A person's PC lent by the companion.
-                             ("Use a lent PC", "pc", "deny")):
-        print(f"    Agents may: {label:<28} {rec.get(key) or dflt}")
+    for label, value, _key in prefs.dials_of(rec):
+        print(f"    Agents may: {label:<28} {value}")
     # Who may move the version is version.py's policy rather than a prefs
     # dial, and an owner who set every dial above to auto still found it
     # locked (report #48): printed with them, in the dial's own words.

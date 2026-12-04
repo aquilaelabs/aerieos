@@ -13,7 +13,7 @@ import sys
 import time
 
 import dash
-from say import need
+from say import EXIT_HELD, held as end_held, need
 
 _here = dash.beside(sys.argv[1])
 bugs = dash.load("bugs", _here)
@@ -65,9 +65,8 @@ def behind(n, verb, args, summary):
         sys.exit(1)
     r = pending.hold(proj, "bugs", verb, args, summary, number=n, after=rec["id"])
     need(r)
-    print(f"held behind {B(n)}: it lands with that report when the operator "
-          "approves it, and goes if they deny it")
-    return True
+    end_held(f"held behind {B(n)}: it lands with that report when the operator "
+             "approves it, and goes if they deny it")
 
 
 def ident(word):
@@ -242,13 +241,17 @@ elif op == "add" and "--from" in rest:
         print(f"[builderbot] ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "bugs"):
         print(f"[builderbot] ERROR: {src} holds {doc['kind']} records, not bug reports", file=sys.stderr); sys.exit(1)
+    any_held = False
     for rec in doc.get("records") or []:
         fields = {k: str(rec[k]) for k in ("area", "repro", "expected", "actual", "reproduces") if rec.get(k)}
         r = bugs.add(proj, str(rec.get("title") or ""), by=SESSION,
                      severity=str(rec.get("severity") or "medium"), **fields); need(r)
         if r.get("held"):
-            print(f"held for approval as {B(r['held'].get('number'))}: it lands when the operator approves it on the notebook"); continue
+            print(f"held for approval as {B(r['held'].get('number'))}: it lands when the operator approves it on the notebook"); any_held = True; continue
         print(f"filed {B(r['bug']['id'])}: {r['bug']['title']}")
+    if any_held:
+        # Some of them wait for a person: the code says so, the lines which.
+        sys.exit(EXIT_HELD)
 elif op == "add":
     here = "--here" in rest
     title, flags = pull_flags([a for a in rest if a != "--here"])
@@ -314,10 +317,9 @@ elif op == "add":
     need(r)
     if r.get("held"):
         h = r["held"]
-        print(f"held for approval as {B(h['number'])}: it lands in the tracker "
-              "when the operator approves it on the notebook. `aerie bug pending` "
-              "lists what is waiting; you are told on a later turn what they decided")
-        sys.exit(0)
+        end_held(f"held for approval as {B(h['number'])}: it lands in the tracker "
+                 "when the operator approves it on the notebook. `aerie bug pending` "
+                 "lists what is waiting; you are told on a later turn what they decided")
     print(f"filed {B(r['bug']['id'])}: {r['bug']['title']}")
 elif op == "note":
     # The everyday update: what a session learned about a bug it did not fix.

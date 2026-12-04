@@ -19,7 +19,7 @@ import sys
 import time
 
 import bbapi
-from say import need
+from say import EXIT_DENIED, EXIT_UNANSWERED, ended, need
 
 
 def outcome(auth, rid, denied, unanswered=""):
@@ -27,7 +27,8 @@ def outcome(auth, rid, denied, unanswered=""):
     outcome once it is done. A refusal from the API ends the verb with its
     sentence, a No with `denied` (the verb's own words), and silence with the
     quarter hour's, and `unanswered` where the verb can say what still
-    happens (a build the ask still starts once allowed)."""
+    happens (a build the ask still starts once allowed). Each of the two
+    ends with an exit code of its own (say.EXIT_DENIED, EXIT_UNANSWERED)."""
     # A read that nothing answered (a timeout, a restart) is asked again, a
     # minute's worth in a row, before the verb gives up saying the ask was
     # made and its number (one slow read ended it with a bare 'The
@@ -45,10 +46,10 @@ def outcome(auth, rid, denied, unanswered=""):
         missed = 0
         need(o)
         if o["state"] == "denied":
-            sys.exit(f"[builderbot] {denied}")
+            ended(f"[builderbot] {denied}", EXIT_DENIED)
         if o["state"] == "done":
             return o
-    sys.exit("[builderbot] nobody answered within fifteen minutes" + (f": {unanswered}" if unanswered else ""))
+    ended("[builderbot] nobody answered within fifteen minutes" + (f": {unanswered}" if unanswered else ""), EXIT_UNANSWERED)
 
 
 def follow(auth, jid):

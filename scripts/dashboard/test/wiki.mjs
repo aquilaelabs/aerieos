@@ -3,7 +3,7 @@
 // no notebook foot; Export as a zip; and aerie wiki for a session, under
 // Agents may: Write the wiki. Pushing to a forge is wiki.py's unit tier,
 // against a repository on disk: the harness has no forge.
-import { launch, newPage, ok, done, ready, URL, DIR, section, REPO, aerie, until } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, section, REPO, aerie, until, held as heldRun } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
@@ -168,7 +168,7 @@ await section("Rename asks in a box under the article's tabs, not the browser's 
      '...and the page says how many pages it changed');
 });
 await api('/api/prefs', { project: P, gate: { wiki: 'ask' } });
-ok(/held for the operator's approval/.test(bb('save', 'Faq', src)) && /no page called/.test(bbErr('show', 'Faq')),
+ok(/held for the operator's approval/.test(heldRun(() => bb('save', 'Faq', src))) && /no page called/.test(bbErr('show', 'Faq')),
    'under ask a session\'s page is held, not written');
 const pend = await api(`/api/pending?project=${P}`);
 const held = (pend.records || pend.pending || []).filter(r => r.kind === 'wiki');

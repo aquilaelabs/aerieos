@@ -41,6 +41,13 @@ import urllib.parse
 import scopedir
 
 
+# The session API this command speaks, said with every request (X-Session-Api):
+# the controller refuses one too old for it in a sentence (server.py
+# SESSION_API_MIN). It moves with server.SESSION_API, in the same change as
+# anything a command from before would misread.
+CLI_API = 2
+
+
 def keep_token(tok):
     """A renewed session token, written where bb_token_now reads: the same
     per-project file bb-tty writes when a tab is opened, so a session in use
@@ -292,7 +299,7 @@ def _agent_wait(path, body, auth, method, timeout, st, got):
 
 def _request_once(path, body, auth, method, timeout):
     """One attempt: (status, answer, worth asking again)."""
-    hdrs = {"Authorization": auth or os.environ.get("BB_AUTH_HEADER", "")}
+    hdrs = {"Authorization": auth or os.environ.get("BB_AUTH_HEADER", ""), "X-Session-Api": str(CLI_API)}
     data = None
     if body is not None:
         data = json.dumps(body).encode()

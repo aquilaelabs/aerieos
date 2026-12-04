@@ -155,7 +155,7 @@ if verb == "fetch":
     try:
         c, base = bbapi._conn(600)
         c.request("GET", f"{base}/api/transcript?{q}", None,
-                  {"Authorization": os.environ.get("BB_AUTH_HEADER", "")})
+                  {"Authorization": os.environ.get("BB_AUTH_HEADER", ""), "X-Session-Api": str(bbapi.CLI_API)})
         r = c.getresponse()
         if r.status != 200 or r.getheader("Content-Type", "").startswith("application/json"):
             import json

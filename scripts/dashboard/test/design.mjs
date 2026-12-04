@@ -3,7 +3,7 @@
 // for what they are for. Staged behind the notebook's Save; the prompts and
 // docs/design-language.md are the server's words, which is what aerie design
 // prints. The view is passive: nothing on it reaches into a session.
-import { launch, newPage, ok, done, ready, patience, openFold, URL, DIR, settled, quiet, OWNER, section, REPO, aerie } from './lib.mjs';
+import { launch, newPage, ok, done, ready, patience, openFold, URL, DIR, settled, quiet, OWNER, section, REPO, aerie, held as heldRun } from './lib.mjs';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -646,7 +646,7 @@ await section("a session writes one", async () => {
 // (rules.matching, through the hooks); one without stands in every
 // briefing whole. aerie rules show reads it like any rule; aerie design show too.
 await section("the design's rules reach a session the way house rules do", async () => {
-  const rulesOut = execFileSync('bash', [`${REPO}/scripts/aerie`, 'rules', '--json'], { encoding: 'utf8',
+  const rulesOut = execFileSync('bash', [`${REPO}/scripts/aerie`, 'rules', '--effective'], { encoding: 'utf8',
     env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: P } });
   const eff = JSON.parse(rulesOut);
   ok(eff.some(r => r.name === 'lists' && r.design && r.words.join() === 'list,paging'),
@@ -914,7 +914,7 @@ await section("the design's rules reach a session the way house rules do", async
   ok(own.language.themes[1].rules?.some(r => r.name === 'hull' && r.words.join() === 'texture,hull')
      && own.pages[0].rules?.[0]?.name === 'first-read' && own.pages[0].rules[0].paths.length === 0,
      `a rule typed under a theme saves with the theme, and one under a page with the page (${JSON.stringify(own.language.themes[1].rules)})`);
-  const eff2 = JSON.parse(execFileSync('bash', [`${REPO}/scripts/aerie`, 'rules', '--json'], { encoding: 'utf8',
+  const eff2 = JSON.parse(execFileSync('bash', [`${REPO}/scripts/aerie`, 'rules', '--effective'], { encoding: 'utf8',
     env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: P } }));
   ok(eff2.some(r => r.name === 'day/hull' && r.design && /^For the Day theme\. Day alone/.test(r.text))
      && eff2.some(r => r.name === 'the-home-dashboard/first-read' && /^For the home dashboard\. The chart/.test(r.text)),
@@ -968,7 +968,7 @@ await section("the dial: Agents may", async () => {
   try { bb('save', tmp); } catch (e) { refused = String(e.stderr); }
   ok(/Agents may: Add to the design is deny/.test(refused), `under deny a session's save is refused naming the setting (${refused.trim().slice(0, 80)})`);
   await gate('ask');
-  const held = bb('save', tmp);
+  const held = heldRun(() => bb('save', tmp));
   const queue = await api(`/api/pending?project=${P}`);
   const mine = (queue.rows || queue.pending || queue.items || []).find(r => r.kind === 'design');
   ok(/held for the operator's approval/.test(held) && mine && /theme/.test(mine.summary) && (await api(`/api/design?project=${P}`)).pages[0].notes !== 'saved under ask',

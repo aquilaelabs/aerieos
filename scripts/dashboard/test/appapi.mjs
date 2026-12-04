@@ -5,7 +5,7 @@
 // that is renamed, or a number moved on one side and not the others fails
 // here, before the app finds out by drawing blanks. Moving the surface is
 // fine; moving it without the app is what this catches.
-import { ok, done, URL, DIR, pinBreaks, OWNER as H, section, REPO } from './lib.mjs';
+import { ok, done, URL, DIR, pinBreaks, OWNER as H, section, REPO, held as heldRun } from './lib.mjs';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, utimesSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -61,6 +61,31 @@ await section("Where a newer app would be is a SIGNED build when there is one, h
      `...read from the space whose origin is AerieOS's repository, not a folder named AerieOS (${meta.apk_sha256})`);
 });
 
+// ---- an app from before the window is told so --------------------------------------------
+// The app says the API it speaks in its User-Agent. One older than the
+// controller still answers is refused in a sentence on every route but
+// /api/meta, which is how it learns where the newer app is.
+await section('an app from before the window is told so', async () => {
+  const minApi = Number((serverPy.match(/^APP_API_MIN = (\d+)/m) || [])[1]);
+  const as = n => ({ ...H, 'User-Agent': `AerieOS-app/0.0.1 api/${n}` });
+  const ask = async (p, n, body) => { const r = await fetch(base + p, body ? { method: 'POST', headers: { ...as(n), 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: as(n) });
+    return { status: r.status, body: await r.json().catch(() => ({})) }; };
+  ok(minApi >= 1 && minApi <= surface.api && meta.body.api_min === minApi, `/api/meta says the oldest app API it answers, never above its own (${meta.body.api_min} of ${meta.body.api})`);
+  const floor = await ask('/api/status', minApi);
+  ok(floor.status === 200, `an app at the oldest it answers is answered (${floor.status})`);
+  const old = await ask('/api/status', minApi - 1);
+  ok(old.status === 426 && old.body.error === `this AerieOS app speaks API ${minApi - 1} and the controller needs ${minApi} or newer: update the app from its card on the controller's Library`
+     && old.body.api === surface.api && old.body.api_min === minApi,
+     `one from before it is refused in a sentence that says what to do (${old.status}: ${old.body.error})`);
+  const write = await ask('/api/prefs', minApi - 1, { project: 'alpha', prefs: {} });
+  ok(write.status === 426, `...a write as much as a read (${write.status})`);
+  const where = await ask('/api/meta', minApi - 1);
+  ok(where.status === 200 && typeof where.body.apk === 'string' && where.body.api_min === minApi,
+     `...while /api/meta still answers it, so it can say where the newer app is (${where.status})`);
+  const browser = await fetch(base + '/api/status', { headers: { ...H, 'User-Agent': 'Mozilla/5.0 (Android 14; Mobile; rv:130.0) Gecko/130.0 Firefox/130.0' } });
+  ok(browser.status === 200, `a browser on the same phone is asked no such number (${browser.status})`);
+});
+
 // ---- a row in each list the app reads ----------------------------------------------
 // A row's types are held only where there is a row, and the fixture leaves
 // most of these lists empty, so a type changed on one went unseen.
@@ -77,7 +102,7 @@ await section("a row in each list the app reads", async () => {
   bb('rules', 'add', 'contract-row', 'A rule the contract types.', '--words', 'contract');
   // Held for the operator: the gate set to ask, and a session's add.
   await post('/api/prefs', { project: 'alpha', gate: { roadmap: 'ask' } });
-  bb('roadmap', 'add', 'a held row the contract types');
+  heldRun(() => bb('roadmap', 'add', 'a held row the contract types'));
   await post('/api/wiki', { project: 'alpha', action: 'save', name: 'Contract row', text: 'A page the contract types.' });
   mkdirSync(`${DIR}/ws/alpha/dist/shot`, { recursive: true });
   writeFileSync(`${DIR}/ws/alpha/dist/contract-row.apk`, 'an artifact');

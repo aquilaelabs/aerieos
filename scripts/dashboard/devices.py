@@ -89,12 +89,13 @@ def _account(uid):
 
 def _cut(account, d):
     """Whether this device's sign-in ended with its account's password: a
-    phone's token is the whole person, as a browser's cookie is, so one
-    made before the password last changed is signed out with the browsers.
-    A PC's and an editor's speak to their own door alone and stay until
-    Disconnect. The second matters: a phone signed in again in the same
+    phone's token is the whole person, as a browser's cookie is, and an
+    editor's is that person for a space's files and its agents' sessions,
+    so one made before the password last changed is signed out with the
+    browsers. A PC's speaks to its own door alone and stays until
+    Disconnect. The second matters: a device signed in again in the same
     second as the change is the new password's."""
-    return d["kind"] == "phone" and int(d["created"] or 0) < int((account or {}).get("password_at") or 0)
+    return d["kind"] in ("phone", "editor") and int(d["created"] or 0) < int((account or {}).get("password_at") or 0)
 
 
 def mint_for(account, name, kind):
@@ -193,8 +194,9 @@ def configure_apps(mod):
 
 
 def verb(name, auth, req):
-    """A JSON verb: whoami, projects, sync (state, since with an optional
-    wait), apps (what this controller holds for the apps to update from)."""
+    """A JSON verb: whoami, signout, projects, sync (state, since with an
+    optional wait), apps (what this controller holds for the apps to update
+    from)."""
     if auth.get("error"):
         return {"error": auth["error"]}, 401
     if name == "pc-work" and PC:
@@ -224,6 +226,10 @@ def verb(name, auth, req):
                 # The release's signed list of files and its signature, which
                 # the companion checks with keys it carries.
                 "proof": v.get("proof")}, 200
+    if name == "signout":
+        # A device ends its own sign-in, as Profile's Sign out ends it for
+        # its person: the token opens nothing after.
+        return revoke(auth["account"], auth["device"]), 200
     if name == "whoami":
         return {"device": auth["device"], "name": auth["name"], "kind": auth["kind"],
                 "account": auth["account"]["name"]}, 200

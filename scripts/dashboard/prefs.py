@@ -72,6 +72,54 @@ FORGEPOL_DEFAULT = {"code_read": "allow", "push": "allow", "workflows": "allow",
 FORGEPOL_FIXED = {"code_read": "a session has the tree itself", "push": "it is set under Pushing",
                   "releases_write": "it is set under Agents may: Tag and publish a release"}
 GATE_MODES = ("auto", "ask", "deny")
+# Agents may: every dial, once, in the order they are said, each as (the key
+# it is stored under, the name it is shown by, what it is when nothing is
+# set, the verb of a session's it decides). A key under gate. is one of the
+# notebook's (GATE_KINDS), kept together in the record's `gate`. The
+# briefing's line (preamble.dials_line), `aerie settings` and the refusals'
+# own words read this; the space's dialog and the Permissions view are held
+# to its names (unit/test_dials_once.py). Who may move the version is the
+# version module's policy and is said after these.
+DIALS = (("gate.roadmap", "Add to roadmap", "auto", "aerie roadmap add"),
+         ("gate.bugs", "File bugs", "auto", "aerie bug add"),
+         ("gate.rules", "Add rules", "auto", "aerie rules add"),
+         ("gate.settings", "Fill in build and test", "auto", "aerie settings set"),
+         ("gate.design", "Add to the design", "auto", "aerie design save"),
+         ("gate.wiki", "Write the wiki", "auto", "aerie wiki save"),
+         ("devbuild", "Run its container", "deny", "aerie devapp"),
+         ("makevms", "Make VMs", "deny", "aerie vm"),
+         ("kube", "Deploy to Kubernetes", "deny", "aerie k8s"),
+         ("discord", "Manage Discord", "deny", "aerie discord"),
+         ("schedules", "Set schedules", "ask", "aerie schedule"),
+         ("installpacks", "Install a tool pack", "ask", "aerie tool install"),
+         ("report", "Report AerieOS bugs", "auto", "aerie report"),
+         ("sign", "Sign a build", "ask", "aerie sign"),
+         ("keys", "Manage signing keys", "ask", "aerie sign key"),
+         ("release", "Tag and publish a release", "ask", "aerie version release"),
+         ("pc", "Use a lent PC", "deny", "aerie pc"))
+# The dials a space with no repository keeps: what a session may run and ask
+# for, none of what it would enter into a notebook or ship.
+WORK_DIALS = ("devbuild", "makevms", "schedules", "installpacks", "report", "pc")
+
+
+def dial_label(key):
+    """The name a dial is shown by, or the key where there is none by it."""
+    return next((label for k, label, _d, _v in DIALS if k == key), key)
+
+
+def dials_of(rec, work=False):
+    """Every dial of a space's record as it stands: [(label, value, key)],
+    in the table's order; `work` for a space with no repository, which
+    keeps only WORK_DIALS."""
+    rec = rec if isinstance(rec, dict) else {}
+    gate = rec.get("gate") if isinstance(rec.get("gate"), dict) else {}
+    out = []
+    for key, label, dflt, _verb in DIALS:
+        if work and key not in WORK_DIALS:
+            continue
+        v = gate.get(key[5:]) if key.startswith("gate.") else rec.get(key)
+        out.append((label, v or dflt, key))
+    return out
 # The modes a gate takes beyond those three, by kind: the wiki may also be
 # hidden, which keeps it from a session altogether, reading included
 # (wiki.py).

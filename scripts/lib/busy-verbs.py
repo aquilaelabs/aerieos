@@ -106,7 +106,8 @@ def main(argv):
     if verb == "busy":
         d = ask()
         if "--json" in rest:
-            print(json.dumps(d, indent=1))
+            # A document with its format number, as --json is on every verb.
+            print(json.dumps({"format": 1, "kind": "node-busy", **d}, indent=1))
         else:
             show(d)
         return 0

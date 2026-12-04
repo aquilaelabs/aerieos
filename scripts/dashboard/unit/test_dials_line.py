@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import preamble  # noqa: E402
+import prefs  # noqa: E402
 
 
 class DialsLine(unittest.TestCase):
@@ -17,6 +18,7 @@ class DialsLine(unittest.TestCase):
     def said(self, rec, policy=None):
         fake = type("P", (), {})()
         fake.get = lambda p: rec
+        fake.dials_of = prefs.dials_of
         preamble.prefs_mod = fake
         preamble.version_policy = policy
         return preamble.dials_line("app")

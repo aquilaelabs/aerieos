@@ -439,7 +439,7 @@ apps/                            the companions a person installs (R98 step 1): 
   vscode/                          AerieOS for VS Code (R159): plain JavaScript, no build step and no dependencies
     package.json                   the extension's manifest: its commands, its settings, and aerieosApi, the Files API it speaks
     extension.js                   the builderbot: file system, the sign-in, open project, search and the session's terminal
-    lib/client.js                  the controller as the extension speaks to it: sign-in through /login, the Files API, /term
+    lib/client.js                  the controller as the extension speaks to it: sign-in as a device of the person's, the Files API, /term
     lib/ws.js                      a websocket client in Node's own modules, for the terminal
     lib/term.js                    AerieOS's own terminal on /termws, from VS Code: the frames the dashboard's dock speaks
     README.md                      what VS Code shows on the extension's page: setting it up, installing and using it

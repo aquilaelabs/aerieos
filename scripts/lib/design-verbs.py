@@ -30,7 +30,7 @@ import sys
 import urllib.parse
 
 import bbapi
-from say import die
+from say import die, held as end_held
 
 import dash  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dashboard"))
@@ -133,9 +133,8 @@ def save(rec, said):
     if r.get("error"):
         die(r["error"])
     if r.get("held"):
-        print(f"held for the operator's approval on {proj}'s notebook (Agents may: Add to the design is ask): "
-              f"{r['held'].get('summary', '')}")
-        raise SystemExit(0)
+        end_held(f"held for the operator's approval on {proj}'s notebook (Agents may: Add to the design is ask): "
+                 f"{r['held'].get('summary', '')}")
     print(said(r))
     design_file()
     raise SystemExit(0)

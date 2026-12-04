@@ -3625,6 +3625,24 @@ def uptime():
 # field is removed only in the release after a released app stopped
 # reading it, with a changelog line.
 APP_API = 10
+# The oldest app API this controller still answers: the one the app of the
+# oldest release an install updates from speaks. The app says its own in
+# its User-Agent (AerieOS-app/VERSION api/N), and one from before this is
+# refused in a sentence on every route but /api/meta, which is how it
+# learns where the newer app is. It moves with the removal of a field an
+# older app read, never before the release after the app stopped reading it.
+APP_API_MIN = 9
+APP_SAID = re.compile(r"AerieOS-app/\S+ api/(\d+)")
+
+
+def app_api_refused(agent):
+    """Why the phone app that says `agent` (its User-Agent) is refused, or
+    "": nothing for a client that is not the app."""
+    m = APP_SAID.search(str(agent or ""))
+    if not m or int(m.group(1)) >= APP_API_MIN:
+        return ""
+    return (f"this AerieOS app speaks API {int(m.group(1))} and the controller needs {APP_API_MIN} or newer: "
+            "update the app from its card on the controller's Library")
 # How long the app's live connection is held before an empty answer:
 # under the app's 60 s read timeout, and long enough to cost little.
 PHONE_WAIT_S = 45
@@ -6258,9 +6276,17 @@ def _snapshot(who):
 #   person's), what its handler asks of that person besides: the same names
 #   a handler gate carries, derived the same way and held to the handler by
 #   the same test. Empty where the dispatcher's gate is all there is.
+#
+# callers: who a route is for, where that cannot be read off the code: the
+#   page, a session's command, the phone app, the editor and the Windows
+#   companion each name the paths they call, and docs/api.md prints who was
+#   found for each (tools/api-doc.py). A route none of them names says here
+#   who it is for (`page` for an address the server hands the page whole,
+#   `public` for one a person's own script calls), and one that says nobody
+#   fails aerie lint: every route is somebody's.
 Route = collections.namedtuple(
-    "Route", "method how path handler gate session instead streamed max_body own_write needs_repo quiet asks",
-    defaults=(None, False, "", False, None, False, False, False, ()))
+    "Route", "method how path handler gate session instead streamed max_body own_write needs_repo quiet asks callers",
+    defaults=(None, False, "", False, None, False, False, False, (), ()))
 ROUTES = (
     Route("GET", "prefix", "/api/revs", "_get_revs", ("handler", "seen")),
     Route("GET", "exact", "/api/live", "_get_live", ("handler", "seen")),
@@ -6323,7 +6349,7 @@ ROUTES = (
     Route("GET", "prefix", "/api/catalog", "_get_catalog", ("handler", "toolchains-write"), session=True),
     Route("GET", "prefix", "/api/library", "_get_library", ("handler", "node:read", "admin", "node", "space", "toolchains-write", "docker-write", "node:configure", "work", "node:toolchains-write", "curate"),
           instead="a session finds a tool pack with aerie tool search and asks for one with aerie tool install"),
-    Route("GET", "prefix", "/api/pack-icon", "_get_pack_icon", ("handler", "seen")),
+    Route("GET", "prefix", "/api/pack-icon", "_get_pack_icon", ("handler", "seen"), callers=("page",)),
     Route("GET", "exact", "/api/storebackups", "_get_storebackups", ("admin", "the machine's backups are an administrator's")),
     Route("GET", "exact", "/api/root-hooks", "_get_root_hooks", ("handler", "controller-read")),
     Route("GET", "exact", "/api/connections", "_get_connections", ("handler", "controller-read")),
@@ -6340,7 +6366,7 @@ ROUTES = (
     Route("GET", "prefix", "/api/help", "_get_help", ("handler", "open"),
           instead="a session reads AerieOS's docs with aerie help"),
     Route("GET", "prefix", "/api/docker", "_get_docker", ("handler", "space", "read", "node:read", "admin", "node", "containers-read"), session=True),
-    Route("GET", "prefix", "/api/containers", "_get_containers", ("handler", "containers-read")),
+    Route("GET", "prefix", "/api/containers", "_get_containers", ("handler", "containers-read"), callers=("public",)),
     Route("GET", "exact", "/api/vms", "_get_vms", ("handler", "space", "admin"), session=True),
     Route("GET", "exact", "/api/node-files", "_get_node_files", ("handler", "admin")),
     Route("GET", "exact", "/api/node-files/read", "_get_node_files_read", ("handler", "admin")),
@@ -6528,7 +6554,7 @@ ROUTES = (
     Route("POST", "prefix", "/api/presence", "_presence", ("handler", "space"), quiet=True),
     Route("POST", "prefix", "/api/bugs", "_bugs", ("handler", "space", "unlocked"),
           instead="a session reads and files its space's bugs with aerie bug", own_write=True, needs_repo=True),
-    Route("POST", "prefix", "/api/custom", "_custom", ("handler", "command-pin")),
+    Route("POST", "prefix", "/api/custom", "_custom", ("handler", "command-pin"), callers=("public",)),
     Route("POST", "prefix", "/api/doctor", "_doctor", ("handler", "controller")),
     Route("POST", "prefix", "/api/signout", "_signout", ("handler", "node:read")),
     Route("POST", "prefix", "/api/login-code", "_login_code",
@@ -6551,6 +6577,14 @@ SESSION_ACTIONS = {r.handler: (r.session, r.instead) for r in ROUTES if isinstan
 SESSION_INSTEAD = {r.handler: r.instead for r in ROUTES if r.instead and not r.session}
 SESSION_REFUSED = ("a session's token does not reach this: it opens what a session's own verbs use, "
                    "and the rest of the controller is a person's")
+# What an editor's own sign-in reaches (a device token of the kind editor,
+# traded for the person's password once, with their second factor): a
+# space's files, the status its Open Session reads, and an agent's session
+# in a terminal (_termws). The person's rights decide each, as they do in a
+# browser; the rest of the dashboard is not an editor's.
+EDITOR_ROUTES = frozenset(("_files", "_get_status"))
+EDITOR_REFUSED = ("an editor's sign-in opens a space's files and its agents' sessions, "
+                  "and the rest of the dashboard is a browser's")
 SESSION_NOT_THE_PAGE = ("the dashboard is a person's: a session's token opens none of its page, its terminals or its screens. "
                         "A session reads and changes its space through aerie")
 # The POSTs whose bodies are streamed, each with a door of its own ahead of
@@ -6567,6 +6601,35 @@ WORK_REFUSED = {r.path for r in ROUTES if r.needs_repo}
 QUIET_POSTS = {r.path: None if r.quiet is True else set(r.quiet) for r in ROUTES if r.quiet}
 
 
+# The API a session's command speaks: the `aerie` a session runs is the
+# bundle its node holds, which may be an older build's than this controller
+# (a terminal keeps the one it began with), so the command says which API it
+# speaks in X-Session-Api (lib/bbapi.py CLI_API; none said is 1, the commands
+# from before it said one) and one older than SESSION_API_MIN is refused in
+# a sentence that says what brings it up to date, where it used to meet
+# whatever an answer it no longer understood did to it. SESSION_API moves
+# with a change an older command would misread; SESSION_API_MIN with the
+# removal of what it superseded, never before the release after the command
+# changed. Between the two, a route a session's command calls only ever
+# gains fields.
+# 2: `aerie rules --json` is the rules' document, as --json is on every verb;
+#    a command that says 1 asked it for the plain list and is answered that.
+SESSION_API = 2
+SESSION_API_MIN = 1
+
+
+def session_api_refused(said):
+    """Why a session's command speaking API `said` is refused, or ""."""
+    try:
+        n = int(said or 1)
+    except (TypeError, ValueError):
+        n = 0
+    if n >= SESSION_API_MIN:
+        return ""
+    return (f"this aerie command speaks the session API {n} and the controller needs {SESSION_API_MIN} or newer: "
+            "it is the copy this node holds, which the controller brings up to date by itself, so open the session's terminal again in a minute")
+
+
 def route_gate(name, me, action=None):
     """Why this caller may not reach the handler `name`, or "" (ROUTE_GATES,
     and for a session SESSION_ROUTES before anything else, then the route's
@@ -6576,6 +6639,8 @@ def route_gate(name, me, action=None):
     if g is None:
         return "this route names no permission (ROUTE_GATES), so it is not served"
     me = me or {}
+    if me.get("editor") and name not in EDITOR_ROUTES:
+        return EDITOR_REFUSED
     if me.get("session") and name not in SESSION_ROUTES:
         instead = g[1] if g[0] != "handler" else SESSION_INSTEAD.get(name, "")
         return SESSION_REFUSED + (". " + instead[0].upper() + instead[1:] if instead else "")
@@ -6818,12 +6883,14 @@ class Handler(BaseHTTPRequestHandler):
             # The phone app's device token: what it traded the
             # password for once, at sign-in, its second factor with it. It
             # is that person, as the password was, and Profile's Disconnect
-            # ends it. A PC's or an editor's speaks only to its own door.
+            # ends it. An editor's is that person for what an editor does
+            # and nothing else of the dashboard (EDITOR_ROUTES); a PC's
+            # speaks only to its own door.
             d = devices.authenticate(hdr[7:].strip())
-            if d.get("error") or d.get("kind") != "phone":
+            if d.get("error") or d.get("kind") not in ("phone", "editor"):
                 return None
             u = users.get((d.get("account") or {}).get("name") or "")
-            return dict(u, device=d["device"]) if u else None
+            return dict(u, device=d["device"], **({"editor": True} if d["kind"] == "editor" else {})) if u else None
         if hdr.startswith("Bearer "):
             # A session's scoped token: one project, user rights, an expiry.
             # Never a person, so it can do what a user can do on that project
@@ -8230,6 +8297,10 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if (odd := term_args_refused(q.get("arg", []))):
             return self._json({"error": odd}, 400)
+        # An editor's sign-in opens an agent's session, which is what its
+        # Open Session asks for: no shell, log, container or VM console.
+        if (self._who() or {}).get("editor") and not agents.of_arg(_term_arg(args))[0]:
+            return self._json({"error": "an editor's sign-in opens an agent's session and no other terminal"}, 403)
         # A log, read-only and followed: no program runs.
         if _term_arg(args).startswith("log:"):
             return self._log_own(_term_arg(args), args, dims)
@@ -8777,6 +8848,9 @@ class Handler(BaseHTTPRequestHandler):
         # app's file or the metrics.
         if not path.startswith("/api/") and (self._who() or {}).get("session"):
             return self._json({"error": SESSION_NOT_THE_PAGE}, 403)
+        # ...and an editor's sign-in none of it but a terminal's socket.
+        if not path.startswith("/api/") and path != "/termws" and (self._who() or {}).get("editor"):
+            return self._json({"error": EDITOR_REFUSED}, 403)
         if path == "/metrics":
             if NODES_DOWN:
                 return self._json({"error": NODES_DOWN}, 503)
@@ -8854,8 +8928,22 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": why}, 400)
                 if (why := route_gate(name, self._who())):
                     return self._json({"error": why}, 403)
+                if (old := self._client_too_old(route)):
+                    return self._json(old, 426)
                 return getattr(self, name)()
         self._json({"error": "not found"}, 404)
+
+    def _client_too_old(self, route=""):
+        """The answer for a client from before this controller's window, or
+        None: a session's command by the number it says (session_api_refused;
+        asked of a session's token alone, a browser says no such number), the
+        phone app by the one in its User-Agent (app_api_refused), on every
+        route but the one that tells it where the newer app is."""
+        if (self._who() or {}).get("session"):
+            why = session_api_refused(self.headers.get("X-Session-Api"))
+            return {"error": why, "session_api": SESSION_API_MIN} if why else None
+        why = app_api_refused(self.headers.get("User-Agent")) if route != "/api/meta" else ""
+        return {"error": why, "api": APP_API, "api_min": APP_API_MIN} if why else None
 
     def _work_refused(self, route, project):
         """Why a route that reads or writes a repository's notebook or tree
@@ -9153,7 +9241,7 @@ class Handler(BaseHTTPRequestHandler):
         if nid and (self._who() or {}).get("session") and not NODES_DOWN:
             ag = (nodes.node(nid) or {}).get("agent") or {}
             agent = {"version": str(ag.get("version") or ""), "built": str(ag.get("built") or "")}
-        return self._json({"api": APP_API, "version": image_stamp().get("version") or "",
+        return self._json({"api": APP_API, "api_min": APP_API_MIN, "version": image_stamp().get("version") or "",
                            "image": image_stamp().get("rev") or "",
                            "built": image_stamp().get("built") or "", **apk,
                            **({"agent": agent} if agent else {})})
@@ -10269,6 +10357,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"error": why}, 400)
                 if (why := route_gate(name, self._who(), field(req, "action"))):
                     return self._json({"error": why}, 403)
+                if (old := self._client_too_old(route)):
+                    return self._json(old, 426)
                 # What a write to the notebook or the settings means for the
                 # sessions is recorded before its reply goes, not after: the
                 # reply is what lets a session send its next prompt, and one

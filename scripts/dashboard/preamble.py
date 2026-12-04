@@ -244,20 +244,7 @@ def identity_line(project):
 # The project's Agents may dials as they stand (a
 # session told only the defaults said a release would wait on the owner's
 # answer where the dial was auto), in the words aerie settings and the
-# Permissions view use; the same record and defaults as settings-verbs.py.
-DIALS = (("Add to roadmap", "gate.roadmap", "auto"), ("File bugs", "gate.bugs", "auto"),
-         ("Add rules", "gate.rules", "auto"), ("Fill in build and test", "gate.settings", "auto"),
-         ("Add to the design", "gate.design", "auto"), ("Write the wiki", "gate.wiki", "auto"),
-         ("Run its container", "devbuild", "deny"), ("Make VMs", "makevms", "deny"),
-         ("Deploy to Kubernetes", "kube", "deny"), ("Manage Discord", "discord", "deny"),
-         ("Set schedules", "schedules", "ask"),
-         ("Install a tool pack", "installpacks", "ask"),
-         ("Report AerieOS bugs", "report", "auto"), ("Sign a build", "sign", "ask"),
-         ("Manage signing keys", "keys", "ask"), ("Tag and publish a release", "release", "ask"),
-         ("Use a lent PC", "pc", "deny"))
-# The dials a project with no repository keeps: what a session may
-# run and ask for, none of what it would enter into a notebook or ship.
-WORK_DIALS = ("devbuild", "makevms", "schedules", "installpacks", "report", "pc")
+# Permissions view use: the one table of them is prefs.DIALS.
 # (project) -> what a session may move the version by (version.policy), set
 # where the version module is at hand.
 version_policy = None
@@ -273,17 +260,14 @@ def dials_line(project):
         rec = prefs_mod.get(project) or {}
     except Exception:                                            # noqa: BLE001
         return ""
-    gate = rec.get("gate") if isinstance(rec.get("gate"), dict) else {}
-    said = []
     # A project with no repository has only the dials that need no
     # code: the notebook's, the signing, release and version ones are
     # nothing's there.
     work = is_work(project)
-    for label, key, dflt in DIALS:
-        if work and key not in WORK_DIALS:
-            continue
-        v = gate.get(key[5:]) if key.startswith("gate.") else rec.get(key)
-        said.append(f"{label} {v or dflt}")
+    # The table is the settings module's own, read from it directly: what
+    # this is handed (prefs_mod) is whoever holds the records.
+    import prefs as dial_table                                   # noqa: PLC0415
+    said = [f"{label} {value}" for label, value, _key in dial_table.dials_of(rec, work)]
     if version_policy and not work:
         try:
             said.append(f"Move the version {version_policy(project)}")

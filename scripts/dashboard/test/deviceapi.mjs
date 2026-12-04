@@ -102,14 +102,32 @@ const COMPANION = {
 };
 
 // ---- the extension, through its own client (apps/vscode/lib/client.js) ---------------------
-const cookie = await client.signIn(base, 'pin.rw', 'pinrwpass1');
-const ed = new client.Client(base, cookie);
+// The editor signs in as a device of its person's; the cookie a browser's
+// sign-in gives is what an extension from before that kept, and both are held.
+const edToken = await client.signIn(base, 'pin.rw', 'pinrwpass1', { device: 'pinned editor' });
+const ed = new client.Client(base, edToken);
+// Asked through the extension's own connection, as that extension did: a sign-in is bound to what made it.
+const loginAs = await client.request(base, '/login', { method: 'POST', body: new URLSearchParams({ username: 'pin.rw', password: 'pinrwpass1', next: '/' }).toString(),
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+const cookie = ([].concat(loginAs.headers['set-cookie'] || []).map(c => /bb_session=([^;]+)/.exec(c)).find(Boolean) || [])[1] || '';
+const before = new client.Client(base, cookie);
 const files = async (action, extra = {}) => {
   try { return { status: 200, json: await (action === 'projects' ? ed.post('/api/v1/files', { action }) : ed.files('alpha', action, extra)) }; }
   catch (e) { return { status: e.status || 0, json: e.body || { error: e.message } }; }
 };
 const VSCODE = {
-  'POST /login': async () => ({ status: cookie ? 303 : 0, json: {} }),
+  'POST /login': async () => ({ status: cookie ? loginAs.status : 0, json: {} }),
+  'POST /api/v1/device/signin': async () => {
+    const r = await fetch(`${base}/api/v1/device/signin`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'pin.rw', password: 'pinrwpass1', name: 'pinned editor two', kind: 'editor' }) });
+    const json = await r.json().catch(() => ({}));
+    globalThis.pinEditorToken = json.token || '';
+    return { status: r.status, json };
+  },
+  'POST /api/v1/device/signout': async () => {
+    const r = await fetch(`${base}/api/v1/device/signout`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${globalThis.pinEditorToken}` }, body: '{}' });
+    return { status: r.status, json: await r.json().catch(() => ({})) };
+  },
   'POST /api/v1/files projects': () => files('projects'),
   'POST /api/v1/files stat': () => files('stat', { path: 'pin-probe.txt' }),
   'POST /api/v1/files list': () => files('list', { path: '' }),
@@ -186,6 +204,12 @@ await section("the handshake", async () => {
   const proj = await dev('projects', {});
   ok(proj.json?.door >= appDoor && proj.json?.door_min <= appDoor,
      `this tree's companion speaks a door the controller keeps (app ${appDoor}, controller ${proj.json?.door_min} to ${proj.json?.door})`);
+  // An extension from before the editor signed in as a device kept the
+  // cookie a browser's sign-in gives: every call it makes answers as it did.
+  const was = await before.projects().then(j => j, e => ({ error: e.message }));
+  const wasFile = await before.files('alpha', 'stat', { path: 'pin-probe.txt' }).then(j => j, e => ({ error: e.message }));
+  ok(Array.isArray(was.projects) && was.projects.some(p => p.name === 'alpha') && wasFile.type === 'file',
+     `an extension that signed in with the browser's cookie is answered as it was (${was.error || wasFile.error || 'projects and a file'})`);
   // The extension: its headers on every call, and the same refusal.
   const pkg = JSON.parse(readFileSync(`${REPO}/apps/vscode/package.json`, 'utf8'));
   const h = ed.headers();

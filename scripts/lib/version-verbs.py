@@ -390,7 +390,8 @@ v = version.render(proj, comp)
 forms = v["forms"]
 
 if argv and argv[0] == "--json":
-    print(json.dumps(v, indent=1))
+    # A document with its format number, as --json is on every verb.
+    print(json.dumps({"format": 1, "kind": "version", **v}, indent=1))
     raise SystemExit(0)
 
 # --win is an alias rather than its own form: a Windows VERSIONINFO resource

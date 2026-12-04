@@ -314,6 +314,39 @@ await section("a read project's containers are read from here", async () => {
   ok(unread.status >= 400, `...and a space it does not read answers as before (${unread.status})`);
 });
 
+// ---- a session's command says which API it speaks ----------------------------------------
+// The aerie a session runs is the copy its node holds, which may be an older
+// build's than the controller: it says its number with every request, and
+// one too old is told so in a sentence, with nothing done.
+await section("a session's command says which API it speaks", async () => {
+  const t = token('alpha');
+  const as = n => ({ ...asSession(t), ...(n === null ? {} : { 'X-Session-Api': String(n) }) });
+  const now = await api('/api/docker?project=alpha', undefined, as(2));
+  const before = await api('/api/docker?project=alpha', undefined, as(1));
+  const none = await api('/api/docker?project=alpha', undefined, as(null));
+  ok(now.status === 200 && before.status === 200 && none.status === 200,
+     `a command that says today's number is answered, and so are one a number behind and one from before it said any (${now.status}, ${before.status}, ${none.status})`);
+  // What changed with a number is answered each command as it reads it:
+  // aerie rules --json is the rules' document from 2, and was the plain list.
+  const rules = api_ => api('/api/v1/bb', { argv: ['rules', '--json'], project: 'alpha', cwd: `${DIR}/ws/alpha`, ...(api_ ? { api: api_ } : {}) }, as(api_ || null));
+  const parsed = async api_ => { const r = await rules(api_); try { return JSON.parse(r.out); } catch { return r; } };
+  const [doc, list, bare, plain] = [await parsed(2), await parsed(1), await parsed(0), await api('/api/v1/bb', { argv: ['rules', '--effective'], project: 'alpha', cwd: `${DIR}/ws/alpha`, api: 2 }, as(2))];
+  ok(doc.format === 1 && doc.kind === 'rules' && Array.isArray(doc.records) && Array.isArray(list) && Array.isArray(bare) && list.length === doc.records.length,
+     `the rules asked for with --json are their document to a command that says 2, and the plain list to one that says 1 or nothing (${doc.kind} of ${doc.records?.length}; ${Array.isArray(list) ? 'a list of ' + list.length : JSON.stringify(list).slice(0, 80)})`);
+  ok(Array.isArray(JSON.parse(plain.out || 'null')), '...and the plain list has a flag of its own, which the rules\' check asks with');
+  const old = await api('/api/docker?project=alpha', undefined, as(0));
+  ok(old.status === 426 && /^this aerie command speaks the session API 0 and the controller needs 1 or newer: it is the copy this node holds/.test(old.error || '') && old.session_api === 1,
+     `one older than the controller takes is refused in a sentence that says what brings it up to date (${old.status}: ${(old.error || '').slice(0, 110)})`);
+  const write = await api('/api/devapp', { project: 'alpha', action: 'state' }, as(0));
+  ok(write.status === 426, `...a write as much as a read (${write.status})`);
+  const garbled = await api('/api/docker?project=alpha', undefined, as('new'));
+  ok(garbled.status === 426, `...and a number that is none (${garbled.status})`);
+  const person = await api('/api/docker?project=alpha', undefined, { ...H, 'X-Session-Api': '0' });
+  ok(person.status === 200, `a person's own request is asked no such number (${person.status})`);
+  const refused = await api('/api/users', undefined, as(0));
+  ok(refused.status === 403, `...and a route no session reaches says that first, whatever the number (${refused.status})`);
+});
+
 // ---- the briefing names them ------------------------------------------------------------
 const pre = await api('/api/preamble?project=alpha');
 const whereTopic = (await api('/api/preamble?project=alpha&topic=where')).text || '';

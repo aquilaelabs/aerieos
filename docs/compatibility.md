@@ -125,31 +125,71 @@ Three rules follow from that and are held on their own:
 
 ### The Files API
 
-- **Who depends on it**: the editor extension.
+- **Who depends on it**: the editor extension, signed in as a device of
+  its person's (a token of the kind editor from the device door, which
+  opens a space's files, the status and an agent's session, and nothing
+  else of the dashboard). An extension from before that kept the cookie a
+  browser's sign-in gives, and is answered as it was.
 - **Versioned by**: `API` and `API_MIN` in `scripts/dashboard/files.py`,
   refused the same way.
 - **Held by**: `scripts/dashboard/test/deviceapi.mjs`,
-  `scripts/dashboard/unit/test_app_compat.py`.
+  `scripts/dashboard/test/editor.mjs`,
+  `scripts/dashboard/unit/test_app_compat.py`,
+  `scripts/dashboard/unit/test_editor_token.py`.
 
 ### The phone app's API
 
 - **Who depends on it**: the Android app, which a person updates on their
   own schedule.
 - **Versioned by**: `APP_API` in `scripts/dashboard/server.py`, equal to
-  `apps/android/api-surface.json`. A field the app reads is added to, never
-  retyped; one is removed only in the release after the app stopped
-  reading it.
-- **Held by**: `scripts/dashboard/test/appapi.mjs`.
+  `apps/android/api-surface.json`, and `APP_API_MIN`, the oldest the
+  controller still answers: an app below it is answered 426 with what to
+  update, on every route but the one that says where the newer app is. A
+  field the app reads is added to, never retyped; one is removed only in
+  the release after the app stopped reading it.
+- **Held by**: `scripts/dashboard/test/appapi.mjs`,
+  `scripts/dashboard/unit/test_app_compat.py`.
+
+### A session's command
+
+- **Who depends on it**: the `aerie` a session runs, which is the copy its
+  node holds and may be a build older than the controller.
+- **Versioned by**: `SESSION_API` and `SESSION_API_MIN` in
+  `scripts/dashboard/server.py`, said by the command with every request
+  (`CLI_API` in `scripts/lib/bbapi.py`). A command below the minimum is
+  answered 426 with what brings it up to date. A route the command calls
+  only ever gains fields.
+- **Held by**: `scripts/dashboard/test/sessionapi.mjs` against
+  `scripts/dashboard/test/session-api.json` (every call the command makes
+  and every field it reads), `scripts/dashboard/test/reads.mjs`,
+  `scripts/dashboard/unit/test_app_compat.py`.
+
+### The contracts themselves
+
+- **Who depends on it**: every released app, extension and command: each
+  reads the controller by the contract its release carried.
+- **Versioned by**: the newest release's copies of
+  `apps/android/api-surface.json`, `scripts/dashboard/test/device-api.json`
+  and `scripts/dashboard/test/session-api.json`. The tree's only add to
+  them; what a released client had stopped reading is taken out by naming
+  it in the contract's `dropped` list.
+- **Held by**: the contracts check of `aerie lint`
+  (`scripts/lib/lint-checks.py`),
+  `scripts/dashboard/unit/test_contracts_additive.py`.
 
 ### The dashboard's routes
 
 - **Who depends on it**: the page, a session's `aerie` command on a node,
   and the apps above.
 - **Versioned by**: the route record in `scripts/dashboard/server.py`,
-  printed as [api.md](api.md). Each route names what it asks of its caller.
+  printed as [api.md](api.md). Each route names what it asks of its caller
+  and who calls it, read off the callers' own code: a route only the page
+  calls may change with the page, in the same release, and one a command
+  or an app calls is held by that client's contract above.
 - **Held by**: `scripts/dashboard/unit/test_route_record.py`,
   `scripts/dashboard/unit/test_session_routes.py`,
-  `scripts/dashboard/unit/test_route_gates.py`, and `tools/api-doc.py`.
+  `scripts/dashboard/unit/test_route_gates.py`,
+  `scripts/dashboard/unit/test_api_callers.py`, and `tools/api-doc.py`.
 
 ### Sign-in
 
@@ -180,9 +220,39 @@ Three rules follow from that and are held on their own:
 - **Who depends on it**: people, sessions, and scripts in a space's
   repository.
 - **Versioned by**: its help, which is [reference.md](reference.md) word
-  for word.
-- **Held by**: `scripts/dashboard/unit/test_cli_verbs.py` and the help
-  check of `aerie lint` (`tools/bb-ref.sh`).
+  for word, and whose last block says who each verb is for (public, a
+  session's, or internal: `scripts/lib/verb-audience`) and how a verb ends
+  by its exit code (done, failed, held, denied, unanswered). A public
+  verb's name, flags and exit codes stay within a major release.
+- **Held by**: `scripts/dashboard/unit/test_cli_verbs.py` (every verb is
+  said once, and every verb the briefing, the shipped rules, an agent's
+  allow rules and the docs name exists),
+  `scripts/dashboard/unit/test_exit_codes.py`, and the help check of
+  `aerie lint` (`tools/bb-ref.sh`).
+
+### What a verb prints as data
+
+- **Who depends on it**: a script that reads a verb's `--json`, and the
+  command's own parts on a node, which read `aerie settings --json` from a
+  controller that may be a build newer.
+- **Versioned by**: the `format` each document says first, with its
+  `kind`. Within a format a document only gains fields. `aerie settings
+  --json` prints the fields its verb names (`JSON_FIELDS` in
+  `scripts/lib/settings-verbs.py`), never the stored record as it stands.
+- **Held by**: `scripts/dashboard/unit/test_settings_show.py`,
+  `scripts/dashboard/unit/test_records.py`,
+  `scripts/dashboard/test/reads.mjs` (the rules' document, and the plain
+  list an older command is still answered).
+
+### The Agents may dials
+
+- **Who depends on it**: every space's stored settings, the briefing a
+  session reads them in, and `aerie settings`.
+- **Versioned by**: `DIALS` in `scripts/dashboard/prefs.py`: each dial's
+  key, the name it is shown by, and what it is when nothing is set. A key
+  is not renamed; a dial is added at the end.
+- **Held by**: `scripts/dashboard/unit/test_dials_once.py`,
+  `scripts/dashboard/unit/test_dials_line.py`.
 
 ### Records as data
 

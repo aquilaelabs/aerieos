@@ -15,7 +15,7 @@ import sys
 import time
 
 import dash
-from say import need
+from say import held as end_held, need
 
 reg = dash.load("rules", dash.beside(sys.argv[1]))
 # What a record stores for a change a session made (agents.py SESSION_WORD).
@@ -33,10 +33,14 @@ proj, argv = sys.argv[2], sys.argv[3:]
 if "--global" in argv:
     argv = [a for a in argv if a != "--global"]
     proj = reg.GLOBAL
-# `--format json|yaml|markdown` on a list or a show; `--json` stays
-# the plain list the page, the briefing and aerie rules check read.
-if "--json" in argv:
-    fmt, argv = "text", ["--json"] + [a for a in argv if a != "--json"]
+# `--format json|yaml|markdown` on a list or a show, and `--json` for the
+# first, as on every verb. `--effective` is the plain list aerie rules check
+# reads on a node. A command from before that asked for the list with
+# --json: relayed from one (a session API under 2, which the relay hands on
+# in BB_CLI_API), --json is still that list.
+_old_reader = os.environ.get("BB_RELAYED") == "1" and (os.environ.get("BB_CLI_API") or "1").strip() in ("", "0", "1")
+if "--effective" in argv or ("--json" in argv and _old_reader):
+    fmt, argv = "text", ["--effective"] + [a for a in argv if a not in ("--json", "--effective")]
 else:
     fmt, argv = dash.format_flag(argv)
 op = argv[0] if argv else "list"
@@ -54,7 +58,7 @@ if op == "--prompt":
     b = reg.block(proj)
     if b:
         print(b)
-elif op == "--json":
+elif op == "--effective":
     print(json.dumps(reg.effective(proj)))
 elif op == "show":
     if not rest:
@@ -112,11 +116,10 @@ elif op == "add":
                 doc=doc_, check=chk_, refuse=ref_, replaces=repl_, why=why_)
     need(r)
     if r.get("held"):
-        print(f"held for approval as the rule {r['held']['number']}: it takes "
-              "effect when the operator approves it on the notebook. `aerie rules "
-              "pending` lists what is waiting; you are told on a later turn what "
-              "they decided")
-        sys.exit(0)
+        end_held(f"held for approval as the rule {r['held']['number']}: it takes "
+                 "effect when the operator approves it on the notebook. `aerie rules "
+                 "pending` lists what is waiting; you are told on a later turn what "
+                 "they decided")
     print(f"added {r['rule']['name']}: yours, marked as a session's on the "
           "Briefing tab, and in front of every session started here")
 elif op == "edit":
@@ -131,9 +134,8 @@ elif op == "edit":
                          f"reword {held['number']}: {' '.join(rest[1:])}",
                          number=held["number"], after=held["id"])
         need(r)
-        print(f"held behind the rule {held['number']}: it lands with it when the "
-              "operator approves it, and goes if they deny it")
-        sys.exit(0)
+        end_held(f"held behind the rule {held['number']}: it lands with it when the "
+                 "operator approves it, and goes if they deny it")
     # `edit NAME "text"`, or `edit NAME --doc PATH --check CMD --files ... --words ...`
     # leaving the words alone; "" clears a flag.
     said, flags, i = [], {}, 1

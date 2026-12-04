@@ -2064,6 +2064,10 @@ TOKEN = re.compile(r"bbs_[A-Za-z0-9_-]{8,200}")
 # the certificate's SubjectPublicKeyInfo. The agent writes this form into
 # the layout file only where this file reads it (it looks for this line).
 KEY_PIN = "sha256//"
+# The session API this helper speaks, said with its one request to the
+# controller as the aerie command says its own (lib/bbapi.py CLI_API, which
+# this is held equal to).
+CLI_API = 2
 
 
 def _tlv(buf, at):
@@ -2157,7 +2161,7 @@ def _grant(c, target, tok, ro):
         conn = http.client.HTTPConnection(u.hostname, port, timeout=20)
     body = json.dumps({"arg": target, "ro": ro}).encode()
     conn.request("POST", u.path.rstrip("/") + "/api/v1/tty-grant", body,
-                 {"Content-Type": "application/json", "Authorization": "Bearer " + tok})
+                 {"Content-Type": "application/json", "Authorization": "Bearer " + tok, "X-Session-Api": str(CLI_API)})
     r = conn.getresponse()
     raw = r.read(1 << 16)
     conn.close()

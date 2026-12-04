@@ -22,7 +22,8 @@ d = bbapi.call("/api/diag", body, timeout=60)
 if d.get("error") and len(d) == 1:
     sys.exit(f"[builderbot] ERROR: {d['error']}")
 if os.environ["BB_DIAG_JSON"] == "1":
-    print(json.dumps(d, indent=2))
+    # A document with its format number, as --json is on every verb.
+    print(json.dumps({"format": 1, "kind": "diag", **d}, indent=2))
     raise SystemExit(0)
 
 

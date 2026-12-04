@@ -32,12 +32,65 @@ export BB_LIB
 # The reference's entries for one verb: each line that starts `bb VERB `,
 # with the indented lines that continue it. Fails when there are none.
 verb_help() {
-    usage | awk -v v="$1" '/^aerie / { on = ($2 == v) } on { print; n++ } END { exit n ? 0 : 1 }'
+    usage_verbs | awk -v v="$1" '/^aerie / { on = ($2 == v) } on { print; n++ } END { exit n ? 0 : 1 }'
 }
 
+# usage: the verbs' lines, then what of them is a promise. The one owner of
+# the command's reference: docs/reference.md's block is written from this by
+# tools/bb-ref.sh, and aerie lint fails when the two differ.
 usage() {
-    # The one owner of the bb reference: docs/reference.md's block is written
-    # from this by tools/bb-ref.sh, and aerie lint fails when the two differ.
+    usage_verbs
+    usage_promise
+}
+
+# Who each verb is for, from lib/verb-audience, as the last block of the
+# help: the names in a row under their word, wrapped.
+usage_promise() {
+    cat <<'EOF'
+
+Who each verb is for, and what a release may change of it:
+  public     a person's and a script's to rely on. Its name, its flags and what
+             it prints as data stay as they are within a major release, and
+             a spelling that is replaced keeps working. Data is --json, on
+             every verb that has it a document that says its format (a number)
+             and its kind first and only ever gains fields within a format;
+             --format json|yaml|markdown is the same document in another dress.
+             The one exception is aerie forge --json, the git host's own answer
+  session    a coding agent's session's alone: what it asks of a person, what it
+             reports, what it is handed. Its name and flags are kept the same
+             way; its words are written for the agent and may be reworded
+  internal   AerieOS's own plumbing, and the tools of AerieOS's own tree: may
+             change in any release
+
+How a verb ends, by its exit code, so a script tells them apart unread:
+  0          done
+  1          failed, or refused: the line that starts [builderbot] ERROR says why
+  10         held: asked, and it waits for a person; nothing has changed yet
+  11         denied: a person answered no
+  12         unanswered: asked, and nobody answered in the time the verb waits
+  A few verbs have one more of their own, said where the verb is: 2 from
+  aerie roadmap when the list changed since it was read, 3 from aerie capture
+  shot when the page did not answer, 75 from aerie rules check when the rules
+  could not be read
+
+EOF
+    local kind
+    for kind in public session internal; do
+        awk -v k="$kind" '
+            $1 !~ /^#/ && $NF == k { $NF = ""; sub(/ +$/, ""); names[++n] = $0 }
+            END {
+                line = sprintf("  %-10s", k)
+                for (i = 1; i <= n; i++) {
+                    word = names[i] (i < n ? "," : "")
+                    if (length(line) + length(word) + 1 > 92) { print line; line = sprintf("  %-10s", "") }
+                    line = line " " word
+                }
+                print line
+            }' "$BB_LIB/verb-audience"
+    done
+}
+
+usage_verbs() {
     # Column 0 for a verb, 19 in for a line that continues it.
     cat <<'EOF'
 aerie: AerieOS helper
@@ -2728,7 +2781,7 @@ cmd_rules() {
     local proj; proj="$(need_project)" || exit
     # `aerie rules check` runs a rule's check command HERE, in this tree, on
     # whichever machine the session is on: the rules themselves
-    # come through `aerie rules --json`, which is relayed on a node, so this
+    # come through `aerie rules --effective`, which is relayed on a node, so this
     # needs neither /config nor rules.py, only git, the tree and the command.
     if [ "${1:-}" = check ]; then
         shift
@@ -2737,7 +2790,10 @@ cmd_rules() {
         # node is the controller not answering: a check that could not run,
         # and the hand-back hook lets that pass rather than calling it a
         # failed check.
-        rules_json="$(BB_PROJECT="$proj" bash "$0" rules --json)" \
+        # The plain list, by its own flag; a controller from before the
+        # flag (one gone back a release under a newer node) answers --json.
+        rules_json="$(BB_PROJECT="$proj" bash "$0" rules --effective 2>/dev/null)" \
+            || rules_json="$(BB_PROJECT="$proj" bash "$0" rules --json)" \
             || { warn "could not read the rules, so no check ran: the controller may be restarting"; return 75; }
         # The tree is the one the check is run in: a git worktree of the
         # project (a subagent's, under .claude/worktrees) is checked as
@@ -2772,7 +2828,7 @@ cmd_rules() {
     # Every verb BELOW here reads and writes the rules themselves, which is
     # the controller's file and the controller's module. Resolved here rather
     # than at the top of this function, because `check` above needs neither:
-    # it takes the rules through `aerie rules --json`, which a node relays, and
+    # it takes the rules through `aerie rules --effective`, which a node relays, and
     # runs the command in this tree. Asked for at the top, this killed every
     # `aerie rules check` on a node, where the bundle carries bb and no dashboard
     # module by design, so the hand-back hook blocked on the one machine
@@ -5168,6 +5224,12 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
         section "compatibility (docs/compatibility.md: every surface says who depends on it and names a test in the tree)"
         python3 "$BB_LIB/lint-checks.py" held || rc=1
     fi
+    # What a released app or command reads the controller by: nothing its
+    # contract named at the newest release is taken out here.
+    if _lint_own_tree && [ -f apps/android/api-surface.json ] && grep -qF '"contracts": contracts' "$BB_LIB/lint-checks.py"; then
+        section "contracts (the apps' and the session command's, against the newest release's copies: additions only)"
+        python3 "$BB_LIB/lint-checks.py" contracts || rc=1
+    fi
     if [ -f tools/packs-export.py ] && grep -qF '"packs": packs' "$BB_LIB/lint-checks.py"; then
         section "packs (packs/ vs config/toolchains.json and agents.py)"
         python3 "$BB_LIB/lint-checks.py" packs || rc=1
@@ -6796,7 +6858,7 @@ if on_node && [ -z "${BB_RELAYED:-}" ]; then
         # `rules check` runs each rule's check command, which belongs where
         # the tree and the toolchain are, and never on the controller: a
         # session may write its own rule's check. It relays its
-        # rules --json read, which is the half that is state.
+        # rules --effective read, which is the half that is state.
         # `findings sample` writes a file for the dashboard beside it to read,
         # so it belongs on the machine it was typed on: in a dev instance,
         # which is a controller of its own and where there is no scanner. Sent

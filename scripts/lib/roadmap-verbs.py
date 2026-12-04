@@ -13,7 +13,7 @@ import sys
 import time
 
 import dash
-from say import need
+from say import EXIT_HELD, held as end_held, need
 
 _here = dash.beside(sys.argv[1])
 roadmap = dash.load("roadmap", _here)
@@ -80,9 +80,8 @@ def behind(n, verb, args, summary):
         sys.exit(1)
     r = pending.hold(proj, "roadmap", verb, args, summary, number=n, after=rec["id"])
     need(r)
-    print(f"held behind {R(n)}: it lands with that item when the operator "
-          "approves it, and goes if they deny it")
-    return True
+    end_held(f"held behind {R(n)}: it lands with that item when the operator "
+             "approves it, and goes if they deny it")
 
 
 def R(n):
@@ -290,12 +289,13 @@ elif op == "add" and "--from" in rest:
         print(f"[builderbot] ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "roadmap"):
         print(f"[builderbot] ERROR: {src} holds {doc['kind']} records, not roadmap items", file=sys.stderr); sys.exit(1)
+    any_held = False
     for rec in doc.get("records") or []:
         steps = [str(st.get("text") or "") for st in (rec.get("steps") or []) if isinstance(st, dict)]
         r = roadmap.add(proj, str(rec.get("text") or ""), by=SESSION, steps=steps, who=_who,
                         target=str(rec.get("target") or "")); need(r)
         if r.get("held"):
-            print(held_line(r)); continue
+            print(held_line(r)); any_held = True; continue
         nid = r["item"]["id"]
         if rec.get("info"):
             need(roadmap.set_info(proj, nid, str(rec["info"]), by=SESSION, who=_who))
@@ -305,6 +305,9 @@ elif op == "add" and "--from" in rest:
             if isinstance(st, dict) and st.get("target"):
                 need(roadmap.set_step_target(proj, nid, i, str(st["target"]), by=SESSION, who=_who))
         print(f"added {R(nid)}: {r['item']['text']}" + (f" ({len(steps)} steps)" if steps else ""))
+    if any_held:
+        # Some of them wait for a person: the code says so, the lines which.
+        sys.exit(EXIT_HELD)
 elif op == "apply":
     # An edited show back: `aerie roadmap show N --format yaml > f`,
     # edit, `aerie roadmap apply f`. Each record's words, details and target,
@@ -372,7 +375,7 @@ elif op == "add":
     r = roadmap.add(proj, " ".join(words).strip(), by=SESSION, steps=steps,
                  who=_who, target=target); need(r)
     if r.get("held"):
-        print(held_line(r)); sys.exit(0)
+        end_held(held_line(r))
     n = len(r["item"]["steps"])
     print(f"added {R(r['item']['id'])}: {r['item']['text']}"
           + (f" ({n} steps)" if n else "")
@@ -505,9 +508,9 @@ elif op == "unshelve":
     r = roadmap.shelve(proj, n, False, by=SESSION, who=_who,
                        why=" ".join(rest[1:]).strip()); need(r)
     if r.get("held"):
-        print(f"asked to take {R(n)} off the shelf: held for approval on the notebook, "
-              "where a person on the space allows or denies it. Carry on with something "
-              "else meanwhile")
+        end_held(f"asked to take {R(n)} off the shelf: held for approval on the notebook, "
+                 "where a person on the space allows or denies it. Carry on with something "
+                 "else meanwhile")
     else:
         print(f"{R(n)} is off the shelf")
 elif op == "edit":
@@ -706,7 +709,7 @@ elif op == "split":
     behind(n, None, None, None); fresh()
     r = roadmap.split(proj, n, groups, by=SESSION, who=_who); need(r)
     if r.get("held"):
-        print(held_line(r, "the split")); sys.exit(0)
+        end_held(held_line(r, "the split"))
     for made in r["made"]:
         print(f"added {R(made['id'])}: {made['text']} ({len(made['steps'])} steps)")
     left = len(r["item"].get("steps") or [])

@@ -286,7 +286,14 @@ rather than by reading the sentences. And **Signed in as you**, last, is
 the browsers signed in as this account (a line a browser, named with its
 system and the address it came from, this one first, each with **Sign out**,
 which ends that one's sign-in) and the devices (a line a device, with when it
-last called and **Disconnect**, which signs that one out). A browser's
+last called and **Disconnect**, which signs that one out). A device is a
+phone with the app, a PC with the companion, or an editor with the
+extension, each signed in once with the account's password and its second
+factor where it has one, and each holding a token of its own: a phone's is
+that person; an editor's opens the files of the spaces they may open and
+their agents' sessions there, and nothing else of the dashboard; a PC's
+speaks only to the door devices sign in at. A password change signs the
+phones and the editors out with the browsers. A browser's
 sign-in is bound to the browser it was made in: its cookie presented from
 another is refused, so one copied off a device opens nothing elsewhere. The plugins and MCP servers a person added to each coding agent
 are on the Installed page, per agent on each node.

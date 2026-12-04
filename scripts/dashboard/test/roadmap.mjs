@@ -4,7 +4,7 @@
 // `aerie roadmap`, and either can tick it off. The open items are appended to every
 // Claude session bb-tty starts, which is the whole point: something noticed
 // mid-task and left undone used to live in the conversation and die with it.
-import { launch, newPage, ok, done, ready, animatedDuring, tmuxCapture, tmuxNew, tmuxKill, nbShown, nbGone, nbTab, patience, refreshUntil, holdPoll, freePoll, until, quiet as quietFor, settled as pageSettled, URL, DIR, closePage, nbGo, projectKey, section, pageCall } from './lib.mjs';
+import { launch, newPage, ok, done, ready, animatedDuring, tmuxCapture, tmuxNew, tmuxKill, nbShown, nbGone, nbTab, patience, refreshUntil, holdPoll, freePoll, until, quiet as quietFor, settled as pageSettled, URL, DIR, closePage, nbGo, projectKey, section, pageCall, held as heldRun } from './lib.mjs';
 // The add band unrolls the box in its place: typing a line
 // presses Add to roadmap first, as a person does.
 const unroll = async pg => { if (await pg.$eval('#roadmapForm', f => f.hidden)) await pg.click('#roadmapShow'); };
@@ -660,7 +660,7 @@ ok(read().projects.alpha.at(-1).shelved, 'aerie roadmap shelve parks one');
 // ...and asking for it back is a request: held for a person on the
 // project with its reason, the item still shelved until they answer. The
 // pending suite walks the approval; here the ask and the hold.
-ok(/asked to take R\d+ off the shelf: held for approval on the notebook/.test(bbRoadmap('unshelve', c1.id, 'the blocker is gone'))
+ok(/asked to take R\d+ off the shelf: held for approval on the notebook/.test(heldRun(() => bbRoadmap('unshelve', c1.id, 'the blocker is gone')))
    && read().projects.alpha.at(-1).shelved,
    '...and a session asking to unshelve is held for approval, the item still shelved');
 await post({ action: 'shelve', project: 'alpha', id: Number(c1.id), on: false });

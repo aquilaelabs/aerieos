@@ -8,7 +8,7 @@
 // hook line that tells the session what was decided, and the endpoint's
 // refusal of a session's own token. What is faked: nothing. The hook is the
 // shipped script run as a process, and bb is the checkout's.
-import { launch, newPage, ok, done, ready, saveDialog, URL, DIR, nbShown, sleep, unfold, asSession, mint, section, pageCall } from './lib.mjs';
+import { launch, newPage, ok, done, ready, saveDialog, URL, DIR, nbShown, sleep, unfold, asSession, mint, section, pageCall, held as heldRun } from './lib.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -80,15 +80,18 @@ await page.click('#rnCancel');
 await gone('#rnmodal');
 
 // ---- ask: held, and the follow-ups ride behind ------------------------------
-const held = bb('roadmap', 'add', 'make the picker wrap', '--step', 'measure it');
+const held = heldRun(() => bb('roadmap', 'add', 'make the picker wrap', '--step', 'measure it'));
 const num = (held.match(/held for approval as R(\d+)/) || [])[1];
+// Held is told apart from done by the exit code too (10), which heldRun holds;
+// done is 0 and a refusal 1, so a script that goes on only after a success
+// stops at an ask that waits.
 ok(!!num && !roadmapItems().some(r => r.text === 'make the picker wrap'),
    `under ask a session's add is held with a number and is NOT on the list (${held.trim().slice(0, 60)})`);
 ok(Number(num) === Number(firstId) + 1,
    '...and the number it is told is the next one, reserved for it');
-ok(/held behind R\d+/.test(bb('roadmap', 'info', `R${num}`, 'the details, written early')),
+ok(/held behind R\d+/.test(heldRun(() => bb('roadmap', 'info', `R${num}`, 'the details, written early'))),
    'details added to a held item ride behind it');
-ok(/held behind R\d+/.test(bb('roadmap', 'step', 'add', `R${num}`, 'fix it')),
+ok(/held behind R\d+/.test(heldRun(() => bb('roadmap', 'step', 'add', `R${num}`, 'fix it'))),
    '...and so does a step');
 ok(/still waiting/.test(bbErr('roadmap', 'done', `R${num}`)),
    '...while ticking it off is refused: there is nothing to tick yet');
@@ -98,21 +101,21 @@ const listed = bb('roadmap', 'pending');
 ok(/make the picker wrap/.test(listed) && /↳.*details/.test(listed) && /↳.*fix it/.test(listed)
    && /setting.*ask/.test(listed),
    'aerie roadmap pending lists what is waiting, the follow-ups under their item, and the setting');
-const second = bb('roadmap', 'add', 'a second held item');
+const second = heldRun(() => bb('roadmap', 'add', 'a second held item'));
 ok(Number((second.match(/R(\d+)/) || [])[1]) === Number(num) + 1,
    'a second held add gets the next number: the reserved one is not handed out twice');
 
-const bheld = bb('bug', 'add', 'the picker loses focus', '--sev', 'high', '--area', 'picker');
+const bheld = heldRun(() => bb('bug', 'add', 'the picker loses focus', '--sev', 'high', '--area', 'picker'));
 const bnum = (bheld.match(/held for approval as B(\d+)/) || [])[1];
 ok(!!bnum && !bugs().some(b => b.title === 'the picker loses focus'),
    'a bug report is held the same way');
-ok(/held behind B\d+/.test(bb('bug', 'note', `B${bnum}`, 'seen on chrome too')),
+ok(/held behind B\d+/.test(heldRun(() => bb('bug', 'note', `B${bnum}`, 'seen on chrome too'))),
    '...a note on it rides behind it');
 ok(/still waiting/.test(bbErr('bug', 'fix', `B${bnum}`, 'x')),
    '...and closing it is refused');
 
 // ---- the fourth gate: a session filling in build and test -------------------
-const sheld = bb('settings', 'set', 'test', 'echo held-test');
+const sheld = heldRun(() => bb('settings', 'set', 'test', 'echo held-test'));
 ok(/held for approval: test for alpha/.test(sheld) && !(file('claude-prefs.json').projects?.alpha?.test),
    `under ask a session's aerie settings set is held, and the field stays empty (${sheld.trim().slice(0, 60)})`);
 ok(waiting().some(r => r.kind === 'settings' && /test: echo held-test/.test(r.summary)),
@@ -204,9 +207,9 @@ await page.waitForFunction(() => document.querySelector('#bBell .dot').hidden
 ok(true, '...and the bell stops asking');
 
 // ---- deny ------------------------------------------------------------------
-const dh = bb('roadmap', 'add', 'an item to be denied');
+const dh = heldRun(() => bb('roadmap', 'add', 'an item to be denied'));
 const dnum = (dh.match(/R(\d+)/) || [])[1];
-bb('roadmap', 'info', `R${dnum}`, 'details that go with it');
+heldRun(() => bb('roadmap', 'info', `R${dnum}`, 'details that go with it'));
 await page.waitForSelector('.pane .nb #nbPending:not([hidden])', { timeout: 30000 });
 await page.click('.pane .nb #nbReview');
 await page.waitForFunction(() => document.querySelectorAll('#pendList .prow').length === 2,
@@ -218,7 +221,7 @@ ok(!roadmapItems().some(r => r.text === 'an item to be denied') && waiting().len
 ok(/denied/.test(bb('history', '--find', 'to be denied')),
    '...and the merged log records the denial under "waiting"');
 await page.click('#pendClose');
-const after = bb('roadmap', 'add', 'added after the denial');
+const after = heldRun(() => bb('roadmap', 'add', 'added after the denial'));
 ok(Number((after.match(/R(\d+)/) || [])[1]) > Number(dnum),
    'a denied number is a gap, never reused');
 
@@ -246,10 +249,10 @@ await section("a session cannot answer for itself", async () => {
 const set = await post('/api/prefs', { project: 'alpha', gate: { rules: 'ask' } });
 ok(set.status === 200 && set.body.gate?.rules === 'ask' && set.body.gate?.roadmap === 'ask',
    'the endpoint takes one word at a time and leaves the others as they were');
-const rh = bb('rules', 'add', 'no-em-dashes', 'No em dashes.');
+const rh = heldRun(() => bb('rules', 'add', 'no-em-dashes', 'No em dashes.'));
 ok(/held for approval as the rule no-em-dashes/.test(rh) && !rulesOf().some(r => r.name === 'no-em-dashes'),
    'a rule is held by name');
-ok(/held behind the rule no-em-dashes/.test(bb('rules', 'edit', 'no-em-dashes', 'No em dashes, ever.')),
+ok(/held behind the rule no-em-dashes/.test(heldRun(() => bb('rules', 'edit', 'no-em-dashes', 'No em dashes, ever.'))),
    '...a rewording rides behind it');
 const ap = await post('/api/pending', { project: 'alpha', action: 'approve',
                                         ids: waiting().filter(r => r.kind === 'rules').map(r => r.id) });
@@ -266,7 +269,7 @@ await section("gate says, with its reason, and a person's Approve replays it", a
   const added = await post('/api/roadmap', { project: 'alpha', action: 'add', text: 'a parked plan' });
   const id = added.body.item.id;
   bb('roadmap', 'shelve', String(id));
-  const asked = bb('roadmap', 'unshelve', String(id), 'the blocker is gone');
+  const asked = heldRun(() => bb('roadmap', 'unshelve', String(id), 'the blocker is gone'));
   ok(/asked to take R\d+ off the shelf: held for approval/.test(asked) && !!roadmapItems().find(r => r.id === id)?.shelved,
      `a session asking to unshelve is held, and the item stays shelved meanwhile (${asked.trim().slice(0, 60)}…)`);
   const rec = waiting().find(r => r.verb === 'unshelve');

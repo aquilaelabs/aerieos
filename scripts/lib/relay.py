@@ -66,6 +66,9 @@ if argv[:1] in (["bug"], ["roadmap"]) and "add" in argv and "--from" in argv:
         argv = argv[:i + 1] + ["-"] + argv[i + 2:]
 r = bbapi.call("/api/v1/bb", {"argv": argv, "project": project,
                               "cwd": here,
+                              # The session API this command speaks, for a
+                              # verb whose answer changed with it.
+                              "api": bbapi.CLI_API,
                               **({"stdin": stdin} if stdin is not None else {}),
                               # A session of any coding agent: Claude
                               # Code sets CLAUDECODE, bb-tty's launcher sets

@@ -173,9 +173,7 @@ def mode(project, kind):
 def refusal(kind):
     """The sentence a session gets under deny: quotable, and it says what
     to do instead."""
-    label = {"roadmap": "Add to roadmap", "bugs": "File bugs", "rules": "Add rules",
-             "settings": "Fill in build and test", "design": "Add to the design",
-             "wiki": "Write the wiki"}.get(kind, kind)
+    label = prefs.dial_label(f"gate.{kind}") if kind in prefs.GATE_KINDS else kind
     return (f"this space's setting Agents may: {label} is deny, so this "
             f"was not filed: say it in your reply instead, and the operator adds it "
             "if they agree")

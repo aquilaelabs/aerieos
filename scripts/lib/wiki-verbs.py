@@ -21,7 +21,7 @@ import time
 import urllib.parse
 
 import bbapi
-from say import die
+from say import die, held as end_held
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dashboard"))
 import records  # noqa: E402
@@ -105,16 +105,17 @@ elif verb == "save" and len(argv) >= 3:
         base = "" if cur.get("error") else cur.get("rev", "")
     r = post({"action": "save", "name": name, "text": text, "base": base, "why": why})
     if r.get("held"):
-        print(f"held for the operator's approval on {proj}'s notebook (Agents may: Write the wiki is ask): "
-              f"{r['held'].get('summary', '')}")
+        end_held(f"held for the operator's approval on {proj}'s notebook (Agents may: Write the wiki is ask): "
+                 f"{r['held'].get('summary', '')}")
     elif r.get("unchanged"):
         print(f"{r['name']}: unchanged")
     else:
         print(f"saved {r['name']} in {proj}'s wiki")
 elif verb == "rm" and len(argv) >= 2:
     r = post({"action": "remove", "name": argv[1], "why": why})
-    print(f"held for the operator's approval: {r['held'].get('summary', '')}" if r.get("held")
-          else f"removed {argv[1]} from {proj}'s wiki")
+    if r.get("held"):
+        end_held(f"held for the operator's approval: {r['held'].get('summary', '')}")
+    print(f"removed {argv[1]} from {proj}'s wiki")
 elif verb == "mv" and len(argv) >= 3:
     r = post({"action": "rename", "name": argv[1], "to": argv[2]})
     print(f"renamed {argv[1]} to {r.get('name')}")

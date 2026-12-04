@@ -1023,6 +1023,41 @@ aerie tool sound make PRESET [--seed N] [--name N] [--wav]  a sound effect for a
                    recording says with its times (whisper), which need the
                    audio toolchain
 aerie toolchains             SDKs kept outside the image: status, check, install X, update X, remove X
+
+Who each verb is for, and what a release may change of it:
+  public     a person's and a script's to rely on. Its name, its flags and what
+             it prints as data stay as they are within a major release, and
+             a spelling that is replaced keeps working. Data is --json, on
+             every verb that has it a document that says its format (a number)
+             and its kind first and only ever gains fields within a format;
+             --format json|yaml|markdown is the same document in another dress.
+             The one exception is aerie forge --json, the git host's own answer
+  session    a coding agent's session's alone: what it asks of a person, what it
+             reports, what it is handed. Its name and flags are kept the same
+             way; its words are written for the agent and may be reworded
+  internal   AerieOS's own plumbing, and the tools of AerieOS's own tree: may
+             change in any release
+
+How a verb ends, by its exit code, so a script tells them apart unread:
+  0          done
+  1          failed, or refused: the line that starts [builderbot] ERROR says why
+  10         held: asked, and it waits for a person; nothing has changed yet
+  11         denied: a person answered no
+  12         unanswered: asked, and nobody answered in the time the verb waits
+  A few verbs have one more of their own, said where the verb is: 2 from
+  aerie roadmap when the list changed since it was read, 3 from aerie capture
+  shot when the page did not answer, 75 from aerie rules check when the rules
+  could not be read
+
+  public     status, version, changelog, projects, work, catchup, history, roadmap, bug,
+             rules, design, wiki, memory, brief, transcripts, settings, build, test, run,
+             tests, jobs, node, nodes, logs, ci-log, diag, doctor, lint, git, forge, devapp,
+             vm, k8s, discord, schedule, emu, browser, capture, tool, toolchains, sign, gpu,
+             proc, tidy, map, users, findings
+  session    container, phone, tool install, report, root, pc, preamble
+  internal   tests unit, tests root, tests lab, tests keep, tests probe, tests coverage,
+             tests preflight, tests bisect, login, token, router-key, shell, ci-labels,
+             dashboard, drift
 ```
 
 ## The apps a person installs

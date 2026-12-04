@@ -8,6 +8,7 @@ project's node, with DASHBOARD_STATE saying where the store is; `xml`
 takes the file; `settings` takes nothing and reads the four files from the
 current directory. Each prints its lines and exits non-zero on a failure.
 """
+import json
 import os
 import pathlib
 import re
@@ -944,7 +945,111 @@ def held():
     return 1 if bad else 0
 
 
-CHECKS = {"held": held, "runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
+# The contracts a released client reads the controller by: each names every
+# call its client makes and the fields it reads from each answer.
+CONTRACTS = ("apps/android/api-surface.json", "scripts/dashboard/test/device-api.json", "scripts/dashboard/test/session-api.json")
+# A contract's words about itself, which may be reworded freely.
+CONTRACT_PROSE = {"_", "handshake", "source", "suite", "contract", "says", "needs", "by", "ask", "dropped"}
+
+
+def _contract_rows(lst):
+    """A contract's list of calls by what names each (its method, its path
+    and the action it sends or the query it asks with), or None for a list
+    that is not one."""
+    if not (lst and all(isinstance(x, dict) and "path" in x for x in lst)):
+        return None
+    out = {}
+    for x in lst:
+        sends = x.get("sends") if isinstance(x.get("sends"), dict) else {}
+        ask = x.get("ask") if isinstance(x.get("ask"), str) else ""
+        name = " ".join(filter(None, (str(x.get("method") or ""), x["path"], str(sends.get("action") or sends.get("kind") or ask or ""))))
+        out[name if name not in out else f"{name} ({len(out)})"] = x
+    return out
+
+
+def contract_gone(then, now, at=""):
+    """What `then`, a contract as a release carried it, names that `now`
+    no longer does: a call, a field, an action, a field's type that is no
+    longer one of those it was, a number that went back. A client of that
+    release reads every one of them."""
+    out = []
+    if isinstance(then, dict):
+        if not isinstance(now, dict):
+            return [f"{at or 'the file'} is no longer a record"]
+        for k, v in then.items():
+            if k in CONTRACT_PROSE:
+                continue
+            here = f"{at}.{k}" if at else k
+            out += contract_gone(v, now[k], here) if k in now else [f"{here} is gone"]
+    elif isinstance(then, list):
+        if not isinstance(now, list):
+            return [f"{at} is no longer a list"]
+        a, b = _contract_rows(then), _contract_rows(now) or {}
+        if a is not None:
+            for k, v in a.items():
+                out += contract_gone(v, b[k], f"{at}: {k}") if k in b else [f"{at}: {k} is gone"]
+        elif all(isinstance(x, str) for x in then):
+            if at.endswith("[]"):       # a row's columns, by position
+                out += [f"{at} changed its columns"] if now[:len(then)] != then else []
+            else:
+                out += [f"{at}: {x} is gone" for x in then if x not in now]
+    elif isinstance(then, str):
+        if not isinstance(now, str) or (then != "any" and not set(now.split("|")) <= set(then.split("|"))):
+            out.append(f"{at} was {then} and is {now}")
+    elif isinstance(then, (int, float)) and not isinstance(then, bool):
+        if not isinstance(now, (int, float)) or isinstance(now, bool) or now < then:
+            out.append(f"{at} went back from {then}")
+    return out
+
+
+def contracts():
+    """The apps' and the session command's contracts against the copies the
+    newest release carried, additions only: a client of that release is in
+    somebody's hands and reads every call and field its contract named, so
+    none of them is taken out or retyped here. What that client had already
+    stopped reading is taken out by naming it in the contract's `dropped`
+    list, word for word as this check says it, and a name there that the
+    release's copy does not hold fails too, so the list empties itself."""
+    import subprocess
+
+    def git(*a):
+        return subprocess.run(["git", *a], capture_output=True, check=False)
+    tag = newest_release(git("tag", "-l", "v[0-9]*").stdout.decode().split())
+    if not tag:
+        print("  [ok]   no release tag yet, so no client is held to a contract")
+        return 0
+    bad, held = [], 0
+    for path in CONTRACTS:
+        try:
+            now = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+        except OSError:
+            if git("cat-file", "-e", f"{tag}:{path}").returncode == 0:
+                bad.append(f"{path} is gone: {tag} carried it and its clients read by it")
+            continue
+        except ValueError:
+            bad.append(f"{path} is not JSON")
+            continue
+        was = git("show", f"{tag}:{path}")
+        if was.returncode != 0:
+            continue                    # new since the release: nothing to hold it to yet
+        try:
+            then = json.loads(was.stdout.decode("utf-8"))
+        except ValueError:
+            continue
+        held += 1
+        gone = contract_gone(then, now)
+        dropped = [str(d) for d in (now.get("dropped") or [])] if isinstance(now, dict) else []
+        bad += [f"{path}: {g} since {tag}, whose clients read it: put it back, or name it in the contract's dropped list "
+                "if that release's client had stopped reading it" for g in gone if g not in dropped]
+        bad += [f"{path}: its dropped list names \"{d}\", which is nothing {tag} carried: take the line out" for d in dropped if d not in gone]
+    for ln in bad:
+        print(f"  [FAIL] {ln}")
+    if not bad:
+        print(f"  [ok]   {held} contract(s) hold everything {tag}'s copies named: additions only")
+    return 1 if bad else 0
+
+
+CHECKS = {"contracts": contracts, "held": held, "runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
           "channels": channels, "shipped": shipped, "formats": formats, "packs": packs, "unraid": unraid,
           "changelog": changelog, "dupes": dupes, "releasekey": releasekey, "releasesigners": releasesigners}
 

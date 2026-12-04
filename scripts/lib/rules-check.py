@@ -1,9 +1,10 @@
 """Behind `aerie rules check` (cmd_rules in bb): each rule's check command, run
 HERE in this tree on whichever machine the session is on.
 The rules themselves arrive in the file RULES_JSON_FILE names (or in
-RULES_JSON itself, for a short list), from `aerie rules --json`, which
-a node relays; this needs neither /config nor rules.py, only git, the
-tree and the command.
+RULES_JSON itself, for a short list), from `aerie rules --effective`,
+which a node relays; this needs neither /config nor rules.py, only git,
+the tree and the command. A controller that answered with the rules'
+document instead is read by its records.
 
 Arguments: the project's tree, then a rule's name, --all, or nothing for
 the rules whose paths this tree has changed under.
@@ -20,6 +21,8 @@ if os.environ.get("RULES_JSON_FILE"):
         rules = json.loads(f.read() or "[]")
 else:
     rules = json.loads(os.environ.get("RULES_JSON") or "[]")
+if isinstance(rules, dict):
+    rules = rules.get("records") or []
 
 
 def patch_scope(files):

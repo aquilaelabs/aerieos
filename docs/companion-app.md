@@ -104,7 +104,12 @@ path the app reads fails the suite; and the app compares the dashboard's
 number to its own on the More screen and says when either is behind, naming
 the newer APK in AerieOS's own Artifacts view. A field may be added at any
 time; one is removed only in the release after the app stopped reading it,
-with the file, the constant and a changelog line moved in that change.
+with the file, the constant and a changelog line moved in that change. The
+controller says the oldest app it still answers too (`APP_API_MIN`): an app
+from before that is told, in the one sentence every screen of it shows, to
+update from its card on the Library, and `aerie lint` holds the file to the
+copy the newest release carried, so nothing a released app reads leaves
+between releases unsaid.
 
 **Building it.** `.github/workflows/android-app.yml` builds the unsigned
 release APK on a node's runner: the JDK and the Android SDK come from the

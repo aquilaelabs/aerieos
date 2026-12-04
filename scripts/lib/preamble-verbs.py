@@ -108,7 +108,8 @@ p = preamble.payload(proj, reply=mine.get("reply") or "", asks=mine.get("asks") 
 # for it as for Claude, ahead of the rest. bb-tty names it (BB_AGENT).
 p["text"] = preamble.for_agent(os.environ.get("BB_AGENT", ""), p["text"])
 if op == "--json":
-    print(json.dumps(p))
+    # A document with its format number, as --json is on every verb.
+    print(json.dumps({"format": 1, "kind": "preamble", **p}))
 else:
     # No trailing newline added: this is handed to `claude` as one argument,
     # and the caller tests it with [ -z ].
