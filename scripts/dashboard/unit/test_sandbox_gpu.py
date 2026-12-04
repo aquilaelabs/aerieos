@@ -37,7 +37,7 @@ class GpuDriver(unittest.TestCase):
         # real ones, root's, and a removal here met them (30 Sep).
         body = m.group(1)
         for var, name in (("GPU_STATE", "gpu-state"), ("GPU_CONF", "gpu.conf"), ("GPU_LOG", "xorg.log")):
-            body, k = re.subn(rf"^{var}=.*$", f"{var}={os.path.join(self.dir, name)}", body, flags=re.M)
+            body, k = re.subn(rf"^(?:product_found \S+ \S+; )?{var}=.*$", f"{var}={os.path.join(self.dir, name)}", body, flags=re.M)
             self.assertEqual(k, 1, var)
         with open(self.helper, "w", encoding="utf-8") as f:
             f.write(body)

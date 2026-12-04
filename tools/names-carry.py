@@ -51,7 +51,50 @@ def shell_block():
         f'PRODUCT_RENAMED_VARIABLES="{" ".join(f"{k}={v}" for k, v in sorted(t.RENAMED.items()))}"',
         f'PRODUCT_HANDED_VARIABLES="{" ".join(t.HANDED)}"',
         "}",
-    ))
+    )) + SHELL_READERS
+
+
+# How a shell script reads those words for what a machine keeps, carried
+# whole with them (scripts/lib/takeover.sh's product_found is the same rule
+# for the controller's own files): a name is today's where the machine has
+# it under today's slug or under none, the earlier one where only that is.
+SHELL_READERS = r"""
+# shellcheck disable=SC2329  # the readers, whole, whether this script calls each or not
+{
+# product_found DIR PATTERN: DIR/PATTERN with {slug} as the slug this machine
+# has it under, today's where it has none. The answer is in REPLY.
+product_found() {
+    local s p first=""
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        p="$1/${2//\{slug\}/$s}"
+        [ -n "$first" ] || first="$p"
+        if [ -e "$p" ] || [ -L "$p" ]; then REPLY="$p"; return 0; fi
+    done
+    REPLY="$first"
+}
+# product_unit WORD: the name of the unit SLUG-WORD this machine has
+# (systemd, OpenRC or runit), today's where it has none. In REPLY.
+product_unit() {
+    local s
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        if [ -e "/etc/systemd/system/$s-$1.service" ] || [ -e "/etc/init.d/$s-$1" ] \
+           || [ -e "/etc/local.d/$s-$1.start" ] || [ -d "/etc/sv/$s-$1" ]; then REPLY="$s-$1"; return 0; fi
+    done
+    REPLY="$PRODUCT_SLUG-$1"
+}
+# nft_named FILE WORD: an nftables file written with NFT_TABLE and a line
+# NFT_GONE in it, given its table's name (today's slug and WORD), with each
+# name the table had before taken out first, so a machine set up before is
+# left with one table and not two.
+nft_named() {
+    local tmp
+    tmp="$(mktemp)"
+    awk -v slug="$PRODUCT_SLUG" -v earlier="$PRODUCT_EARLIER_SLUGS" -v w="$2" '
+        $0 == "NFT_GONE" { n = split(earlier, e, " "); for (i = 1; i <= n; i++) printf "table inet %s_%s\ndelete table inet %s_%s\n", e[i], w, e[i], w; next }
+        { gsub(/NFT_TABLE/, slug "_" w); print }' "$1" > "$tmp" && cat "$tmp" > "$1"
+    rm -f "$tmp"
+}
+}"""
 
 
 CARRIERS = {
@@ -63,14 +106,21 @@ CARRIERS = {
 
 
 def carried(text, block):
-    """`text` with its marked block replaced by `block`, or None where the
-    file has no such block (one opening line and one closing line)."""
+    """`text` with each of its marked blocks replaced by `block`, or None
+    where the file has none, or an opening line without its closing line (a
+    provisioner carries a second program inside it, with a block of its own)."""
     lines = text.split("\n")
     opens = [i for i, ln in enumerate(lines) if ln.strip() == f"# >>> {OPEN}"]
     closes = [i for i, ln in enumerate(lines) if ln.strip() == f"# <<< {CLOSE}"]
-    if len(opens) != 1 or len(closes) != 1 or closes[0] < opens[0]:
+    if not opens or len(opens) != len(closes) \
+       or any(c < o for o, c in zip(opens, closes, strict=True)) \
+       or any(o < c for o, c in zip(opens[1:], closes[:-1], strict=True)):
         return None
-    return "\n".join(lines[:opens[0] + 1] + block.split("\n") + lines[closes[0]:])
+    out, at = [], 0
+    for o, c in zip(opens, closes, strict=True):
+        out += lines[at:o + 1] + block.split("\n")
+        at = c
+    return "\n".join(out + lines[at:])
 
 
 def main(argv):

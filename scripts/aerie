@@ -6458,11 +6458,12 @@ PY
             printf '  [warn] nvidia EGL is installed but has no display to render on\n'
             note="$(gpu_display_note)"
             [ -n "${note:-}" ] && printf '         the startup hook says: %s\n' "$note"
+            product_found /var/log 'xorg-{slug}.log'
             printf '         %s; the emulator will use software\n' \
                 "$(command -v Xorg >/dev/null 2>&1 \
                    && { [ -S /tmp/.X11-unix/X0 ] \
-                        && echo "the X server started and has gone: a stale socket is all that is left, see /var/log/xorg-builderbot.log" \
-                        || echo "the X server did not start, see /var/log/xorg-builderbot.log"; } \
+                        && echo "the X server started and has gone: a stale socket is all that is left, see $REPLY" \
+                        || echo "the X server did not start, see $REPLY"; } \
                    || echo "this image has no X server")"
         fi
     elif command -v nvidia-smi >/dev/null 2>&1; then

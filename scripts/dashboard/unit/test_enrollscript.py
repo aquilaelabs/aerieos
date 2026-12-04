@@ -242,7 +242,7 @@ class HostingFirewall(unittest.TestCase):
         self.assertIn("ct original proto-dst { 80, 443 } accept", fwd)
         self.assertTrue(fwd.rstrip().rstrip("}").rstrip().rstrip("}").rstrip().endswith("ct status dnat drop"))
         # Taken away with the doors, and not left behind by an uninstall.
-        self.assertIn("nft delete table inet builderbot_hosting", text)
+        self.assertIn('nft delete table inet "${s}_hosting"', text)
 
 
 class Door(unittest.TestCase):

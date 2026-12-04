@@ -15,6 +15,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import nodes  # noqa: E402
+sys.path.append(os.path.join(HERE, "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 PROVISIONER = os.path.join(HERE, "..", "..", "..", "nodes", "provision-linux.sh")
 CENSUS = {"cpu": 2, "mem_mb": 4096, "arch": "x86_64", "system": "linux", "administers": True, "sandbox": True,
@@ -188,7 +190,7 @@ class IommuOnAerieOS(unittest.TestCase):
             vendor = "intel" if "GenuineIntel" in f.read() else "amd"
         with open(PROVISIONER, encoding="utf-8") as f:
             src = f.read()
-        fn = re.search(r"^AERIE_OS_SLOT=.*?^}\n", src, re.S | re.M).group(0)
+        fn = re.search(r"^AERIE_OS_SLOT=.*?^feature_iommu\(\) \{.*?^}\n", src, re.S | re.M).group(0)
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         slot = os.path.join(d, "slot")
@@ -196,6 +198,7 @@ class IommuOnAerieOS(unittest.TestCase):
             f.write(f'#!/bin/bash\n[ "$1" = current ] && {{ echo a; exit 0; }}\necho "$@" >> {d}/said\n')
         os.chmod(slot, 0o755)
         script = ("say(){ echo \"$*\"; }; warn(){ echo \"$*\" >&2; }; die(){ echo \"$*\" >&2; exit 1; }; have(){ command -v \"$1\" >/dev/null; }\n"
+                  f"PRODUCT_SLUG={product.SLUG}; PRODUCT_EARLIER_SLUGS=\"{' '.join(product.EARLIER_SLUGS)}\"\n"
                   f"FEATURES_DIR={d}/features\n{fn}\nfeature_iommu \"$1\"\n")
         env = os.environ | {"AERIE_OS_SLOT_TOOL": slot}
         r = subprocess.run(["bash", "-c", script, "x", "install"], capture_output=True, text=True, env=env, timeout=30)

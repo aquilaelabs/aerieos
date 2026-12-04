@@ -55,6 +55,42 @@ PRODUCT_EARLIER_PREFIXES="BUILDERBOT BB AERIEOS"
 PRODUCT_RENAMED_VARIABLES="AERIEOS_SLOT=OS_SLOT AERIEOS_TAG=RELEASE_TAG AERIEOS_TREE=RELEASE_TREE BB_AERIEOS_SLOT=OS_SLOT_TOOL BUILDERBOT_NODE=NODE_ID BUILDERBOT_OS_RELEASE=ETC_OS_RELEASE BUILDERBOT_PROJECT=JOB_PROJECT BUILDERBOT_RUN_DIR=SDK_RUN_DIR BUILDERBOT_WORKSPACE=JOB_WORKSPACE"
 PRODUCT_HANDED_VARIABLES="BUILDERBOT_ROLE BUILDERBOT_NODE BUILDERBOT_JOB BUILDERBOT_WORKSPACE BUILDERBOT_PROJECT BUILDERBOT_CACHE BB_TOKEN BB_PROJECT BB_CONTROLLER BB_CONTROLLER_PIN BB_NODE BB_ACCOUNT_UID BB_ACCOUNT_NAME BB_TREE BB_AGENT BB_SLOT BB_LIB BB_BUILD_REV BB_BUILD_AT BB_BUILD_VERSION BB_BUILD_TAG BB_DEV_DATA BB_DEV_DATA_DIR"
 }
+# shellcheck disable=SC2329  # the readers, whole, whether this script calls each or not
+{
+# product_found DIR PATTERN: DIR/PATTERN with {slug} as the slug this machine
+# has it under, today's where it has none. The answer is in REPLY.
+product_found() {
+    local s p first=""
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        p="$1/${2//\{slug\}/$s}"
+        [ -n "$first" ] || first="$p"
+        if [ -e "$p" ] || [ -L "$p" ]; then REPLY="$p"; return 0; fi
+    done
+    REPLY="$first"
+}
+# product_unit WORD: the name of the unit SLUG-WORD this machine has
+# (systemd, OpenRC or runit), today's where it has none. In REPLY.
+product_unit() {
+    local s
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        if [ -e "/etc/systemd/system/$s-$1.service" ] || [ -e "/etc/init.d/$s-$1" ] \
+           || [ -e "/etc/local.d/$s-$1.start" ] || [ -d "/etc/sv/$s-$1" ]; then REPLY="$s-$1"; return 0; fi
+    done
+    REPLY="$PRODUCT_SLUG-$1"
+}
+# nft_named FILE WORD: an nftables file written with NFT_TABLE and a line
+# NFT_GONE in it, given its table's name (today's slug and WORD), with each
+# name the table had before taken out first, so a machine set up before is
+# left with one table and not two.
+nft_named() {
+    local tmp
+    tmp="$(mktemp)"
+    awk -v slug="$PRODUCT_SLUG" -v earlier="$PRODUCT_EARLIER_SLUGS" -v w="$2" '
+        $0 == "NFT_GONE" { n = split(earlier, e, " "); for (i = 1; i <= n; i++) printf "table inet %s_%s\ndelete table inet %s_%s\n", e[i], w, e[i], w; next }
+        { gsub(/NFT_TABLE/, slug "_" w); print }' "$1" > "$tmp" && cat "$tmp" > "$1"
+    rm -f "$tmp"
+}
+}
 # <<< the end of the product's words
 for _p in $PRODUCT_EARLIER_PREFIXES; do
     eval 'for _v in "${!'"$_p"'_@}"; do
@@ -65,6 +101,10 @@ for _p in $PRODUCT_EARLIER_PREFIXES; do
     done'
 done
 unset _p _v _n _pair
+
+# Where a session's shell is given its environment on this machine, under
+# the name it has it by (the agent finds it the same way).
+product_found /etc/profile.d '{slug}-session.sh'; SESSION_PROFILE="$REPLY"
 
 USER_NAME="bb"
 # The session account (roadmap #24), with the uid:gid the CONTROLLER writes
@@ -171,8 +211,8 @@ it, which is a paste rather than a questionnaire.
                        says what will go and asks; --remove --yes does not.
   --guest              provision this machine as a GUEST node: somebody's own
                        machine rather than a sandbox built to be a node.
-                       Everything AerieOS puts here is one directory
-                       (~/.builderbot) and one systemd user unit, and the
+                       Everything AerieOS puts here is one directory in
+                       your home and one systemd user unit, and the
                        controller changes nothing outside them: no accounts,
                        no docker, no fstab, no netplan, no firewall, and
                        Storage and Network are not offered for it. Run it as
@@ -793,8 +833,13 @@ agent_swap() {
 # Deliberately the same footprint provision-macos.sh lays down, in systemd's
 # words rather than launchd's, so "what is on my machine" has one answer
 # whichever kind of machine it is.
-guest_foot() { printf '%s' "${AERIE_HOME:-$HOME/.builderbot}"; }
-GUEST_UNIT_NAME="builderbot-agent.service"
+# Under the names this home has them by, today's on a home that has none.
+guest_foot() {
+    if [ -n "${AERIE_HOME:-}" ]; then printf '%s' "$AERIE_HOME"; return; fi
+    product_found "$HOME" '.{slug}'; printf '%s' "$REPLY"
+}
+product_found "$HOME/.config/systemd/user" '{slug}-agent.service'
+GUEST_UNIT_NAME="${REPLY##*/}"
 
 guest_unit() { printf '%s' "$HOME/.config/systemd/user/$GUEST_UNIT_NAME"; }
 
@@ -858,7 +903,7 @@ guest_run() {
     s_app="${STORE_APPDATA_SET:+$STORE_APPDATA}";      s_app="${s_app:-$foot/appdata}"
     toolchains="${STORE_TOOLCHAINS_SET:+$STORE_TOOLCHAINS}"; toolchains="${toolchains:-$foot/toolchains}"
     mkdir -p "$toolchains" "$s_data" "$s_cache" "$s_art" "$s_app"
-    agent="$foot/bin/builderbot-agent"
+    product_found "$foot/bin" '{slug}-agent'; agent="$REPLY"
     node_json="$foot/node.json"
 
     say "the agent, from ${CONTROLLER}"
@@ -1176,8 +1221,8 @@ EOF
 }
 
 # --- AerieOS's own names on a machine provisioned before it had them --
-# /etc/builderbot, /var/lib/builderbot and the builderbot-agent service
-# become /etc/aerieos, /var/lib/aerieos and aerieos-agent here, by a person
+# /etc, /var/lib and the agent's service under an earlier name (the
+# table's earlier slugs) take today's here, by a person
 # running this script on the machine, and nowhere else: an agent whose
 # node.json moved from under it cannot be reached to be told where it went,
 # so nothing moves on an agent's own update (its names.py only adds links).
@@ -1189,8 +1234,8 @@ EOF
 # mount of its own, something mounted inside it) stays, with the new name a
 # link to it: both names answer either way, and the run goes on.
 names_move() {
-    local new old
-    for pair in /etc/aerieos:/etc/builderbot /var/lib/aerieos:/var/lib/builderbot; do
+    local new old pair s
+    for pair in $(for s in $PRODUCT_EARLIER_SLUGS; do printf '%s ' "/etc/$PRODUCT_SLUG:/etc/$s" "/var/lib/$PRODUCT_SLUG:/var/lib/$s"; done); do
         new="${pair%%:*}" old="${pair##*:}"
         [ -d "$old" ] && [ ! -L "$old" ] || continue
         # The link an agent or the tool added so the new name answers.
@@ -1201,7 +1246,7 @@ names_move() {
         fi
         # Where VMs keep their disks under it, the folder stays: libvirt and
         # its confinement hold each disk by the path it was defined with.
-        if [ "$old" = /var/lib/builderbot ] && [ -n "$(ls -A "$old/vms/disks" 2>/dev/null)" ]; then
+        if [ "${old#/var/lib/}" != "$old" ] && [ -n "$(ls -A "$old/vms/disks" 2>/dev/null)" ]; then
             ln -s "$old" "$new"
             say "$old holds VMs' disks, defined by that path, so it stays; $new is a link to it"
             continue
@@ -1218,18 +1263,23 @@ names_move() {
 
 # The service and the command under the old name, once the new ones are in
 # place: the old unit stopped and taken off, what was dropped in beside it
-# carried over, and builderbot-agent left as a command that runs the agent.
+# carried over, and the old command left as one that runs the agent. Each
+# earlier slug in the table, in turn.
 names_old_service() {
-    local old=builderbot-agent new=aerieos-agent u
+    local s
+    for s in $PRODUCT_EARLIER_SLUGS; do names_old_service_of "$s"; done
+}
+names_old_service_of() {
+    local old="$1-agent" ports="$1-session-ports" new="$PRODUCT_SLUG-agent" u
     [ -e "/etc/systemd/system/${old}.service" ] || [ -e "/etc/init.d/${old}" ] || [ -d "/etc/sv/${old}" ] \
-        || [ -e /etc/systemd/system/builderbot-session-ports.service ] || [ -e /etc/local.d/builderbot-session-ports.start ] \
+        || [ -e "/etc/systemd/system/${ports}.service" ] || [ -e "/etc/local.d/${ports}.start" ] \
         || [ -e "/usr/local/sbin/${old}" ] || return 0
     case "$INIT" in
         systemd)
             if [ -d "/etc/systemd/system/${old}.service.d" ] && [ ! -e "/etc/systemd/system/${new}.service.d" ]; then
                 mv "/etc/systemd/system/${old}.service.d" "/etc/systemd/system/${new}.service.d"
             fi
-            for u in "$old" builderbot-session-ports; do
+            for u in "$old" "$ports"; do
                 [ -e "/etc/systemd/system/${u}.service" ] || continue
                 systemctl disable --now "$u" >/dev/null 2>&1 || true
                 rm -f "/etc/systemd/system/${u}.service"
@@ -1239,14 +1289,14 @@ names_old_service() {
             rc-service "$old" stop >/dev/null 2>&1 || true
             rc-update del "$old" default >/dev/null 2>&1 || true
             [ -e "/etc/conf.d/${old}" ] && [ ! -e "/etc/conf.d/${new}" ] && mv "/etc/conf.d/${old}" "/etc/conf.d/${new}"
-            rm -f "/etc/init.d/${old}" /etc/local.d/builderbot-session-ports.start ;;
+            rm -f "/etc/init.d/${old}" "/etc/local.d/${ports}.start" ;;
         runit)
             sv stop "$old" >/dev/null 2>&1 || true
             rm -f "/var/service/${old}"; rm -rf "/etc/sv/${old}" ;;
     esac
     # The old command, for whoever types it and for what still names it.
     if [ -e "/usr/local/sbin/${new}" ] && { [ ! -e "/usr/local/sbin/${old}" ] || ! grep -q "exec /usr/local/sbin/${new}" "/usr/local/sbin/${old}" 2>/dev/null; }; then
-        printf '#!/bin/sh\n# The agent under the name it had before: aerieos-agent, as installed.\nexec /usr/local/sbin/%s "$@"\n' "$new" > "/usr/local/sbin/${old}"
+        printf '#!/bin/sh\n# The agent under the name it had before: %s, as installed.\nexec /usr/local/sbin/%s "$@"\n' "$new" "$new" > "/usr/local/sbin/${old}"
         chmod 0755 "/usr/local/sbin/${old}"
     fi
 }
@@ -1857,11 +1907,14 @@ command -v docker >/dev/null 2>&1 && svc_enable docker
 # reports it: AerieOS reads the stamp over the connection it already has,
 # with no second channel and nothing else on this box to keep in step.
 stamp_daemon() {
-    local f=/etc/docker/daemon.json label="builderbot.sandbox=1" tmp
+    local f=/etc/docker/daemon.json label="$PRODUCT_SLUG.sandbox=1" tmp s
     install -d -m 0755 /etc/docker
-    if [ -s "$f" ] && grep -q "$label" "$f"; then
-        return 1                      # already stamped: nothing to restart for
-    fi
+    # Under any of the table's slugs: the dashboard reads each (devapp.py).
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        if [ -s "$f" ] && grep -q "\"$s.sandbox=1\"" "$f"; then
+            return 1                  # already stamped: nothing to restart for
+        fi
+    done
     if [ ! -s "$f" ]; then
         printf '{\n  "labels": ["%s"]\n}\n' "$label" > "$f"
         return 0
@@ -1888,10 +1941,17 @@ have_jq() { command -v jq >/dev/null 2>&1; }
 # whose memory stops short of the machine's, so a runaway build or app is
 # killed inside it and the system itself keeps running. The reserve left
 # outside is a tenth of the memory or 2 GB, whichever is more (the 2 GB a
-# VM create already keeps for the node). On systemd, builderbot.slice; on
-# OpenRC, a cgroup of the same name made at boot; runit has no cgroups of
-# its own and is said to be unfenced.
-FENCE=builderbot.slice
+# VM create already keeps for the node). On systemd, a slice named for the
+# product; on OpenRC, a cgroup of the same name made at boot; runit has no
+# cgroups of its own and is said to be unfenced. Under the slug this machine
+# made it with, today's on one that has none (the agent finds it the same way).
+FENCE="$PRODUCT_SLUG.slice"
+for _s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+    if [ -e "/etc/systemd/system/$_s.slice" ] || [ -e "/etc/local.d/$_s.slice.start" ] || [ -d "/sys/fs/cgroup/$_s.slice" ]; then
+        FENCE="$_s.slice"; break
+    fi
+done
+unset _s
 fence_bytes() {
     local kb keep
     kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
@@ -1980,7 +2040,8 @@ fi
 # than an edit of journald.conf, so the distribution's own file is left as it
 # was; journald restarted only when the drop-in is new.
 keep_journal() {
-    local f=/etc/systemd/journald.conf.d/50-builderbot.conf
+    local f
+    product_found /etc/systemd/journald.conf.d '50-{slug}.conf'; f="$REPLY"
     command -v journalctl >/dev/null 2>&1 || return 1
     # The same bytes as the agent's JOURNAL_DROPIN (configplane.py), and at
     # most 1G of journal: an older drop-in without the ceiling is replaced.
@@ -2210,7 +2271,7 @@ else
             [ -z "$prof_ctl" ] || [ -z "$CTL_KEY" ] || printf "        export AERIE_CONTROLLER_PIN='%s'\n" "$CTL_KEY"
             [ -z "$prof_store" ] || printf '        [ -d '\''%s/.bb/current/scripts'\'' ] \\\n            && PATH='\''%s/.bb/current/scripts'\'':"$PATH"\n' "$prof_store" "$prof_store"
             printf '%s\n' '        PATH="$HOME/.local/bin:$PATH"' '        ;;' 'esac'
-        } > /etc/profile.d/builderbot-session.sh
+        } > "$SESSION_PROFILE"
     fi
 fi
 
@@ -2259,10 +2320,62 @@ cat > "$BBSANDBOX_TMP" <<'BBSANDBOX'
 # an emulator here renders on it; `gpu-display` is that server's unit.
 set -euo pipefail
 
+# The product's words, as its table has them (scripts/lib/names): this tool
+# is written onto a machine as one file, so it carries them as the script
+# around it does, in a block tools/names-carry.py writes.
+# >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
+# shellcheck disable=SC2034  # the table's words, whole, whether this script reads each or not
+{
+PRODUCT_SLUG=aerieos
+PRODUCT_ORIGIN=builderbot
+PRODUCT_EARLIER_SLUGS="builderbot"
+PRODUCT_PREFIX=AERIE
+PRODUCT_EARLIER_PREFIXES="BUILDERBOT BB AERIEOS"
+PRODUCT_RENAMED_VARIABLES="AERIEOS_SLOT=OS_SLOT AERIEOS_TAG=RELEASE_TAG AERIEOS_TREE=RELEASE_TREE BB_AERIEOS_SLOT=OS_SLOT_TOOL BUILDERBOT_NODE=NODE_ID BUILDERBOT_OS_RELEASE=ETC_OS_RELEASE BUILDERBOT_PROJECT=JOB_PROJECT BUILDERBOT_RUN_DIR=SDK_RUN_DIR BUILDERBOT_WORKSPACE=JOB_WORKSPACE"
+PRODUCT_HANDED_VARIABLES="BUILDERBOT_ROLE BUILDERBOT_NODE BUILDERBOT_JOB BUILDERBOT_WORKSPACE BUILDERBOT_PROJECT BUILDERBOT_CACHE BB_TOKEN BB_PROJECT BB_CONTROLLER BB_CONTROLLER_PIN BB_NODE BB_ACCOUNT_UID BB_ACCOUNT_NAME BB_TREE BB_AGENT BB_SLOT BB_LIB BB_BUILD_REV BB_BUILD_AT BB_BUILD_VERSION BB_BUILD_TAG BB_DEV_DATA BB_DEV_DATA_DIR"
+}
+# shellcheck disable=SC2329  # the readers, whole, whether this script calls each or not
+{
+# product_found DIR PATTERN: DIR/PATTERN with {slug} as the slug this machine
+# has it under, today's where it has none. The answer is in REPLY.
+product_found() {
+    local s p first=""
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        p="$1/${2//\{slug\}/$s}"
+        [ -n "$first" ] || first="$p"
+        if [ -e "$p" ] || [ -L "$p" ]; then REPLY="$p"; return 0; fi
+    done
+    REPLY="$first"
+}
+# product_unit WORD: the name of the unit SLUG-WORD this machine has
+# (systemd, OpenRC or runit), today's where it has none. In REPLY.
+product_unit() {
+    local s
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        if [ -e "/etc/systemd/system/$s-$1.service" ] || [ -e "/etc/init.d/$s-$1" ] \
+           || [ -e "/etc/local.d/$s-$1.start" ] || [ -d "/etc/sv/$s-$1" ]; then REPLY="$s-$1"; return 0; fi
+    done
+    REPLY="$PRODUCT_SLUG-$1"
+}
+# nft_named FILE WORD: an nftables file written with NFT_TABLE and a line
+# NFT_GONE in it, given its table's name (today's slug and WORD), with each
+# name the table had before taken out first, so a machine set up before is
+# left with one table and not two.
+nft_named() {
+    local tmp
+    tmp="$(mktemp)"
+    awk -v slug="$PRODUCT_SLUG" -v earlier="$PRODUCT_EARLIER_SLUGS" -v w="$2" '
+        $0 == "NFT_GONE" { n = split(earlier, e, " "); for (i = 1; i <= n; i++) printf "table inet %s_%s\ndelete table inet %s_%s\n", e[i], w, e[i], w; next }
+        { gsub(/NFT_TABLE/, slug "_" w); print }' "$1" > "$tmp" && cat "$tmp" > "$1"
+    rm -f "$tmp"
+}
+}
+# <<< the end of the product's words
+
 # AerieOS's own names, made to answer on a machine that still has the
-# folders under the name before: a link for each, added, nothing moved (the
+# folders under a name before: a link for each, added, nothing moved (the
 # Enroll script is what makes them the folders themselves).
-for pair in /etc/aerieos:/etc/builderbot /var/lib/aerieos:/var/lib/builderbot; do
+for pair in $(for s in $PRODUCT_EARLIER_SLUGS; do printf '%s ' "/etc/$PRODUCT_SLUG:/etc/$s" "/var/lib/$PRODUCT_SLUG:/var/lib/$s"; done); do
     new="${pair%%:*}" old="${pair##*:}"
     if [ "$(id -u)" = 0 ] && [ -d "$old" ] && [ ! -L "$old" ] && [ ! -e "$new" ] && [ ! -L "$new" ]; then
         ln -s "$old" "$new" 2>/dev/null || true
@@ -2909,10 +3022,13 @@ cmd_uninstall() {
     say "stopping the agent and the session port's rule"
     # The GPU display's unit too: left enabled, a machine AerieOS
     # had left still started an Xorg on the card at every boot.
-    # Under both names: a node not yet met by the Enroll script since
-    # the rename still runs the ones before.
-    local units="aerieos-agent aerieos-session-ports builderbot-agent builderbot-session-ports"
-    [ "$configured" = 1 ] && units="$units builderbot-gpu-display builderbot-gpu-nodes"
+    # Under every name: a node not yet met by the Enroll script since
+    # a rename still runs the ones before.
+    local units="" s
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        units="$units $s-agent $s-session-ports"
+        [ "$configured" = 1 ] && units="$units $s-gpu-display $s-gpu-nodes"
+    done
     for u in $units; do
         if have systemctl; then
             systemctl disable --now "$u" >/dev/null 2>&1 || true
@@ -2937,8 +3053,12 @@ cmd_uninstall() {
     done
     # The sessions' firewall and their own networks: every one of them,
     # whatever ran here, so nothing of the isolation outlives the agent.
-    have nft && nft delete table inet builderbot_session >/dev/null 2>&1 || true
-    have nft && nft delete table inet builderbot_sessnet >/dev/null 2>&1 || true
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        have nft && nft delete table inet "${s}_session" >/dev/null 2>&1 || true
+        have nft && nft delete table inet "${s}_sessnet" >/dev/null 2>&1 || true
+        have nft && nft delete table inet "${s}_ctrnet" >/dev/null 2>&1 || true
+        have nft && nft delete table inet "${s}_vmnet" >/dev/null 2>&1 || true
+    done
     if have ip; then
         for a in $(ip netns list 2>/dev/null | awk '/^bbsess/ {print $1}'); do ip netns delete "$a" >/dev/null 2>&1 || true; done
         for a in $(ip -o link show 2>/dev/null | awk -F': ' '$2 ~ /^bbs/ {print $2}' | cut -d@ -f1); do ip link delete "$a" >/dev/null 2>&1 || true; done
@@ -2952,11 +3072,13 @@ cmd_uninstall() {
         # Tailscale's does: a link at that path is the package's own.
         [ -f /usr/local/bin/cloudflared ] && [ ! -L /usr/local/bin/cloudflared ] && rm -f /usr/local/bin/cloudflared
         have tailscale && tailscale logout >/dev/null 2>&1 || true
-        have systemctl && { systemctl disable --now builderbot-door-22 >/dev/null 2>&1 || true; rm -f /etc/systemd/system/builderbot-door-22.service; }
-        have nft && nft delete table inet builderbot_door >/dev/null 2>&1 || true
+        for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+            have systemctl && { systemctl disable --now "$s-door-22" >/dev/null 2>&1 || true; rm -f "/etc/systemd/system/$s-door-22.service"; }
+            have nft && nft delete table inet "${s}_door" >/dev/null 2>&1 || true
+            have systemctl && { systemctl disable --now "$s-hosting-fw" >/dev/null 2>&1 || true; rm -f "/etc/systemd/system/$s-hosting-fw.service"; }
+            have nft && nft delete table inet "${s}_hosting" >/dev/null 2>&1 || true
+        done
         rm -f /etc/aerieos/door-22.nft
-        have systemctl && { systemctl disable --now builderbot-hosting-fw >/dev/null 2>&1 || true; rm -f /etc/systemd/system/builderbot-hosting-fw.service; }
-        have nft && nft delete table inet builderbot_hosting >/dev/null 2>&1 || true
         rm -f /etc/aerieos/hosting-fw.nft
         if have docker; then
             for a in $(docker ps -aq --filter "label=com.docker.compose.project" --format '{{.ID}} {{.Label "com.docker.compose.project"}}' 2>/dev/null | awk '$2 ~ /^nginx-/ {print $1}'); do
@@ -2994,9 +3116,9 @@ cmd_uninstall() {
         done
     fi
     have systemctl && systemctl daemon-reload >/dev/null 2>&1 || true
-    if [ -f /etc/docker/daemon.json ] && have jq && grep -q 'builderbot.sandbox' /etc/docker/daemon.json; then
+    if [ -f /etc/docker/daemon.json ] && have jq && grep -q '\.sandbox=1' /etc/docker/daemon.json; then
         f="$(mktemp)"
-        if jq 'if .labels then .labels |= map(select(. != "builderbot.sandbox=1")) else . end' /etc/docker/daemon.json > "$f" 2>/dev/null; then
+        if jq --arg s "$PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS" '($s | split(" ") | map(. + ".sandbox=1")) as $mine | if .labels then .labels |= map(select(. as $l | $mine | index($l) | not)) else . end' /etc/docker/daemon.json > "$f" 2>/dev/null; then
             cat "$f" > /etc/docker/daemon.json
             say "the sandbox label is out of /etc/docker/daemon.json (docker keeps running; it takes at its next restart)"
         fi
@@ -3004,7 +3126,7 @@ cmd_uninstall() {
     fi
     # The fence: Docker's parent for it out of daemon.json,
     # then the slice or the boot script and the agent's OpenRC limit.
-    if [ -f /etc/docker/daemon.json ] && have jq && grep -q '"cgroup-parent": *"/\?builderbot.slice"' /etc/docker/daemon.json; then
+    if [ -f /etc/docker/daemon.json ] && have jq && grep -qE "\"cgroup-parent\": *\"/?($(printf '%s|' $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS | sed 's/|$//'))\\.slice\"" /etc/docker/daemon.json; then
         f="$(mktemp)"
         if jq 'del(."cgroup-parent")' /etc/docker/daemon.json > "$f" 2>/dev/null; then
             cat "$f" > /etc/docker/daemon.json
@@ -3012,7 +3134,9 @@ cmd_uninstall() {
         fi
         rm -f "$f"
     fi
-    rm -f /etc/systemd/system/builderbot.slice /etc/local.d/builderbot.slice.start /etc/conf.d/aerieos-agent /etc/conf.d/builderbot-agent
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        rm -f "/etc/systemd/system/$s.slice" "/etc/local.d/$s.slice.start" "/etc/conf.d/$s-agent"
+    done
     have systemctl && systemctl daemon-reload >/dev/null 2>&1 || true
     say "removing the accounts and their homes"
     for u in "$session_user" "$DOCKER_USER"; do
@@ -3025,10 +3149,14 @@ cmd_uninstall() {
     say "removing AerieOS's files"
     # The session account's sudo rule first: it is the one grant here that
     # reaches root, and it must not outlive the helper it names.
-    rm -f /etc/sudoers.d/builderbot-session /etc/bb-session.conf /usr/local/sbin/bb-session
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do rm -f "/etc/sudoers.d/$s-session"; done
+    rm -f /etc/bb-session.conf /usr/local/sbin/bb-session
     # ...and the job account's, for a tool pack's install steps.
-    rm -f /etc/sudoers.d/builderbot-netcut /usr/local/sbin/bb-netcut
-    [ "$configured" = 1 ] && rm -f /etc/X11/builderbot-gpu.conf /run/builderbot-gpu-display
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do rm -f "/etc/sudoers.d/$s-netcut"; done
+    rm -f /usr/local/sbin/bb-netcut
+    if [ "$configured" = 1 ]; then
+        for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do rm -f "/etc/X11/$s-gpu.conf" "/run/$s-gpu-display"; done
+    fi
     if [ "$stores" = 1 ]; then
         say "removing the stores on this disk"
         for p in $store_dirs /workspace; do
@@ -3045,7 +3173,7 @@ cmd_uninstall() {
         done
         # The folder itself, whichever name is the link to it, then both names.
         rm -rf --one-file-system "$(readlink -f /var/lib/aerieos 2>/dev/null || echo /var/lib/aerieos)"
-        rm -rf --one-file-system /var/lib/aerieos /var/lib/builderbot
+        for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do rm -rf --one-file-system "/var/lib/${s:?}"; done
     else
         rm -rf /var/lib/aerieos/agent /var/lib/aerieos/runner
     fi
@@ -3062,8 +3190,9 @@ cmd_uninstall() {
     else
         rm -rf "$(readlink -f /etc/aerieos 2>/dev/null || echo /etc/aerieos)" /etc/aerieos
     fi
-    rm -rf /etc/builderbot /etc/bb-sandbox.conf /etc/profile.d/builderbot-session.sh /usr/local/sbin/aerieos-agent \
-        /usr/local/sbin/builderbot-agent /usr/local/sbin/aerie-sandbox
+    for s in $PRODUCT_EARLIER_SLUGS; do rm -rf "/etc/${s:?}"; done
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do rm -rf "/etc/profile.d/$s-session.sh" "/usr/local/sbin/$s-agent"; done
+    rm -rf /etc/bb-sandbox.conf /usr/local/sbin/aerie-sandbox
     # A ttyd binary an earlier provisioner fetched into /usr/local/bin, on a
     # node provisioned before the agent opened its own terminals; a package's
     # copy is the distribution's and stays.
@@ -3095,10 +3224,11 @@ cmd_uninstall() {
 # `aerie emu gpu`, `aerie doctor` and the Nodes tab read. The driver takes the card
 # only after a reboot (nouveau holds it until then), so `gpu` says when one
 # is needed rather than pretending; Reboot on the node's row is that press.
-GPU_STATE=/run/builderbot-gpu-display
-GPU_CONF=/etc/X11/builderbot-gpu.conf
-GPU_UNIT=builderbot-gpu-display
-GPU_LOG=/var/log/xorg-builderbot.log
+# Each under the name this machine has it by, today's on one that has none.
+product_found /run '{slug}-gpu-display'; GPU_STATE="$REPLY"
+product_found /etc/X11 '{slug}-gpu.conf'; GPU_CONF="$REPLY"
+product_unit gpu-display; GPU_UNIT="$REPLY"
+product_found /var/log 'xorg-{slug}.log'; GPU_LOG="$REPLY"
 gpu_state() {
     printf '%s\n' "$1" > "$GPU_STATE" 2>/dev/null || return 0
     chmod 0644 "$GPU_STATE" 2>/dev/null || true
@@ -3324,7 +3454,7 @@ EOF
 # then. A session runs with no-new-privileges, so the setuid nvidia-modprobe
 # cannot make /dev/nvidia-uvm on a CUDA program's first use: a unit of this
 # machine's own makes the device nodes as root at every boot (gpu-nodes).
-GPU_NODES_UNIT=builderbot-gpu-nodes
+product_unit gpu-nodes; GPU_NODES_UNIT="$REPLY"
 gpu_driver_version() {
     local m v k newest
     for m in modinfo /sbin/modinfo /usr/sbin/modinfo; do
@@ -3779,7 +3909,7 @@ vmhost_pkgs() {
 # nothing. libvirt starts this in its place: every uid in the VM writes as
 # the folder's owner here, and the folder's files are the VM's account's
 # (uid 2000, which the agent's cloud-init gives it) inside.
-VIRTIOFSD_WRAP=/usr/local/libexec/builderbot-virtiofsd
+product_found /usr/local/libexec '{slug}-virtiofsd'; VIRTIOFSD_WRAP="$REPLY"
 vmhost_virtiofsd() {
     install -d -m 0755 /usr/local/libexec
     cat > "$VIRTIOFSD_WRAP" <<'WRAP'
@@ -3799,10 +3929,10 @@ done
 # since (the space's tree is its account's) would have virtiofsd serve where
 # it leads, / included. And never a folder of root's, whose files the guest
 # would write as root.
-here=$(realpath -e -- "$dir" 2>/dev/null) || { echo "builderbot-virtiofsd: $dir is not there" >&2; exit 1; }
-[ "$here" = "$dir" ] || { echo "builderbot-virtiofsd: $dir now leads to $here: not shared" >&2; exit 1; }
+here=$(realpath -e -- "$dir" 2>/dev/null) || { echo "${0##*/}: $dir is not there" >&2; exit 1; }
+[ "$here" = "$dir" ] || { echo "${0##*/}: $dir now leads to $here: not shared" >&2; exit 1; }
 u=$(stat -c %u -- "$dir") g=$(stat -c %g -- "$dir")
-[ "$u" != 0 ] || { echo "builderbot-virtiofsd: $dir is root's: not shared" >&2; exit 1; }
+[ "$u" != 0 ] || { echo "${0##*/}: $dir is root's: not shared" >&2; exit 1; }
 # Without the capabilities that let a guest chmod or set the setuid bit on a
 # file it does not own, or make a device node: a root-owned file left in the
 # folder would otherwise become a setuid program here.
@@ -3916,7 +4046,7 @@ feature_firewall() {
             have nft || die "nft is not here and could not be installed"
             say "firewall: only 80 and 443 come in"
             ssh_rule="tcp dport 22 accept"
-            if nft list table inet builderbot_door >/dev/null 2>&1; then
+            if for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do nft list table inet "${s}_door" >/dev/null 2>&1 && break; false; done; then
                 ssh_rule="tcp dport 22 ip saddr 100.64.0.0/10 accept"
                 printf '   port 22: through the door only, as it was closed\n'
             else
@@ -3925,9 +4055,10 @@ feature_firewall() {
             install -d -m 0755 /etc/aerieos
             cat > /etc/aerieos/hosting-fw.nft <<NFT
 # Written by bb-sandbox feature install firewall: 80 and 443 in, and port 22 as the door left it.
-table inet builderbot_hosting
-delete table inet builderbot_hosting
-table inet builderbot_hosting {
+NFT_GONE
+table inet NFT_TABLE
+delete table inet NFT_TABLE
+table inet NFT_TABLE {
     chain input {
         type filter hook input priority -5; policy drop;
         iifname "lo" accept
@@ -3955,9 +4086,11 @@ table inet builderbot_hosting {
     }
 }
 NFT
+            nft_named /etc/aerieos/hosting-fw.nft hosting
             nft -f /etc/aerieos/hosting-fw.nft || { rm -f /etc/aerieos/hosting-fw.nft; die "nft could not apply the firewall, so this box takes in what it did before"; }
             if have systemctl; then
-                cat > /etc/systemd/system/builderbot-hosting-fw.service <<UNIT
+                product_unit hosting-fw; fw_unit="$REPLY"
+                cat > "/etc/systemd/system/$fw_unit.service" <<UNIT
 [Unit]
 Description=AerieOS: a hosting-only box takes in 80 and 443
 After=network-pre.target
@@ -3970,12 +4103,15 @@ RemainAfterExit=yes
 WantedBy=multi-user.target
 UNIT
                 systemctl daemon-reload >/dev/null 2>&1 || true
-                systemctl enable builderbot-hosting-fw >/dev/null 2>&1 || true
+                systemctl enable "$fw_unit" >/dev/null 2>&1 || true
             fi
             say "firewall on: a container that publishes another port is not reached from outside; nginx in front of it is the way" ;;
         remove)
-            have systemctl && { systemctl disable --now builderbot-hosting-fw >/dev/null 2>&1 || true; rm -f /etc/systemd/system/builderbot-hosting-fw.service; systemctl daemon-reload >/dev/null 2>&1 || true; }
-            have nft && nft delete table inet builderbot_hosting >/dev/null 2>&1 || true
+            for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+                have systemctl && { systemctl disable --now "$s-hosting-fw" >/dev/null 2>&1 || true; rm -f "/etc/systemd/system/$s-hosting-fw.service"; }
+                have nft && nft delete table inet "${s}_hosting" >/dev/null 2>&1 || true
+            done
+            have systemctl && systemctl daemon-reload >/dev/null 2>&1 || true
             rm -f /etc/aerieos/hosting-fw.nft
             say "firewall off: this box takes in what its other rules allow" ;;
     esac
@@ -3987,6 +4123,13 @@ UNIT
 # the marker names the way so a remove undoes exactly that. The kernel
 # reads it at the next boot, which is the person's to ask for.
 AERIE_OS_SLOT="${AERIE_OS_SLOT_TOOL:-/usr/lib/aerieos-os/slot}"
+# GRUB's block of the kernel's arguments, under every slug it was written with.
+iommu_block_off() {
+    local s
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        sed -i "/^# $s-iommu-begin\$/,/^# $s-iommu-end\$/d" /etc/default/grub
+    done
+}
 feature_iommu() {
     local vendor args marker="$FEATURES_DIR/iommu" way="" f
     case "$1" in
@@ -4010,8 +4153,8 @@ feature_iommu() {
                 grubby --update-kernel=ALL --args="$args" || die "grubby did not take the arguments"
                 way=grubby
             elif [ -f /etc/default/grub ]; then
-                sed -i '/^# builderbot-iommu-begin$/,/^# builderbot-iommu-end$/d' /etc/default/grub
-                printf '# builderbot-iommu-begin\nGRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT %s"\n# builderbot-iommu-end\n' "$args" >> /etc/default/grub
+                iommu_block_off
+                printf '# %s-iommu-begin\nGRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT %s"\n# %s-iommu-end\n' "$PRODUCT_SLUG" "$args" "$PRODUCT_SLUG" >> /etc/default/grub
                 grub_regen || die "GRUB's configuration did not regenerate; the block is in /etc/default/grub"
                 way=grub
             elif [ -f /etc/update-extlinux.conf ]; then
@@ -4037,7 +4180,7 @@ feature_iommu() {
                     # shellcheck disable=SC2046,SC2086 # the names, one word each
                     bash "$AERIE_OS_SLOT" args-off $(printf '%s\n' $args | sed 's/=.*//') || warn "GRUB's environment did not take them off" ;;
                 grubby) grubby --update-kernel=ALL --remove-args="$args" || warn "grubby did not take them off" ;;
-                grub) sed -i '/^# builderbot-iommu-begin$/,/^# builderbot-iommu-end$/d' /etc/default/grub; grub_regen || warn "GRUB's configuration did not regenerate" ;;
+                grub) iommu_block_off; grub_regen || warn "GRUB's configuration did not regenerate" ;;
                 extlinux) sed -i "s/ $args//" /etc/update-extlinux.conf; update-extlinux >/dev/null 2>&1 || warn "update-extlinux did not take it" ;;
                 sdboot) for f in /boot/loader/entries/*.conf; do [ -f "$f" ] && sed -i "s/ $args//" "$f"; done ;;
             esac
@@ -4162,17 +4305,23 @@ feature_shares() {
             # Served the moment a share is made (the Storage page writes
             # each), the daemons the machine's own units, never the controller's.
             install -d -m 0755 /etc/samba/smb.conf.d /etc/exports.d
-            grep -q '^include = /etc/samba/smb.conf.d/builderbot.conf' /etc/samba/smb.conf 2>/dev/null \
-                || printf '\n# AerieOS: the shares the Storage page makes.\ninclude = /etc/samba/smb.conf.d/builderbot.conf\n' >> /etc/samba/smb.conf
-            [ -f /etc/samba/smb.conf.d/builderbot.conf ] || : > /etc/samba/smb.conf.d/builderbot.conf
+            # Under the name the agent writes its shares by (shares.py), today's
+            # on a machine that has none.
+            product_found /etc/samba/smb.conf.d '{slug}.conf'
+            grep -qF "include = $REPLY" /etc/samba/smb.conf 2>/dev/null \
+                || printf '\n# AerieOS: the shares the Storage page makes.\ninclude = %s\n' "$REPLY" >> /etc/samba/smb.conf
+            [ -f "$REPLY" ] || : > "$REPLY"
             have systemctl && { systemctl enable --now smbd.service nmbd.service nfs-server.service >/dev/null 2>&1 || true; }
             say "shares installed: each share is made on the Storage page, given to accounts there" ;;
         remove)
-            if [ -s /etc/samba/smb.conf.d/builderbot.conf ] || [ -s /etc/exports.d/builderbot.exports ]; then
+            if for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do [ -s "/etc/samba/smb.conf.d/$s.conf" ] || [ -s "/etc/exports.d/$s.exports" ] && break; false; done; then
                 die "shares are served from this machine: remove them on the Storage page first, then shares"
             fi
             have systemctl && systemctl disable --now smbd.service nmbd.service nfs-server.service >/dev/null 2>&1 || true
-            sed -i '/^# AerieOS: the shares the Storage page makes.$/d; \#^include = /etc/samba/smb.conf.d/builderbot.conf$#d' /etc/samba/smb.conf 2>/dev/null || true
+            for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+                sed -i "\\#^include = /etc/samba/smb.conf.d/$s.conf\$#d" /etc/samba/smb.conf 2>/dev/null || true
+            done
+            sed -i '/^# AerieOS: the shares the Storage page makes.$/d' /etc/samba/smb.conf 2>/dev/null || true
             feature_pkgs shares remove "" "shares" ;;
     esac
 }
@@ -4386,9 +4535,9 @@ if [ -n "$CONTROLLER" ]; then
     agent_proved "${AGENT}.new" "$want" || { rm -f "${AGENT}.new"; exit 1; }
     chmod 755 "${AGENT}.new"; mv -f "${AGENT}.new" "$AGENT"
     svc_stop aerieos-agent
-    # ...and under the name it had before: never two agents on one
+    # ...and under each name it had before: never two agents on one
     # node.json, each handing the controller the other's replaced token.
-    svc_stop builderbot-agent
+    for _s in $PRODUCT_EARLIER_SLUGS; do svc_stop "$_s-agent"; done
     "$AGENT" enroll --controller "$CONTROLLER" --token "$TOKEN" --user "$USER_NAME" \
         ${SESSION_NAME:+--session-user "$SESSION_NAME"} ${REACH:+--reach "$REACH"} \
         ${DOOR:+--door "$DOOR"} ${DOOR_HOST:+--door-host "$DOOR_HOST"} \
@@ -4424,9 +4573,10 @@ if [ -n "$DOOR" ] && [ "$DOOR_CLOSE22" = 1 ] && [ -n "$door_up" ]; then
     install -d -m 0755 /etc/aerieos
     cat > /etc/aerieos/door-22.nft <<'NFT'
 # Written by AerieOS's provision-linux.sh: port 22 from the loopback and the tailnet only.
-table inet builderbot_door
-delete table inet builderbot_door
-table inet builderbot_door {
+NFT_GONE
+table inet NFT_TABLE
+delete table inet NFT_TABLE
+table inet NFT_TABLE {
     chain input {
         type filter hook input priority -10; policy accept;
         tcp dport 22 iifname "lo" accept
@@ -4436,9 +4586,11 @@ table inet builderbot_door {
     }
 }
 NFT
+    nft_named /etc/aerieos/door-22.nft door
     if nft -f /etc/aerieos/door-22.nft 2>/dev/null; then
         if [ "$INIT" = systemd ]; then
-            cat > /etc/systemd/system/builderbot-door-22.service <<UNIT
+            product_unit door-22; door_unit="$REPLY"
+            cat > "/etc/systemd/system/$door_unit.service" <<UNIT
 [Unit]
 Description=AerieOS: port 22 reachable through the door only
 After=network-pre.target
@@ -4449,7 +4601,7 @@ RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target
 UNIT
-            systemctl enable builderbot-door-22 >/dev/null 2>&1 || true
+            systemctl enable "$door_unit" >/dev/null 2>&1 || true
         fi
     else
         warn "nft could not apply the port 22 rule, so port 22 stays as it was"
@@ -4516,14 +4668,16 @@ elif [ -f /etc/aerieos/node.json ]; then
         say "agent: sessions now run as ${SESSION_NAME:-nobody}; restarting the agent"
         svc_restart aerieos-agent 2>/dev/null || true
     fi
-    # A node still running under the name before, met by a re-run
+    # A node still running under a name before, met by a re-run
     # with no token: the same agent, the same record, under the new service.
     # The old one is stopped first; where the controller could not be asked
     # for the agent just now, the one installed is what the new name runs.
-    if [ -e /usr/local/sbin/builderbot-agent ] && ! grep -q 'exec /usr/local/sbin/aerieos-agent' /usr/local/sbin/builderbot-agent 2>/dev/null; then
-        svc_stop builderbot-agent
-        [ -s "$AGENT" ] || cp -p /usr/local/sbin/builderbot-agent "$AGENT"
-    fi
+    for _s in $PRODUCT_EARLIER_SLUGS; do
+        if [ -e "/usr/local/sbin/$_s-agent" ] && ! grep -q "exec $AGENT" "/usr/local/sbin/$_s-agent" 2>/dev/null; then
+            svc_stop "$_s-agent"
+            [ -s "$AGENT" ] || cp -p "/usr/local/sbin/$_s-agent" "$AGENT"
+        fi
+    done
     svc_active aerieos-agent || svc_install aerieos-agent "$AGENT_DESC" "${AGENT} run" "$AGENT_KILLMODE"
     names_old_service
 fi
@@ -4579,9 +4733,10 @@ if [ -n "$SESSION_NAME" ] && [ -n "$ctl_url" ]; then
         cat > /etc/aerieos/session-ports.nft <<EOF
 # Written by AerieOS's provision-linux.sh: the agent's screen relay, reachable from the
 # controller (${ctl_host}) and the loopback, and from nowhere else.
-table inet builderbot_session
-delete table inet builderbot_session
-table inet builderbot_session {
+NFT_GONE
+table inet NFT_TABLE
+delete table inet NFT_TABLE
+table inet NFT_TABLE {
     chain input {
         type filter hook input priority -10; policy accept;
         tcp dport { 7684 } iifname "lo" accept
@@ -4590,6 +4745,7 @@ table inet builderbot_session {
     }
 }
 EOF
+        nft_named /etc/aerieos/session-ports.nft session
         if nft -f /etc/aerieos/session-ports.nft 2>/dev/null; then
             # ...and again at every boot, the way this init runs a one-shot:
             # a unit, an OpenRC local.d script, or a line in rc.local.
@@ -4687,7 +4843,7 @@ row on the dashboard's Installed page (Machines, Installed), once per account.
 bb itself is not on this account's PATH: it is the controller's, fetched
 into the toolchain store by the agent (<store>/<scope>/.bb/current/scripts/aerie)
 and put on PATH for ${USER_NAME} and ${SESSION_NAME} by
-/etc/profile.d/builderbot-session.sh. A shell as either account has it;
+${SESSION_PROFILE}. A shell as either account has it;
 this one does not, and needs none.
 EOF
     fi

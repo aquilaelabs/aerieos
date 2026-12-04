@@ -145,10 +145,10 @@ class Provisioner(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         with open(os.path.join(REPO, "nodes", "provision-linux.sh"), encoding="utf-8") as f:
             text = f.read()
-        m = re.search(r'\n(    prof_ctl="\$\{CONTROLLER%/\}".*?\} > /etc/profile\.d/builderbot-session\.sh\n    fi\n)', text, re.S)
+        m = re.search(r'\n(    prof_ctl="\$\{CONTROLLER%/\}".*?\} > "\$SESSION_PROFILE"\n    fi\n)', text, re.S)
         self.assertTrue(m, "the provisioner writes the session profile from held values")
         self.out = os.path.join(self.tmp, "profile.sh")
-        self.piece = m.group(1).replace("/etc/profile.d/builderbot-session.sh", self.out)
+        self.piece = m.group(1).replace('"$SESSION_PROFILE"', self.out)
 
     def write(self, ctl, store, name="builder", key=""):
         if os.path.exists(self.out):

@@ -59,10 +59,12 @@ def move_fn():
 
 class Move(unittest.TestCase):
     def run_move(self, d):
-        body = move_fn().replace("/etc/aerieos:/etc/builderbot", f"{d}/etc/aerieos:{d}/etc/builderbot") \
-                        .replace("/var/lib/aerieos:/var/lib/builderbot", f"{d}/var/lib/aerieos:{d}/var/lib/builderbot") \
-                        .replace('[ "$old" = /var/lib/builderbot ]', f'[ "$old" = {d}/var/lib/builderbot ]')
-        script = 'say() { echo "say: $*"; }; warn() { echo "warn: $*"; }\n' + body + "\nnames_move\n"
+        body = move_fn().replace('"/etc/$PRODUCT_SLUG:/etc/$s" "/var/lib/$PRODUCT_SLUG:/var/lib/$s"',
+                                 f'"{d}/etc/$PRODUCT_SLUG:{d}/etc/$s" "{d}/var/lib/$PRODUCT_SLUG:{d}/var/lib/$s"') \
+                        .replace('"${old#/var/lib/}"', f'"${{old#{d}/var/lib/}}"')
+        # The table's words as the provisioner carries them (names.py holds the same).
+        script = (f'PRODUCT_SLUG={names.SLUG}; PRODUCT_EARLIER_SLUGS="{" ".join(names.EARLIER_SLUGS)}"\n'
+                  'say() { echo "say: $*"; }; warn() { echo "warn: $*"; }\n' + body + "\nnames_move\n")
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=False)
 
     def test_each_folder_is_renamed_and_the_old_name_left_a_link(self):
