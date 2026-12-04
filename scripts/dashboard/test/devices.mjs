@@ -168,7 +168,9 @@ await section("the app itself", async () => {
   // The companion's command line (apps/windows/companion/Cli), built for
   // this system from the copy under test: the window is the same core.
   const built = `${DIR}/companion-app`;
-  execFileSync('dotnet', ['build', `${REPO}/apps/windows/companion/Cli/Cli.csproj`, '-c', 'Release', '-o', built, '-nologo', '-v', 'q'],
+  // The .NET SDK where a node's toolchain store has it, else on the PATH.
+  const DOTNET = [process.env.SDK_ROOT && `${process.env.SDK_ROOT}/dotnet/dotnet`].find(p => p && existsSync(p)) || 'dotnet';
+  execFileSync(DOTNET, ['build', `${REPO}/apps/windows/companion/Cli/Cli.csproj`, '-c', 'Release', '-o', built, '-nologo', '-v', 'q'],
                { env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' }, stdio: 'ignore', timeout: 300000 });
   const BIN = `${built}/companion`;
   const appEnv = { ...process.env, APPDATA: `${DIR}/appdata`, AERIE_COMPANION_PASSWORD: people['dv.rw'] };
