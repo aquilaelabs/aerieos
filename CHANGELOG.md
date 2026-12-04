@@ -16,6 +16,7 @@
 - A webhook the bell reaches you through is sent a body that says its format, and with the words as before each row it is about: its kind, a key that stays the same while the row stands, its title, text and address. A receiver you wrote can route by kind and tell rows apart by key (docs/people.md). (aa0d771)
 - The editor extension signs in as a device of yours: an account with two-factor sign-in gives its authenticator's code and is in, the editor is listed under your devices on your Profile where Sign out ends it, AerieOS: Sign Out ends it on the controller too, and its sign-in opens the files of your spaces and your agents' sessions and nothing else of the dashboard. An extension already signed in keeps working. Open Agent Session offers the coding agents the controller has, one a pack brings included. (d30fb9c)
 - A phone app or a session's command too old for the controller is told so in one sentence that says what to update, where it used to meet answers it could not read. The API page (docs/api.md) says who calls each route. (d30fb9c)
+- A backup and a move bundle say in their own details how they were sealed and how a backup's key is made from its password, and every release keeps one of each that every later release is tested to open: a copy made today is restored by a build years newer. (f06713e)
 
 ### Changed
 
@@ -41,6 +42,7 @@
 - Every --json a verb prints is a document that says its format and kind first. aerie settings --json prints the settings its verb names and no longer the stored record as it stands, and aerie rules --json is the rules' document as aerie roadmap --json is; the plain list is aerie rules --effective. (d30fb9c)
 - What a repository carries for AerieOS has one home, .aerie/ at its top: version-stamp, release-files, after-release, discord.yml. The places they were read from before (tools/version-stamp, .release-files, deploy/discord.yml) are still read, so nothing has to move, and aerie discord pull writes a new layout to .aerie/discord.yml. (be164f5)
 - Listing, removing and making are one word each on every aerie verb: list, remove and add (aerie vm add, aerie container add, aerie wiki remove, aerie memory remove, aerie capture list). Every spelling there was before (ls, rm, new, create, forget) still works and is no longer shown in the help. (abfbc0e)
+- More is sealed at rest under the install key: the private keys of the certificates served through a node's nginx and the ACME account's key, each account's share password, and the settings of containers taken over from another system. Upgrading: nothing to do; an install seals them at its first start on this release, and a build from before it then refuses this configuration, so going back means the copy the update took first. (f06713e)
 
 ### Fixed
 
