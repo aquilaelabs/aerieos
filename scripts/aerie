@@ -1329,8 +1329,22 @@ emu_apis() {
     done | sed 's/^android-//' | sort -un
 }
 
+# The prefix this home's phones are named by: ANDROID_AVD_PREFIX where it
+# is set, else the slug of the AVDs already made here, today's where there
+# are none (a home from before keeps its phones' names).
+emu_prefix() {
+    local s
+    if [ -n "${ANDROID_AVD_PREFIX:-}" ]; then printf '%s' "$ANDROID_AVD_PREFIX"; return; fi
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        # grep reads the whole list: an early close is SIGPIPE, a failure under pipefail.
+        if avd_names | grep -E "^${s}-[0-9][0-9.]*$" > /dev/null; then printf '%s' "$s"; return; fi
+    done
+    printf '%s' "$PRODUCT_SLUG"
+}
+
 emu_avd() {
-    local target="${1:-}" prefix="${ANDROID_AVD_PREFIX:-builderbot}" first
+    local target="${1:-}" prefix first
+    prefix="$(emu_prefix)"
     if [ -n "$target" ]; then
         # A level is digits and a dot (37.0 is one): prefixed like 36, or
         # the AVD was named a bare "37.0" (report #70).
@@ -1346,8 +1360,8 @@ emu_avd() {
     fi
     # An AVD that EXISTS, the newest of this prefix, before any guess from
     # the images: the store held a 37.0 image nobody had made an AVD for, so
-    # the guess named builderbot-37.0, found nothing, fell back to the bare
-    # name and `aerie emu start` said "AVD 'builderbot' not found" one minute
+    # the guess named PREFIX-37.0, found nothing, fell back to the bare
+    # name and `aerie emu start` said "AVD 'PREFIX' not found" one minute
     # after `aerie emu add 36` said its AVD was ready.
     local have
     have="$(avd_names | grep -E "^${prefix}-[0-9][0-9.]*$" | sort -V | tail -1)"
@@ -1634,7 +1648,7 @@ cmd_emu() {
             avd="$(emu_avd "${2:-}")"
             # A project's first start makes its own phone: the default
             # AVD is named for its API level, so it can be made here.
-            if ! avd_exists "$avd" && [[ "$avd" =~ ^builderbot-([0-9]+)$ ]]; then
+            if ! avd_exists "$avd" && [[ "$avd" =~ ^$(emu_prefix)-([0-9]+)$ ]]; then
                 log "this space has no phone of its own yet: making ${avd} (a minute or two, once)"
                 ( cmd_emu create "${BASH_REMATCH[1]}" ) || die "could not make ${avd}; aerie emu add ${BASH_REMATCH[1]} says why"
             fi

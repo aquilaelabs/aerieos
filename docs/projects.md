@@ -76,7 +76,7 @@ A fresh local repo (`git init`) asks for a name and a free-text *Brief*: what yo
 built. The brief is not the space's `CLAUDE.md`, which every session
 reads as standing instructions and which would go on asserting the first
 day's decisions after the space moved past them. It is kept in the tree
-as `BUILDERBOT-BRIEF.md`, out of git through the repository's own exclude
+as `AERIEOS-BRIEF.md`, out of git through the repository's own exclude
 file, for the first session: pressing Start agent on the space opens
 it in a dialog, editable, beside the model and effort that session starts
 on. **Build it** starts the session with the brief as its first prompt;

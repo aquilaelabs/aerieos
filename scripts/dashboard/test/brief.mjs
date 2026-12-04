@@ -9,7 +9,7 @@
 // Through startAgent, the entry the Start agent button reaches once a node is
 // settled: a project made here has no node, and pressing Claude on one of
 // those says so before anything else, which is cards.mjs's to hold.
-import { launch, newPage, ok, done, ready, URL, DIR, refreshUntil, REPO, aerie } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, refreshUntil, REPO, aerie, SLUG } from './lib.mjs';
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -83,7 +83,7 @@ const refused = await asSession({ action: 'stage', project: 'briefly', text: 'a 
 ok(/dialog is a person's/.test(refused.error || ''), `a session cannot stage a brief itself (${refused.error})`);
 const took = await asSession({ action: 'take', project: 'briefly' });
 const after = await api('/api/brief?project=briefly');
-ok(took.text === EDITED.trim() && !existsSync(`${DIR}/ws/briefly/BUILDERBOT-BRIEF.md`)
+ok(took.text === EDITED.trim() && !existsSync(`${DIR}/ws/briefly/${SLUG.toUpperCase()}-BRIEF.md`)
    && !after.pending && after.kept?.sent === true && after.kept.text === EDITED.trim() && after.kept.by === 'test',
    `the session's take is the brief as edited, which leaves the tree then and is kept as sent (${JSON.stringify(after.kept).slice(0, 80)})`);
 ok((await asSession({ action: 'take', project: 'briefly' })).text === '',
@@ -109,7 +109,7 @@ await page.waitForSelector('#briefModal', { state: 'hidden', timeout: 10000 });
 await page.waitForFunction(() => tabs.some(t => t.kind === 'term' && t.arg.startsWith('claude:briefless')), null, { timeout: 10000 });
 const aside = await api('/api/brief?project=briefless');
 ok(!aside.pending && aside.kept?.sent === false && aside.kept.text === 'set this aside'
-   && !existsSync(`${DIR}/ws/briefless/BUILDERBOT-BRIEF.md`),
+   && !existsSync(`${DIR}/ws/briefless/${SLUG.toUpperCase()}-BRIEF.md`),
    'Start without it opens a session and puts the brief away unsent, kept outside the tree');
 
 // ---- another agent's first session takes it the same way ------------------

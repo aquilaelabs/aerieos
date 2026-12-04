@@ -1,7 +1,7 @@
 """A new project's brief: what the person who made it wants built.
 
 Typed into New project's dialog, and written into the new tree as
-BUILDERBOT-BRIEF.md rather than CLAUDE.md. CLAUDE.md is read by every
+NAME (the product's slug in capitals, -BRIEF.md) rather than CLAUDE.md. CLAUDE.md is read by every
 session as standing instructions, so a request written on the first day
 went on asserting its decisions after the project had moved past them.
 The brief is a task for one session: the first time Claude is started on
@@ -22,12 +22,18 @@ project so a rename carries it (projects._KEYED).
 """
 import contextlib
 import json
+import os
+import sys
 import time
 from pathlib import Path
 
 import statefile
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
-NAME = "BUILDERBOT-BRIEF.md"
+NAME = f"{product.SLUG.upper()}-BRIEF.md"
+# A brief written under an earlier name and not yet taken is still found.
+NAMES = tuple(f"{s.upper()}-BRIEF.md" for s in (product.SLUG, *product.EARLIER_SLUGS))
 # A brief is a paragraph or a page. The cap keeps a pasted log out of the
 # first prompt, which travels as one argument on claude's command line.
 MAX = 16 * 1024
@@ -52,7 +58,8 @@ def _load():
 
 
 def _file(project):
-    return WORKSPACE / project / NAME
+    tree = WORKSPACE / project
+    return next((tree / n for n in NAMES if (tree / n).is_file()), tree / NAME)
 
 
 def write(dest, text):

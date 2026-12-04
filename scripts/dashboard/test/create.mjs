@@ -4,7 +4,7 @@
 // clone path is tested up to its URL allow-list: the list is the thing under
 // test, and a real clone would need GitHub on the other end.
 import { launch, newPage, ok, done, ready, URL, DIR, animatedDuring, tmuxNew, tmuxKill,
-         refreshUntil, unfold, projectKey, holdPoll, freePoll, settled, OWNER, asUser, section } from './lib.mjs';
+         refreshUntil, unfold, projectKey, holdPoll, freePoll, settled, OWNER, asUser, section, SLUG } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, chmodSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -390,9 +390,9 @@ await section("Born with a starting version", async () => {
 await section("The brief is a task for the first session, not standing instructions", async () => {
   const tracked = execFileSync('git', ['-C', `${DIR}/ws/zeta`, 'ls-files'], { encoding: 'utf8' });
   const st = execFileSync('git', ['-C', `${DIR}/ws/zeta`, 'status', '--porcelain'], { encoding: 'utf8' });
-  ok(readFileSync(`${DIR}/ws/zeta/BUILDERBOT-BRIEF.md`, 'utf8').includes('A widget frobnicator')
+  ok(readFileSync(`${DIR}/ws/zeta/${SLUG.toUpperCase()}-BRIEF.md`, 'utf8').includes('A widget frobnicator')
      && !existsSync(`${DIR}/ws/zeta/CLAUDE.md`) && !existsSync(`${DIR}/ws/zeta/CLAUDE.local.md`),
-     'the brief typed is kept as BUILDERBOT-BRIEF.md, and no CLAUDE.md is written');
+     `the brief typed is kept as ${SLUG.toUpperCase()}-BRIEF.md, and no CLAUDE.md is written`);
   ok(!/BUILDERBOT-BRIEF/.test(tracked) && !/BUILDERBOT-BRIEF/.test(st),
      `...kept out of git, so the first commit does not take it (${JSON.stringify(st.trim())})`);
   ok(await page.evaluate(() => state.projects.find(p => p.name === 'zeta')?.brief === true),
@@ -458,7 +458,7 @@ await section("starting a local repo from an archive", async () => {
      '...without the wrapper folder or the desktop junk');
   ok((statSync(`${DIR}/ws/fromtar/build.sh`).mode & 0o111) !== 0,
      '...and a script keeps its executable bit');
-  ok(!existsSync(`${DIR}/ws/fromtar/CLAUDE.md`) && !existsSync(`${DIR}/ws/fromtar/BUILDERBOT-BRIEF.md`),
+  ok(!existsSync(`${DIR}/ws/fromtar/CLAUDE.md`) && !existsSync(`${DIR}/ws/fromtar/${SLUG.toUpperCase()}-BRIEF.md`),
      'a space from an archive gets neither a CLAUDE.md nor a brief: nothing is drafted for a tree that arrived');
   // The server holds the same line: a brief beside an archive is refused
   // before anything is made.

@@ -385,8 +385,11 @@ RUN set -eux; \
     # wrappers, so `docker exec -it Aerie-Workshop aerie` runs as `builder`
     # (correct HOME, correct file ownership) instead of as root.
     mkdir -p /opt/aerieos/bin; \
-    # An existing checkout's .git/config names its credential helper by this path.
-    ln -s /opt/aerieos /opt/builderbot; \
+    # An existing checkout's .git/config names its credential helper by the
+    # path the image had under an earlier name: each of the table's earlier
+    # slugs answers too.
+    . /opt/aerieos/scripts/lib/names; \
+    for s in $PRODUCT_EARLIER_SLUGS; do ln -s /opt/aerieos "/opt/$s"; done; \
     ln -sf /opt/aerieos/scripts/as-builder /opt/aerieos/bin/aerie; \
     chown -R builder:builder /opt/aerieos/skel
 
