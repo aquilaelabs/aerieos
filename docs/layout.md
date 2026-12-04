@@ -99,7 +99,7 @@ scripts/
   lib/poppler.py                 the pdftoppm and pdfinfo Claude Code's PDF reader asks for, drawn with PyMuPDF; the documents toolchain installs them
   lib/bbftp.py                   bb-ftpd: one project's tree over FTPS, each login asked of the controller through the agent; the ftp toolchain installs it (R151)
   lib/gradle-local-build.gradle  the Gradle init script bb-tty puts in a project's Gradle home: its build folders on the node's disk, linked from app/build (B439)
-  lib/tmux.conf                  AerieOS's tmux settings: the controller copies them to ~/.tmux.builderbot.conf, bb-tty applies them to a node's tmux server
+  lib/tmux.conf                  AerieOS's tmux settings: the controller copies them to ~/.tmux.SLUG.conf (the product's slug, or the one the home has it by), bb-tty applies them to a node's tmux server
   lib/tmux-keys.conf             the keys the dashboard's terminal sends down its socket (a line of history up or down, leaving copy mode before what is typed), which bb-tty gives every tmux server before each attach
   lib/gpu.py                     `aerie gpu`: the node's NVIDIA card from where a session stands, and a turn on it for a heavy job
   lib/tidy.py                    `aerie tidy`: what a task left holding (its emulator, the card, build daemons, browsers, /tmp) given back
@@ -370,7 +370,7 @@ scripts/
     layout.py                    what the page keeps here: each account's tabs and panes, the dock's terminals among them
     lastread.py                  what an account was last answered by a read that takes seconds (a node's daemon, git over a space's tree), handed to a page that has read nothing yet beside the read itself
     bellseen.py                  what each account has dismissed from its bell: an update to one version, until a newer one is out
-    migrations/                  numbered schema files for /config/builderbot.db, applied at boot
+    migrations/                  numbered schema files for /config's database, applied at boot
     labrecord.py                 the lab's own record: what each lab suite walked, on what and when, written by `aerie tests lab` into lab-record.json beside it, which a system's vetted line is read from
     lab-record.json              that record: the newest walks of each suite and subject, dated, with the build each ran against
     testreg.py                   the test registry: what each test protects, and
@@ -444,7 +444,7 @@ apps/                            the companions a person installs (R98 step 1): 
   android/                         the companion app: api-surface.json is its contract with the dashboard, each field's type pinned, app/ the Kotlin, gradle/verification-metadata.xml the sha256 of every file its release build resolves
   vscode/                          AerieOS for VS Code (R159): plain JavaScript, no build step and no dependencies
     package.json                   the extension's manifest: its commands, its settings, and aerieosApi, the Files API it speaks
-    extension.js                   the builderbot: file system, the sign-in, open project, search and the session's terminal
+    extension.js                   the editor's file system, the sign-in, open project, search and the session's terminal
     lib/client.js                  the controller as the extension speaks to it: sign-in as a device of the person's, the Files API, /term
     lib/ws.js                      a websocket client in Node's own modules, for the terminal
     lib/term.js                    AerieOS's own terminal on /termws, from VS Code: the frames the dashboard's dock speaks

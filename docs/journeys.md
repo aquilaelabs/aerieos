@@ -1,7 +1,7 @@
 # Journeys
 
 What a person does with AerieOS, walked for real rather than reasoned
-about, on the dev pair: builderbot-dev (AerieOS's own dev instance, on its
+about, on the dev pair: AerieOS's own dev instance (on its
 own share) and the bb-dev-sandbox VM. Each section is one walk with its date,
 what was pressed in what order, where it snagged, and what that moved from
 dev to alpha (house rule `vetting`). A walk that snags is the point of
@@ -402,7 +402,7 @@ controller's own request trace was read beside it.
 
 ## 26 September: sending a space to Docker twice
 
-On `builderbot-dev` built from `d8f120d`, as the owner, with the space
+On the dev instance built from `d8f120d`, as the owner, with the space
 `web` (an nginx compose whose `.env.example` sets `WEB_PORT=8088`) already
 holding one container, `web-dev`, on `bb-dev-sandbox`.
 
@@ -444,7 +444,7 @@ operator signed in, and a Haiku session opened on `web` from the dashboard's
 Claude button, in manual mode, at 10.231.0.2 on its own network. It was
 driven as a person would: prompts typed through the dashboard, each bash
 command approved at its prompt, its outputs appended to a file in the
-space and read off the dev share. On `builderbot-dev` at 1f77097, then
+space and read off the dev share. On the dev instance at 1f77097, then
 e8c11cc; `web`'s compose given `cap_add: CHOWN, SETUID` for the walk.
 
 1. **`aerie devapp list`** listed `web` and `web-dev` as the space's own.
@@ -490,7 +490,7 @@ Up ran the three to completion in about a minute: semgrep (441 rules, no
 finding on these fixtures), trivy (none), mobsfscan (one error on `droid`'s
 manifest, six notes it places at the share's root).
 
-`builderbot-dev` could not read them: the `/reports` volume was a
+The dev instance could not read them: the `/reports` volume was a
 commented line in the compose, so a dev instance built from the compose as
 it is had no way to a scan. The line is live now, from
 `SCANNER_REPORTS_PATH` with the documented default (558f03b), and the dev

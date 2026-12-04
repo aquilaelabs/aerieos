@@ -52,7 +52,7 @@ mounts it names the folders:
 | `SDK_ROOT` | `/var/lib/aerieos-controller/sdk` | The toolchain store, compose's `/sdk` |
 | `AERIE_SECRETS_DIR` | `/etc/aerieos-controller/secrets` | The root-only secrets folder, compose's `/secrets`: `*.env` files and `ssh/` |
 | `SSH_AUTH_SOCK` | `/run/aerieos-controller/ssh-agent.sock` | The deploy-key agent's socket, in a folder only the controller's account enters |
-| `AERIE_ACCOUNT` | `builderbot` | The account the controller runs as, written by the installer (`--account`); change it by running the installer again |
+| `AERIE_ACCOUNT` | `aerieos` | The account the controller runs as, written by the installer (`--account`); change it by running the installer again |
 | `AERIE_INSTALL` | `bare-metal` | What the install is, written by the installer and read by the controller, never guessed: on a bare-metal install the first run's node is the machine's own, set up by the installer, and Finish waits for it |
 
 A value with spaces in it goes in double quotes. After an edit, `sudo
@@ -898,7 +898,7 @@ aerie diag [--json] [SECTION...]
                    the Debug page, and its account has Controller Write.
                    Its `reports` section is what sessions on any space
                    reported about AerieOS, kept until a person clears them
-aerie diag log [N] [--grep WORDS] [--file dashboard|builderbot|docker] [-p [STARTS]]
+aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]
                    the controller's own log whole, redacted as the rest: the
                    last N lines (300, at most 5000), or the last of those
                    holding WORDS in any case; the dashboard's own output

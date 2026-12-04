@@ -869,7 +869,7 @@ boot, so a generation number means the same boot in every one of them, and
 
 | Log | Where |
 |---|---|
-| Startup, the runner supervisor, and every later warning | `config/logs/builderbot.log` |
+| Startup, the runner supervisor, and every later warning | `config/logs/aerieos.log` (an install made before keeps its earlier name) |
 | The dashboard server, in full | `config/logs/dashboard.log` |
 | Every compose call the Docker manager made | `config/logs/docker.log` |
 | Runner diagnostics | `_diag/` under the runner's directory on its node (`/var/lib/aerieos/runner/<slot>/_work/`) |

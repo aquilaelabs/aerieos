@@ -350,7 +350,7 @@ then, in that session:
 sudo bash provision-linux.sh --user bb \
     --key "ssh-ed25519 AAAA… bb-sandbox" \
     --nfs nas.lan:/mnt/user/projects:/workspace \
-    --nfs nas.lan:/mnt/user/builderbot/devdata:/devdata
+    --nfs nas.lan:/mnt/user/aerieos/devdata:/devdata
 ```
 
 **It checks the machine before it touches it.** The first thing a run prints
@@ -522,7 +522,7 @@ Then what differs from Unraid's placeholder, each for a reason:
   ```bash
   sudo bash provision-linux.sh --user bb --key "ssh-ed25519 …" \
       --nfs nas.lan:/mnt/user/projects:/workspace \
-      --nfs nas.lan:/mnt/user/builderbot/devdata:/devdata
+      --nfs nas.lan:/mnt/user/aerieos/devdata:/devdata
   ```
 
   Export them from Unraid first: *Shares → share → NFS Security Settings*,
@@ -559,7 +559,7 @@ Then what differs from Unraid's placeholder, each for a reason:
   exporting all of it: every other container's configuration, handed to the
   machine the VM exists to keep away from them. Give the dev data a share of
   its own, which is what the template now defaults to
-  (`/mnt/user/builderbot/devdata`), or skip `/devdata` entirely until
+  (`/mnt/user/aerieos/devdata`), or skip `/devdata` entirely until
   something needs it: a compose that never mentions `${AERIE_DEV_DATA}` does not
   care.
 

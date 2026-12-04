@@ -190,10 +190,10 @@ carries: the state without its logs, the stores, the secrets, and the
 install key, so the password alone restores what the state keeps sealed;
 never the repositories) after every change, once the state has been quiet for a
 quarter of an hour: under the state, and on every pool of the machine at
-`/mnt/POOL/.builderbot/backup`, the five newest in each; Back up now writes
+`/mnt/POOL/.aerieos/backup` (or the folder the pool already has from an install made before), the five newest in each; Back up now writes
 one at once, and each copy under the state is downloadable. Backup copies'
 **Also copied to** sends each copy as well to a disk or share ticked under
-Other disks and shares (`/mnt/other/NAME/.builderbot/backup`), so one is off
+Other disks and shares (`/mnt/other/NAME/.aerieos/backup`), so one is off
 the machine. The key is the password's (scrypt), so a copy carried off is a
 sealed file, and one opened with the password is the whole controller, its
 sign-ins and tokens included: keep the password as you keep the owner's. A

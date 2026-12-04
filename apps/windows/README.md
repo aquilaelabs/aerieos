@@ -49,7 +49,7 @@ arrived first is kept and the other is saved beside it as
 
 ## From a command line
 
-    python -m bbcompanion signin https://builderbot.example YOU
+    python -m bbcompanion signin https://aerieos.example YOU
     python -m bbcompanion add MyGame C:\Games\MyGame
     python -m bbcompanion run
     python -m bbcompanion update

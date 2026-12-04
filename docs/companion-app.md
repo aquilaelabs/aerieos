@@ -133,7 +133,7 @@ sha256 --refresh-dependencies help assembleRelease assembleDebug` in
 `apps/android`, with `GRADLE_USER_HOME` pointed at an empty folder. Locally, `cd android && ./gradlew
 assembleDebug` with `JAVA_HOME` and `ANDROID_HOME` pointed at a node's store.
 On a node the build writes under the node's own disk rather than the
-spaces share (a job's cache folder, or the account's `~/.cache/builderbot/gradle`),
+spaces share (a job's cache folder, or the account's folder in AerieOS's cache under `~/.cache`),
 because a directory emptied and removed in one build on NFS can fail to go
 (B351); `./gradlew bbApk -PbbOut=NAME.apk` puts the debug APK into `dist/`
 from wherever it was built, and that is what `aerie build` runs.

@@ -187,7 +187,7 @@ Options:
   --workspace PATH   the projects folder (default /srv/aerieos/projects);
                      never /workspace, which is this machine's node's synced copy
   --port N           the dashboard's port (default 7680)
-  --account NAME     the account the controller runs as (default builderbot);
+  --account NAME     the account the controller runs as (default aerieos);
                      a name already taken, and not by this installer, is refused
   --docker           the account in the docker group, so containers can run on
                      this machine's daemon from the controller, as a container

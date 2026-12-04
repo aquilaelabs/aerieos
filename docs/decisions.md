@@ -401,7 +401,7 @@ simply be deleted.
 
 ## Logs
 
-**Start with `builderbot.log`.** It used to end when the startup hooks
+**Start with the boot log.** It used to end when the startup hooks
 finished, so anything that broke an hour later was in a different file that
 nothing pointed at. The dashboard's output is now split as it is written: all
 of it into `dashboard.log`, and the warnings and errors copied into the boot
@@ -620,7 +620,7 @@ The container install stays exactly what it is: the image, compose or the
 Unraid template, a `local` row that runs nothing (§18 of
 [nodes.md](nodes.md)). A bare-metal install is the same controller, run
 the same way: the same dashboard, state, verbs and updates, laid out under
-`/opt/builderbot` as the image lays it out, with systemd in place of tini
+`/opt/aerieos` as the image lays it out, with systemd in place of tini
 and an env file in place of compose's. It is not a lighter edition, and it
 is not a side door: it is the first step of 0.8.0's NAS work, so the
 installer, the service layout and the update path are what that work
@@ -641,7 +641,7 @@ the wall is built against. The adversary is a Claude session on a project
 bound to the controller's own node, and the code it writes that a job then
 runs. It must not read the controller's state (accounts and their password
 hashes, the dashboard's sign-in tokens, the node tokens, git credentials,
-signing keys), its env file, its secrets (the stash in `/run/builderbot`,
+signing keys), its env file, its secrets (the stash in the run folder under `/run`,
 the files the secrets folder holds, the deploy keys and the runner tokens
 root keeps), nor sign with the deploy-key agent; it must not reach the
 controller's process (signals, ptrace), its loopback-only ports (the
@@ -664,7 +664,7 @@ its gate), nor its Docker. How each is held:
   the person who presses. It opens no Shell in a container, whose terminal
   runs from the job account's store.
 - **Files.** The state is 0700, the env file 0640 root's and the
-  controller's group's, `/run/builderbot` 0700 root's, the deploy-key
+  controller's group's, the run folder under `/run` 0700 root's, the deploy-key
   agent's socket in a folder only the controller's group enters.
 - **The view.** `bb-session` reads the wall the installer wrote
   (`/etc/bb-session.wall`) and covers every folder it names with an empty,
@@ -762,7 +762,7 @@ in the same change, and `docs/layout.md` names the new rows, which
 `bb lint` holds to the tree. No copy was kept at an old path: nobody is
 known to install from the template's old URL, and the changelog says where
 it went. With the catalog (R169) the layout spans two repositories:
-builderbot keeps everything a release ships, builderbot-catalog what
+aerieos keeps everything a release ships, aerieos-catalog what
 changes between releases (the index, its signing, the community packs and
 their vetting).
 

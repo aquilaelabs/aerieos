@@ -627,7 +627,7 @@ homelab with off-LAN nodes.
 ## 5. Storage
 
 **SQLite.** Nodes, jobs, job logs, artifacts, tokens, audit: all in one
-database, `/config/builderbot.db`.
+database in `/config`.
 
 This reverses an earlier decision (the notebook chose flock'd JSON over
 SQLite), and the reversal does not contradict it: the notebook is small,

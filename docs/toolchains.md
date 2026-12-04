@@ -218,7 +218,7 @@ vendor's own installer reads: `sdkmanager`'s package index, `rustup`'s
 channel manifest, Zig's release index, Go's version file, and the two GitHub
 lookups deliberately use the `releases/latest` redirect rather than the API,
 which is what rate-limits anonymous callers by IP. Requests carry a
-`builderbot-sdk` User-Agent, there are no retries and no parallel fetching,
+`aerieos-sdk` User-Agent, there are no retries and no parallel fetching,
 and a check runs at most a few times a day. What it costs is about 1.8MB,
 cached for fifteen minutes in `/tmp` so that the thirteen separate processes
 of one check share the four hundred kilobytes of package index that three of
@@ -812,7 +812,7 @@ section of the node's page under Nodes, is that: `bb-sandbox gpu` starts a
 headless Xorg on the card as a unit of the machine's own, on the driver the
 Library's card installed (it installs none itself, and the section's
 line opens the Library until the driver is there), which writes
-what it found to `/run/builderbot-gpu-display` and restarts a dead server
+what it found to the display marker in `/run` and restarts a dead server
 three times before saying so. The driver takes the card only after a reboot,
 which the section says and Reboot under Advanced does; bb-session binds the
 server's socket into each session's own `/tmp`, so `aerie emu start` inside a
