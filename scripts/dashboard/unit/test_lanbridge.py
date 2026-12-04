@@ -37,12 +37,16 @@ class Bridge(unittest.TestCase):
         self.assertIn("MACAddress=52:54:00:12:34:56", netdev)
         self.assertIn("Bridge=br0", files[self.lb.port_path("enp3s0")])
         self.assertIn("ClientIdentifier=mac", files[self.lb.bridge_path()])
-        # The port's file sorts ahead of the image's DHCP and the page's own.
-        names = sorted(os.path.basename(p) for p in (self.lb.port_path("enp3s0"), "80-dhcp.network",
-                                                     "00-builderbot-enp3s0.network"))
-        self.assertEqual(names[0], "00-aerieos-port-enp3s0.network")
-        # ...and the page's file for br0 sorts ahead of the bridge's own.
-        self.assertLess("00-builderbot-br0.network", os.path.basename(self.lb.bridge_path()))
+        # The port's file sorts ahead of the image's DHCP and of the page's
+        # own under any slug, today's or an earlier one...
+        for s in (self.lb.names.SLUG, *self.lb.names.EARLIER_SLUGS, "a", "zz"):
+            names = sorted(os.path.basename(p) for p in (self.lb.port_path("enp3s0"), "80-dhcp.network", f"00-{s}-enp3s0.network"))
+            self.assertEqual(names[0], os.path.basename(self.lb.port_path("enp3s0")), s)
+            # ...and the page's file for br0 sorts ahead of the bridge's own.
+            self.assertLess(f"00-{s}-br0.network", os.path.basename(self.lb.bridge_path()), s)
+        # A port's file as an earlier build named it goes.
+        for p in self.lb.earlier_port_paths("enp3s0"):
+            self.assertIsNone(files[p])
 
     def test_the_cards_mac_is_read(self):
         with open(f"{self.net}/enp3s0/address", "w") as f:

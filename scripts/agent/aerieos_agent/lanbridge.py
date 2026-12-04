@@ -53,9 +53,16 @@ def netdev_path():
 
 
 def port_path(iface):
-    # Ahead of the image's 80-dhcp and of a 00-SLUG- file the Network
-    # page wrote for the card (a < b): the first match is the one networkd reads.
-    return os.path.join(NETWORKD_DIR, f"00-aerieos-port-{iface}.network")
+    # Ahead of the image's 80-dhcp and of the 00-SLUG- file the Network page
+    # writes for the card, under any slug (a digit sorts before a letter):
+    # the first match is the one networkd reads.
+    return os.path.join(NETWORKD_DIR, f"00-0-port-{iface}.network")
+
+
+def earlier_port_paths(iface):
+    """The port's file as builds before named it, after the product's slug,
+    which sorted behind the page's own file under some slugs."""
+    return [os.path.join(NETWORKD_DIR, f"00-{s}-port-{iface}.network") for s in (names.SLUG, *names.EARLIER_SLUGS)]
 
 
 def bridge_path():
@@ -121,6 +128,8 @@ def plan(iface, page_text=None, mac="", stick_text=None):
         bridge_path(): ("[Match]\nName=br0\n\n[Network]\n# The address the stick sets, which the card had.\n" + fixed) if fixed else
                        "[Match]\nName=br0\n\n[Network]\nDHCP=yes\n\n[DHCPv4]\n# By the MAC, as a router's reservation is.\nClientIdentifier=mac\n",
     }
+    for p in earlier_port_paths(iface):
+        out[p] = None
     if page_text:
         out[page_path(BRIDGE)] = re.sub(r"(?m)^Name=.*$", f"Name={BRIDGE}", page_text)
         out[page_path(iface)] = None
