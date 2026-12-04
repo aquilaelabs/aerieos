@@ -401,6 +401,15 @@ SETUP_2FA_FIELDS = """  <p class="note">A role of yours, <b><!--NAME--></b>, req
 # Aerie Workshop, the AI workshop alone, and a machine of its own is AerieOS.
 PRODUCT = "AerieOS" if os.environ.get("AERIE_INSTALL", "") == "bare-metal" else "Aerie Workshop"
 
+
+def _host_is_name(host):
+    """Whether a hostname says nothing the title beside it does not: the
+    product's slug, an earlier one, or the title itself in a host's
+    spelling (letters and digits alone, any case)."""
+    def plain(x):
+        return re.sub(r"[^a-z0-9]", "", str(x or "").lower())
+    return plain(host) in {plain(w) for w in (PRODUCT, product.NAME, product.SLUG, *product.EARLIER_SLUGS) if w}
+
 LOGIN_HTML = """<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -5917,9 +5926,10 @@ def _snapshot(who):
     attention, bell_hidden = _tpart("status:attention", lambda: _attention(who))
     return {
         "host": os.uname().nodename,
-        # The host is the product's own name (an ordinary box's container):
-        # the page does not say it beside the title a second time.
-        "host_is_name": os.uname().nodename.lower() in (product.SLUG, *product.EARLIER_SLUGS),
+        # The host is the product's own name (an ordinary box's container,
+        # aerie-workshop beside the title Aerie Workshop): the page does not
+        # say it beside the title a second time.
+        "host_is_name": _host_is_name(os.uname().nodename),
         "uptime": uptime(),
         # The zone this controller's clock keeps (TZ, its environment's): the
         # hours a schedule's timetable and the update window are read in,
