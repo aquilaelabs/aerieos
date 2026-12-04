@@ -300,7 +300,9 @@ function welcomeOnce(){
 function updatedShow(){
   const band = $("updatedBand");
   if (!band) return;
-  $("updatedSay").textContent = `Updated to ${state.image?.version || "a new build"}`;
+  // The version kept whole: on a phone it broke at its hyphen, half on each line.
+  const ver = Object.assign(document.createElement("span"), {className: "ver", textContent: state.image?.version || "a new build"});
+  $("updatedSay").replaceChildren("Updated to ", ver);
   band.hidden = false;
   $("updatedLog").onclick = () => { updatedHide(); openAbout("log"); };
   addEventListener("pointerdown", updatedElsewhere, true);

@@ -441,6 +441,7 @@ body.away #docDot,body.away #docDot.ok,body.away #docDot.warn,body.away #docDot.
   background:var(--panel);border-bottom:var(--hair) solid var(--line)}
 .updatedband[hidden]{display:none}
 .updatedband>.grow{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.updatedband>.grow>.ver{display:inline-block;max-width:100%}
 .newbuild>.grow{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 /* An anchor, because a download is a link and a link is what a browser knows
    how to save. Dressed as a button so the row reads as three controls. */
