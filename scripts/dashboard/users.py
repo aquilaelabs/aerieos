@@ -45,6 +45,7 @@ write_json = None
 # identity override below. Injected, so users.py stays the module the
 # login path imports on its own.
 project_prefs = None
+import sealtext  # noqa: E402
 import statefile  # noqa: E402
 # Against the other processes that write the accounts too (aerie users), not
 # this one's threads alone.
@@ -1276,7 +1277,7 @@ def _people_into(d, people, now, made, skipped):
         u = {"uid": mint_uid(), "role": role, "roles": [], "projects": [], "password": "",
              "created": now, "seen": 0, "prefs": {}}
         if re.fullmatch(r"[0-9A-F]{32}", nt):
-            u["smb_nt"], u["smb_at"] = nt, now
+            u["smb_nt"], u["smb_at"] = _nt_kept(nt), now
         d["users"][pn] = u
         made.append(pn)
 
@@ -1391,9 +1392,9 @@ def _smb_follow(u, password, named=False):
     if named is None and not u.get("smb_nt"):
         return False
     nt = nt_hash(password)
-    if u.get("smb_nt") == nt and u.get("smb_follows"):
+    if smb_nt_of(u) == nt and u.get("smb_follows"):
         return False
-    u["smb_nt"], u["smb_at"], u["smb_follows"] = nt, int(time.time()), True
+    u["smb_nt"], u["smb_at"], u["smb_follows"] = _nt_kept(nt), int(time.time()), True
     return True
 
 
@@ -1418,6 +1419,59 @@ def smb_take_up(name, password):
         u = d["users"].get(str(name))
         if u and _smb_follow(u, password):
             _save(d)
+
+
+# An account's share password is kept as Samba keeps it, the NT hash, which
+# stands for the password on every share: whoever reads it signs in to them
+# without knowing the password. So it is sealed at rest under the install
+# key where there is one (seal, unseal and sealing are the server's to
+# hand over), and opened only to be compared and to be handed to the
+# machine that serves the shares. A process with no install key at hand
+# (the command's own) writes one open, and the next start seals it.
+seal = None
+unseal = None
+sealing = None
+
+
+def _nt_kept(nt):
+    """An NT hash as an account's record keeps it: sealed where there is an install key."""
+    if nt and seal and sealing and sealing():
+        return sealtext.wrap(seal(str(nt).encode()))
+    return str(nt)
+
+
+def smb_nt_of(u):
+    """The account's NT hash, opened, or "" where it has none or it is
+    sealed and does not open here."""
+    v = str((u or {}).get("smb_nt") or "")
+    if not sealtext.is_sealed(v):
+        return v
+    try:
+        return unseal(sealtext.unwrap(v)).decode() if unseal else ""
+    except Exception:                                       # noqa: BLE001 (Locked, or damaged: no hash)
+        return ""
+
+
+def smb_seal_all(again=False):
+    """Seal every share password's hash kept open, at a start with an
+    install key, and `again` the ones sealed already (a key's change, or a
+    migration's ask). One that does not open is left as it is. How many."""
+    if not (seal and sealing and sealing()):
+        return 0
+    n = 0
+    with _lock:
+        d = load()
+        for u in d["users"].values():
+            v = str(u.get("smb_nt") or "")
+            if not v or (sealtext.is_sealed(v) and not again):
+                continue
+            nt = smb_nt_of(u)
+            if nt:
+                u["smb_nt"] = _nt_kept(nt)
+                n += 1
+        if n:
+            _save(d)
+    return n
 
 
 def smb_prune():
@@ -1454,7 +1508,7 @@ def set_smb_password(name, password):
             return {"error": f"no account called {name}"}
         u.pop("smb_follows", None)
         if password:
-            u["smb_nt"], u["smb_at"] = nt_hash(password), int(time.time())
+            u["smb_nt"], u["smb_at"] = _nt_kept(nt_hash(password)), int(time.time())
         else:
             u.pop("smb_nt", None); u.pop("smb_at", None)
         _save(d)
@@ -1471,8 +1525,10 @@ def smb_users():
     out = []
     for _name, u in sorted(load()["users"].items()):
         user = smb_user_of(u.get("uid") or "")
-        if user and u.get("smb_nt"):
-            out.append({"user": user, "nt": str(u["smb_nt"]), "name": str(_name)})
+        # Opened for the machine that serves the shares; one that does not
+        # open here is not handed on as its seal.
+        if user and (nt := smb_nt_of(u)):
+            out.append({"user": user, "nt": nt, "name": str(_name)})
     return out
 
 

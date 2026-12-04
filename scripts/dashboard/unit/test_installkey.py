@@ -3,7 +3,6 @@
 new one at once, opens with the one before meanwhile, keeps that one only
 while the nodes still need it, and a key set in the environment is never
 changed here; the fingerprint names a key and opens nothing."""
-import base64
 import json
 import os
 import sys
@@ -70,7 +69,7 @@ class InstallKey(unittest.TestCase):
         self.assertIsNone(signing.PREVIOUS)
         self.assertFalse((self.kd / "key-previous").exists())
         raw = (self.d / "gitcreds" / "web").read_text().strip()
-        self.assertTrue(signing.current(base64.b64decode(raw[len(gitcreds.SEALED):])))
+        self.assertTrue(signing.current(gitcreds.sealtext.unwrap(raw)))
         self.assertEqual(gitcreds.read_line("web"), "https://x:tok@github.com")
         self.assertEqual(accountkeys.key_of("u_00000001"), acct)
 

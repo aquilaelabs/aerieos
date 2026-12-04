@@ -3,6 +3,7 @@
   "ada",
   "bea",
   "cy",
+  "dee",
   "owner"
  ],
  "bugs": {
@@ -22,7 +23,119 @@
  "devices": {
   "bea": [
    "BEA-LAPTOP"
+  ],
+  "dee": [
+   "DEE-PHONE"
   ]
+ },
+ "install_key": {
+  "fingerprint": "da00 9e9a",
+  "where": "state"
+ },
+ "kept": [
+  [
+   "account",
+   "ada",
+   true
+  ],
+  [
+   "account",
+   "bea",
+   true
+  ],
+  [
+   "account",
+   "cy",
+   true
+  ],
+  [
+   "account",
+   "dee",
+   true
+  ],
+  [
+   "account",
+   "owner",
+   true
+  ],
+  [
+   "forge",
+   "owner: git.example.test (alpha)",
+   true
+  ],
+  [
+   "git",
+   "alpha",
+   true
+  ],
+  [
+   "reach",
+   "owner: hook",
+   true
+  ],
+  [
+   "reach",
+   "owner: hook",
+   true
+  ],
+  [
+   "signing",
+   "alpha: default",
+   true
+  ],
+  [
+   "tls",
+   "the dashboard's certificate",
+   true
+  ],
+  [
+   "two-factor",
+   "dee",
+   true
+  ]
+ ],
+ "lived": {
+  "design": {
+   "page": "the settings page",
+   "project": "alpha",
+   "theme": "Night"
+  },
+  "forge": {
+   "host": "git.example.test",
+   "project": "alpha",
+   "remote": "https://git.example.test/o/alpha.git",
+   "token": "tok_fixture0123456789"
+  },
+  "held": {
+   "project": "beta",
+   "text": "beta: a plan a session asked for"
+  },
+  "schedule": {
+   "cron": "0 4 * * 0",
+   "name": "weekly tidy"
+  },
+  "signing": {
+   "backup_password": "a-backup-password",
+   "key": "default",
+   "package": "com.example.app",
+   "project": "alpha",
+   "route": "sideload"
+  },
+  "two_factor": {
+   "name": "dee",
+   "password": "dee-pass-0.9",
+   "recovery": [
+    "wtfud-jrxcd",
+    "nbsnx-7fdng"
+   ]
+  },
+  "webhook": {
+   "fields": {
+    "header": "X-Token: fixture-0123",
+    "url": "https://hooks.example.com/aerie"
+   },
+   "name": "hook"
+  }
  },
  "owner": {
   "name": "owner",
@@ -98,7 +211,7 @@
    "tests-first"
   ]
  },
- "state": 44,
+ "state": 45,
  "toolpacks": [
   "wordy"
  ],

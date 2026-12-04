@@ -23,7 +23,6 @@ either: they go through mint-runner-token into a root-only store keyed by
 node, because a session can write this file, and the organization a runner
 token is minted for should not be a session's to change.
 """
-import base64
 import os
 import re
 import shutil
@@ -35,6 +34,7 @@ _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.insert(0, _here)
 import checks  # noqa: E402
+import sealtext
 import statefile  # noqa: E402
 
 write_json = None
@@ -44,7 +44,6 @@ seal = None               # bytes -> bytes, signing.seal
 unseal = None             # bytes -> bytes, or raises signing.Locked
 sealing = None            # () -> whether an install key is loaded now
 released = None           # () -> whether this build carries a release's signature (workspace.release_signed)
-SEALED = "bbseal:"        # a sealed value's prefix, its blob after it in base64
 # What reset() forgets beside the state it moves aside: the runner tokens,
 # which are root's, behind the helper (runners.reset), set by server.py.
 forget_runners = None
@@ -324,9 +323,9 @@ def secret(key):
     (another install key, or none) reads as unset."""
     d = load()
     raw = d.get(key, "")
-    if isinstance(raw, str) and raw.startswith(SEALED):
+    if isinstance(raw, str) and sealtext.is_sealed(raw):
         try:
-            raw = unseal(base64.b64decode(raw[len(SEALED):])).decode() if unseal else ""
+            raw = unseal(sealtext.unwrap(raw)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or a damaged value: unset)
             return ""
     v = _parse(key, raw) if key in d else None
@@ -336,7 +335,7 @@ def secret(key):
 def _sealed(v):
     """A secret's value as it is kept: sealed where there is an install key."""
     if v and seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(v.encode())).decode()
+        return sealtext.wrap(seal(v.encode()))
     return v
 
 
@@ -353,12 +352,12 @@ def seal_all(again=False):
             v = d.get(key)
             if spec["kind"] != "secret" or not isinstance(v, str) or not v:
                 continue
-            if not v.startswith(SEALED):
+            if not sealtext.is_sealed(v):
                 d[key] = _sealed(v)
                 n += 1
             elif again:
                 try:
-                    d[key] = _sealed(unseal(base64.b64decode(v[len(SEALED):])).decode())
+                    d[key] = _sealed(unseal(sealtext.unwrap(v)).decode())
                     n += 1
                 except Exception:                           # noqa: BLE001 (one that cannot be opened stays as it is)
                     continue
@@ -388,7 +387,7 @@ def effective():
         # A secret is never shown back: the tab learns that one is set,
         # sealed or not.
         if spec["kind"] == "secret":
-            sealed = isinstance(d.get(key), str) and d[key].startswith(SEALED)
+            sealed = isinstance(d.get(key), str) and sealtext.is_sealed(d[key])
             out[key] = {"value": "", "set": sealed or bool(out[key]["value"]),
                         "source": "settings" if sealed else out[key]["source"]}
     return out

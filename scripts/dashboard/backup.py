@@ -45,10 +45,40 @@ def configure(*, state, bundle_fn, restore_fn, manifest_fn, password_fn, dirs_fn
                      _dirs=dirs_fn, _version=version_fn, _state_version=state_version_fn, _write_json=write_json_fn, _host=host_fn or _host)
 
 
-def key_from(password, salt):
+# How a backup's key is made from its password, said in the copy's manifest
+# so the build that restores it years later derives the same key whatever it
+# makes its own copies with by then. A copy from before the manifest said
+# it is these, which is what every one was made with.
+KDF = {"name": "scrypt", "n": 2 ** 15, "r": 8, "p": 1}
+# The most a manifest may ask of the machine restoring it: a copy is opened
+# by whoever is handed it, and the manifest is not sealed.
+KDF_MOST = {"n": 2 ** 20, "r": 16, "p": 4}
+
+
+def kdf_of(m):
+    """The key parameters a copy's manifest says, or (None, why) where they
+    are none this build derives a key with."""
+    said = m.get("kdf")
+    if said is None:
+        return dict(KDF), ""
+    if not isinstance(said, dict) or said.get("name") != "scrypt":
+        return None, "the copy's key is made from its password in a way this build does not know"
+    out = {"name": "scrypt"}
+    for k, most in KDF_MOST.items():
+        v = said.get(k)
+        if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= most or (k == "n" and v & (v - 1)):
+            return None, f"the copy's manifest asks for a key no build makes ({k}: {str(v)[:20]})"
+        out[k] = v
+    return out, ""
+
+
+def key_from(password, salt, kdf=None):
     """The sealing key from the backup password: scrypt, so a copy on a disk
-    somebody carries off is not opened by a guess in an afternoon."""
-    return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2 ** 15, r=8, p=1, dklen=32, maxmem=256 << 20)
+    somebody carries off is not opened by a guess in an afternoon. `kdf` is
+    the copy's own parameters (kdf_of), this build's where none is given."""
+    k = kdf or KDF
+    return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=k["n"], r=k["r"], p=k["p"], dklen=32,
+                          maxmem=max(256 << 20, 256 * k["n"] * k["r"]))
 
 
 def _file():
@@ -114,7 +144,8 @@ def make(principal, why="asked"):
 
     def manifest_of(counts):
         return {"kind": "backup", "version": _version(), "state_version": int(_state_version() or 0), "made_at": made_at,
-                "salt": base64.b64encode(salt).decode(), "host": _host(), "counts": counts, "why": why, "by": str(principal)[:80],
+                "salt": base64.b64encode(salt).decode(), "kdf": dict(KDF), "host": _host(), "counts": counts, "why": why,
+                "by": str(principal)[:80],
                 "carries_key": bool(counts.get("install_key"))}
     # Packed once, as it is sealed, into the first folder that takes it
     # (never whole in memory), and copied from there to the rest.
@@ -214,7 +245,10 @@ def restore(path, password, **kw):
         salt = b""
     if len(salt) != 16:
         return {"error": "the copy's manifest carries no salt"}
-    return _restore(path, key=key_from(password or "", salt), **kw)
+    kdf, why = kdf_of(m)
+    if not kdf:
+        return {"error": why}
+    return _restore(path, key=key_from(password or "", salt, kdf), **kw)
 
 
 def start():

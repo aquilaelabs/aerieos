@@ -137,7 +137,7 @@ class Router(unittest.TestCase):
         raw = open(os.path.join(self.tmp, "router.json")).read()
         self.assertNotIn("sk-ant-secret", raw)
         self.assertNotIn("lab-secret", raw)
-        self.assertIn("bbseal:", raw)
+        self.assertIn("sealed:1:", raw)
         st = router.status("n1")
         self.assertEqual((st["providers"]["anthropic"], st["providers"]["openai"], st["custom"][0]["name"], st["ollama"]["on"]), (True, False, "lab", True))
         rec = router.record("n1")

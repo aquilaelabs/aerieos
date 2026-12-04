@@ -24,7 +24,6 @@ The compose file (compose_text) is nginx's shape: written through
 containers.create_container as a System container, built by a compose job
 on the node, so the Containers page lists it with Up, Down and its log.
 """
-import base64
 import contextlib
 import json
 import re
@@ -37,6 +36,7 @@ import urllib.request
 from pathlib import Path
 
 import services
+import sealtext
 import statefile
 import syscontainer
 import refusals
@@ -55,7 +55,6 @@ job_get = None              # jid -> the job row with its log
 node_gpu = None             # nid -> whether the node reports a graphics card, which Ollama is then given
 container_gone = None       # name -> True once no written container has that name
 _lock = threading.Lock()
-SEALED = "bbseal:"
 PORT = 4000
 # The pack this service is, and so the row of services.py's images that is
 # its own: LiteLLM, its database and Ollama, each by its digest.
@@ -129,15 +128,15 @@ def rev():
 
 def _keep(v):
     if seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(str(v).encode())).decode()
+        return sealtext.wrap(seal(str(v).encode()))
     return str(v)
 
 
 def _open(v):
     v = str(v or "")
-    if v.startswith(SEALED):
+    if sealtext.is_sealed(v):
         try:
-            return unseal(base64.b64decode(v[len(SEALED):])).decode() if unseal else ""
+            return unseal(sealtext.unwrap(v)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no value)
             return ""
     return v
@@ -800,11 +799,11 @@ def at_rest():
     for nid, rec in _load().items():
         for pid in (rec.get("providers") or {}):
             out.append({"node": nid, "name": f"{PROVIDERS[pid]['label']} key" if pid in PROVIDERS else pid,
-                        "sealed": str(rec["providers"][pid]).startswith(SEALED)})
+                        "sealed": sealtext.is_sealed(str(rec["providers"][pid]))})
         for c in rec.get("custom") or []:
             if c.get("key"):
-                out.append({"node": nid, "name": f"{c['name']}'s key", "sealed": str(c["key"]).startswith(SEALED)})
+                out.append({"node": nid, "name": f"{c['name']}'s key", "sealed": sealtext.is_sealed(str(c["key"]))})
         if rec.get("master"):
-            out.append({"node": nid, "name": "the router's master key", "sealed": str(rec["master"]).startswith(SEALED)})
+            out.append({"node": nid, "name": "the router's master key", "sealed": sealtext.is_sealed(str(rec["master"]))})
     return out
 

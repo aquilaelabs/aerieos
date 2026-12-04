@@ -33,6 +33,7 @@ if os.path.isdir(_lib) and _lib not in sys.path:
     sys.path.insert(0, _lib)
 import kubeclient  # noqa: E402
 import markup  # noqa: E402
+import sealtext
 import statefile  # noqa: E402
 
 STATE = None
@@ -42,7 +43,6 @@ unseal = None           # bytes -> bytes, or raises
 sealing = None          # () -> whether an install key is loaded now
 used = None             # (cluster id) -> None: a use, for Connected services
 owner_of = None         # (a namespace's labels) -> the space key this install made it for, or ""
-SEALED = "bbseal:"
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,60}$")
 TEXT_MAX = 64 * 1024
 # Said in one sentence with no command in it (a failure line's rule); the
@@ -80,15 +80,15 @@ def rev():
 
 def _keep(v):
     if v and seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(str(v).encode())).decode()
+        return sealtext.wrap(seal(str(v).encode()))
     return str(v or "")
 
 
 def _open(v):
     v = str(v or "")
-    if v.startswith(SEALED):
+    if sealtext.is_sealed(v):
         try:
-            return unseal(base64.b64decode(v[len(SEALED):])).decode() if unseal else ""
+            return unseal(sealtext.unwrap(v)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no value)
             return ""
     return v
@@ -325,7 +325,7 @@ def seal_all(again=False):
         for c in d.values():
             for k in ("token", "key"):
                 v = str(c.get(k) or "")
-                if not v or (v.startswith(SEALED) and not again):
+                if not v or (sealtext.is_sealed(v) and not again):
                     continue
                 plain = _open(v)
                 if plain:

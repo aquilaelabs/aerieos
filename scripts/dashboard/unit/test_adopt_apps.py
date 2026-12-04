@@ -340,5 +340,71 @@ class Settings(unittest.TestCase):
         self.assertNotIn("0000:03:00.0", rules)
 
 
+
+class SealedAtRest(unittest.TestCase):
+    """What the containers another system ran were set with holds their
+    environments, passwords among them: sealed under the install key where
+    there is one, read back opened, and sealed at the next start where it
+    was written open."""
+
+    def setUp(self):
+        import io
+        import json
+        import shutil
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        import adoptapps
+        import sealtext
+        import signing
+        self.aa, self.sealtext, self.signing, self.json, self.io = adoptapps, sealtext, signing, json, io
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        m = mock.patch.object(signing, "MASTER", b"an install key for the adopted apps' test")
+        m.start()
+        self.addCleanup(m.stop)
+        self.addCleanup(adoptapps.configure, state=adoptapps.STATE)
+        self.body = json.dumps({"specs": {"db": {"image": "postgres:16", "environment": ["POSTGRES_PASSWORD=hunter2"]}},
+                                "autostart": ["db"]}).encode()
+
+    def keyed(self, on=True):
+        self.aa.configure(state=self.tmp, **(dict(seal_fn=self.signing.seal, unseal_fn=self.signing.unseal, sealing_fn=lambda: True) if on else {}))
+
+    def raw(self):
+        return (self.tmp / self.aa.FILE).read_text()
+
+    def test_taken_under_a_key_it_is_sealed_and_read_back_whole(self):
+        self.keyed()
+        self.assertEqual(self.aa.take(self.io.BytesIO(self.body), len(self.body)), ({"ok": True, "containers": 1}, 200))
+        self.assertNotIn("hunter2", self.raw())
+        self.assertTrue(self.sealtext.is_sealed(self.json.loads(self.raw())["sealed"]))
+        got = self.aa.kept()
+        self.assertEqual((got["specs"]["db"]["environment"], got["autostart"]), (["POSTGRES_PASSWORD=hunter2"], ["db"]))
+
+    def test_written_open_it_is_sealed_by_the_pass_and_again_on_a_keys_change(self):
+        self.keyed(False)
+        self.aa.take(self.io.BytesIO(self.body), len(self.body))
+        self.assertIn("hunter2", self.raw(), "with no install key it is as it was")
+        self.assertEqual(self.aa.seal_all(), 0)
+        self.keyed()
+        self.assertEqual(self.aa.seal_all(), 1)
+        first = self.raw()
+        self.assertNotIn("hunter2", first)
+        self.assertEqual(self.aa.seal_all(), 0, "sealed already")
+        self.assertEqual(self.aa.seal_all(again=True), 1)
+        self.assertNotEqual(self.raw(), first)
+        self.assertEqual(self.aa.kept()["specs"]["db"]["image"], "postgres:16")
+
+    def test_under_another_key_it_reads_as_none_and_is_left(self):
+        from unittest import mock
+        self.keyed()
+        self.aa.take(self.io.BytesIO(self.body), len(self.body))
+        was = self.raw()
+        with mock.patch.object(self.signing, "MASTER", b"another install key, as long as the first is"):
+            self.assertEqual(self.aa.kept(), {})
+            self.assertEqual(self.aa.seal_all(again=True), 0)
+        self.assertEqual(self.raw(), was)
+
+
 if __name__ == "__main__":
     unittest.main()

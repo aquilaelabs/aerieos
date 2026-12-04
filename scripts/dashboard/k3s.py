@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 
 import services
+import sealtext
 import statefile
 import syscontainer
 
@@ -48,7 +49,6 @@ nginx_on = None             # nid -> whether AerieOS's nginx is deployed there
 run_wait = None             # nodes.run_wait: one command on a node, waited for
 clusters = None             # the clusters module
 _lock = threading.Lock()
-SEALED = "bbseal:"
 PORT = 6443
 PACK = "k3s"
 GROUP = "system:bootstrappers:aerieos"
@@ -85,15 +85,15 @@ def rev():
 
 def _keep(v):
     if v and seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(str(v).encode())).decode()
+        return sealtext.wrap(seal(str(v).encode()))
     return str(v or "")
 
 
 def _open(v):
     v = str(v or "")
-    if v.startswith(SEALED):
+    if sealtext.is_sealed(v):
         try:
-            return unseal(base64.b64decode(v[len(SEALED):])).decode() if unseal else ""
+            return unseal(sealtext.unwrap(v)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no value)
             return ""
     return v
@@ -108,7 +108,7 @@ def seal_all(again=False):
         d = _load()
         for rec in d.values():
             v = str(rec.get("secret") or "")
-            if v and (again or not v.startswith(SEALED)):
+            if v and (again or not sealtext.is_sealed(v)):
                 plain = _open(v)
                 if plain:
                     rec["secret"] = _keep(plain)

@@ -33,6 +33,7 @@ from pathlib import Path
 import nodeset
 import packformat
 import seams
+import sealtext
 import services
 import statefile
 import syscontainer
@@ -71,9 +72,75 @@ def pack():
             "service": {"kind": "nginx"}, "config": []})
 
 
-def configure(*, state, write_json, node_list, node_name, taken_ports):
+seal = None               # bytes -> bytes, under the install key
+unseal = None             # bytes -> bytes, or raises
+sealing = None            # () -> whether an install key is loaded now
+
+
+def configure(*, state, write_json, node_list, node_name, taken_ports, seal_fn=None, unseal_fn=None, sealing_fn=None):
     globals().update(STATE=Path(state), write_json=write_json, node_list=node_list,
-                     node_name=node_name, taken_ports=taken_ports)
+                     node_name=node_name, taken_ports=taken_ports, seal=seal_fn, unseal=unseal_fn, sealing=sealing_fn)
+
+
+# A private key at rest: a certificate's for a node's nginx, and the ACME
+# account's. Each was a PEM file anybody who read /config read whole; it is
+# kept sealed under the install key where there is one, as the dashboard's
+# own certificate's key is (tls.py), and opened only to be sent to the node
+# or to sign a request. A copy of /config without the install key holds no
+# key that serves a name.
+def _key_kept(pem):
+    """A private key's PEM as its file holds it: sealed where there is an install key."""
+    pem = str(pem).strip() + "\n"
+    if seal and sealing and sealing():
+        return sealtext.wrap(seal(pem.encode())) + "\n"
+    return pem
+
+
+def _key_open(raw):
+    """A key file's content as its PEM, or "" where it is sealed and does
+    not open (another install key, or none)."""
+    raw = str(raw or "")
+    if not sealtext.is_sealed(raw.strip()):
+        return raw
+    try:
+        return unseal(sealtext.unwrap(raw.strip())).decode() if unseal else ""
+    except Exception:                                       # noqa: BLE001 (Locked, or damaged: no key)
+        return ""
+
+
+def _key_files():
+    """Every private key this module keeps: each node's certificates' and the ACME account's."""
+    d = STATE / "nginx"
+    return sorted([*d.glob("*/key.pem"), *d.glob("*/certs/*/key.pem"), *d.glob("acme-account.pem")]) if d.is_dir() else []
+
+
+def seal_all(again=False):
+    """Seal every private key kept open, at a start with an install key, and
+    `again` under today's key the ones sealed already (a key's change, or
+    a migration's ask). One that does not open is left as it is. How many
+    were sealed."""
+    if not (seal and sealing and sealing()):
+        return 0
+    n = 0
+    for f in _key_files():
+        try:
+            raw = f.read_text()
+        except OSError:
+            continue
+        if not raw.strip() or (sealtext.is_sealed(raw.strip()) and not again):
+            continue
+        pem = _key_open(raw)
+        if not pem.strip():
+            continue
+        tmp = f.with_name(f.name + ".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(_key_kept(pem))
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, f)
+        n += 1
+    return n
 
 
 def _file():
@@ -305,7 +372,7 @@ def compose_text(nid, rec):
 def _read_cert(nid, host=""):
     d = _cert_dir(nid, host)
     try:
-        return (d / "cert.pem").read_text(), (d / "key.pem").read_text()
+        return (d / "cert.pem").read_text(), _key_open((d / "key.pem").read_text())
     except OSError:
         return "", ""
 
@@ -361,9 +428,9 @@ def set_cert(nid, cert, key, host=""):
         return {"error": "that pair names no hostname: say which domain it is for under Filed under"}
     d = _cert_dir(nid, host)
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for name, text in (("cert.pem", cert), ("key.pem", key)):
+    for name, text in (("cert.pem", str(cert).strip() + "\n"), ("key.pem", _key_kept(key))):
         p = d / name
-        p.write_text(str(text).strip() + "\n")
+        p.write_text(text)
         p.chmod(0o600)
     summary = {"set": True, "subject": got["subject"], "names": got["names"],
                "expires": got["expires"], "at": int(time.time())}
@@ -618,13 +685,13 @@ def _acme_account_pem():
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     f = d / "acme-account.pem"
     try:
-        return f.read_text()
+        return _key_open(f.read_text())
     except OSError:
         import acme                                         # noqa: PLC0415
         pem = acme.account_key_new()
         fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as fh:
-            fh.write(pem)
+            fh.write(_key_kept(pem))
         return pem
 
 

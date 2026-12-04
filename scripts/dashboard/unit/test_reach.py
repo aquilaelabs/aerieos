@@ -62,7 +62,7 @@ class Reach(unittest.TestCase):
                          ("ntfy", "my phone", ["asks", "ci"], {"from": "22:00", "to": "07:00"}, "set", "bb"))
         raw = open(os.path.join(self.tmp, "reach.json")).read()
         self.assertNotIn("tk_secret", raw, "sealed under the install key")
-        self.assertIn("bbseal:", raw)
+        self.assertIn("sealed:1:", raw)
         self.assertEqual(oct(os.stat(os.path.join(self.tmp, "reach.json")).st_mode & 0o777), "0o600")
         # Changed with the secret left empty: it keeps what it had.
         r2 = reach.set_dest(UID, {"id": d["id"], "kind": "ntfy", "name": "phone", "fields": {"server": "https://ntfy.sh", "topic": "bb2"}, "kinds": ["asks"]})

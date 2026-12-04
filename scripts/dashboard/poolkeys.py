@@ -9,17 +9,16 @@ machine taken, at the cost of a person at the page after each boot). The
 hello hands the own machine's agent what it may load; Safe mode boots
 with every pool locked, since the hello then carries nothing.
 """
-import base64
 import json
 import os
 import re
 import threading
 import time
+import sealtext
 
 STATE = None
 write_json = None
 seal = unseal = sealing = None
-SEALED = "sealed:"
 POOL_RE = re.compile(r"[a-z][a-z0-9_-]{0,30}")
 PENDING_S = 900
 _lock = threading.RLock()
@@ -59,15 +58,15 @@ def _write(path, data):
 
 def _keep(v):
     if seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(str(v).encode())).decode()
+        return sealtext.wrap(seal(str(v).encode()))
     return str(v)
 
 
 def _open(v):
     v = str(v or "")
-    if v.startswith(SEALED):
+    if sealtext.is_sealed(v):
         try:
-            return unseal(base64.b64decode(v[len(SEALED):])).decode() if unseal else ""
+            return unseal(sealtext.unwrap(v)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no value)
             return ""
     return v
@@ -159,7 +158,7 @@ def seal_all(again=False):
         d = _load()
         for v in d["pools"].values():
             k = v.get("key") or ""
-            if k and (again or not k.startswith(SEALED)):
+            if k and (again or not sealtext.is_sealed(k)):
                 opened = _open(k)
                 if opened:
                     v["key"] = _keep(opened); n += 1

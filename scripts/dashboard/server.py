@@ -4426,6 +4426,7 @@ import workspace                                                 # noqa: E402
 WORKTREES = Path(os.environ.get("BB_WORKTREES") or str(WORKSPACE / ".worktrees"))
 import hardening                                                 # noqa: E402
 import signing                                                   # noqa: E402
+import sealtext                                                 # noqa: E402
 
 # ...the projects' git tokens: gitcreds, and git's helper git-credential-bb...
 import gitcreds                                                  # noqa: E402
@@ -4764,7 +4765,7 @@ def _conn_settings():
     d = settings.load()
     go = {"tunnel_token": ["network", ""], "cf_api_token": ["network", ""], "smtp_password": ["controller", "mail"],
           "release_token": ["controller", "drafts"]}
-    return [{"ref": k, "name": name, "uses": uses, "sealed": str(d[k]).startswith(settings.SEALED), "go": go[k]}
+    return [{"ref": k, "name": name, "uses": uses, "sealed": sealtext.is_sealed(str(d[k])), "go": go[k]}
             for k, (name, uses) in CONNECTED_SETTINGS.items() if d.get(k)]
 
 
@@ -4775,7 +4776,7 @@ def _conn_git():
     out = []
     for f in sorted(base.iterdir()) if base.is_dir() else []:
         if f.is_file() and gitcreds.own_line(f.name):
-            out.append({"ref": f.name, "name": registry.label(f.name) or f.name, "sealed": f.read_text(errors="replace").startswith(gitcreds.SEALED),
+            out.append({"ref": f.name, "name": registry.label(f.name) or f.name, "sealed": sealtext.is_sealed(f.read_text(errors="replace")),
                         "uses": "git push and pull for the space's repositories", "go": ["project", f.name]})
     return out
 
@@ -4787,11 +4788,11 @@ def _conn_router():
         where = (nodes.node(nid) or {}).get("name") or nid
         for pid, v in (rec.get("providers") or {}).items():
             out.append({"ref": f"{nid}/{pid}", "name": f"{router.PROVIDERS.get(pid, {}).get('label', pid)} key on {where}",
-                        "sealed": str(v).startswith(router.SEALED), "uses": "the model router's calls to the provider", "go": ["router", nid]})
+                        "sealed": sealtext.is_sealed(str(v)), "uses": "the model router's calls to the provider", "go": ["router", nid]})
         for c in rec.get("custom") or []:
             if c.get("key"):
                 out.append({"ref": f"{nid}/custom/{c['name']}", "name": f"{c['name']}'s key on {where}",
-                            "sealed": str(c["key"]).startswith(router.SEALED), "uses": "the model router's calls to that endpoint", "go": ["router", nid]})
+                            "sealed": sealtext.is_sealed(str(c["key"])), "uses": "the model router's calls to that endpoint", "go": ["router", nid]})
     return out
 
 
@@ -11926,7 +11927,7 @@ class Handler(BaseHTTPRequestHandler):
                 rows.append({"kind": "git", "name": f.name, "sealed": True, "go": ["project", f.name],
                              "uses": f"the token{'s' if len(gv) > 1 else ''} {who}, each in their own key store"})
                 continue
-            rows.append({"kind": "git", "name": f.name, "sealed": raw.startswith(gitcreds.SEALED),
+            rows.append({"kind": "git", "name": f.name, "sealed": sealtext.is_sealed(raw),
                          "uses": "git push and pull for the space's repositories", "go": ["project", f.name]})
         # The dashboard's own TLS key, sealed under the install key.
         if tls.certificate_pem():
@@ -11936,7 +11937,7 @@ class Handler(BaseHTTPRequestHandler):
         for key, spec in settings.KEYS.items():
             if spec["kind"] == "secret" and d.get(key):
                 rows.append({"kind": "setting", "name": self.KEPT_SETTINGS.get(key, (key, ""))[0],
-                             "sealed": str(d[key]).startswith(settings.SEALED),
+                             "sealed": sealtext.is_sealed(str(d[key])),
                              "uses": self.KEPT_SETTINGS.get(key, ("", key))[1], "go": ["controller"]})
         for proj in signing._projects():
             for k in signing.key_names(proj):
@@ -16035,10 +16036,29 @@ def wire():
          on_used=lambda p: connections.used("git", p))
     # Every module that seals under the install key: one left out kept its
     # secrets under the key before, and lost them when that went.
+    # The name of the key that seals now, which a sealed text carries beside its seal.
+    give(sealtext, key_id=lambda: installkey.fingerprint(signing.MASTER).replace(" ", "") if signing.MASTER else "")
+    # Ahead of the passes below, which seal what it keeps: its certificates' keys and the ACME account's.
+    nginxproxy.configure(state=STATE, write_json=write_json, node_list=nodes.node_list,
+                         node_name=lambda nid: (nodes.node(nid) or {}).get("name") or nid,
+                         taken_ports=devapp.taken_ports, seal_fn=signing.seal, unseal_fn=signing.unseal,
+                         sealing_fn=lambda: signing.MASTER is not None)
+    if (_sealed := nginxproxy.seal_all()):
+        print(f"dashboard: sealed {_sealed} private key(s) of nginx's certificates under the install key", flush=True)
+    # ...and the accounts' share passwords, each an NT hash that stands for its password on every share.
+    give(users, seal=signing.seal, unseal=signing.unseal, sealing=lambda: signing.MASTER is not None)
+    give(move, open_nt=users.smb_nt_of)
+    # ...and what the containers another system ran were set with, their environments among it.
+    adoptapps.configure(state=STATE, seal_fn=signing.seal, unseal_fn=signing.unseal, sealing_fn=lambda: signing.MASTER is not None)
+    if adoptapps.seal_all():
+        print("dashboard: sealed the settings of the containers another system ran under the install key", flush=True)
+    if (_sealed := users.smb_seal_all()):
+        print(f"dashboard: sealed {_sealed} share password(s) under the install key", flush=True)
     installkey.configure(passes=(signing.seal_all, gitcreds.seal_all, settings.seal_all, mfa.seal_all,
                                  accountkeys.seal_all, reach.seal_all, router.seal_all, extmounts.seal_all,
                                  poolkeys.seal_all, packconfig.seal_all, projects.deploy_keys_seal_all, tls.seal_all,
-                                 clusters.seal_all, k3s.seal_all, discord.seal_all),
+                                 clusters.seal_all, k3s.seal_all, discord.seal_all, nginxproxy.seal_all,
+                                 users.smb_seal_all, adoptapps.seal_all),
                          nodes_previous=lambda: tokenkeys.sealed_under(_node_seals(), signing.PREVIOUS)
                          if signing.PREVIOUS else 0,
                          again=STATE / "seal-again")
@@ -16139,9 +16159,6 @@ def wire():
          pack_runner=lambda project, held, by: toolchains.session_do(
              held, f"user:{by} (for session:{project})", pack_by=f"session:{project} (allowed by {by})", may_root=True))
     give(devapp, nginx_routes=lambda nid: nginxproxy.record(nid).get("routes") or [])
-    nginxproxy.configure(state=STATE, write_json=write_json, node_list=nodes.node_list,
-                         node_name=lambda nid: (nodes.node(nid) or {}).get("name") or nid,
-                         taken_ports=devapp.taken_ports)
     scanners.configure(state=STATE, write_json=write_json, node_list=nodes.node_list,
                        node_name=lambda nid: (nodes.node(nid) or {}).get("name") or nid,
                        project_nodes=lambda: nodes.project_nodes() if nodes.project_nodes else {},
@@ -16418,7 +16435,6 @@ def wire():
     held.configure(state=STATE, bare_metal=lambda: BARE_METAL, write_json_fn=write_json)
     firstboot.configure(state=STATE, write_json_fn=write_json, users_mod=users, settings_mod=settings, hold_first_fn=held.arm_first)
     osinstall.configure(nodes=nodes)
-    adoptapps.configure(state=STATE)
     if BARE_METAL:
         try:
             _fb = firstboot.apply()

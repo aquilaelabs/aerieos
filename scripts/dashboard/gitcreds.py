@@ -22,7 +22,6 @@ pauses while none is. A project keeps no token of its own; a line kept as
 the project's (an install with no key to seal a store with) is read as it
 is until a person gives theirs.
 """
-import base64
 import contextlib
 import contextvars
 import os
@@ -31,6 +30,7 @@ import threading
 from pathlib import Path
 
 import unlocks            # the opened tokens and their handouts
+import sealtext
 
 STATE = None
 # Whose work a git command is: the server sets it for a person's
@@ -40,7 +40,6 @@ ACTING = contextvars.ContextVar("gitcreds_acting", default="")
 seal = None               # bytes -> bytes
 unseal = None             # bytes -> bytes, or raises
 sealing = None            # () -> whether an install key is loaded now
-SEALED = "bbseal:"
 LINKED = "account:"
 # The space's own token as a connection (connections.py): told
 # when one is written or forgotten, and when git work is handed it. Set by
@@ -75,9 +74,9 @@ def open_text(text):
     # token moved to the project sits beside the `account:` lines).
     lines = [ln for ln in (text or "").splitlines() if ln.strip() and not ln.startswith(LINKED)]
     text = lines[0].strip() if lines else ""
-    if text.startswith(SEALED):
+    if sealtext.is_sealed(text):
         try:
-            text = unseal(base64.b64decode(text[len(SEALED):])).decode() if unseal else ""
+            text = unseal(sealtext.unwrap(text)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no token)
             return ""
     return text.splitlines()[0] if text else ""
@@ -446,7 +445,7 @@ def git_c(project, uid=None, why="git"):
 
 def _kept(line):
     if seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(line.encode())).decode()
+        return sealtext.wrap(seal(line.encode()))
     return line
 
 
@@ -511,7 +510,7 @@ def seal_all(again=False):
         # Through keep_as_own, which writes the line with the givers' lines
         # after it: write_line kept the one line and every person who had
         # given the project a token was gone from it.
-        if text and not text.startswith(SEALED):
+        if text and not sealtext.is_sealed(text):
             keep_as_own(f.name, text.splitlines()[0])
             n += 1
         elif again and text and (line := open_text(text)):

@@ -17,7 +17,6 @@ address, the SMTP password) is sealed under the install key.
   STATE/reach.json   {uid: {"dest": [{id, kind, name, on, kinds, quiet,
                       fields}], "sent": {dest id: {row key: at}}}}
 """
-import base64
 import datetime
 import email.message
 import json
@@ -29,6 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+import sealtext
 
 STATE = None
 write_json = None
@@ -37,7 +37,6 @@ unseal = None
 sealing = None
 smtp_settings = None         # () -> {host, port, security, user, password, from}
 _lock = threading.Lock()
-SEALED = "bbseal:"
 TIMEOUT = 20
 MAX_DEST = 12
 MAX_ROWS = 12                # rows in one message
@@ -88,15 +87,15 @@ def _save(d):
 def _keep(v):
     """A secret field sealed under the install key where there is one."""
     if seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(str(v).encode())).decode()
+        return sealtext.wrap(seal(str(v).encode()))
     return str(v)
 
 
 def _open(v):
     v = str(v or "")
-    if v.startswith(SEALED):
+    if sealtext.is_sealed(v):
         try:
-            return unseal(base64.b64decode(v[len(SEALED):])).decode() if unseal else ""
+            return unseal(sealtext.unwrap(v)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no value)
             return ""
     return v
@@ -451,6 +450,6 @@ def at_rest():
             for k in _secret_names(x.get("kind", "")):
                 v = (x.get("fields") or {}).get(k)
                 if v:
-                    out.append({"uid": uid, "name": x.get("name", ""), "sealed": str(v).startswith(SEALED)})
+                    out.append({"uid": uid, "name": x.get("name", ""), "sealed": sealtext.is_sealed(str(v))})
     return out
 

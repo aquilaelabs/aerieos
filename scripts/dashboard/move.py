@@ -86,6 +86,7 @@ seal = None
 unseal = None
 open_with = None
 checkpoint = lambda: None     # noqa: E731 (configured: db.checkpoint)
+open_nt = None                # (account record) -> its SMB password's hash opened, or "" (users.smb_nt_of)
 
 
 
@@ -521,6 +522,31 @@ def pieces():
 # refused by its number.
 FORMAT = 2
 PIECE = 8 << 20
+# The formats this build opens: every one a release has written. A format
+# is added here and never taken off: a backup made years ago is somebody's
+# only copy, so a build that writes a newer format still reads this one.
+FORMATS = (2,)
+# How a bundle is sealed, said in its manifest (under its MAC) so a later
+# build reads what it was and never infers it from the format's number: the
+# seal's own mark, the cipher, how the key is derived from the token or the
+# password, and the size of a piece. A bundle from before this was written
+# down is these, which is all format 2 ever was. A manifest that says
+# another is one this build does not open, and says so.
+SEALED_AS = {"seal": "BBSEAL2", "cipher": "chacha20-poly1305", "key": "hkdf-sha256", "piece": PIECE}
+
+
+def sealed_as_refused(m):
+    """Why a bundle whose manifest is `m` is sealed in a way this build does
+    not open, or "": one that says nothing is format 2's own."""
+    said = m.get("sealed_as")
+    if said is None:
+        return ""
+    if not isinstance(said, dict):
+        return "a bundle whose manifest does not say how it was sealed in words this build reads"
+    for k, v in SEALED_AS.items():
+        if said.get(k, v) != v:
+            return f"a bundle sealed another way than this build opens ({k}: {str(said.get(k))[:40]})"
+    return ""
 
 
 class _Sealer:
@@ -736,7 +762,7 @@ def write_bundle(dest, header, manifest, key, **pack_kw):
             tar.addfile(info, io.BytesIO(mark))
             counts = _pack_into(tar, **pack_kw)
         sealer.finish()
-        m = dict(manifest(counts), format=FORMAT, pack=pack_id)
+        m = dict(manifest(counts), format=FORMAT, pack=pack_id, sealed_as=dict(SEALED_AS))
         m["mac"] = _manifest_mac(key, m)
         line = json.dumps(m).encode()
         if len(line) >= MANIFEST_SLOT:
@@ -1439,7 +1465,11 @@ def read_manifest(path):
         m = json.loads(line)
         if isinstance(m, dict) and head == BACKUP_HEADER:
             m["kind"] = "backup"
-        return (m, "") if isinstance(m, dict) and m.get("format") == FORMAT else (None, "a bundle of a format this build does not read")
+        if not isinstance(m, dict) or m.get("format") not in FORMATS:
+            return None, "a bundle of a format this build does not read"
+        if why := sealed_as_refused(m):
+            return None, why
+        return m, ""
     except (OSError, ValueError) as e:
         return None, f"could not read the bundle: {e}"
 
@@ -1497,14 +1527,21 @@ def _carry_share_people(aside, state_dir):
     if not isinstance(old, dict) or not isinstance(new, dict):
         return []
     uids = {str((u or {}).get("uid") or "") for u in new.values() if isinstance(u, dict)}
-    carried, left = [], []
+    carried, left, lost = [], [], []
     for name, u in sorted(old.items()):
         if not isinstance(u, dict) or u.get("password") or not u.get("smb_nt") or u.get("role") == "owner":
             continue
         if name in new or str(u.get("uid") or "") in uids:
             left.append(name)
             continue
-        new[name] = u
+        # Its share password as this controller opens it, kept open in the
+        # landed accounts: the install key may be another once the move has
+        # landed, and the start after it seals what it finds open.
+        nt = open_nt(u) if open_nt else str(u.get("smb_nt") or "")
+        if not nt:
+            lost.append(name)
+            continue
+        new[name] = dict(u, smb_nt=nt)
         carried.append(name)
     said = []
     if carried:
@@ -1523,6 +1560,8 @@ def _carry_share_people(aside, state_dir):
         said.append(f"the share users made here are kept as accounts with their SMB passwords: {', '.join(carried)}")
     if left:
         said.append(f"share users made here whose name the moved controller already has are its accounts now: {', '.join(left)}")
+    if lost:
+        said.append(f"share users made here whose SMB password could not be opened were not kept: make them again on the Users page ({', '.join(lost)})")
     return said
 
 

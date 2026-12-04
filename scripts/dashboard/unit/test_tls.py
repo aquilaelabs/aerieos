@@ -107,7 +107,7 @@ class Pair(unittest.TestCase):
         self.assertGreater(st["expires"], 0)
         self.assertTrue(st["key_sealed"])
         raw = open(os.path.join(self.tmp, "tls", "key.pem")).read()
-        self.assertTrue(raw.startswith("bbseal:") and "PRIVATE KEY" not in raw)
+        self.assertTrue(raw.startswith("sealed:1:") and "PRIVATE KEY" not in raw)
         self.assertIn("BEGIN CERTIFICATE", tls.certificate_pem())
         self.assertEqual([f for f in os.listdir(self.tmp) if f.startswith("builderbot-tls-")], [], "the opened key is gone after the load")
         # Applied again with the same names: the pair stays.
@@ -276,7 +276,7 @@ class Own(unittest.TestCase):
         self.assertEqual((st["mode"], st["on"]), ("http", False), "the Connection section still reads http")
         self.assertRegex(st["pin"], r"^sha256//[A-Za-z0-9+/]{43}=$")
         self.assertEqual(st["names"], ["aerieos"], "with no name or address known, it names aerieos")
-        self.assertTrue(self.kept("key.pem").startswith("bbseal:"))
+        self.assertTrue(self.kept("key.pem").startswith("sealed:1:"))
         port = self.serve()
         plain = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         plain.request("GET", "/")
@@ -363,7 +363,7 @@ class Own(unittest.TestCase):
         with open(os.path.join(self.tmp, "tls", "key.pem"), "w") as f:
             f.write(plain + "\n")
         self.assertEqual(tls.seal_all(), 1)
-        self.assertTrue(self.kept("key.pem").startswith("bbseal:"))
+        self.assertTrue(self.kept("key.pem").startswith("sealed:1:"))
         self.assertEqual(tls.seal_all(), 0)
 
     def quiet(self, settings, **kw):

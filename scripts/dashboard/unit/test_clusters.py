@@ -125,7 +125,7 @@ class Kept(unittest.TestCase):
         self.assertIn({"name": "theirs", "space": ""}, c["facts"]["namespaces"],
                       "a namespace another install made for a space of the same id is nobody's here")
         kept = json.loads((Path(self.d.name) / "clusters.json").read_text())
-        self.assertTrue(kept[c["id"]]["token"].startswith(clusters.SEALED), "the token is kept sealed")
+        self.assertTrue(clusters.sealtext.is_sealed(kept[c["id"]]["token"]), "the token is kept sealed")
         self.assertNotIn("good", json.dumps(clusters.listing()), "the page never reads the credential")
         self.assertEqual(oct(os.stat(Path(self.d.name) / "clusters.json").st_mode & 0o777), "0o600")
         self.assertIn("already called", clusters.add(kubeconfig(self.url, "    token: good\n"), "LAB", "ada")["error"])

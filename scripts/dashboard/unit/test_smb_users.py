@@ -217,5 +217,78 @@ class FollowsTheSignIn(unittest.TestCase):
             self.assertIsNone(nodes.smb_named())
 
 
+
+class SealedAtRest(unittest.TestCase):
+    """An account's share password is an NT hash, which stands for the
+    password on every share: sealed under the install key where there is
+    one, opened to be compared and to be handed to the machine that serves
+    the shares, and sealed at the next start where a process with no key
+    wrote it open."""
+
+    def setUp(self):
+        import signing
+        import sealtext
+        self.sealtext, self.signing = sealtext, signing
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        users.configure(state=self.tmp, write_json=lambda p, d, **k: open(p, "w").write(json.dumps(d)))
+        m = mock.patch.object(signing, "MASTER", b"an install key for the share passwords' test")
+        m.start()
+        self.addCleanup(m.stop)
+        for name, fn in (("seal", signing.seal), ("unseal", signing.unseal), ("sealing", lambda: True)):
+            was = getattr(users, name)
+            self.addCleanup(setattr, users, name, was)
+            setattr(users, name, fn)
+
+    def person(self):
+        with users._lock:
+            d = users.load()
+            d["users"]["ada"] = {"uid": "u_0a1b2c3d", "role": "admin", "projects": [], "password": "x", "created": 0, "seen": 0}
+            users._save(d)
+
+    def stored(self, name):
+        return json.load(open(os.path.join(self.tmp, "users.json")))["users"][name]
+
+    def test_a_share_password_is_sealed_and_handed_on_opened(self):
+        self.person()
+        self.assertTrue(users.set_smb_password("ada", "correct horse").get("ok"))
+        kept = self.stored("ada")["smb_nt"]
+        self.assertTrue(self.sealtext.is_sealed(kept), kept[:20])
+        self.assertNotIn(users.nt_hash("correct horse"), kept)
+        self.assertEqual(users.smb_nt_of(self.stored("ada")), users.nt_hash("correct horse"))
+        with mock_serves():
+            self.assertEqual([r["nt"] for r in users.smb_users()], [users.nt_hash("correct horse")], "the machine is handed the hash itself")
+
+    def test_one_written_open_is_sealed_by_the_pass_and_again_on_a_keys_change(self):
+        self.person()
+        users.seal = None
+        users.set_smb_password("ada", "correct horse")
+        self.assertEqual(self.stored("ada")["smb_nt"], users.nt_hash("correct horse"), "a process with no key writes it open")
+        self.assertEqual(users.smb_seal_all(), 0)
+        users.seal = self.signing.seal
+        self.assertEqual(users.smb_seal_all(), 1)
+        first = self.stored("ada")["smb_nt"]
+        self.assertTrue(self.sealtext.is_sealed(first))
+        self.assertEqual(users.smb_seal_all(), 0, "sealed already")
+        self.assertEqual(users.smb_seal_all(again=True), 1)
+        self.assertNotEqual(self.stored("ada")["smb_nt"], first)
+        self.assertEqual(users.smb_nt_of(self.stored("ada")), users.nt_hash("correct horse"))
+
+    def test_under_another_key_it_reads_as_none_and_is_left(self):
+        self.person()
+        users.set_smb_password("ada", "correct horse")
+        kept = self.stored("ada")["smb_nt"]
+        with mock.patch.object(self.signing, "MASTER", b"another install key, as long as the first is"):
+            self.assertEqual(users.smb_nt_of(self.stored("ada")), "")
+            self.assertEqual(users.smb_seal_all(again=True), 0)
+            with mock_serves():
+                self.assertEqual(users.smb_users(), [], "never handed on as its seal")
+        self.assertEqual(self.stored("ada")["smb_nt"], kept)
+
+
+def mock_serves():
+    return mock.patch.object(users, "smb_prune", lambda: 0)
+
+
 if __name__ == "__main__":
     unittest.main()

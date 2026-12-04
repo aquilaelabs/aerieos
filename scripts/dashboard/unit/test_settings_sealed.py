@@ -44,7 +44,7 @@ class Sealed(unittest.TestCase):
         self.assertEqual(self.stored()["tunnel_token"], "eyJ-a-tunnel-token")
         self.key("k" * 32)
         self.assertEqual(settings.seal_all(), 1)
-        self.assertTrue(self.stored()["tunnel_token"].startswith("bbseal:"))
+        self.assertTrue(self.stored()["tunnel_token"].startswith("sealed:1:"))
         self.assertNotIn("eyJ-a-tunnel-token", (self.tmp / "settings.json").read_text())
         self.assertEqual(settings.secret("tunnel_token"), "eyJ-a-tunnel-token")
         self.assertEqual(settings.seal_all(), 0, "nothing sealed twice")

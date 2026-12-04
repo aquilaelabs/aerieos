@@ -14,7 +14,8 @@ hold, a writable path that may sit on a read-only data disk, another
 container's network) is said at the top of its file and on its row.
 
 The settings are kept in the state folder, readable by the controller
-alone, since an environment holds passwords; the next read replaces them.
+alone and sealed under the install key where there is one, since an
+environment holds passwords; the next read replaces them.
 """
 import io
 import json
@@ -24,8 +25,13 @@ import time
 import zipfile
 from pathlib import Path
 
+import sealtext
+
 STATE: Path = Path("/config")
 FILE = "old-apps.json"
+seal = None               # bytes -> bytes, under the install key
+unseal = None             # bytes -> bytes, or raises
+sealing = None            # () -> whether an install key is loaded now
 MAX = 4 * 1024 * 1024
 
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}")
@@ -39,8 +45,49 @@ AS_IS = ("command", "entrypoint", "user", "working_dir", "hostname", "tty", "std
          "volumes")
 
 
-def configure(*, state):
-    globals().update(STATE=Path(state))
+def configure(*, state, seal_fn=None, unseal_fn=None, sealing_fn=None):
+    globals().update(STATE=Path(state), seal=seal_fn, unseal=unseal_fn, sealing=sealing_fn)
+
+
+def _write(keep):
+    """The settings written in place of the last: what the containers ran
+    (their environments among it) as one sealed text where there is an
+    install key, beside when they were taken."""
+    body = keep
+    if seal and sealing and sealing():
+        inner = json.dumps({"specs": keep.get("specs") or {}, "autostart": keep.get("autostart") or []}).encode()
+        body = {"at": keep.get("at") or 0, "sealed": sealtext.wrap(seal(inner))}
+    f = STATE / FILE
+    tmp = f.with_name(f".{FILE}.new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(body, fh)
+    os.replace(tmp, f)
+
+
+def _raw():
+    try:
+        got = json.loads((STATE / FILE).read_text(encoding="utf-8"))
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def seal_all(again=False):
+    """Seal the settings where they are kept open, at a start with an
+    install key, and `again` under today's key where they are sealed
+    already. Sealed under a key this controller has not got, they are left
+    as they are. How many files were sealed: one, or none."""
+    if not (seal and sealing and sealing()):
+        return 0
+    raw = _raw()
+    if not raw or ("sealed" in raw and not again):
+        return 0
+    got = kept()
+    if not got.get("specs") and "sealed" in raw:
+        return 0
+    _write({"at": raw.get("at") or 0, "specs": got.get("specs") or {}, "autostart": got.get("autostart") or []})
+    return 1
 
 
 def slug_of(name):
@@ -67,21 +114,23 @@ def take(stream, length):
     keep = {"at": int(time.time()),
             "specs": {str(k): v for k, v in list(specs.items())[:256] if NAME_RE.fullmatch(str(k)) and isinstance(v, dict)},
             "autostart": [str(x) for x in (got.get("autostart") or [])[:256] if isinstance(x, str)]}
-    f = STATE / FILE
-    tmp = f.with_name(f".{FILE}.new")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(keep, fh)
-    os.replace(tmp, f)
+    _write(keep)
     return {"ok": True, "containers": len(keep["specs"])}, 200
 
 
 def kept():
+    """The settings as they were taken: {at, specs, autostart}, opened
+    where they are sealed; {} where there are none, or they do not open."""
+    got = _raw()
+    if "sealed" not in got:
+        return got
     try:
-        got = json.loads((STATE / FILE).read_text(encoding="utf-8"))
-        return got if isinstance(got, dict) else {}
-    except (OSError, ValueError, TypeError):
+        inner = json.loads(unseal(sealtext.unwrap(got["sealed"])).decode()) if unseal else None
+    except Exception:                                       # noqa: BLE001 (Locked, or damaged: none to read)
+        inner = None
+    if not isinstance(inner, dict):
         return {}
+    return {"at": got.get("at") or 0, "specs": inner.get("specs") or {}, "autostart": inner.get("autostart") or []}
 
 
 # ---- one container's compose ----

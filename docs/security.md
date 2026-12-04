@@ -43,7 +43,14 @@ opens it; while that pool is not mounted the folder is held empty and the
 controller starts with nothing sealed or opened, then starts again when the
 pool mounts. Everything the controller keeps sealed is sealed under a key
 derived from it: the accounts' keys, the signing keys, two-factor secrets,
-the deploy keys, a space's own git line from before 0.8.0.
+the deploy keys, a space's own git line from before 0.8.0, the settings
+that are secrets, a notification's address, the private keys of the
+certificates served through a node's nginx and the ACME account's, each
+account's share password (the hash Samba keeps, which stands for the
+password on every share), and what the containers another system ran were
+set with. A sealed value kept as text says which key it is under beside
+its seal (`sealed:1:KEYID:...`), so a change of key knows what is still
+under the one before.
 
 - Protects against: a copy of `/config` (ciphertext alone), a move's
   bundle landed on another machine without the key ticked (what is sealed

@@ -55,6 +55,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+import sealtext
 
 STATE = None
 seal = None
@@ -63,7 +64,6 @@ sealing = None
 RUN_DIR = os.environ.get("BB_RUN_DIR") or "/run"
 SELF_DAYS = 825                # Apple's limit for a certificate a browser will take
 RENEW_BEFORE = 30 * 86400
-SEALED = "bbseal:"
 OWN, ACME = "self", "acme"     # the two pairs kept: the install's own, and the name's
 FILES = {OWN: ("cert.pem", "key.pem"), ACME: ("acme-cert.pem", "acme-key.pem")}
 PIN = "sha256//"               # a key's pin, as curl's --pinnedpubkey and the agent read it
@@ -138,9 +138,9 @@ def _key_read(kind=OWN):
         return NONE, ""
     except (OSError, ValueError):
         return DAMAGED, ""
-    if raw.startswith(SEALED):
+    if sealtext.is_sealed(raw):
         try:
-            blob = base64.b64decode(raw[len(SEALED):], validate=True)
+            blob = sealtext.unwrap(raw)
         except ValueError:
             return DAMAGED, ""
         try:
@@ -195,7 +195,7 @@ def _keep(cert_pem, key_pem, kind, names):
     kept, and the key file is left as it is."""
     d = _dir()
     if key_pem:
-        text = (SEALED + base64.b64encode(seal(key_pem.encode())).decode()) if (seal and sealing and sealing()) else key_pem
+        text = (sealtext.wrap(seal(key_pem.encode()))) if (seal and sealing and sealing()) else key_pem
         _write(d / FILES[kind][1], text.strip() + "\n")
     _write(d / FILES[kind][0], cert_pem.strip() + "\n", 0o644)
     m = _meta()
@@ -222,12 +222,12 @@ def seal_all(again=False):
                 raw = path.read_text().strip()
             except OSError:
                 continue
-            if not raw or (raw.startswith(SEALED) and not again):
+            if not raw or (sealtext.is_sealed(raw) and not again):
                 continue
             key = _key_text(kind)
             if not key:
                 continue
-            _write(path, SEALED + base64.b64encode(seal(key.encode())).decode() + "\n")
+            _write(path, sealtext.wrap(seal(key.encode())) + "\n")
             n += 1
     return n
 
@@ -480,7 +480,7 @@ def status(settings_get):
 
 def _key_sealed():
     try:
-        return (_dir() / FILES[OWN][1]).read_text().startswith(SEALED)
+        return sealtext.is_sealed((_dir() / FILES[OWN][1]).read_text())
     except OSError:
         return False
 

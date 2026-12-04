@@ -50,8 +50,13 @@ Three rules follow from that and are held on their own:
   than the floor, and copies `/config` before it migrates.
 - **Held by**: `scripts/dashboard/unit/test_state_version.py`,
   `scripts/dashboard/test/upgrade.mjs` (every later build starts on what
-  each release left behind), `scripts/dashboard/unit/test_upgrade_image.py`,
-  and the `shipped` check of `scripts/lib/lint-checks.py`.
+  each release left behind: a lived-in install under its own install key,
+  with what it keeps sealed, an account with two-factor sign-in, a signing
+  key, a design, a held change and a schedule),
+  `scripts/dashboard/unit/test_snapshot_stores.py` (every store the code
+  names is in that snapshot, is a kept answer, or is said absent with
+  why), `scripts/dashboard/unit/test_upgrade_image.py`, and the `shipped`
+  check of `scripts/lib/lint-checks.py`.
 
 ### A store that cannot be read
 
@@ -69,20 +74,34 @@ Three rules follow from that and are held on their own:
 - **Versioned by**: the mark a sealed value starts with (`BBSEAL2` on the
   controller, `BBTOK2` on a node). A new format is a new mark, and a value
   sealed in the format before it, by a release this one updates from, is
-  opened and sealed again in the new one.
+  opened and sealed again in the new one. Kept as text in a store, a seal
+  is `sealed:1:KEYID:BASE64` (`scripts/dashboard/sealtext.py`): the
+  wrapper's version, the name of the key it is under, the seal. The two
+  spellings from before (`bbseal:` and `sealed:` with the seal alone) are
+  read for good.
 - **Held by**: `scripts/dashboard/unit/test_signing_sealed.py`,
   `scripts/dashboard/unit/test_tokenseal_formats.py`,
-  `scripts/dashboard/unit/test_installkey.py`.
+  `scripts/dashboard/unit/test_installkey.py`,
+  `scripts/dashboard/unit/test_kept_bundles.py` (a value each release
+  sealed, kept, and opened by every later build),
+  `scripts/dashboard/unit/test_sealtext.py`.
 
 ### Backups and move bundles
 
 - **Who depends on it**: every backup a person keeps, and a move between
   two controllers of different releases.
 - **Versioned by**: the header (`BBBACKUP1`, `BBMOVE1`) and the `format` in
-  the bundle's manifest (`FORMAT` in `scripts/dashboard/move.py`), with the
-  state number of the `/config` inside.
+  the bundle's manifest, with the state number of the `/config` inside. A
+  build reads every format on its list (`FORMATS` in
+  `scripts/dashboard/move.py`), and a format is added there and never
+  taken off. The manifest says how the bundle was sealed (`sealed_as`) and,
+  for a backup, how its key is made from the password (`kdf`), so a later
+  build reads what it was and derives the same key.
 - **Held by**: `scripts/dashboard/unit/test_move.py`,
-  `scripts/dashboard/unit/test_backup.py`.
+  `scripts/dashboard/unit/test_backup.py`,
+  `scripts/dashboard/unit/test_kept_bundles.py` against the backup and the
+  move bundle each release keeps (`tools/kept-bundles.py`), which the
+  formats check of `aerie lint` holds unchanged.
 
 ### The toolchain store
 

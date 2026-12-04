@@ -324,10 +324,12 @@ def formats():
 
     def git(*a):
         return subprocess.run(["git", *a], capture_output=True, check=False)
-    where = "scripts/dashboard/unit/packformat"
+    # ...and the same for the bundles and the sealed value each release
+    # keeps (unit/keptbundles): what a release wrote is opened for good.
+    where = ("scripts/dashboard/unit/packformat", "scripts/dashboard/unit/keptbundles")
     tag = newest_release(git("tag", "-l", "v[0-9]*").stdout.decode().split())
     tags = [tag] if tag else []
-    names = list(filter(None, git("ls-tree", "-r", "--name-only", tags[0], "--", where).stdout.decode().split("\n"))) if tags else []
+    names = list(filter(None, git("ls-tree", "-r", "--name-only", tags[0], "--", *where).stdout.decode().split("\n"))) if tags else []
     if not names:
         print("  [ok]   no release has carried a kept manifest yet")
         sys.exit(0)
@@ -339,12 +341,12 @@ def formats():
             bad.append(f"{path} was kept in {tags[0]} and is gone: a format a release read is read for good")
             continue
         if now != git("show", f"{tags[0]}:{path}").stdout:
-            bad.append(f"{path} was kept in {tags[0]} and has changed: a kept manifest is never edited; "
-                       "what a change needs goes in a new format's folder")
+            bad.append(f"{path} was kept in {tags[0]} and has changed: a kept manifest or bundle is never edited; "
+                       "what a change needs goes in a new format's, or a new release's, folder")
     for b in bad:
         print(f"  [FAIL] {b}")
     if not bad:
-        print(f"  [ok]   every one of the {len(names)} manifest(s) kept in {tags[0]} is unchanged")
+        print(f"  [ok]   every one of the {len(names)} manifest(s) and bundle(s) kept in {tags[0]} is unchanged")
     sys.exit(1 if bad else 0)
 
 

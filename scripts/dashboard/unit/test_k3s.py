@@ -87,7 +87,7 @@ class K3s(unittest.TestCase):
         self.assertIn(json.dumps(secret), man)
         self.assertIn("cluster-admin", man)
         kept = json.loads((Path(self.d.name) / "k3s.json").read_text())["n1"]
-        self.assertTrue(kept["secret"].startswith(k3s.SEALED), "the secret is kept sealed")
+        self.assertTrue(k3s.sealtext.is_sealed(kept["secret"]), "the secret is kept sealed")
         self.assertEqual(oct(os.stat(Path(self.d.name) / "k3s.json").st_mode & 0o777), "0o600")
         self.assertEqual(k3s._fresh("n1")["token_id"], rec["token_id"], "made once, kept after")
 

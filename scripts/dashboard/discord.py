@@ -21,7 +21,6 @@ plans: [the last few plans, who made and who applied each]}}, the space's
 key as repos.key_of names it, so every repository of a space reads the same
 connection. Nothing of the server itself is kept here.
 """
-import base64
 import json
 import re
 import threading
@@ -30,6 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import sealtext
 import statefile
 
 STATE = None
@@ -39,7 +39,6 @@ unseal = None            # bytes -> bytes, or raises
 sealing = None           # () -> whether an install key is loaded now
 audit = None             # (principal, verb, target, detail)
 API = "https://discord.com/api/v10"
-SEALED = "bbseal:"
 # The layout's file in the space's repository: .aerie/discord.yml, or
 # deploy/discord.yml where a repository kept it before (lib/repofiles.py).
 LAYOUT = ".aerie/discord.yml"
@@ -111,15 +110,15 @@ def rev():
 
 def _keep(v):
     if v and seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(str(v).encode())).decode()
+        return sealtext.wrap(seal(str(v).encode()))
     return str(v or "")
 
 
 def _open(v):
     v = str(v or "")
-    if v.startswith(SEALED):
+    if sealtext.is_sealed(v):
         try:
-            return unseal(base64.b64decode(v[len(SEALED):])).decode() if unseal else ""
+            return unseal(sealtext.unwrap(v)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no value)
             return ""
     return v
@@ -136,7 +135,7 @@ def seal_all(again=False):
         n = 0
         for rec in d.values():
             if isinstance(rec, dict) and rec.get("token"):
-                if str(rec["token"]).startswith(SEALED) and not again:
+                if sealtext.is_sealed(str(rec["token"])) and not again:
                     continue
                 plain = _open(rec["token"])
                 if plain:

@@ -9,7 +9,6 @@ census says what is mounted, present and how full. Eject is the record
 turned off: the agent unmounts at its next hello, within a minute, and the
 row says the disk is safe to pull.
 """
-import base64
 import json
 import os
 import re
@@ -17,12 +16,12 @@ import secrets
 import threading
 import time
 
+import sealtext
 import statefile
 
 STATE = None
 write_json = None
 seal = unseal = sealing = None
-SEALED = "sealed:"
 KINDS = ("disk", "smb", "nfs")
 NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,30}")
 HOST_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,120}")
@@ -62,15 +61,15 @@ def _write(path, data):
 
 def _keep(v):
     if seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(str(v).encode())).decode()
+        return sealtext.wrap(seal(str(v).encode()))
     return str(v)
 
 
 def _open(v):
     v = str(v or "")
-    if v.startswith(SEALED):
+    if sealtext.is_sealed(v):
         try:
-            return unseal(base64.b64decode(v[len(SEALED):])).decode() if unseal else ""
+            return unseal(sealtext.unwrap(v)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no value)
             return ""
     return v
@@ -195,7 +194,7 @@ def seal_all(again=False):
         d = _load()
         for m in d["mounts"]:
             v = m.get("password") or ""
-            if v and (again or not v.startswith(SEALED)):
+            if v and (again or not sealtext.is_sealed(v)):
                 opened = _open(v)
                 if opened:
                     m["password"] = _keep(opened); n += 1
