@@ -410,7 +410,8 @@ Three rules follow from that and are held on their own:
   USB maker fills. What a laid disk fixes for good (the sizes of the ESP
   and a slot, the partitions' order and UUIDs, GRUB itself, the words on
   the kernel's line, the regions' sizes) is listed in
-  [image.md](image.md); everything else of the disk follows the image.
+  [image.md](image.md); everything else of the disk follows the image. A
+  parity disk's partition label (`aerie-p1` and on) is fixed the same way.
 - **Held by**: `scripts/dashboard/unit/test_image.py`,
   `scripts/dashboard/unit/test_osimage.py`,
   `scripts/dashboard/unit/test_stick.py`,
