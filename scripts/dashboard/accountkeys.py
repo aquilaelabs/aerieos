@@ -31,6 +31,8 @@ time its person opens a terminal there, and seals it again under the new.
                             key changes; a project links to one by its id and
                             its git work uses it (gitcreds)
 """
+import os
+import sys
 import base64
 import contextlib
 import hashlib
@@ -41,7 +43,7 @@ import threading
 import time
 import urllib.parse
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 import signing
 import statefile

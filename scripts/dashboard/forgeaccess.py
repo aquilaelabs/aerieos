@@ -22,6 +22,8 @@ speak with a few differences, and GitLab's own words for the same things
 (a merge request, a pipeline, a note).
 """
 
+import os
+import sys
 import base64
 import json
 import re
@@ -33,7 +35,7 @@ import urllib.request
 from pathlib import Path
 
 import forges
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 
 STATE = None

@@ -24,6 +24,7 @@ operator is still looking at, not in a job they have to go and read.
 The server imports this and hands it the helpers it needs; nothing here reaches
 back into the server.
 """
+import sys
 import contextlib
 import json
 import os
@@ -42,7 +43,7 @@ from pathlib import Path
 
 import git as gitview
 import gitcreds
-import libpath  # noqa: F401
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 import membership
 

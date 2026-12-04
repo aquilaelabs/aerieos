@@ -28,7 +28,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 
 _here = os.path.dirname(os.path.abspath(__file__))

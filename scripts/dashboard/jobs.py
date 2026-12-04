@@ -38,8 +38,10 @@ import threading
 import time
 import traceback
 
-import libpath  # noqa: F401
-import product
+# The library beside this folder, where the product's names are read (this
+# module is also loaded by its file alone).
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import product  # noqa: E402
 
 nodes = None
 RUNNERS = {}

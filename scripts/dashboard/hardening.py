@@ -29,7 +29,7 @@ import os
 import resource
 import sys
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 
 STATUS_FILE = product.found("/run", "{slug}-hardening.json")

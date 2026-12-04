@@ -22,6 +22,7 @@ in RUN_DIR/<who>/<project>, 0600, written when a token is used and shredded
 when the window ends, the store is locked, or the person signs out
 everywhere, so git-credential-bb opens nothing itself for a person's token.
 """
+import sys
 import base64
 import contextlib
 import hashlib
@@ -32,7 +33,7 @@ import threading
 import time
 from pathlib import Path
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 import statefile
 

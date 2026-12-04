@@ -17,6 +17,8 @@ address, the SMTP password) is sealed under the install key.
   STATE/reach.json   {uid: {"dest": [{id, kind, name, on, kinds, quiet,
                       fields}], "sent": {dest id: {row key: at}}}}
 """
+import os
+import sys
 import datetime
 import email.message
 import json
@@ -29,7 +31,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 import sealtext
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 
 STATE = None

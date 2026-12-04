@@ -16,6 +16,7 @@ one at once (the passes handed to configure); the previous goes when no
 node holds a sign-in sealed under it any more. A key set in the environment
 is the environment's: shown, never changed here.
 """
+import sys
 import contextlib
 import hashlib
 import json
@@ -26,7 +27,7 @@ import threading
 import time
 from pathlib import Path
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 import signing
 

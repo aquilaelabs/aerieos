@@ -5,6 +5,7 @@ The helper is the builder account's one sudo rule (Dockerfile). Nothing here
 ever sees a token: store hands one in on stdin, every other verb prints a
 derived answer, and --list says only which runners have one.
 """
+import sys
 import json
 import os
 import re
@@ -14,7 +15,7 @@ import time
 import urllib.error
 import urllib.request
 
-import libpath  # noqa: F401
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 
 # Injected by configure(): the server's subprocess runner, and the nodes

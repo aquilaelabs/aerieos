@@ -11,6 +11,8 @@ import unittest
 LIB = os.path.join(os.path.dirname(__file__), "..", "..", "lib")
 sys.path.insert(0, LIB)
 import bbapi  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 
 def tok(project="alpha"):
@@ -31,7 +33,7 @@ class Keep(unittest.TestCase):
     def test_kept_where_bb_reads_it(self):
         r = self.run_keep(tok())
         self.assertEqual(r.returncode, 0, r.stderr)
-        f = os.path.join(self.home, ".cache", "builderbot", "u", "u_12345678", "project", "alpha", "token")
+        f = os.path.join(self.home, ".cache", product.every("{slug}")[0], "u", "u_12345678", "project", "alpha", "token")
         with open(f) as h:
             self.assertEqual(h.read().strip(), tok())
 

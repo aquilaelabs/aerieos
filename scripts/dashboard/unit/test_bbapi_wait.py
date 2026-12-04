@@ -17,6 +17,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "lib"))
 import bbapi  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 
 def free_port():
@@ -61,7 +63,7 @@ class Wait(unittest.TestCase):
             self.srv.server_close()
 
     def gate(self):
-        with open(os.path.join(self.home, ".cache", "builderbot", "u", "u_1", "project", "alpha", "gate")) as f:
+        with open(os.path.join(self.home, ".cache", product.every("{slug}")[0], "u", "u_1", "project", "alpha", "gate")) as f:
             return json.load(f)
 
     def test_a_restart_is_waited_out(self):
@@ -89,7 +91,7 @@ class Wait(unittest.TestCase):
         self.assertEqual(bbapi.request("/api/status"), (200, {"ok": True}))
 
     def test_no_route_to_the_host_is_waited_out_too(self):
-        # The gap while builderbot-dev's container was replaced answered
+        # The gap while the dev instance's container was replaced answered
         # EHOSTUNREACH, and every call in it failed at once.
         os.environ["AERIE_CONTROLLER_WAIT"] = "5"
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), Ok)

@@ -22,6 +22,7 @@ unit for the question anybody actually has ("was that this week?") and a
 crash loop can burn five generations in a minute. The count survives as a
 ceiling for exactly that case, not as the policy.
 """
+import sys
 import io
 import json
 import os
@@ -33,7 +34,7 @@ import time
 import zipfile
 from pathlib import Path
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 
 # What download() needs for the diagnostics, set by server.py: the report

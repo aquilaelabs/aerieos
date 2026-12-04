@@ -25,6 +25,7 @@ flow of its own with. So a sign-in is asked for on one node, from that
 node's row, and signing out is asked of the same node: `claude auth logout`
 there, as a job.
 """
+import os
 import re
 import sqlite3
 import sys
@@ -32,7 +33,7 @@ import threading
 import time
 
 import agents
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 
 # The words the card waits for where a flow wants a code pasted back.

@@ -56,7 +56,7 @@ import threading
 import time
 from pathlib import Path
 import sealtext
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 
 STATE = None

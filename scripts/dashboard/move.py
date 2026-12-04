@@ -33,6 +33,7 @@ token, nothing secret, and a MAC under the bundle's key over the rest), a
 newline, then the sealed tar.gz (ChaCha20-Poly1305 under HKDF(token)), whose
 first entry, bundle.json, says the manifest carries that MAC.
 """
+import sys
 import base64
 import contextlib
 import errno
@@ -55,7 +56,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 import seams
 import statefile

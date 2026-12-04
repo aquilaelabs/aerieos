@@ -43,7 +43,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import refusals  # noqa: E402
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import libpath  # noqa: E402, F401  (the library on the path: the product's names)
 import product  # noqa: E402
 
 HERE = Path(__file__).resolve().parent

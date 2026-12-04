@@ -31,6 +31,8 @@ one that can disconnect it, and the only one asked when a session wants to
 touch it: a request from a session goes to the owner's bell and Phone page and
 nobody else's. Everybody else sees the connection and cannot drive it.
 """
+import os
+import sys
 import agents
 import hashlib
 import json
@@ -40,7 +42,7 @@ import threading
 import time
 from pathlib import Path
 
-import libpath  # noqa: F401
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 import statefile
 from fields import field

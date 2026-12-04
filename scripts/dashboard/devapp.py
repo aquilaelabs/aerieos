@@ -70,7 +70,7 @@ from pathlib import Path
 _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.append(_here)
-import libpath  # noqa: E402, F401
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import packformat  # noqa: E402
 import product  # noqa: E402
 import seams  # noqa: E402

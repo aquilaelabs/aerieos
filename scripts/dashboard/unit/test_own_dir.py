@@ -19,6 +19,8 @@ import capture  # noqa: E402
 import gpu  # noqa: E402
 import owndir  # noqa: E402
 import scopedir  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 
 def sh(script, **env):
@@ -81,7 +83,7 @@ class Python(unittest.TestCase):
             os.environ.pop("XDG_CACHE_HOME", None)
             got = scopedir.scope_dir("space", "token")
         self.assertEqual(made, [f"/tmp/bb-scope-{os.getuid()}"])
-        self.assertEqual(got, f"/tmp/bb-scope-{os.getuid()}/builderbot/u/u_1/project/space/token")
+        self.assertEqual(got, f"/tmp/bb-scope-{os.getuid()}/{product.SLUG}/u/u_1/project/space/token")
         with mock.patch.dict(os.environ, {"HOME": self.d}), mock.patch.object(owndir, "own_dir", lambda p: self.fail("a home is not asked")):
             os.environ.pop("XDG_CACHE_HOME", None)
             self.assertTrue(scopedir.scope_dir("space").startswith(self.d))
@@ -162,12 +164,12 @@ class Shell(unittest.TestCase):
     def test_the_scope_folder_with_no_home_is_held_or_is_nowhere(self):
         uid = os.getuid()
         r = sh('bb_own_dir() { return 1; }; HOME= XDG_CACHE_HOME= bb_scope_dir space u_1; echo "$_bb_scope"')
-        self.assertEqual(r.stdout.strip(), "/nonexistent/bb-scope-refused/builderbot/u/u_1/project/space")
+        self.assertEqual(r.stdout.strip(), f"/nonexistent/bb-scope-refused/{product.SLUG}/u/u_1/project/space")
         self.assertIn(f"/tmp/bb-scope-{uid} is not this user's own folder", r.stderr)
         r = sh('bb_own_dir() { echo "asked $1"; }; HOME= XDG_CACHE_HOME= bb_scope_dir space u_1; echo "$_bb_scope"')
-        self.assertEqual(r.stdout.split("\n")[:2], [f"asked /tmp/bb-scope-{uid}", f"/tmp/bb-scope-{uid}/builderbot/u/u_1/project/space"])
+        self.assertEqual(r.stdout.split("\n")[:2], [f"asked /tmp/bb-scope-{uid}", f"/tmp/bb-scope-{uid}/{product.SLUG}/u/u_1/project/space"])
         r = sh(f'bb_own_dir() {{ echo asked; }}; HOME="{self.d}" bb_scope_dir space u_1; echo "$_bb_scope"')
-        self.assertEqual(r.stdout.strip(), f"{self.d}/.cache/builderbot/u/u_1/project/space", "a home is not asked")
+        self.assertEqual(r.stdout.strip(), f"{self.d}/.cache/{product.SLUG}/u/u_1/project/space", "a home is not asked")
 
 
 if __name__ == "__main__":

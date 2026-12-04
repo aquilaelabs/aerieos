@@ -24,6 +24,8 @@ The compose file (compose_text) is nginx's shape: written through
 containers.create_container as a System container, built by a compose job
 on the node, so the Containers page lists it with Up, Down and its log.
 """
+import os
+import sys
 import contextlib
 import json
 import re
@@ -40,7 +42,7 @@ import sealtext
 import statefile
 import syscontainer
 import refusals
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 
 STATE = None

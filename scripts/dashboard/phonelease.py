@@ -37,7 +37,7 @@ import tempfile
 import time
 from pathlib import Path
 
-import libpath  # noqa: F401
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 import phone
 

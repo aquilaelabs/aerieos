@@ -28,6 +28,7 @@ beside config/toolpacks.json, and install it with the same pinned fetch.
     add(url, commit, by) / add_staged(staged, by) / remove(name) / source(name)
     packs / recipes / hosted_files
 """
+import sys
 import hashlib
 import json
 import os
@@ -46,7 +47,7 @@ import packformat
 import seams
 import services
 import statefile
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 
 FILE = None

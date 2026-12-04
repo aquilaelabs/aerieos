@@ -1161,6 +1161,21 @@ const named = key => (new RegExp(`^PRODUCT_${key}="([^"]*)"`, 'm').exec(NAMES) |
 export const SAY = '[' + named('SAY') + ']';
 // The word in paths, packages and file names (the table's slug).
 export const SLUG = named('SLUG');
+// An environment for a program from a release before the variables' prefix
+// moved (an older agent): every AERIE_ name set under each name it had
+// before as well, as the table says them.
+export const earlierToo = env => {
+  const prefix = named('PREFIX'), was = named('EARLIER_PREFIXES').split(' ').filter(Boolean);
+  const renamed = Object.fromEntries(named('RENAMED_VARIABLES').split(' ').filter(Boolean).map(p => p.split('=')).map(([o, n]) => [n, o]));
+  const out = { ...env };
+  for (const [k, v] of Object.entries(env)) {
+    if (!k.startsWith(prefix + '_')) continue;
+    const rest = k.slice(prefix.length + 1);
+    if (renamed[rest]) out[renamed[rest]] ??= v;
+    for (const p of was) out[`${p}_${rest}`] ??= v;
+  }
+  return out;
+};
 // The path of a file of that kind in a folder ("{slug}.db"), as product.found
 // has it: today's name where it is there or where none is, an earlier one
 // where only that is.

@@ -28,7 +28,7 @@ import subprocess
 import time
 from pathlib import Path
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 
 # Injected by configure(); declared here so a reader and ruff can see them.

@@ -31,6 +31,7 @@ an alias the store does not hold is refused rather than at the first
 signing, and the certificate's SHA-256 fingerprint is read so the Artifacts
 view can say which key signed a build.
 """
+import sys
 import base64
 import contextlib
 import io
@@ -44,7 +45,7 @@ import zipfile
 from pathlib import Path
 from fields import field
 import agents
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 import refusals
 

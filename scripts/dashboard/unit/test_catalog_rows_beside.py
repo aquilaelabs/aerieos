@@ -35,7 +35,7 @@ class Beside(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.b, True)
         os.makedirs(os.path.join(self.b, "scripts", "lib"))
         os.makedirs(os.path.join(self.b, "config"))
-        for name in ("sdkmeta.py", "sdk.sh", "common.sh"):
+        for name in ("sdkmeta.py", "sdk.sh", "common.sh", "takeover.sh", "names", "product.py"):
             shutil.copy(os.path.join(REPO, "scripts", "lib", name), os.path.join(self.b, "scripts", "lib"))
         self.shipped = os.path.join(self.b, "config", "toolchains.json")
         self.newer = os.path.join(self.b, "config", "toolchains.catalog.json")

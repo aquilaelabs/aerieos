@@ -7,7 +7,7 @@
 // exists to prove.
 import { URL, launch, newPage, ok, done, ready, sleep, refreshUntil, DIR,
          tmuxNew, tmuxKill, tmuxFmt, tmuxCapture, openSection, quiet as quietFor,
-         api, OWNER, asSession, section, REPO, jobEnd, usersPy, SAY } from './lib.mjs';
+         api, OWNER, asSession, section, REPO, jobEnd, usersPy, SAY, earlierToo } from './lib.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, statSync, lstatSync, readlinkSync, writeFileSync, mkdirSync, readdirSync, openSync, rmSync, appendFileSync, realpathSync, copyFileSync, cpSync, chmodSync, symlinkSync } from 'node:fs';
@@ -3613,8 +3613,9 @@ open(sys.argv[2], "wb").write(b.build(sys.argv[1]))`, `${R}/scripts/agent`, OLD]
       const was = execFileSync('python3', ['-c', 'import zipfile,sys,re; print(re.search(r\'AGENT_VERSION = "([^"]+)"\', zipfile.ZipFile(sys.argv[1]).read("aerieos_agent/__init__.py").decode()).group(1))', OLD], { encoding: 'utf8' }).trim();
       const what = across ? `${tag}, as an agent of the window before` : tag;
       const m = await api('/api/v1/nodes', { action: 'enroll', name: `released${i}`, user: 'nobody' });
-      const env = { ...agentEnv, HOME: `${R}/home`, AERIE_NODE_JSON: `${R}/node.json`, AERIE_SHARE: `${R}/workspace`,
-                    AERIE_SCREEN_PORT: String(SCREEN_PORT + 1 + i) };
+      // An agent of a release before reads its variables under the names they had.
+      const env = earlierToo({ ...agentEnv, HOME: `${R}/home`, AERIE_NODE_JSON: `${R}/node.json`, AERIE_SHARE: `${R}/workspace`,
+                               AERIE_SCREEN_PORT: String(SCREEN_PORT + 1 + i) });
       for (const d of ['home', 'workspace', 'data', 'toolchains']) mkdirSync(`${R}/${d}`, { recursive: true });
       let said = '';
       try {

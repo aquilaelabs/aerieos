@@ -10,6 +10,7 @@ install finds the copies on its pools at first run, takes the password and
 becomes the controller as it was (move.restore with the key). Pushing a
 copy to another AerieOS or a node is the next piece.
 """
+import sys
 import base64
 import contextlib
 import hashlib
@@ -21,7 +22,7 @@ import threading
 import time
 from pathlib import Path
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 
 STATE = Path("/config")

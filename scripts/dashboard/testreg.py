@@ -49,7 +49,7 @@ if _here not in sys.path:
 import statefile  # noqa: E402
 import agents  # noqa: E402
 from fields import field  # noqa: E402
-import libpath  # noqa: E402, F401
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 import time
 from pathlib import Path

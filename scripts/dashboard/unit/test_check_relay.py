@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, "..", "bb-check-relay")
@@ -74,7 +76,7 @@ class CheckRelay(unittest.TestCase):
 
     def run_rec(self):
         try:
-            with open(os.path.join(self.root, "cache", "builderbot", "u", "u_1", "project", "alpha", "checked.run")) as f:
+            with open(os.path.join(self.root, "cache", product.every("{slug}")[0], "u", "u_1", "project", "alpha", "checked.run")) as f:
                 return json.load(f)
         except (OSError, ValueError):
             return {}

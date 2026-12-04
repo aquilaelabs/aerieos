@@ -155,7 +155,7 @@ BUNDLE_LIST = "nodes/bundle.list"
 BUNDLE_SIG = "nodes/bundle.sig"
 LIST_MOST = 1 << 20
 # Where an updated Claude Code is pinned, root-owned, for the sessions (claude_update).
-CLAUDE_DIR = os.path.join(LIB_DIR, "claude")
+CLAUDE_DIR = f"{LIB_DIR}/claude"
 # ...and the other coding agents, each in a folder of its own
 # under this one: AGENTS_DIR/codex/codex, AGENTS_DIR/copilot/copilot.
 AGENTS_DIR = os.environ.get("AERIE_AGENTS_DIR") or os.path.join(LIB_DIR, "agents")

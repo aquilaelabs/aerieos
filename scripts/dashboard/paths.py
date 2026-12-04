@@ -16,6 +16,7 @@ Reset AerieOS moves the state directory aside and with it this file,
 so a directory kept elsewhere is left where it is, and found by nothing,
 until it is named here again.
 """
+import sys
 import json
 import os
 import shutil
@@ -23,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 import statefile
 

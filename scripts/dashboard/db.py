@@ -22,6 +22,7 @@ before (product.found). The notebook's JSON files are NOT this module's business
 are small, human-edited and read whole, and they stay where they are.
 """
 
+import sys
 import contextlib
 import hashlib
 import hmac
@@ -33,7 +34,7 @@ import threading
 import time
 from pathlib import Path
 
-import libpath  # noqa: F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 
 HERE = Path(__file__).resolve().parent

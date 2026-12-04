@@ -15,6 +15,7 @@ clicked, so the whole of the home side is one paste.
 The token never reaches a command line: cloudflared reads TUNNEL_TOKEN from
 its environment. Nothing of it is logged.
 """
+import sys
 import base64
 import collections
 import json
@@ -28,7 +29,7 @@ import urllib.error
 import urllib.request
 
 import seams
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 
 # Which binary: the image's, or a stub the harness points at in the source

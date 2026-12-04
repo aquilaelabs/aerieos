@@ -30,6 +30,7 @@ account's `aerie` right on the project between admit() and run(). Which words
 travel, whose project a token names and what a session may push are this
 module's; both answer (payload, status).
 """
+import sys
 import os
 import subprocess
 import threading
@@ -37,7 +38,7 @@ from pathlib import Path
 
 import agents
 import gitcreds
-import libpath  # noqa: F401
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product
 from fields import field
 import refusals

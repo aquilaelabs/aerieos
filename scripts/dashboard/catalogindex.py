@@ -26,7 +26,7 @@ import urllib.request
 # name (diag.py), and the one beside this file is the dashboard's.
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 import addresses  # noqa: E402
-import libpath  # noqa: E402, F401
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 import packformat  # noqa: E402
 import seams  # noqa: E402

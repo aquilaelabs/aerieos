@@ -45,7 +45,7 @@ import db   # noqa: E402
 import turns   # noqa: E402
 import timing   # noqa: E402
 import enrollscript   # noqa: E402
-import libpath   # noqa: E402, F401
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product   # noqa: E402
 from db import _exec, _lock, _rows, audit, mint   # noqa: E402
 

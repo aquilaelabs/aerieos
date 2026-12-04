@@ -34,6 +34,7 @@ maker follow; test_release_signing.py holds the four to one table of cases.
     start                    the boot look and the daily one
     seed                     apply /config/seed.json once
 """
+import sys
 import base64
 import hashlib
 import json
@@ -50,7 +51,7 @@ from pathlib import Path
 
 import releasecheck
 import seams
-import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
 import product  # noqa: E402
 
 # The releases are AerieOS's own on GitHub; a test in the source tree
