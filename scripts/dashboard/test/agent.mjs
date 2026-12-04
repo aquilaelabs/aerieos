@@ -2789,7 +2789,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     const calls = existsSync(`${DIR}/runner/${GH}/calls.log`) ? readFileSync(`${DIR}/runner/${GH}/calls.log`, 'utf8') : '';
     ok(ifin && ifin.state === 'succeeded' && /registering agentbox with https:\/\/github.com\/example-org/.test(ifin.log),
        `the agent unpacks the runner into the runner's own directory and registers it (${ifin?.state}: ${(ifin?.log || '').slice(-200).replace(/\n/g, ' / ')})`);
-    ok(/config --unattended --replace --url https:\/\/github.com\/example-org --name agentbox --labels builderbot,self-hosted,linux,x64,agentbox,gpu,badlabel --work _work token=AAAREGTOKEN/.test(calls)
+    ok(new RegExp(`config --unattended --replace --url https://github\\.com/example-org --name agentbox --labels ${SLUG},self-hosted,linux,x64,agentbox,gpu,badlabel --work _work token=AAAREGTOKEN`).test(calls)
        && !/--token/.test(calls) && !/svc /.test(calls),
        'config.sh gets the minted token in its environment and never on its command line, the node\'s name, the default labels plus its own name, and the runner\'s own svc.sh is never run');
     // The unit is the agent's, from GitHub's template: the runner's folder is
@@ -2836,7 +2836,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     rmSync(`${DIR}/runner-store/mint-fail`, { force: true });
     const labels = execFileSync('bash', [`${REPO}/scripts/aerie`, 'ci-labels'],
       { encoding: 'utf8', cwd: REPO, env: { ...process.env, DASHBOARD_STATE: `${DIR}/state` } });
-    ok(/^agentbox$/m.test(labels) && /^gpu$/m.test(labels) && /^builderbot$/m.test(labels),
+    ok(/^agentbox$/m.test(labels) && /^gpu$/m.test(labels) && new RegExp(`^${SLUG}$`, 'm').test(labels),
        'aerie ci-labels lists the node runner\'s labels beside this box\'s own');
     // A second runner on the same node, for a Gitea: the same fold, a
     // different host. The picker says which when the address is a private
@@ -2854,7 +2854,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     const gfin = await ended(gi.job);
     const acts = existsSync(`${DIR}/runner/${GT}/act-calls.log`) ? readFileSync(`${DIR}/runner/${GT}/act-calls.log`, 'utf8') : '';
     ok(gfin?.state === 'succeeded' && /registering agentbox with https:\/\/git\.example\.test:3000\/example-org/.test(gfin.log)
-       && /act register --no-interactive --instance https:\/\/git\.example\.test:3000 --name agentbox --labels builderbot:host,self-hosted:host,linux:host,x64:host,agentbox:host,gpu:host token=AAAREGTOKEN/.test(acts)
+       && new RegExp(`act register --no-interactive --instance https://git\\.example\\.test:3000 --name agentbox --labels ${SLUG}:host,self-hosted:host,linux:host,x64:host,agentbox:host,gpu:host token=AAAREGTOKEN`).test(acts)
        && !/--token/.test(acts)
        && /act daemon/.test(acts) && !/AAAREGTOKEN/.test(gfin.log),
        `act_runner registers with the host from its own directory, every label as :host, and runs as a daemon under the agent (${gfin?.state}: ${(gfin?.log || '').slice(-160).replace(/\n/g, ' / ')})`);

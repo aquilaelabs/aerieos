@@ -3301,7 +3301,8 @@ def node_log_read(principal, asking_id, target_id, stream="agent", lines=200,
     return root_wait(principal, target_id, argv, why=why, timeout=LIGHT_S, light=True)
 
 
-DEFAULT_RUNNER_LABELS = ("builderbot", "self-hosted", "linux")
+# A runner set up before keeps the labels it was given, which are stored with it.
+DEFAULT_RUNNER_LABELS = (product.SLUG, "self-hosted", "linux")
 
 
 def runner_labels_for(n, labels=None):

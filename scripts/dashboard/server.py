@@ -5917,6 +5917,9 @@ def _snapshot(who):
     attention, bell_hidden = _tpart("status:attention", lambda: _attention(who))
     return {
         "host": os.uname().nodename,
+        # The host is the product's own name (an ordinary box's container):
+        # the page does not say it beside the title a second time.
+        "host_is_name": os.uname().nodename.lower() in (product.SLUG, *product.EARLIER_SLUGS),
         "uptime": uptime(),
         # The zone this controller's clock keeps (TZ, its environment's): the
         # hours a schedule's timetable and the update window are read in,

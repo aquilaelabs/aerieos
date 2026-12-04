@@ -113,7 +113,7 @@ somewhere-elses.
     "addr": "10.0.0.9"         // as seen by the controller, informational
   },
   "capabilities": ["docker-host", "package-build"],
-  "services": { "runners": { "github.com-your-org": { "url": "https://github.com/your-org", "forge": "github", "want": true, "labels": ["builderbot", "linux", "x64"] } } },
+  "services": { "runners": { "github.com-your-org": { "url": "https://github.com/your-org", "forge": "github", "want": true, "labels": ["aerieos", "self-hosted", "linux", "x64"] } } },
   "labels": { "arch": "amd64", "os": "debian12", "gpu": "none",
               "disposable": "true" },
   "concurrency": 1,

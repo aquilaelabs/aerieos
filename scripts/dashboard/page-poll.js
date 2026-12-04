@@ -285,12 +285,12 @@ async function refresh(){
     if ($("dot").classList.contains("off")) $("dot").classList.remove("off");
     setAttr($("dot"), "aria-label", null);
     // The container's hostname, which answers "which AerieOS am I looking
-    // at", and on the ordinary box, where the container is called builderbot,
+    // at", and on a box whose container is called by the product's own name
     // answers it with the word already three inches to its left. Two of the
     // same word reads as a rendering fault rather than as information, so it
-    // is shown only when it says something the title does not.
-    const host = state.host || "";
-    setText($("host"), host.toLowerCase() === "builderbot" ? "" : host);
+    // is shown only when it says something the title does not (the server
+    // says which, host_is_name).
+    setText($("host"), state.host_is_name ? "" : state.host || "");
     // The word that tells two dashboards apart: on when dev features, the
     // ones not yet vetted, are offered here, which production never has.
     setHidden($("devtag"), !state.settings?.settings?.offer_unvetted?.value);

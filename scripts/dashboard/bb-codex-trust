@@ -38,7 +38,7 @@ def listed(cwd):
         return None
     try:
         for m in ({"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                   "params": {"clientInfo": {"name": "builderbot", "version": "1"}}},
+                   "params": {"clientInfo": {"name": "hooks-trust", "version": "1"}}},
                   {"jsonrpc": "2.0", "method": "initialized"},
                   {"jsonrpc": "2.0", "id": 2, "method": "hooks/list", "params": {"cwds": [cwd]}}):
             p.stdin.write(json.dumps(m) + "\n")
