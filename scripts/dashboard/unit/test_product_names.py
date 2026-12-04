@@ -60,6 +60,24 @@ class TheTable(unittest.TestCase):
         self.assertEqual(product.read(os.path.join(d, "gone")), {}, "a table that is not there reads as none, and never raises")
 
 
+class TheFirstName(unittest.TestCase):
+    """What was made under the product's first name is read with it, so the
+    labels a key's derivation, a seal, a bundle or the catalog's signature
+    carry come from ORIGIN, which a rename never moves (docs/compatibility.md,
+    "Labels made under the first name")."""
+
+    def test_the_catalog_s_keys_carry_the_first_name_s_word(self):
+        with open(os.path.join(ROOT, "config", "catalog.pub"), encoding="utf-8") as f:
+            words = {ln.split()[0] for ln in f if ln.strip()}
+        self.assertEqual(words, {f"{product.ORIGIN}-catalog-ed25519"})
+
+    def test_the_agent_holds_the_same_word(self):
+        sys.path.append(os.path.join(ROOT, "scripts", "agent"))
+        from aerieos_agent import names
+        self.assertEqual(names.ORIGIN, product.ORIGIN)
+        self.assertTrue(product.ORIGIN)
+
+
 class WhatIsSaid(unittest.TestCase):
     def test_the_word_the_command_s_lines_start_with_is_the_table_s(self):
         self.assertEqual(product.said, f"[{product.SAY}]")

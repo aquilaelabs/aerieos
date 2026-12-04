@@ -9,9 +9,13 @@ import hashlib
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 try:
     import yaml
@@ -722,10 +726,10 @@ esac
         self.assertEqual((r.returncode, r.stdout), (0, "aerieos-controller-1.2.3-dev.4.tar.gz\n"), r.stderr)
         with tarfile.open(os.path.join(d, "aerieos-controller-1.2.3-dev.4.tar.gz")) as t:
             names = t.getnames()
-            rev = t.extractfile("builderbot-1.2.3-dev.4/.release-rev").read().decode().strip()
-            said = t.extractfile("builderbot-1.2.3-dev.4/.release-version").read().decode()
-            signed = t.extractfile("builderbot-1.2.3-dev.4/scripts/agent/agent.sig").read()
-        self.assertIn("builderbot-1.2.3-dev.4/scripts/dashboard/server.py", names)
+            rev = t.extractfile(f"{product.SLUG}-1.2.3-dev.4/.release-rev").read().decode().strip()
+            said = t.extractfile(f"{product.SLUG}-1.2.3-dev.4/.release-version").read().decode()
+            signed = t.extractfile(f"{product.SLUG}-1.2.3-dev.4/scripts/agent/agent.sig").read()
+        self.assertIn(f"{product.SLUG}-1.2.3-dev.4/scripts/dashboard/server.py", names)
         self.assertEqual(rev, sh("git", "rev-parse", "HEAD").stdout.strip())
         self.assertEqual(said, "1.2.3-dev.4\n", "the bundle says which build it is, which its VERSION file cannot")
         self.assertEqual(signed, b'{"sig": "made by this run"}\n', "a signature in no commit rides in the bundle")

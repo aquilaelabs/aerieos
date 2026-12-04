@@ -15,8 +15,11 @@
 set -euo pipefail
 ref="${1:-}" ver="${2:-}"
 [ -n "$ref" ] && [ -n "$ver" ] || { echo "usage: tools/release-pack.sh REF VERSION" >&2; exit 2; }
-name="aerieos-controller-${ver}.tar.gz"
-top="builderbot-${ver}"
+# The product's names, from the table of the tree this packs from.
+# shellcheck source=../scripts/lib/names
+. "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/names"
+name="${PRODUCT_SLUG}-controller-${ver}.tar.gz"
+top="${PRODUCT_SLUG}-${ver}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 git archive --format=tar --prefix="${top}/" "$ref" > "$work/tree.tar"

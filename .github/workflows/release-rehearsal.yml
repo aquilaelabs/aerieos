@@ -235,7 +235,7 @@ jobs:
           set -euo pipefail
           ver="$(AERIE_RELAYED=1 bash scripts/aerie version --file)"
           name="$(bash tools/release-pack.sh HEAD "$ver")"
-          tar -tzf "$name" | grep -qx "builderbot-${ver}/scripts/agent/agent.sig" \
+          tar -tzf "$name" | grep -qx "[^/]*-${ver}/scripts/agent/agent.sig" \
             || { echo "::error::the bundle carries no agent signature"; exit 1; }
           ls -l "$name"
           echo "version=$ver" >> "$GITHUB_OUTPUT"

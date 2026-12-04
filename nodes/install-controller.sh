@@ -24,10 +24,10 @@
 # What it lays down, and who owns it:
 #
 #   /opt/aerieos                  -> /opt/aerieos-releases/VERSION, root's
-#   /etc/aerieos-controller/      root:builderbot 0750
-#     controller.env                 the settings, root:builderbot 0640
+#   /etc/aerieos-controller/      root:aerieos 0750
+#     controller.env                 the settings, root:aerieos 0640
 #     secrets/                       *.env and ssh/, root's alone; the account passes through (0710) to install-key/, its own
-#   /var/lib/aerieos-controller/  root:builderbot 0750
+#   /var/lib/aerieos-controller/  root:aerieos 0750
 #     config/ home/ sdk/             the state, the home, the toolchain store: the account's, 0700
 #   /srv/aerieos/projects         the projects (--workspace), the account's
 #   aerieos-controller            the service: scripts/host-boot.sh, as root, which
@@ -1169,12 +1169,22 @@ back_to_previous() {
     printf '   %s is up again\n' "$oldver"
 }
 
+# This machine is a node: its agent's file is here under today's name or an
+# earlier one.
+node_here() {
+    local s
+    for s in ${PRODUCT_SLUG:-aerieos} ${PRODUCT_EARLIER_SLUGS:-}; do
+        [ ! -f "/etc/$s/node.json" ] || return 0
+    done
+    return 1
+}
+
 cmd_remove() {
     local what
     load_core
     [ "$(id -u)" -eq 0 ] || die "run this as root: sudo bash $0 --remove"
     what="the ${SERVICE} service, ${OPT} and ${RELEASES}, ${AERIE_BIN}, the sudo rule and the wall"
-    { [ -f /etc/aerieos/node.json ] || [ -f /etc/builderbot/node.json ]; } && [ -f "$ETC/own-node" ] && what="${what}, and this machine's node (provision-linux.sh --remove)"
+    node_here && [ -f "$ETC/own-node" ] && what="${what}, and this machine's node (provision-linux.sh --remove)"
     if [ "$PURGE" = 1 ]; then
         # What --purge removes is the installer's own folders; a state the env
         # file moved elsewhere is named as staying, not as gone.
@@ -1187,7 +1197,7 @@ cmd_remove() {
         read -r -p "Go ahead? [y/N] " ans
         case "$ans" in y|Y|yes) ;; *) echo "nothing was changed"; exit 0 ;; esac
     fi
-    if { [ -f /etc/aerieos/node.json ] || [ -f /etc/builderbot/node.json ]; } && [ -f "$ETC/own-node" ]; then
+    if node_here && [ -f "$ETC/own-node" ]; then
         say "this machine's node"
         bash "$OPT/nodes/provision-linux.sh" --remove --yes || warn "the node's own uninstall did not finish: sudo bb-sandbox uninstall"
     fi
@@ -1248,7 +1258,7 @@ own_node() {
     ip="$(lan_ip)" || true
     [ -n "$ip" ] || { warn "this machine has no address on a network, so it cannot be a node of itself: --install again once it has one"; return 1; }
     ctl="http://${ip}:${PORT}"
-    if { [ -f /etc/aerieos/node.json ] || [ -f /etc/builderbot/node.json ]; }; then
+    if node_here; then
         if [ -f "$OWN_MARK" ]; then
             bash "$prov" --session-user "$SESSION_USER" --user "$JOBS_USER" --beside-controller "${dev[@]}" \
                 || warn "provisioning this machine's node again did not finish (above)"
@@ -1335,7 +1345,8 @@ wall_write() {
 # boot_oneshot NAME DESC CMD: run once now and at every boot, the way this
 # init runs a one-shot (the provisioner's session ports, the same three).
 boot_oneshot() {
-    local name="$1" desc="$2" cmd="$3"
+    local name="$1" desc="$2" cmd="$3" agents="" s
+    for s in ${PRODUCT_SLUG:-aerieos} ${PRODUCT_EARLIER_SLUGS:-}; do agents="${agents} ${s}-agent.service"; done
     case "$INIT" in
         systemd)
             cat > "/etc/systemd/system/${name}.service" <<EOF
@@ -1343,7 +1354,7 @@ boot_oneshot() {
 Description=${desc}
 After=network-pre.target
 Wants=network-pre.target
-Before=network.target ${SERVICE}.service aerieos-agent.service builderbot-agent.service
+Before=network.target ${SERVICE}.service${agents}
 
 [Service]
 Type=oneshot

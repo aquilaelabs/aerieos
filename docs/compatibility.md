@@ -437,3 +437,15 @@ Three rules follow from that and are held on their own:
   an older one after a newer), and the key in `config/catalog.pub`.
 - **Held by**: `scripts/dashboard/unit/test_catalogindex.py`,
   `scripts/dashboard/unit/test_catalog_test_key.py`.
+
+### Labels made under the first name
+
+- **Who depends on it**: everything already made with one of them: the
+  catalog's keys and signatures (`config/catalog.pub`), the install key's
+  and an account key's fingerprints, a sealed value, a move bundle and its
+  token, the sign-in cookies' key, a VM's metadata namespace.
+- **Versioned by**: nothing: they are made from `PRODUCT_ORIGIN` in
+  `scripts/lib/names`, the word the product was first called by, which a
+  rename leaves as it is, so they are permanent.
+- **Held by**: `scripts/dashboard/unit/test_product_names.py`,
+  `scripts/dashboard/unit/test_catalogindex.py`.
