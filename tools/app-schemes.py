@@ -17,7 +17,7 @@ import sys
 LIT = {"Default": (", lit = 0xFFFF8F4A", ", lit = 0xFFB8470F")}
 KEYS = ["bg", "panel", "ink", "dim", "line", "accent", "warn", "bad", "note"]
 THEME_KT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps", "android", "app", "src", "main",
-                        "java", "dev", "builderbot", "app", "ui", "Theme.kt")  # the app's id, which its store keeps
+                        "java", "org", "aerieos", "app", "ui", "Theme.kt")
 
 
 def half(cols, name, which):
