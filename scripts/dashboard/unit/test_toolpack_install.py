@@ -15,6 +15,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import statefile  # noqa: E402
 import toolpacks  # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
                GIT_COMMITTER_EMAIL="t@t")
@@ -68,7 +71,7 @@ class Install(unittest.TestCase):
         self.store = os.path.join(t, "store")
         os.makedirs(self.store)
         # As a job runs it on a node: no session around it.
-        self.env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "AERIE_AGENT")}
+        self.env = product.unset({k: v for k, v in os.environ.items() if k != "CLAUDECODE"}, "AGENT")
         self.env["SDK_ROOT"] = self.store
 
     def bb(self, *a):
@@ -162,7 +165,7 @@ class MadeHere(unittest.TestCase):
             shutil.copy(src, os.path.join(b, arc))
         store = os.path.join(t, "store")
         os.makedirs(store)
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "AERIE_AGENT")}
+        env = product.unset({k: v for k, v in os.environ.items() if k != "CLAUDECODE"}, "AGENT")
         env["SDK_ROOT"] = store
 
         def bb(*a):

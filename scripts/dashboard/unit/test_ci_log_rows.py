@@ -6,8 +6,12 @@ finish said only how it went itself."""
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -31,7 +35,7 @@ class Rows(unittest.TestCase):
         os.utime(p, (1_700_000_000 - age, 1_700_000_000 - age))
 
     def listed(self):
-        env = {k: v for k, v in os.environ.items() if k not in ("AERIE_ACCOUNT_UID", "AERIE_PROJECT", "AERIE_READS", "AERIE_CILOG_PROJECT")}
+        env = product.unset(dict(os.environ), "ACCOUNT_UID", "PROJECT", "READS", "CILOG_PROJECT")
         p = subprocess.run(["bash", AERIE, "ci-log", "--list", "--project", "cirows"], cwd=ROOT, capture_output=True,
                            text=True, check=False, env=dict(env, AERIE_RELAYED="1", AERIE_CI_LOG_DIR=self.d))
         self.assertEqual(p.returncode, 0, p.stderr)
