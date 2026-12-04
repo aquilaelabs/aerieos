@@ -69,7 +69,7 @@ class Boot(unittest.TestCase):
     def test_an_instance_of_several_services_is_stopped_together(self):
         # container_ctl names every container an instance means in one
         # docker stop, and the guard took exactly one name, so aerie devapp stop
-        # builderbot-dev was refused as a bug.
+        # a dev instance was refused as a bug.
         containers._targets = lambda name: [{"id": "c1", "name": "dev-ctl-1"}, {"id": "c2", "name": "dev-git-1"}]
         built = []
         devapp._run = lambda argv, timeout=None: built.append(argv) or {"code": 0, "out": ""}

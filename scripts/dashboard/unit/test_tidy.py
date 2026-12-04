@@ -40,7 +40,7 @@ class Tidy(unittest.TestCase):
     def test_what_it_ends_and_what_it_spares(self):
         r = self.root
         proc(r, 10, "claude", "claude")
-        proc(r, 20, "qemu-system-x86", "qemu-system-x86_64 -avd builderbot-36", fds=["/dev/nvidia0"])
+        proc(r, 20, "qemu-system-x86", "qemu-system-x86_64 -avd aerieos-36", fds=["/dev/nvidia0"])
         proc(r, 30, "python3", "python3 train.py", fds=["/dev/nvidiactl"])
         proc(r, 40, "java", "java org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.1")
         proc(r, 50, "chrome", "/ms-playwright/chromium/chrome --headless", ppid=1)
@@ -141,7 +141,7 @@ class Phones(unittest.TestCase):
         import time
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
-        for name, days in (("builderbot-36", 1), ("builderbot-35", 20), ("old-34", 9)):
+        for name, days in (("aerieos-36", 1), ("aerieos-35", 20), ("old-34", 9)):
             a = os.path.join(self.d, name + ".avd")
             os.makedirs(os.path.join(a, "snapshots", "default_boot"))
             with open(os.path.join(a, "snapshots", "default_boot", "ram.img"), "wb") as f:
@@ -158,7 +158,7 @@ class Phones(unittest.TestCase):
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
                                  for k, v in saved.items()])
         dp = tidy.default_phone
-        tidy.default_phone = lambda: "builderbot-36"
+        tidy.default_phone = lambda: "aerieos-36"
         self.addCleanup(setattr, tidy, "default_phone", dp)
 
     def snap(self, name):
@@ -166,24 +166,24 @@ class Phones(unittest.TestCase):
 
     def test_a_week_idle_gives_back_its_snapshot_and_keeps_its_data(self):
         said, freed = tidy.phones_tidy(False)
-        self.assertEqual(self.snap("builderbot-36"), ["default_boot"])
-        self.assertEqual(self.snap("builderbot-35"), [])
+        self.assertEqual(self.snap("aerieos-36"), ["default_boot"])
+        self.assertEqual(self.snap("aerieos-35"), [])
         self.assertEqual(self.snap("old-34"), [])
-        self.assertTrue(os.path.exists(os.path.join(self.d, "builderbot-35.avd", "userdata-qemu.img")))
+        self.assertTrue(os.path.exists(os.path.join(self.d, "aerieos-35.avd", "userdata-qemu.img")))
         self.assertEqual(freed, 8192)
 
     def test_only_a_spare_two_weeks_idle_is_named_and_none_removed(self):
         said, _ = tidy.phones_tidy(False)
         named = [x for x in said if "not this space's default" in x]
         self.assertEqual(len(named), 1)
-        self.assertIn("builderbot-35", named[0])
-        self.assertTrue(os.path.isdir(os.path.join(self.d, "builderbot-35.avd")))
+        self.assertIn("aerieos-35", named[0])
+        self.assertTrue(os.path.isdir(os.path.join(self.d, "aerieos-35.avd")))
 
     def test_dry_changes_nothing(self):
         said, freed = tidy.phones_tidy(True)
         self.assertEqual(freed, 0)
-        self.assertEqual(self.snap("builderbot-35"), ["default_boot"])
-        self.assertTrue(any(x.startswith("would remove builderbot-35") for x in said))
+        self.assertEqual(self.snap("aerieos-35"), ["default_boot"])
+        self.assertTrue(any(x.startswith("would remove aerieos-35") for x in said))
 
 
 if __name__ == "__main__":

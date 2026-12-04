@@ -69,9 +69,9 @@ class Sessions(unittest.TestCase):
         process(10, ["/usr/bin/python3", "-I", "/usr/local/sbin/bb-session", "enter", "--project", "hello"], 500 * hz)
         process(11, ["/usr/bin/python3", "-I", "/usr/local/sbin/bb-session", "enter", "--project", "web"], 200 * hz)
         process(12, ["/usr/bin/python3", "-I", "/usr/local/sbin/bb-session", "tty", "x"], 5 * hz)
-        process(13, ["bash", "/usr/local/lib/builderbot/bundle/abc123/scripts/dashboard/bb-tty", "sh:1:hello"], 900 * hz)
+        process(13, ["bash", "/usr/local/lib/aerieos/bundle/abc123/scripts/dashboard/bb-tty", "sh:1:hello"], 900 * hz)
         os.makedirs(os.path.join(proc, "self"))
-        oldest, named = ws.sessions_from(proc, "/usr/local/lib/builderbot/bundle")
+        oldest, named = ws.sessions_from(proc, "/usr/local/lib/aerieos/bundle")
         self.assertEqual(oldest, 1000200)
         self.assertEqual(named, {"abc123"})
 

@@ -108,7 +108,7 @@ class MayKeep(Case):
         self.assertFalse(ok)
         self.assertIn("scripts/lib/login-list.py is changed", said)
         self.assertIn("so this node keeps the bundle it has", said)
-        self.assertRegex(said, r"sudo (aerieos|builderbot)-agent unsigned on")
+        self.assertRegex(said, r"sudo [a-z]+-agent unsigned on")
         self.assertRegex(said, r"release-key add HEX")
         self.assertIn(f"the release key it pinned ({self.pub[:16]}…)", said)
 
@@ -159,7 +159,7 @@ class MayKeep(Case):
         ok, said = self.keep(self.pinned, sig="")
         self.assertFalse(ok)
         self.assertIn("the controller sent no signature with it", said)
-        self.assertRegex(said, r"sudo (aerieos|builderbot)-agent unsigned on allows unsigned builds")
+        self.assertRegex(said, r"sudo [a-z]+-agent unsigned on allows unsigned builds")
         allowed = {**self.pinned, "unsigned_ok": True}
         ok, said = self.keep(allowed, sig="")
         self.assertTrue(ok)

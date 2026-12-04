@@ -22,7 +22,7 @@ class DaemonJson(unittest.TestCase):
             "com.docker.network.bridge.host_binding_ipv4": "127.0.0.1"}},
             "log-opts": {"max-size": "20m", "max-file": "3"}},
             "the default bridge's and every network compose makes (a hosting node, 11 Oct), and bounded container logs")
-        kept = f('{"labels": ["builderbot.sandbox=1"], "log-driver": "json-file"}', True)
+        kept = f('{"labels": ["aerieos.sandbox=1"], "log-driver": "json-file"}', True)
         self.assertIn('"labels"', kept)
         self.assertIn('"ip": "127.0.0.1"', kept)
         self.assertIsNone(f(kept, True), "already so: nothing to write, no docker restart")

@@ -41,12 +41,12 @@ class Carry(unittest.TestCase):
         aside, state = os.path.join(d, "aside"), os.path.join(d, "state")
         os.makedirs(aside)
         os.makedirs(state)
-        db(os.path.join(aside, "builderbot.db"), [("n_here", "tower", True, "online")], [("t_here", "n_here")])
-        db(os.path.join(state, "builderbot.db"), [("n_old", "oldbox", True, "online"), ("n_far", "draconis", False, "online")],
+        db(os.path.join(aside, "aerieos.db"), [("n_here", "tower", True, "online")], [("t_here", "n_here")])
+        db(os.path.join(state, "aerieos.db"), [("n_old", "oldbox", True, "online"), ("n_far", "draconis", False, "online")],
            [("t_far", "n_far")])
         open(os.path.join(aside, "firstboot.json"), "w").write('{"config": {"pools": []}}')
         said = move.carry_here(aside, state)
-        c = sqlite3.connect(os.path.join(state, "builderbot.db"))
+        c = sqlite3.connect(os.path.join(state, "aerieos.db"))
         rows = dict(c.execute("SELECT id, state FROM nodes").fetchall())
         toks = [r[0] for r in c.execute("SELECT id FROM tokens")]
         self.assertEqual(rows, {"n_here": "online", "n_old": "retired", "n_far": "online"})
@@ -63,11 +63,11 @@ class Carry(unittest.TestCase):
             aside, state = os.path.join(d, "aside"), os.path.join(d, "state")
             os.makedirs(aside)
             os.makedirs(state)
-            db(os.path.join(aside, "builderbot.db"), [("n_here", "tower", True, "online")],
+            db(os.path.join(aside, "aerieos.db"), [("n_here", "tower", True, "online")],
                [("t_live", "n_here", 0), ("t_pending", "n_here", 2), ("t_retired", "n_here", 3), ("t_gone", "n_here", 1)], now=not old_aside)
-            db(os.path.join(state, "builderbot.db"), [("n_far", "draconis", False, "online")], [], now=not old_state)
+            db(os.path.join(state, "aerieos.db"), [("n_far", "draconis", False, "online")], [], now=not old_state)
             move.carry_here(aside, state)
-            c = sqlite3.connect(os.path.join(state, "builderbot.db"))
+            c = sqlite3.connect(os.path.join(state, "aerieos.db"))
             col = "revoked" if old_state else "state"
             got = dict(c.execute(f"SELECT id, {col} FROM tokens"))
             want = ({"t_live": 0, "t_pending": 2, "t_retired": 3, "t_gone": 1} if old_state
@@ -79,8 +79,8 @@ class Carry(unittest.TestCase):
         aside, state = os.path.join(d, "aside"), os.path.join(d, "state")
         os.makedirs(aside)
         os.makedirs(state)
-        db(os.path.join(aside, "builderbot.db"), [("n_here", "tower", True, "online")], [("t_here", "n_here")])
-        db(os.path.join(state, "builderbot.db"), [("n_old", "oldbox", True, "online"), ("n_far", "draconis", False, "online")], [])
+        db(os.path.join(aside, "aerieos.db"), [("n_here", "tower", True, "online")], [("t_here", "n_here")])
+        db(os.path.join(state, "aerieos.db"), [("n_old", "oldbox", True, "online"), ("n_far", "draconis", False, "online")], [])
         with open(os.path.join(state, "claude-prefs.json"), "w") as f:
             json.dump({"projects": {"web": {"node": "n_old", "nodes": ["n_old", "n_far"]}, "api": {"node": "n_far", "nodes": ["n_far"]}}, "users": {}}, f)
         with open(os.path.join(state, "move.json"), "w") as f:
@@ -99,12 +99,12 @@ class Carry(unittest.TestCase):
         aside, state = os.path.join(d, "aside"), os.path.join(d, "state")
         os.makedirs(aside)
         os.makedirs(state)
-        db(os.path.join(aside, "builderbot.db"), [("n_here", "tower", True, "online")], [("t_here", "n_here")])
-        db(os.path.join(state, "builderbot.db"), [("n_vm", "sandbox", True, "online")], [])
+        db(os.path.join(aside, "aerieos.db"), [("n_here", "tower", True, "online")], [("t_here", "n_here")])
+        db(os.path.join(state, "aerieos.db"), [("n_vm", "sandbox", True, "online")], [])
         with open(os.path.join(state, "claude-prefs.json"), "w") as f:
             json.dump({"projects": {"demo": {"node": "n_vm", "nodes": ["n_vm"]}}, "users": {}}, f)
         said = move.carry_here(aside, state, source_bare_metal=False)
-        c = sqlite3.connect(os.path.join(state, "builderbot.db"))
+        c = sqlite3.connect(os.path.join(state, "aerieos.db"))
         self.assertEqual(dict(c.execute("SELECT id, state FROM nodes").fetchall()), {"n_here": "online", "n_vm": "online"})
         self.assertEqual(json.load(open(os.path.join(state, "claude-prefs.json")))["projects"]["demo"]["node"], "n_vm")
         self.assertFalse(any("space" in x for x in said), said)
@@ -114,12 +114,12 @@ class Carry(unittest.TestCase):
         aside, state = os.path.join(d, "aside"), os.path.join(d, "state")
         os.makedirs(aside)
         os.makedirs(state)
-        db(os.path.join(aside, "builderbot.db"), [("n_same", "tower", True, "online")], [])
-        db(os.path.join(state, "builderbot.db"), [("n_same", "tower-moved", False, "online")], [])
+        db(os.path.join(aside, "aerieos.db"), [("n_same", "tower", True, "online")], [])
+        db(os.path.join(state, "aerieos.db"), [("n_same", "tower-moved", False, "online")], [])
         open(os.path.join(state, "firstboot.json"), "w").write("kept")
         open(os.path.join(aside, "firstboot.json"), "w").write("other")
         move.carry_here(aside, state)
-        c = sqlite3.connect(os.path.join(state, "builderbot.db"))
+        c = sqlite3.connect(os.path.join(state, "aerieos.db"))
         self.assertEqual(c.execute("SELECT name FROM nodes WHERE id = 'n_same'").fetchone()[0], "tower-moved")
         self.assertEqual(open(os.path.join(state, "firstboot.json")).read(), "kept")
 

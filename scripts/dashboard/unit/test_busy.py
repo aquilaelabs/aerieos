@@ -71,7 +71,7 @@ class Kinds(unittest.TestCase):
         command's arguments is not one."""
         root = tempfile.mkdtemp()
         for pid, comm, args in ((20, "MainThread", "copilot --no-auto-update"),
-                                (21, "codex-code-mode", "/usr/local/lib/builderbot/agents/codex/release/bin/codex-code-mode-host"),
+                                (21, "codex-code-mode", "/usr/local/lib/aerieos/agents/codex/release/bin/codex-code-mode-host"),
                                 (22, "grok", "grok --resume"),
                                 (23, "grep", "grep -i codex")):
             d = os.path.join(root, str(pid))

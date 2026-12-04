@@ -893,20 +893,20 @@ class Move(unittest.TestCase):
         # file read across a write is torn. What a backup reads is whole,
         # its log folded in, with no -wal or -shm beside it.
         import sqlite3
-        db = sqlite3.connect(str(self.state / "builderbot.db"))
+        db = sqlite3.connect(str(self.state / "aerieos.db"))
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE t (x)")
         db.executemany("INSERT INTO t VALUES (?)", [(i,) for i in range(100)])
         db.commit()
-        self.assertTrue((self.state / "builderbot.db-wal").exists(), "the rows are in the log, not yet the file")
+        self.assertTrue((self.state / "aerieos.db-wal").exists(), "the rows are in the log, not yet the file")
         raw, _counts = move.pack()
         tf = tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz")
         names = tf.getnames()
         db.close()
-        self.assertEqual([n for n in names if "builderbot.db" in n], ["state/builderbot.db"])
+        self.assertEqual([n for n in names if "aerieos.db" in n], ["state/aerieos.db"])
         self.assertFalse([n for n in names if "/.move-" in n], "the snapshot's own file is never packed by its name")
         out = self.tmp / "out.db"
-        out.write_bytes(tf.extractfile("state/builderbot.db").read())
+        out.write_bytes(tf.extractfile("state/aerieos.db").read())
         self.assertEqual(sqlite3.connect(str(out)).execute("SELECT count(*) FROM t").fetchone()[0], 100)
         self.assertFalse([p for p in self.state.iterdir() if p.name.startswith(".move-db-")], "the snapshot is gone after")
 

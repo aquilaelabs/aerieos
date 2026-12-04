@@ -61,7 +61,7 @@ class CacheAge(unittest.TestCase):
         from unittest import mock
         home = tempfile.mkdtemp(prefix="home-")
         self.addCleanup(shutil.rmtree, home, True)
-        kept = os.path.join(home, ".cache", "builderbot", "u", "x", "project", "stale")
+        kept = os.path.join(home, ".cache", "aerieos", "u", "x", "project", "stale")
         os.makedirs(kept)
         with mock.patch.dict(agent.module("storage").SESSION, {"home": home}):
             self.assertEqual(self.clear({"project": "stale", "builds": True, "measure": True}), ("succeeded", 0))

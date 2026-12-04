@@ -5,10 +5,13 @@ container does (remapping builder, the timezone, gosu) stays in the
 entrypoint. The root helpers reached through sudo take a bare-metal
 install's state folder only from an env file root owns."""
 import os
+import sys
 import re
 import subprocess
 import tempfile
 import unittest
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -90,7 +93,8 @@ class Steps(unittest.TestCase):
         body = text[text.index("seed_home() {"):]
         body = body[:body.index("\n}\n")]
         self.assertNotIn("bashrc\" \"$old\"", body, "no line of a person's .bashrc is rewritten at a start")
-        self.assertNotIn("BuilderBot", text)
+        for n in product.EARLIER_NAMES:
+            self.assertNotIn(n, text)
 
     def test_secrets_stashed_from_the_folder_named_and_shielded(self):
         with tempfile.TemporaryDirectory() as d:
@@ -207,8 +211,8 @@ class Steps(unittest.TestCase):
 
     def test_as_account_is_setpriv_or_gosu(self):
         stub = 'setpriv() { echo "setpriv $*"; }; gosu() { echo "gosu $*"; }; '
-        r = sh(stub + "as_account true", {"AERIE_DROP": "setpriv", "AERIE_ACCOUNT": "builderbot", "PGID": "990"})
-        self.assertEqual(r.stdout.strip(), "setpriv --reuid=builderbot --regid=990 --init-groups true")
+        r = sh(stub + "as_account true", {"AERIE_DROP": "setpriv", "AERIE_ACCOUNT": "aerieos", "PGID": "990"})
+        self.assertEqual(r.stdout.strip(), "setpriv --reuid=aerieos --regid=990 --init-groups true")
         r = sh(stub + "as_account true", {"AERIE_DROP": "", "AERIE_ACCOUNT": ""})
         self.assertEqual(r.stdout.strip(), "gosu builder true")
 

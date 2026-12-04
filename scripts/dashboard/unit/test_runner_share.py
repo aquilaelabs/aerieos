@@ -48,9 +48,10 @@ class Share(unittest.TestCase):
 
     def test_in_the_fence_where_the_node_has_one(self):
         self.assertNotIn("Slice=", runners.runner_share(self.units, SWAP))
-        open(os.path.join(self.units, "builderbot.slice"), "w").close()
+        # The slice by the name the agent found on this machine (today's, or an earlier one).
+        open(os.path.join(self.units, runners.FENCE_SLICE), "w").close()
         share = runners.runner_share(self.units, SWAP)
-        self.assertEqual(share.splitlines(), ["Slice=builderbot.slice", "MemoryHigh=50%", "MemoryMax=60%",
+        self.assertEqual(share.splitlines(), [f"Slice={runners.FENCE_SLICE}", "MemoryHigh=50%", "MemoryMax=60%",
                                               f"MemorySwapMax={4194300 // 4 * 1024}", "OOMScoreAdjust=300",
                                               "OOMPolicy=continue"])
 

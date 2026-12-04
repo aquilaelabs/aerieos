@@ -5,6 +5,7 @@ screens come in on, the controller's and nobody else's on the LAN
 (nftables), and reachable by the controller at all (firewalld drops what
 no rule allows), with ttyd's old rules taken away."""
 import os
+import sys
 import shutil
 import subprocess
 import tempfile
@@ -12,18 +13,21 @@ import unittest
 from unittest import mock
 
 import agentpkg  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
+OLD = product.EARLIER_SLUGS[0]  # the name a machine set up before has its files under
 
 agent = agentpkg.load("aerieos_agent_session_ports")
 agent.log = lambda *a, **k: None
 
-OLD_NFT = """table inet builderbot_session {
-    chain input {
+OLD_NFT = f"""table inet {OLD}_session {{
+    chain input {{
         type filter hook input priority -10; policy accept;
-        tcp dport { 7681, 7682 } iifname "lo" accept
-        tcp dport { 7681, 7682 } ip saddr 192.168.1.16 accept
-        tcp dport { 7681, 7682 } drop
-    }
-}
+        tcp dport {{ 7681, 7682 }} iifname "lo" accept
+        tcp dport {{ 7681, 7682 }} ip saddr 192.168.1.16 accept
+        tcp dport {{ 7681, 7682 }} drop
+    }}
+}}
 """
 
 

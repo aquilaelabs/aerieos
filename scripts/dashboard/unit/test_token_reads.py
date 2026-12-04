@@ -29,7 +29,7 @@ def write_json(path, d):
 class Judge(unittest.TestCase):
     def test_the_account_and_the_agent_s_own_children_are_expected(self):
         procs = {500: (1201, 400, "claude"), 400: (0, 1, "bb-session"),
-                 600: (0, 300, "python3"), 300: (0, 1, "builderbot-agent"),
+                 600: (0, 300, "python3"), 300: (0, 1, "aerieos-agent"),
                  700: (0, 1, "cat")}
         with mock.patch.object(tw, "_proc", lambda pid: procs.get(pid)):
             self.assertIsNone(tw.judge("/h/.claude/.credentials.json", 500, 1201, 300), "its own session")

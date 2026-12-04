@@ -465,9 +465,9 @@ class Copies(unittest.TestCase):
 
     def test_each_live_agent_s_launcher_may_be_respawned(self):
         for a in agents.live():
-            line = f"/home/x/.cache/builderbot/u/u_0000abcd/project/p/{a.id}-run.sh"
+            line = f"/home/x/.cache/aerieos/u/u_0000abcd/project/p/{a.id}-run.sh"
             self.assertIsNotNone(re.fullmatch(node.RESPAWNABLE, line), a.id)
-        self.assertIsNone(re.fullmatch(node.RESPAWNABLE, "/home/x/.cache/builderbot/project/p/sh-run.sh"))
+        self.assertIsNone(re.fullmatch(node.RESPAWNABLE, "/home/x/.cache/aerieos/project/p/sh-run.sh"))
 
     def test_an_agent_s_own_worktree_syncs_as_its_account_s(self):
         import wssync

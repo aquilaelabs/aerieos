@@ -81,7 +81,7 @@ class Apply(unittest.TestCase):
             raise FileNotFoundError(argv[0])
         self.assertEqual(console.close_door(run=gone), 1)
 
-    def test_nothing_off_builderbot_os(self):
+    def test_nothing_off_aerieos_os(self):
         os.unlink(self.rel)
         c = Calls(have=False)
         self.assertEqual(console.apply(run=c), 0)

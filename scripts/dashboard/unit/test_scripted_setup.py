@@ -51,7 +51,7 @@ class ScriptedSetup(unittest.TestCase):
         self.assertNotEqual(n.returncode, 0)
         self.assertIn("no node called box1", n.stderr)
         self.assertNotIn("Traceback", n.stderr)
-        self.assertFalse(os.path.exists(os.path.join(self.state, "builderbot.db")))
+        self.assertFalse(os.path.exists(os.path.join(self.state, "aerieos.db")))
 
     def test_a_token_a_project_and_its_node(self):
         t = self.run_lib("nodes-verbs.py", "enroll-token", os.path.join(DASH, "nodes.py"), "box1", "--user", "builder")

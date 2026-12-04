@@ -253,7 +253,7 @@ class OnTheNode(unittest.TestCase):
         cur = os.path.join(self.d, "bundle", "current", "config")
         os.makedirs(cur)
         Path(cur, "toolpacks.json").write_text(Path(self.packs).read_text())
-        line = "/home/x/.cache/builderbot/u/u_0000abcd/project/p/kite-run.sh"
+        line = "/home/x/.cache/aerieos/u/u_0000abcd/project/p/kite-run.sh"
         node.ROOT_BUNDLE_DIR = os.path.join(self.d, "bundle")
         self.assertEqual(node.pack_agent_ids(), ("kite",))
         self.assertTrue(node.respawnable(line))

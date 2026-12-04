@@ -144,7 +144,7 @@ class RootAsks(unittest.TestCase):
             got = configplane.ConfigPlaneMixin._apply_root(object(), job, cfg)
         self.assertEqual(got, ("failed", 77))
         self.assertIn("switched off at its own console", job.out[0])
-        self.assertRegex(job.out[0], r"sudo (aerieos|builderbot)-agent root-asks on")
+        self.assertRegex(job.out[0], r"sudo [a-z]+-agent root-asks on")
 
 
 if __name__ == "__main__":

@@ -54,19 +54,19 @@ class TheFile(unittest.TestCase):
 
     def test_read_as_written(self):
         with tempfile.TemporaryDirectory() as d:
-            p = wall_file(d, "# a comment\nACCOUNT=builderbot\nJOBS_USER=bb\n"
+            p = wall_file(d, "# a comment\nACCOUNT=aerieos\nJOBS_USER=bb\n"
                              "COVER=/var/lib/aerieos-controller:/etc/aerieos-controller/:/x/../y:rel\n"
                              "PORTS=7681,7682\n")
             with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": p}):
                 w = session.wall_conf()
-        self.assertEqual(w["ACCOUNT"], "builderbot")
+        self.assertEqual(w["ACCOUNT"], "aerieos")
         self.assertEqual(w["JOBS_USER"], "bb")
         self.assertEqual(w["COVER"], ["/var/lib/aerieos-controller", "/etc/aerieos-controller"])
         self.assertEqual(w["PORTS"], [7681, 7682])
 
     def test_one_naming_nothing_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
-            p = wall_file(d, "ACCOUNT=builderbot\n")
+            p = wall_file(d, "ACCOUNT=aerieos\n")
             with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": p}):
                 with self.assertRaises(session.Refused):
                     session.wall_conf()

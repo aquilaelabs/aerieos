@@ -41,7 +41,7 @@ class TestKey(unittest.TestCase):
         catalogindex._cache.update(at=0.0, index=None, error="")
         self.key = ed25519.Ed25519PrivateKey.generate()
         self.pub = self.key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-        self.sig = "builderbot-catalog-ed25519-signature " + self.key.sign(INDEX).hex() + "\n"
+        self.sig = f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + self.key.sign(INDEX).hex() + "\n"
         self.held = []
         catalogindex.test_keys = lambda: list(self.held)
 

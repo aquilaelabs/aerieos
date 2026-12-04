@@ -40,7 +40,7 @@ class Gate(unittest.TestCase):
         (self.state / "wiki" / "alpha").mkdir(parents=True)
         (self.state / "wiki" / "alpha" / "Home.md").write_text("# Home\n")
         (self.state / "roadmap.json.lock").write_text("")
-        db = sqlite3.connect(self.state / "builderbot.db")
+        db = sqlite3.connect(self.state / "aerieos.db")
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE t (x)")
         db.execute("INSERT INTO t VALUES (7)")
@@ -92,7 +92,7 @@ class Gate(unittest.TestCase):
         self.assertFalse((dest / "logs").exists(), "logs are not")
         self.assertFalse((dest / "roadmap.json.lock").exists())
         self.assertFalse((dest / "backups").exists())
-        got = sqlite3.connect(dest / "builderbot.db").execute("SELECT x FROM t").fetchall()
+        got = sqlite3.connect(dest / "aerieos.db").execute("SELECT x FROM t").fetchall()
         self.assertEqual(got, [(7,)], "the database copied whole, its WAL folded in")
         self.assertEqual(sv.read(self.state), (self.cur - 1, "0.8.0"), "the stamp moves when the migrations have run")
 

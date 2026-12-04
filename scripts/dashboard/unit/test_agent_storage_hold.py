@@ -93,7 +93,7 @@ class StoreOnAMount(unittest.TestCase):
 
     def run_apply(self, mount):
         a = object.__new__(agent.Agent)
-        a.state = {"name": "shed", "stores": {"artifacts": "/var/lib/builderbot/artifacts"}}
+        a.state = {"name": "shed", "stores": {"artifacts": "/var/lib/aerieos/artifacts"}}
         a.write_session_profile = lambda job: None
         saved = (agent.mounts_now, agent.save_state, os.path.ismount)
         self.addCleanup(lambda: (setattr(agent, "mounts_now", saved[0]), setattr(agent, "save_state", saved[1]),
@@ -110,14 +110,14 @@ class StoreOnAMount(unittest.TestCase):
                                          "mounted": True, "stale": True})
         self.assertEqual(bad, 1)
         self.assertIn("stale", said)
-        self.assertEqual(now, "/var/lib/builderbot/artifacts")
+        self.assertEqual(now, "/var/lib/aerieos/artifacts")
 
     def test_a_mount_from_another_export_is_refused(self):
         bad, said, now = self.run_apply({"path": "/srv/share", "source": "nas:/x", "real": "nas:/old",
                                          "mounted": True})
         self.assertEqual(bad, 1)
         self.assertIn("mounted from nas:/old rather than nas:/x", said)
-        self.assertEqual(now, "/var/lib/builderbot/artifacts")
+        self.assertEqual(now, "/var/lib/aerieos/artifacts")
 
 
 if __name__ == "__main__":

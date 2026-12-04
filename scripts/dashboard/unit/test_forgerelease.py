@@ -130,7 +130,7 @@ class Release(unittest.TestCase):
         self.assertTrue(made["body"].endswith("### Fixed\n\n- The rc's fix"), made["body"])
 
     def test_a_version_cut_without_a_bump_releases_what_is_under_unreleased(self):
-        # v0.5.0 went out reading "builderbot-2 0.5.0": its changes
+        # v0.5.0 went out reading "myapp 0.5.0": its changes
         # were still under Unreleased, never dated by a bump.
         r = fr.publish("app", "v0.6.0", "0.6.0", "65298e0")
         self.assertTrue(r.get("made"), r)

@@ -13,7 +13,7 @@ class Sees(unittest.TestCase):
         for p in ("/mnt/media", "/workspace-dev", "/srv/data_1"):
             self.assertEqual(prefs.sees_problem(p), "", p)
 
-    def test_the_machine_and_builderbot_are_never(self):
+    def test_the_machine_and_aerieos_are_never(self):
         for p in ("/etc", "/home/x", "/root", "/workspace", "/proc/1", "/usr/local"):
             self.assertTrue(prefs.sees_problem(p), p)
 

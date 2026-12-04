@@ -29,7 +29,7 @@ class GpuMemKinds(unittest.TestCase):
         self.proc = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.proc, ignore_errors=True)
         for pid, comm, cmd in (("1201", "Xorg", "/usr/lib/xorg/Xorg :0"),
-                               ("4242", "qemu-system-x86", "qemu-system-x86_64 -avd builderbot-37.0"),
+                               ("4242", "qemu-system-x86", "qemu-system-x86_64 -avd aerieos-37.0"),
                                ("5150", "python3", "python3 train.py")):
             os.makedirs(os.path.join(self.proc, pid))
             Path(self.proc, pid, "comm").write_text(comm + "\n")

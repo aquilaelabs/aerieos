@@ -117,8 +117,8 @@ class Trusted(Case):
         # What is so, and the two things a person at the console can do.
         self.assertNotIn("built from a branch", said)
         self.assertIn("unsigned unless its builder signs it with a key of their own", said)
-        self.assertRegex(said, r"sudo (aerieos|builderbot)-agent release-key add HEX trusts that builder's key")
-        self.assertRegex(said, r"sudo (aerieos|builderbot)-agent unsigned on allows unsigned builds")
+        self.assertRegex(said, r"sudo [a-z]+-agent release-key add HEX trusts that builder's key")
+        self.assertRegex(said, r"sudo [a-z]+-agent unsigned on allows unsigned builds")
         # A node with the release key alone is told the same two.
         ok, said = self.release.may_install({"release_key": self.pub}, DIGEST, "")
         self.assertFalse(ok)

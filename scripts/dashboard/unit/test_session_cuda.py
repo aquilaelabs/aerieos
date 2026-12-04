@@ -36,7 +36,7 @@ class Cuda(unittest.TestCase):
                 session.args(self.BASE + bad)
 
     def test_a_launcher_line_with_it_is_one_the_agent_respawns(self):
-        run = "/home/x/.cache/builderbot/u/u_0000abcd/project/p/claude-run.sh"
+        run = "/home/x/.cache/aerieos/u/u_0000abcd/project/p/claude-run.sh"
         line = (f"sudo -n {agent.SESSION_BIN} enter --project p --account u_0000abcd --home /home/x "
                 f"--cwd /workspace/p --cuda off --env /home/x/.cache/e -- {run}")
         self.assertIsNotNone(re.fullmatch(agent.RESPAWNABLE, line))

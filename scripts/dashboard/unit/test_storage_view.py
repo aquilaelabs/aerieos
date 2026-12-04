@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import storage  # noqa: E402
 
 WALK = {"at": 1_700_000_000, "took_s": 3, "filesystems": [{"path": "/", "total_mb": 100, "used_mb": 60, "free_mb": 40}],
-        "stores": {"cache": {"path": "/var/lib/builderbot/cache", "used_mb": 20}},
+        "stores": {"cache": {"path": "/var/lib/aerieos/cache", "used_mb": 20}},
         "projects": {"alpha": {"workspace": 5, "cache": 10}, "beta": {"cache": 7, "builds": 1}, "gamma": {"appdata": 30}}}
 NODES = [{"id": "n1", "name": "box", "kind": "agent", "state": "online", "live": True, "config": {},
           "reported": {"storage": WALK}},

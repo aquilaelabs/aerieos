@@ -560,7 +560,8 @@ class EveryWayPins(Bash):
         src = text(os.path.join(ROOT, "nodes", "install-controller.sh"))
         own = between(src, "own_node() {", "    printf '   Give this machine a fixed address") + "}\n"
         # No record of a node here, whatever this machine is.
-        own = own.replace("/etc/aerieos/node.json", f"{self.d}/no-node.json").replace("/etc/builderbot/node.json", f"{self.d}/no-node.json")
+        self.assertIn("node_here", own, "own_node asks whether this machine is a node already")
+        own = "node_here() { return 1; }\n" + own
         os.makedirs(os.path.join(self.d, "opt", "nodes"))
         with open(os.path.join(self.d, "opt", "nodes", "provision-linux.sh"), "w") as f:
             f.write('printf "provisioned with: %s\\n" "$*"\n')

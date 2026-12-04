@@ -53,8 +53,8 @@ class TheAgent(unittest.TestCase):
         self.agent = agentpkg.load("aerieos_agent_shares")
         self.sm = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".shares"]
         self.d = tempfile.mkdtemp()
-        self.smb = os.path.join(self.d, "samba", "builderbot.conf")
-        self.nfs = os.path.join(self.d, "exports.d", "builderbot.exports")
+        self.smb = os.path.join(self.d, "samba", "aerieos.conf")
+        self.nfs = os.path.join(self.d, "exports.d", "aerieos.exports")
         os.makedirs(os.path.dirname(self.smb)); os.makedirs(os.path.dirname(self.nfs))
         open(self.smb, "w").write(SMB); open(self.nfs, "w").write(NFS)
         self.internal = os.path.join(self.d, "internal.json")

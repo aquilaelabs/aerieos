@@ -515,7 +515,7 @@ class Rollback(unittest.TestCase):
             # What a newer build left: the state moved on, a record it added,
             # a log, and the copy it took before it migrated.
             for name, text in (("state.json", '{"state": 7, "by": "2.0.0"}'), ("users.json", "new"),
-                               ("added-by-2.json", "x"), ("logs/builderbot.log", "log")):
+                               ("added-by-2.json", "x"), ("logs/aerieos.log", "log")):
                 os.makedirs(os.path.dirname(os.path.join(state, name)), exist_ok=True)
                 with open(os.path.join(state, name), "w") as f:
                     f.write(text)
@@ -535,7 +535,7 @@ class Rollback(unittest.TestCase):
             self.assertEqual(read("users.json"), "old")
             self.assertIn('"state": 3', read("state.json"))
             self.assertFalse(os.path.exists(os.path.join(state, "added-by-2.json")))
-            self.assertEqual(read("logs", "builderbot.log"), "log")           # left out on purpose, left
+            self.assertEqual(read("logs", "aerieos.log"), "log")           # left out on purpose, left
             self.assertEqual(read("signing", "key.jks"), "root's")           # unreadable to the copy, kept
             aside = [d for d in os.listdir(os.path.join(state, "backups")) if d.startswith("rolled-back-")]
             self.assertEqual(len(aside), 1)
@@ -584,13 +584,13 @@ class TheUpdatesFetch(unittest.TestCase):
     def world(self, code, gh_ok=True, site="", latest=""):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
-        tree = os.path.join(d, "t", "builderbot-9")
+        tree = os.path.join(d, "t", "aerieos-9")
         os.makedirs(os.path.join(tree, "nodes"))
         open(os.path.join(tree, "Dockerfile"), "w").write("FROM x\n")
         open(os.path.join(tree, "nodes", "install-controller.sh"), "w").write("#!/bin/sh\n")
         tgz = os.path.join(d, "b.tar.gz")
         with tarfile.open(tgz, "w:gz") as t:
-            t.add(tree, arcname="builderbot-9")
+            t.add(tree, arcname="aerieos-9")
         dig = subprocess.run(["sha256sum", tgz], capture_output=True, text=True).stdout.split()[0]
         bin_ = os.path.join(d, "bin")
         os.makedirs(bin_)

@@ -117,7 +117,7 @@ class Repos(unittest.TestCase):
         self.assertTrue(repos.add(shop, "cart").get("ok"), "the dialog's own add after it is a no-op")
 
     def test_the_empty_project_b402_left_is_named_and_no_other(self):
-        # As the operator's builderbot-catalog: the repository placed in a
+        # As the catalog's own repository: the repository placed in a
         # project under its own name, then NAME (Pnn) made empty beside it.
         placed = self.project("docs", "docs")
         left = repos.create(f"docs ({registry.pid('docs')})")["key"]

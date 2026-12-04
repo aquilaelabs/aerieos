@@ -86,7 +86,7 @@ class Uninstall(unittest.TestCase):
         self.assertIn('if [ "$doors" != 1 ]', block)
         self.assertIn("door-22.nft hosting-fw.nft", block)
         self.assertIn('"${keep_door[@]}"', block)
-        self.assertNotIn("rm -rf /etc/aerieos /etc/builderbot", text)
+        self.assertNotIn("rm -rf /etc/aerieos /etc/aerieos", text)
 
 
 if __name__ == "__main__":

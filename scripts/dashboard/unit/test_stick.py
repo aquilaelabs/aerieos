@@ -14,6 +14,9 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
+OLD = product.EARLIER_SLUGS[0]  # the name a machine set up before has its files under
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -314,7 +317,7 @@ class Stick(unittest.TestCase):
         img = [{"name": "aerieos-os-0.9.0-dev.4724.stick.raw.xz"}]
         # A build from before the name carries a stick image named for the
         # old product: not this tool's (2 Nov, the maker took dev.4750's).
-        old = [{"name": "builderbot-os-0.9.0-dev.4740.stick.raw.xz"}]
+        old = [{"name": f"{OLD}-os-0.9.0-dev.4740.stick.raw.xz"}]
         rows = [{"tag_name": "v0.9.0-dev.4740", "prerelease": True, "assets": old},
                 {"tag_name": "v0.9.0-dev.4724", "prerelease": True, "assets": img},
                 {"tag_name": "v0.9.0-dev.4706", "prerelease": True, "assets": []},

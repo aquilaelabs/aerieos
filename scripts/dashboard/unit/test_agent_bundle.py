@@ -24,7 +24,7 @@ class Bundle(unittest.TestCase):
         self.assertTrue(body.startswith(b"#!/usr/bin/env python3\n"))
         self.assertEqual(body, bundle.build(AGENT))
         with tempfile.TemporaryDirectory() as d:
-            f = os.path.join(d, "builderbot-agent")
+            f = os.path.join(d, "aerieos-agent")
             with open(f, "wb") as h:
                 h.write(body)
             os.chmod(f, os.stat(f).st_mode | stat.S_IEXEC)

@@ -54,7 +54,7 @@ class Mirror(unittest.TestCase):
         pub = self.priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         pubfile = os.path.join(self.d, "catalog.pub")
         with open(pubfile, "w") as f:
-            f.write("builderbot-catalog-ed25519 " + pub.hex() + "\n")
+            f.write(f"{catalogindex.product.ORIGIN}-catalog-ed25519 " + pub.hex() + "\n")
         was = catalogindex.PUB_FILE
         catalogindex.PUB_FILE = pubfile
         self.addCleanup(setattr, catalogindex, "PUB_FILE", was)
@@ -102,7 +102,7 @@ class Mirror(unittest.TestCase):
         with open(os.path.join(c, "index.json"), "wb") as f:
             f.write(data)
         with open(os.path.join(c, "index.sig"), "w") as f:
-            f.write("builderbot-catalog-ed25519-signature " + (sign_with or self.priv).sign(data).hex() + "\n")
+            f.write(f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + (sign_with or self.priv).sign(data).hex() + "\n")
         return c
 
     def make(self, catalog_dir):
@@ -223,7 +223,7 @@ class Mirror(unittest.TestCase):
         with tarfile.open(good) as src, tarfile.open(bad, "w:gz") as dst:
             for m in src.getmembers():
                 if m.name.endswith("index.json") or m.name.endswith("index.sig"):
-                    body = data if m.name.endswith("index.json") else ("builderbot-catalog-ed25519-signature " + key.sign(data).hex() + "\n").encode()
+                    body = data if m.name.endswith("index.json") else (f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + key.sign(data).hex() + "\n").encode()
                     m.size = len(body)
                     import io
                     dst.addfile(m, io.BytesIO(body))

@@ -13,6 +13,9 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "agent"))
 from aerieos_agent import names  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
+OLD = product.EARLIER_SLUGS[0]  # the name a machine set up before has its files under
 
 PROV = os.path.join(HERE, "..", "..", "..", "nodes", "provision-linux.sh")
 
@@ -20,7 +23,7 @@ PROV = os.path.join(HERE, "..", "..", "..", "nodes", "provision-linux.sh")
 class Which(unittest.TestCase):
     def test_the_new_name_where_it_is_the_old_where_only_that_is(self):
         d = tempfile.mkdtemp()
-        new, old = os.path.join(d, "aerieos"), os.path.join(d, "builderbot")
+        new, old = os.path.join(d, "aerieos"), os.path.join(d, OLD)
         self.assertEqual(names._home(new, old), new, "a machine with neither starts on the new name")
         os.mkdir(old)
         self.assertEqual(names._home(new, old), old, "one not yet met by the Enroll script keeps the old")
@@ -69,25 +72,25 @@ class Move(unittest.TestCase):
 
     def test_each_folder_is_renamed_and_the_old_name_left_a_link(self):
         d = tempfile.mkdtemp()
-        os.makedirs(f"{d}/etc/builderbot"); os.makedirs(f"{d}/var/lib/builderbot/data")
-        open(f"{d}/etc/builderbot/node.json", "w").write('{"node_id": "n_1"}')
-        os.symlink(f"{d}/etc/builderbot", f"{d}/etc/aerieos")          # the link an agent added first
+        os.makedirs(f"{d}/etc/{OLD}"); os.makedirs(f"{d}/var/lib/{OLD}/data")
+        open(f"{d}/etc/{OLD}/node.json", "w").write('{"node_id": "n_1"}')
+        os.symlink(f"{d}/etc/{OLD}", f"{d}/etc/aerieos")          # the link an agent added first
         r = self.run_move(d)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(os.path.isdir(f"{d}/etc/aerieos") and not os.path.islink(f"{d}/etc/aerieos"))
-        self.assertTrue(os.path.islink(f"{d}/etc/builderbot"))
-        self.assertEqual(open(f"{d}/etc/builderbot/node.json").read(), '{"node_id": "n_1"}', "the old path still reads it")
-        self.assertTrue(os.path.isdir(f"{d}/var/lib/aerieos/data") and os.path.islink(f"{d}/var/lib/builderbot"))
+        self.assertTrue(os.path.islink(f"{d}/etc/{OLD}"))
+        self.assertEqual(open(f"{d}/etc/{OLD}/node.json").read(), '{"node_id": "n_1"}', "the old path still reads it")
+        self.assertTrue(os.path.isdir(f"{d}/var/lib/aerieos/data") and os.path.islink(f"{d}/var/lib/{OLD}"))
         again = self.run_move(d)
         self.assertEqual((again.returncode, again.stdout), (0, ""), "run again, there is nothing to do")
 
     def test_where_vms_keep_their_disks_the_folder_stays(self):
         d = tempfile.mkdtemp()
-        os.makedirs(f"{d}/etc/builderbot"); os.makedirs(f"{d}/var/lib/builderbot/vms/disks")
-        open(f"{d}/var/lib/builderbot/vms/disks/a.qcow2", "w").write("x")
+        os.makedirs(f"{d}/etc/{OLD}"); os.makedirs(f"{d}/var/lib/{OLD}/vms/disks")
+        open(f"{d}/var/lib/{OLD}/vms/disks/a.qcow2", "w").write("x")
         r = self.run_move(d)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertTrue(os.path.isdir(f"{d}/var/lib/builderbot") and not os.path.islink(f"{d}/var/lib/builderbot"))
+        self.assertTrue(os.path.isdir(f"{d}/var/lib/{OLD}") and not os.path.islink(f"{d}/var/lib/{OLD}"))
         self.assertTrue(os.path.islink(f"{d}/var/lib/aerieos"))
         self.assertTrue(os.path.exists(f"{d}/var/lib/aerieos/vms/disks/a.qcow2"), "and the new name answers")
 

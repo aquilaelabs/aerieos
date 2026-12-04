@@ -38,13 +38,13 @@ class Index(unittest.TestCase):
         self.priv = ed25519.Ed25519PrivateKey.generate()
         self.pub = self.priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         pubfile = os.path.join(self.d, "catalog.pub")
-        open(pubfile, "w").write("builderbot-catalog-ed25519 " + self.pub.hex() + "\n")
+        open(pubfile, "w").write(f"{catalogindex.product.ORIGIN}-catalog-ed25519 " + self.pub.hex() + "\n")
         catalogindex.PUB_FILE = pubfile
 
     def signed(self, packs, generated="2026-10-28T00:00:00Z"):
         """index.json and index.sig over it; `generated` None leaves the date out."""
         data = json.dumps({"version": 1, **({} if generated is None else {"generated": generated}), "packs": packs}).encode()
-        sig = "builderbot-catalog-ed25519-signature " + self.priv.sign(data).hex() + "\n"
+        sig = f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + self.priv.sign(data).hex() + "\n"
         return data, sig
 
     def served(self, packs, generated="2026-10-28T00:00:00Z"):
@@ -70,7 +70,7 @@ class Index(unittest.TestCase):
 
         def stmt(sha, expires="2026-12-01T00:00:00Z", key=fresh):
             body = json.dumps({"version": 1, "index_sha256": sha, "made": "2026-11-17T00:00:00Z", "expires": expires}).encode()
-            return body, "builderbot-catalog-fresh-ed25519-signature " + key.sign(body).hex() + "\n"
+            return body, f"{catalogindex.product.ORIGIN}-catalog-fresh-ed25519-signature " + key.sign(body).hex() + "\n"
         sha = hashlib.sha256(data).hexdigest()
         until = calendar.timegm(time.strptime("2026-12-01T00:00:00Z", "%Y-%m-%dT%H:%M:%SZ"))
         now = made + 20 * 86400
@@ -84,7 +84,7 @@ class Index(unittest.TestCase):
                          now + catalogindex.FRESH_MOST_S, "never more than sixty days on")
         # Fetched with the statement beside it, and the Doctor's word on it.
         fpubfile = os.path.join(self.d, "catalog-fresh.pub")
-        open(fpubfile, "w").write("builderbot-catalog-fresh-ed25519 " + fpub.hex() + "\n")
+        open(fpubfile, "w").write(f"{catalogindex.product.ORIGIN}-catalog-fresh-ed25519 " + fpub.hex() + "\n")
         was = catalogindex.FRESH_PUB_FILE
         catalogindex.FRESH_PUB_FILE = fpubfile
         self.addCleanup(setattr, catalogindex, "FRESH_PUB_FILE", was)
@@ -276,7 +276,7 @@ class Index(unittest.TestCase):
         self.assertEqual([p["name"] for p in r2["index"]["packs"]], ["ghidra"], "the index kept before stands")
         # Signed by another key: the same refusal.
         other = ed25519.Ed25519PrivateKey.generate()
-        files3 = {"index.json": data, "index.sig": ("builderbot-catalog-ed25519-signature " + other.sign(data).hex()).encode()}
+        files3 = {"index.json": data, "index.sig": (f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + other.sign(data).hex()).encode()}
         self.assertIn("does not match", catalogindex.fetch("https://catalog.example/", opener=lambda u: files3[u.rsplit("/", 1)[1]])["error"])
         # The network gone: the one before, with the reason.
         def down(u):
@@ -366,13 +366,13 @@ class Index(unittest.TestCase):
         spare = ed25519.Ed25519PrivateKey.generate()
         spare_pub = spare.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         other = ed25519.Ed25519PrivateKey.generate()
-        open(catalogindex.PUB_FILE, "a").write("builderbot-catalog-ed25519 " + spare_pub.hex() + "\n")
+        open(catalogindex.PUB_FILE, "a").write(f"{catalogindex.product.ORIGIN}-catalog-ed25519 " + spare_pub.hex() + "\n")
         self.assertEqual(catalogindex._pubkeys(), [self.pub, spare_pub])
         self.assertEqual(catalogindex.verify(data, sig), "")
-        self.assertEqual(catalogindex.verify(data, "builderbot-catalog-ed25519-signature " + spare.sign(data).hex()), "")
-        self.assertIn("does not match", catalogindex.verify(data, "builderbot-catalog-ed25519-signature " + other.sign(data).hex()))
+        self.assertEqual(catalogindex.verify(data, f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + spare.sign(data).hex()), "")
+        self.assertIn("does not match", catalogindex.verify(data, f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + other.sign(data).hex()))
         # A file of three keys, or one with a line that is not a key, is no key at all.
-        open(catalogindex.PUB_FILE, "a").write("builderbot-catalog-ed25519 " + spare_pub.hex() + "\n")
+        open(catalogindex.PUB_FILE, "a").write(f"{catalogindex.product.ORIGIN}-catalog-ed25519 " + spare_pub.hex() + "\n")
         self.assertEqual(catalogindex._pubkeys(), [])
         self.assertIn("ships no catalog key", catalogindex.verify(data, sig))
 

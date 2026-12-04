@@ -60,7 +60,7 @@ class WireGuardConfig(unittest.TestCase):
         self.assertIn("IPv4", es.parse_wg(ROUTER.replace("10.6.0.5/32, ", ""))["error"])
 
     def test_through_the_tunnel_the_controller_is_an_address_not_a_name(self):
-        self.assertIn("not a name", es.check(answers(controller="http://builderbot.lan:7680"))["error"])
+        self.assertIn("not a name", es.check(answers(controller="http://aerieos.lan:7680"))["error"])
         self.assertIn("URL", es.check(answers(controller="192.168.1.16"))["error"])
         self.assertIn("no such way", es.check(answers(reach="carrier-pigeon"))["error"])
 
@@ -112,7 +112,7 @@ class Script(unittest.TestCase):
         self.assertIn("private key", s)
 
     def test_on_the_lan_there_is_no_tunnel_in_it(self):
-        ans = es.check({"reach": "lan", "controller": "http://builderbot.lan:7680"})
+        ans = es.check({"reach": "lan", "controller": "http://aerieos.lan:7680"})
         s = es.build(ans, name="lanbox", user="bb", token="bbe_x", expires=0, provisioner=b"x")
         self.assertNotIn("WGCONF", s)
         self.assertNotIn("--user", s)
@@ -331,7 +331,7 @@ class TunnelGate(unittest.TestCase):
         self.assertEqual(nodes.tunnel_refuses("172.16.0.9", "/api/v1/agent/work", host="bb.example.com"), "")
         self.assertIn("hostname", nodes.tunnel_refuses("172.16.0.9", "/api/status", host="BB.example.com:443"))
         self.assertIn("hostname", nodes.tunnel_refuses("172.16.0.9", "/", edge=True), "an edge's own headers mark it too")
-        self.assertEqual(nodes.tunnel_refuses("172.16.0.9", "/api/status", host="builderbot.lan"), "")
+        self.assertEqual(nodes.tunnel_refuses("172.16.0.9", "/api/status", host="aerieos.lan"), "")
 
     def test_a_tunnel_address_reaches_the_agent_api_and_nothing_else(self):
         self.assertEqual(nodes.tunnel_refuses("10.6.0.5", "/api/v1/agent/work"), "")
@@ -378,11 +378,11 @@ class StoreFlags(unittest.TestCase):
         ans = es.check({"reach": "lan", "controller": "http://192.168.1.16:7680", "name": "shed"}, again=True)
         prov = b"#!/bin/sh\necho provisioner\n"
         text = es.build(ans, name="shed", user="bb", token="bbe_x", expires=1, provisioner=prov, again=True, machine="a" * 32,
-                        stores={"toolchains": "/mnt/SDK/n_1", "data": "/var/lib/builderbot/data", "cache": "", "odd": "/x",
+                        stores={"toolchains": "/mnt/SDK/n_1", "data": "/var/lib/aerieos/data", "cache": "", "odd": "/x",
                                 "artifacts": "/srv/with space"})
         run = next(ln for ln in text.splitlines() if ln.startswith('bash "$dir/provision-linux.sh"'))
         self.assertIn("--toolchains '/mnt/SDK/n_1'", run)
-        self.assertIn("--data '/var/lib/builderbot/data'", run)
+        self.assertIn("--data '/var/lib/aerieos/data'", run)
         self.assertNotIn("--cache", run)
         self.assertNotIn("--artifacts", run)
         self.assertNotIn("odd", run)

@@ -14,6 +14,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import gitcreds  # noqa: E402
 import signing  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
+OLD = product.EARLIER_SLUGS[0]  # the name a machine set up before has its files under
 
 
 class Sealed(unittest.TestCase):
@@ -98,14 +101,14 @@ class Sealed(unittest.TestCase):
         self.assertFalse(gitcreds.names_helper(gitcreds.helper("web"), "shop"))
         self.assertFalse(gitcreds.names_helper(f"store --file={gitcreds.path('web')}", "web"))
         # ...known by its name, wherever it was written from: one linked
-        # before the install moved to /opt/aerieos names /opt/builderbot,
+        # before the install moved to /opt/aerieos names /opt/an earlier name,
         # a link to the same file, and the old helper line beside
         # another is found among them.
-        old = f"!/opt/builderbot/scripts/dashboard/git-credential-bb {gitcreds.path('web')}"
+        old = f"!/opt/{OLD}/scripts/dashboard/git-credential-bb {gitcreds.path('web')}"
         self.assertTrue(gitcreds.names_helper(old, "web"))
         self.assertTrue(gitcreds.names_helper("\n" + old + "\n", "web"))
         self.assertFalse(gitcreds.names_helper(old, "shop"))
-        self.assertFalse(gitcreds.names_helper(f"!/opt/builderbot/scripts/dashboard/other-helper {gitcreds.path('web')}", "web"))
+        self.assertFalse(gitcreds.names_helper(f"!/opt/{OLD}/scripts/dashboard/other-helper {gitcreds.path('web')}", "web"))
         self.assertFalse(gitcreds.names_helper("!'unbalanced", "web"))
 
 

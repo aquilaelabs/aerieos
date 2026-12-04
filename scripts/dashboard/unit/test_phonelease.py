@@ -251,9 +251,9 @@ class Lease(unittest.TestCase):
         # Report #52: a node's record keeps its stores under `reported`, the
         # agent fetched the build into the artifacts store, and adb was
         # pointed at /tmp, which only the top-level read fell back to.
-        node = {"reported": {"stores": {"artifacts": {"path": "/var/lib/builderbot/artifacts"}}}}
+        node = {"reported": {"stores": {"artifacts": {"path": "/var/lib/aerieos/artifacts"}}}}
         self.assertEqual(phone.install_dest(node, "Sample-TaskBoard", "dist/a.apk"),
-                         "/var/lib/builderbot/artifacts/Sample-TaskBoard/a.apk")
+                         "/var/lib/aerieos/artifacts/Sample-TaskBoard/a.apk")
         self.assertEqual(phone.install_dest({"stores": {"data": {"path": "/d"}}}, "p", "dist/a.apk"), "/d/a.apk")
 
     def test_a_refusal_is_said_before_its_owner_is_asked(self):

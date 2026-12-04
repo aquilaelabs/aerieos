@@ -109,7 +109,7 @@ class Pair(unittest.TestCase):
         raw = open(os.path.join(self.tmp, "tls", "key.pem")).read()
         self.assertTrue(raw.startswith("sealed:1:") and "PRIVATE KEY" not in raw)
         self.assertIn("BEGIN CERTIFICATE", tls.certificate_pem())
-        self.assertEqual([f for f in os.listdir(self.tmp) if f.startswith("builderbot-tls-")], [], "the opened key is gone after the load")
+        self.assertEqual([f for f in os.listdir(self.tmp) if f.startswith("aerieos-tls-")], [], "the opened key is gone after the load")
         # Applied again with the same names: the pair stays.
         fp = st["fingerprint"]
         self.assertEqual(tls.apply({"tls_mode": "self", "tls_host": "bb.example.com"}.get, names=["192.168.1.10"])["fingerprint"], fp)

@@ -1,6 +1,6 @@
 """What a login shell reads is words of a known shape, each in single quotes.
 
-/etc/profile.d/builderbot-session.sh is sourced by every login shell of the
+/etc/profile.d/aerieos-session.sh is sourced by every login shell of the
 session account. The agent and the provisioner each write the toolchain
 store's path and the controller's address into it, so a store is taken only
 at a plain path (letters, digits and . _ / + @ -, no .. part), a
@@ -75,7 +75,7 @@ class Profile(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.profile = os.path.join(self.tmp, "builderbot-session.sh")
+        self.profile = os.path.join(self.tmp, "aerieos-session.sh")
         with open(self.profile, "w") as f:
             f.write("# from the provisioner\n")
         self.canary = os.path.join(self.tmp, "pwned")

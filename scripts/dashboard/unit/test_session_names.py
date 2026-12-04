@@ -1,16 +1,20 @@
 """bb-session and the agent's folder under its two names: the folder
 is /var/lib/aerieos or, on a machine provisioned before that name,
-/var/lib/builderbot, with the other name a link to it. The layout names the
+/var/lib/OLD, with the other name a link to it. The layout names the
 stores under one and the runner's folder under the other, so the plan reads
 each by where it really is: the folder is covered whichever name is the
 link, and the runner's folder, gone under that cover, is not a step."""
 import importlib.machinery
 import importlib.util
 import os
+import sys
 import pwd
 import tempfile
 import unittest
 from unittest import mock
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
+OLD = product.EARLIER_SLUGS[0]  # the name a machine set up before has its files under
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -58,24 +62,24 @@ class Names(unittest.TestCase):
         self.assertFalse([s for s in steps if s[0] == "hide" and "runner" in s[1]],
                          "the runner's folder is under the cover already: nothing to mount on")
         made = [s[-1] if s[0].startswith("bind") else s[1] for s in steps]
-        self.assertFalse([p for p in made if f"/var/lib/{'aerieos' if real == 'builderbot' else 'builderbot'}" in p],
+        self.assertFalse([p for p in made if f"/var/lib/{'aerieos' if real == OLD else OLD}" in p],
                          "no step names a path through the link")
 
     def test_the_old_folder_with_the_new_name_a_link(self):
-        d = self.machine("builderbot", "aerieos")
+        d = self.machine(OLD, "aerieos")
         # As a node provisioned before the name has it once its agent has
         # restarted: the stores as node.json recorded them, the runner and
         # the agent's folder under the name that answers now.
-        steps = self.plan(d, {"DATA_STORE": f"{d}/var/lib/builderbot/data", "ARTIFACTS_STORE": f"{d}/var/lib/builderbot/artifacts",
+        steps = self.plan(d, {"DATA_STORE": f"{d}/var/lib/{OLD}/data", "ARTIFACTS_STORE": f"{d}/var/lib/{OLD}/artifacts",
                               "RUNNER_DIR": f"{d}/var/lib/aerieos/runner", "STATE_DIR": f"{d}/var/lib/aerieos"})
-        self.check(d, "builderbot", steps)
+        self.check(d, OLD, steps)
 
     def test_the_new_folder_with_the_old_name_a_link(self):
-        d = self.machine("aerieos", "builderbot")
+        d = self.machine("aerieos", OLD)
         # As the Enroll script leaves it: the folder moved, the old name a
         # link, the stores still recorded under the old name.
-        steps = self.plan(d, {"DATA_STORE": f"{d}/var/lib/builderbot/data", "ARTIFACTS_STORE": f"{d}/var/lib/builderbot/artifacts",
-                              "RUNNER_DIR": f"{d}/var/lib/aerieos/runner", "STATE_DIR": f"{d}/var/lib/builderbot"})
+        steps = self.plan(d, {"DATA_STORE": f"{d}/var/lib/{OLD}/data", "ARTIFACTS_STORE": f"{d}/var/lib/{OLD}/artifacts",
+                              "RUNNER_DIR": f"{d}/var/lib/aerieos/runner", "STATE_DIR": f"{d}/var/lib/{OLD}"})
         self.check(d, "aerieos", steps)
 
     def test_the_new_folder_alone(self):

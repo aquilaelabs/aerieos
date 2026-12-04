@@ -221,7 +221,7 @@ class Installed(unittest.TestCase):
         a = object.__new__(agent.Agent)
         a.state = {"user": user}
         a.tool_lock = threading.Lock()
-        tool, rule = os.path.join(root, "sbin", "bb-netcut"), os.path.join(root, "sudoers.d", "builderbot-netcut")
+        tool, rule = os.path.join(root, "sbin", "bb-netcut"), os.path.join(root, "sudoers.d", "aerieos-netcut")
         for name, value in (("TOOLS_DIR", tools), ("SANDBOX_BIN", stampf), ("NETCUT_BIN", tool), ("NETCUT_SUDOERS", rule)):
             p = mock.patch.object(cp, name, value)
             p.start()
@@ -299,7 +299,7 @@ class VirtiofsdWrap(unittest.TestCase):
         tools = os.path.join(root, "tools", "current", "nodes")
         os.makedirs(tools)
         shutil.copy(os.path.join(os.path.dirname(TOOL), "provision-linux.sh"), tools)
-        wrap = os.path.join(root, "builderbot-virtiofsd")
+        wrap = os.path.join(root, "aerieos-virtiofsd")
         cp, hw = agent.module("configplane"), agent.module("vmhw")
         a = object.__new__(agent.Agent)
         a.tool_lock = threading.Lock()

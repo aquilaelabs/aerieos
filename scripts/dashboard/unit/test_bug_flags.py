@@ -64,13 +64,13 @@ class Flags(unittest.TestCase):
 class OwnTree(unittest.TestCase):
     """On AerieOS's own tree a bug naming bb is this tracker's."""
 
-    def test_builderbot_source_is_its_own(self):
-        bt = lift("builderbot_tree")
+    def test_aerieos_source_is_its_own(self):
+        bt = lift("own_tree")
         self.assertTrue(bt(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
     def test_another_tree_is_not(self):
         import tempfile
-        bt = lift("builderbot_tree")
+        bt = lift("own_tree")
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "scripts"))
             with open(os.path.join(d, "scripts", "bb"), "w") as f:

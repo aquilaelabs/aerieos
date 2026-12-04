@@ -115,12 +115,12 @@ class Files(unittest.TestCase):
 
     def test_clear_takes_the_ci_runs_and_the_job_logs(self):
         (self.tmp / "ci" / "repo" / "1-1.log").write_text("run")
-        (self.tmp / "logs" / "builderbot.log").write_text("live")
-        (self.tmp / "logs" / "builderbot.log.1").write_text("older")
+        (self.tmp / "logs" / "aerieos.log").write_text("live")
+        (self.tmp / "logs" / "aerieos.log.1").write_text("older")
         logs.clear_job_logs = lambda: 4
         r = logs.clear()
         self.assertEqual((r["removed"], r["job_logs"]), (2, 4))
-        self.assertTrue((self.tmp / "logs" / "builderbot.log").exists(), "the live one stays")
+        self.assertTrue((self.tmp / "logs" / "aerieos.log").exists(), "the live one stays")
 
 
 if __name__ == "__main__":

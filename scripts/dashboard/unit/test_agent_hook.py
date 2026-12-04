@@ -202,7 +202,7 @@ class Runs(unittest.TestCase):
         self.assertEqual([r[0] for r in self.ran()], ["alpha", "prompt", "--turn"])
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["additionalContext"], "RULE TEXT")
 
-    def test_outside_a_builderbot_session_nothing_runs(self):
+    def test_outside_a_aerieos_session_nothing_runs(self):
         self.assertEqual(self.call("codex", "pre", {"tool_name": "shell", "tool_input": {"command": "rm -rf /"}}, env={"AERIE_PROJECT": ""})[0], 0)
         self.assertFalse(os.path.exists(self.log))
 

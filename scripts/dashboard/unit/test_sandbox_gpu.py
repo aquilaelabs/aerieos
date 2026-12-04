@@ -250,8 +250,8 @@ case "$*" in *install*) echo "E: Unable to locate package nvidia-container-toolk
 
     def test_removal_takes_the_runtime_out_of_dockers_configuration_and_nothing_else(self):
         nv = {"args": [], "path": "nvidia-container-runtime"}
-        got, _ = self.removed({"labels": ["builderbot.sandbox=1"], "runtimes": {"nvidia": nv}})
-        self.assertEqual(json.loads(got), {"labels": ["builderbot.sandbox=1"]})
+        got, _ = self.removed({"labels": ["aerieos.sandbox=1"], "runtimes": {"nvidia": nv}})
+        self.assertEqual(json.loads(got), {"labels": ["aerieos.sandbox=1"]})
         got, _ = self.removed({"default-runtime": "nvidia", "runtimes": {"nvidia": nv, "kata": {"path": "kata"}}})
         self.assertEqual(json.loads(got), {"runtimes": {"kata": {"path": "kata"}}})
 
@@ -266,7 +266,7 @@ case "$*" in *install*) echo "E: Unable to locate package nvidia-container-toolk
         self.assertIn("goes on listing the nvidia runtime until it next restarts", said)
 
     def test_a_configuration_without_the_runtime_is_left_as_it_is(self):
-        text = '{"labels":   ["builderbot.sandbox=1"]}\n'
+        text = '{"labels":   ["aerieos.sandbox=1"]}\n'
         self.assertEqual(self.removed(text)[0], text)
 
     def test_a_machine_with_no_docker_configuration_gets_none(self):

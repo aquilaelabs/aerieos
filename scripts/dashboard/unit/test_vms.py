@@ -410,7 +410,7 @@ class Census(unittest.TestCase):
                                    "autostart": False, "hw": {"cpuset": [], "devices": [], "net": "project"}, "usb": []}])
         self.assertEqual(got["vm_pool"], {"free_mb": 39000, "total_mb": 60000})
 
-    def test_the_domains_builderbot_did_not_make_reach_the_record_by_name_state_and_size(self):
+    def test_the_domains_aerieos_did_not_make_reach_the_record_by_name_state_and_size(self):
         # read-only on the VMs page, so only what names and
         # sizes one is kept, each to its shape.
         import nodes
@@ -968,7 +968,7 @@ class Agent(unittest.TestCase):
 
     def test_the_domain_carries_its_marker_and_a_screen_on_a_socket_of_its_own(self):
         x = self.av.domain_xml("bbvm-web-db", "web", 2, 2048, "/v/d.qcow2", "/v/s.iso", "bbvm-n00")
-        self.assertIn("<bb:vm xmlns:bb='https://builderbot.dev/vm/1' project='web'/>", x.replace('"', "'"))
+        self.assertIn(f"<bb:vm xmlns:bb='{self.av.META_NS}' project='web'/>", x.replace('"', "'"))
         self.assertIn("host-passthrough", x)
         u = self.av.domain_xml("bbvm-web-db", "web", 2, 2048, "/v/d.qcow2", "/v/s.iso", "bbvm-n00", boot="uefi",
                                fw=("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"), nvram="/v/d_VARS.fd")

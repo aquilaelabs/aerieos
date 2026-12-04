@@ -32,9 +32,9 @@ class Rules(unittest.TestCase):
         st = {"stores": {}}
         self.assertNotIn("ACCOUNT_USERS", agent.session_conf(st, "builder"))
         conf = agent.session_conf(st, "builder", False, {"controller": "https://c:7680", "pin": "sha256:ab",
-                                                         "bundle": "/usr/local/lib/builderbot/bundle/current"})
+                                                         "bundle": "/usr/local/lib/aerieos/bundle/current"})
         for line in ("ACCOUNT_USERS=on", "CONTROLLER=https://c:7680", "CONTROLLER_PIN=sha256:ab",
-                     "BUNDLE=/usr/local/lib/builderbot/bundle/current"):
+                     "BUNDLE=/usr/local/lib/aerieos/bundle/current"):
             self.assertIn(line, conf)
 
 
