@@ -543,7 +543,7 @@ the swap has three guards:
 - *Beside it.* The file being replaced is kept (`FILE.prev`), and the new
   one is on trial (`FILE.trial`) until the controller answers its first
   `hello`.
-- *After it.* The zip's entry (`scripts/agent/builderbot-agent.py`, the
+- *After it.* The zip's entry (`scripts/agent/main.py`, the
   standard library alone, since it has to work when the package does not)
   counts each start while the trial lasts. A package that cannot be loaded,
   or a fourth start with the trial still on, puts the old file back and

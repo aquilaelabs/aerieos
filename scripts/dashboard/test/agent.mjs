@@ -12,7 +12,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, statSync, lstatSync, readlinkSync, writeFileSync, mkdirSync, readdirSync, openSync, rmSync, appendFileSync, realpathSync, copyFileSync, cpSync, chmodSync, symlinkSync } from 'node:fs';
 
-const AGENT = `${REPO}/scripts/agent/builderbot-agent.py`;
+const AGENT = `${REPO}/scripts/agent/main.py`;
 // The agent this world's controller ships (run.sh's AERIE_AGENT_DIR, a copy of
 // its own): the zip a node starts on is built from it, and the newer agent
 // the self-update check needs is made there, never in the run's shared tree.
@@ -2983,7 +2983,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
       `${LOAD_AGENT}\nm = agentpkg.load()\n` +
       `st = json.loads(sys.argv[3])\n` +
       `print(','.join(sorted(r for r, p in st.items() if m.mount_covering(p, [{'path': sys.argv[2]}]))))`,
-      `${REPO}/scripts/agent/builderbot-agent.py`, mp, JSON.stringify(stores)],
+      AGENT, mp, JSON.stringify(stores)],
       { encoding: 'utf8' }).trim());
     const disagree = CASES.filter((_, i) => sandbox[i] !== agent[i]);
     ok(disagree.length === 0,
@@ -3023,7 +3023,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     // the agent downloads the file, checks its digest, writes it over its
     // own, re-executes in place and dials in on the new digest. Then it
     // still takes work, which is the point of it staying the same process.
-    appendFileSync(`${SHIPPED}/builderbot-agent.py`, '\n# the suite: from here on the controller ships a newer agent\n');
+    appendFileSync(`${SHIPPED}/main.py`, '\n# the suite: from here on the controller ships a newer agent\n');
     const shipped = await until(async () => {
       const r = await api('/api/v1/nodes');
       return r.agent?.digest && r.agent.digest !== all.agent.digest ? r.agent : null;

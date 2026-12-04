@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 import nodes  # noqa: E402
 
 SRC = os.path.normpath(os.path.join(HERE, "..", "..", "agent"))
-ENTRY = os.path.join(SRC, "builderbot-agent.py")
+ENTRY = os.path.join(SRC, "main.py")
 
 
 def _bundle():

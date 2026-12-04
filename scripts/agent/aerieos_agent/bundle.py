@@ -13,7 +13,7 @@ import io
 import os
 import zipfile
 
-ENTRY = "builderbot-agent.py"
+ENTRY = "main.py"
 PACKAGE = "aerieos_agent"
 
 

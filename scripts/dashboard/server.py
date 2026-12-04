@@ -688,7 +688,8 @@ def window_cost(name):
     try:
         here = WORKSPACE / name
         if not (version.repofiles.find(here, "version-stamp")
-                and (here / "scripts" / "agent" / "builderbot-agent.py").is_file()):
+                and any((here / "scripts" / "agent" / n).is_file()
+                        for n in ("main.py", *(f"{s}-agent.py" for s in product.EARLIER_SLUGS)))):
             return {}
     except OSError:
         return {}

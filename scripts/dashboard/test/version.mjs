@@ -1552,7 +1552,7 @@ await section("a repo's own stamps travel with the number", async () => {
   // The two files that move the window are the test, rather than a project's
   // name.
   mkdirSync(`${S}/scripts/agent`, { recursive: true });
-  writeFileSync(`${S}/scripts/agent/builderbot-agent.py`, 'AGENT_VERSION = "0.5.1"\n');
+  writeFileSync(`${S}/scripts/agent/main.py`, 'AGENT_VERSION = "0.5.1"\n');
   // A project on an agent node is what the window holds, so bind one: the
   // harness enrolls `sandbox` for the whole suite.
   const sbox = await page.evaluate(async () =>

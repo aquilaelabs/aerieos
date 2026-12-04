@@ -28,7 +28,7 @@ import agentpkg  # noqa: E402
 
 LINUX = os.path.join(ROOT, "nodes", "provision-linux.sh")
 MAC = os.path.join(ROOT, "nodes", "provision-macos.sh")
-ENTRY = os.path.join(ROOT, "scripts", "agent", "builderbot-agent.py")
+ENTRY = os.path.join(ROOT, "scripts", "agent", "main.py")
 KEY = "sha256//" + "A" * 43 + "="
 RECORD = {"node_id": "n_1", "token": "bbn_the-nodes-own", "controller": "https://controller.example:7680", "stores": {}}
 

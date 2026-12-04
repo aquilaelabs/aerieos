@@ -290,7 +290,7 @@ def scan_python(text, sink):
                 for what, kind in strings_draw(child.value):
                     sink.add_draw(what, kind, child.lineno, enclosing())
                 # a file named whole, as a unit test loads the agent by path
-                # (os.path.join(HERE, ..., "builderbot-agent.py")): it names it
+                # (os.path.join(HERE, ..., "main.py")): it names it
                 if re.fullmatch(r"[\w.-]+\.(?:py|sh|js|mjs)", child.value):
                     sink.add_draw(child.value, "file", child.lineno, enclosing())
             walk(child, parent_name)

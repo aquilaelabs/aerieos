@@ -12,7 +12,7 @@ import sys
 import tarfile
 import threading
 import time
-from . import names
+from . import bundle, names
 from .names import ETC, VAR
 
 
@@ -930,7 +930,7 @@ def own_path():
     controller shipped (this package inside it), or from a checkout the
     entry beside the package (bundle.py)."""
     outer = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return outer if os.path.isfile(outer) else os.path.join(outer, "builderbot-agent.py")
+    return outer if os.path.isfile(outer) else os.path.join(outer, bundle.ENTRY)
 
 
 def own_digest():
@@ -1474,7 +1474,7 @@ def read_json(path, default, kind=dict):
 # -- an update on trial ---------------------------------------------------------
 #
 # A self-update keeps the file it replaces (FILE.prev) and leaves a note that
-# the new one is on trial (FILE.trial). The zip's entry, builderbot-agent.py,
+# the new one is on trial (FILE.trial). The zip's entry (scripts/agent/main.py)
 # holds the way back, with the standard library alone since it has to work
 # when this package does not: it counts each start of `run` while the note is
 # there, and a package that cannot be loaded or a start past its count puts

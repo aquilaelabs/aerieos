@@ -218,7 +218,7 @@ def runner_slot(url):
     letters, digits, dots and dashes, so it can name a directory on the
     node, a token file on the controller and a row on the tab. One runner
     per slot per node, since a runner's name on its host is the node's.
-    The same function lives in scripts/agent/builderbot-agent.py; the two must agree."""
+    The same function lives in scripts/agent/aerieos_agent/runners.py; the two must agree."""
     rest = re.sub(r"^[a-z]+://", "", str(url or "").strip().lower()).rstrip("/")
     rest = re.sub(r"\.git$", "", rest)
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9.]+", "-", rest)).strip("-.")[:60]
@@ -6747,7 +6747,7 @@ _probe_ids = set()
 def _quiet(job_id):
     return job_id in _probe_ids
 JOB_ACTIVE = ("queued", "assigned", "running")
-# The kinds an agent counts in its heartbeat (builderbot-agent.py PROC_KINDS).
+# The kinds an agent counts in its heartbeat (aerieos_agent/gpu.py PROC_KINDS).
 PROC_KINDS = ("emulator", "gradle", "java", "compile", "browser", "media", "docker build", "claude",
               "python", "display")
 # A driver package apt may be asked for (the agent holds the same rule).

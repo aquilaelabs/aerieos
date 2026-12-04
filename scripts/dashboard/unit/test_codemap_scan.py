@@ -442,8 +442,8 @@ class Markup(unittest.TestCase):
         self.assertEqual(codemap.strings_draw("index.html"), [])
 
     def test_an_extension_in_python_is_no_class_and_a_file_named_whole_is_named(self):
-        s = scan('EXT = ".c"\nPATH = "builderbot-agent.py"\n', "m.py")
-        self.assertEqual({(d["what"], d["kind"]) for d in s.draws}, {("builderbot-agent.py", "file")})
+        s = scan('EXT = ".c"\nPATH = "main.py"\n', "m.py")
+        self.assertEqual({(d["what"], d["kind"]) for d in s.draws}, {("main.py", "file")})
 
     def test_an_astro_component_is_read_with_its_frontmatter(self):
         s = scan("---\nconst t = title();\n---\n<a class=\"al-skip\" href=\"#main\">x</a>\n"

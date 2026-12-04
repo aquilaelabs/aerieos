@@ -177,7 +177,7 @@ def stream(job, seq, argv, cwd, env, timeout=300):
 
 
 def compose(job):
-    """One dev-instance action, the way builderbot-agent.compose does it:
+    """One dev-instance action, the way the agent's compose does it:
     the files beside the plan, the plan in order, {cdir} resolved to a
     directory of this node's own."""
     spec = job.get("spec") or {}
@@ -222,7 +222,7 @@ def compose(job):
 
 
 def scan(job):
-    """A scan job the way builderbot-agent.scan does it, with no
+    """A scan job the way the agent's scan does it, with no
     docker: one small SARIF per scanner naming a finding in each project,
     sent up as scan-put, so the Scanners and Analysis pages have something
     to show."""
