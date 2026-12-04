@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The companion's window and tray on Windows: one self-contained .exe, no
+       installer, kept current from the controller (Core's Update). Built on a
+       Windows runner for a release; EnableWindowsTargeting lets any system
+       compile it, so a change is checked where it is made. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Companion.App</RootNamespace>
+    <AssemblyName>aerieos-companion</AssemblyName>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <StartupObject>Companion.App.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- WPF's names, not WinForms': the tray's NotifyIcon is named in full. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+  </ItemGroup>
+</Project>

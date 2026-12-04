@@ -136,7 +136,7 @@ await section("and one written on the controller some other way", async () => {
      `...and a file written on the controller's disk reaches a waiting device by its poll's scan (${Date.now() - t1} ms)`);
 });
 
-// ---- the app itself (apps/windows/bbcompanion), its own command line against this server -----------
+// ---- the app itself (apps/windows/companion), its own command line against this server -----------
 // The agent's sync, shared, on the device door: signed in, a project picked
 // into a folder, the first copy made; then a change made in the folder goes
 // up and one made elsewhere comes down, with nothing but the app running.
@@ -165,9 +165,14 @@ await section("a phone's token is its person on the dashboard, until it is signe
 });
 
 await section("the app itself", async () => {
-  const appEnv = { ...process.env, APPDATA: `${DIR}/appdata`, PYTHONPATH: `${REPO}/apps/windows:${REPO}/scripts/agent`,
-                   AERIE_COMPANION_PASSWORD: people['dv.rw'] };
-  const app = (...args) => { try { return { code: 0, out: execFileSync('python3', ['-m', 'bbcompanion', ...args], { env: appEnv, encoding: 'utf8', timeout: 120000 }) }; }
+  // The companion's command line (apps/windows/companion/Cli), built for
+  // this system from the copy under test: the window is the same core.
+  const built = `${DIR}/companion-app`;
+  execFileSync('dotnet', ['build', `${REPO}/apps/windows/companion/Cli/Cli.csproj`, '-c', 'Release', '-o', built, '-nologo', '-v', 'q'],
+               { env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' }, stdio: 'ignore', timeout: 300000 });
+  const BIN = `${built}/companion`;
+  const appEnv = { ...process.env, APPDATA: `${DIR}/appdata`, AERIE_COMPANION_PASSWORD: people['dv.rw'] };
+  const app = (...args) => { try { return { code: 0, out: execFileSync(BIN, args, { env: appEnv, encoding: 'utf8', timeout: 120000 }) }; }
                              catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; } };
   const folder = `${DIR}/pc/alpha`;
   const si = app('signin', base, 'dv.rw'), ad = app('add', 'alpha', folder), once = app('run', '--once');
@@ -179,7 +184,7 @@ await section("the app itself", async () => {
   writeFileSync(`${folder}/editor.log`, `opened ${folder}/Main.tscn\n`);
   const lent = app('lend', 'alpha', 'build', '--', 'python3', '-c', 'import os; print("built in", os.getcwd())');
   app('lend', 'alpha', 'log', '{folder}/editor.log');
-  const daemon = spawn('python3', ['-m', 'bbcompanion', 'run'], { env: appEnv, stdio: 'ignore' });
+  const daemon = spawn(BIN, ['run'], { env: appEnv, stdio: 'ignore' });
   try {
     writeFileSync(`${folder}/made-on-pc.txt`, 'from the folder\n');
     const up = await until(() => readFileSync(`${tree}/made-on-pc.txt`, 'utf8') === 'from the folder\n', 30000, 500);

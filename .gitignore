@@ -35,3 +35,7 @@ dist/
 
 # The agent's release signature: made by a release build (tools/sign-agent.py), in no commit.
 scripts/agent/agent.sig
+
+# The Windows companion's .NET build output.
+apps/windows/companion/**/bin/
+apps/windows/companion/**/obj/

@@ -460,6 +460,24 @@ apps/                            the companions a person installs (R98 step 1): 
     bbcompanion/pc.py              this PC lent to a project: the verbs its person set up, run on a session's ask, the folder written as the project's path
     bbcompanion/update.py          kept current by its controller: what it holds asked at start and daily, a newer copy checked and swapped in at the next start
     bbcompanion/app.py             the window: sign in, the projects and each one's state, Add, Remove, Open folder, Conflicts
+    companion/Core/Core.csproj     the companion in .NET (R319), its own work apart from any window, built for any system so its command line and tests run on Linux
+    companion/Core/Door.cs         the device door with this machine's token: a call, a download into a file, an upload, TLS held to the pin met at sign-in
+    companion/Core/DeviceDoor.cs   the spaces this machine holds (the picked ones it may read) and what comes down cut to the names Windows holds
+    companion/Core/Sync.cs         the node agent's sync spoken on the device door: the record each space keeps, the first copy, what comes down and what goes up, a conflict taken in
+    companion/Core/Companion.cs    one machine kept in step: the sync's loop, a long poll per space, what the PC lends, a look for a newer app; and the sign-in
+    companion/Core/Update.cs       kept current by its controller: the newer .exe fetched, held to its sha256, the release's signed list and a signature, swapped in at the next start
+    companion/Core/Lender.cs       this PC lent to a space: the verbs its person set up, run on a session's ask, the folder written as the space's path
+    companion/Core/Creds.cs        the device token in Windows' credential store under the entry the Python app used, or a file only its owner reads elsewhere
+    companion/Core/Settings.cs     the spaces kept and their folders, the controller's address and pin, what is lent and the tool each space opens in, in the file the Python app kept
+    companion/Core/Names.cs        Windows' rules for a file's name, as names.py has them
+    companion/Core/Json.cs         a flag read as python writes one: a boolean or a database's 0 and 1
+    companion/Cli/Cli.csproj       the companion from a command line, the Python app's commands, which test/devices.mjs drives on Linux
+    companion/Cli/Program.cs       sign in, add, remove, run, update, lend, sign out
+    companion/App/App.csproj       the window and the tray on Windows, one self-contained .exe (WPF on .NET 10)
+    companion/App/app.manifest     run as the person, never elevated, sharp on every display
+    companion/App/Program.cs       its start: an update swapped in, one copy a person, the tray and the window
+    companion/App/Tray.cs          the notification area: the state in its tooltip, Windows' notifications, Open and Quit
+    companion/App/MainWindow.cs    the window: sign in, every space with its state, lock and archive, keep in a folder, stop, open folder, open in a tool, conflicts, a session's ask to use the PC
 nodes/bb-session                    the root helper that runs a session in a view of its own project; the agent installs it
 nodes/bb-netcut                     the root helper that runs a pack's install step as the job account in a view of its own (its folder alone writable, the home and the workspace out of sight), and with no network for a declared pack where that account cannot make the namespace itself; the agent installs it
 nodes/provision-macos.sh            a provisioner for macOS, not offered by default takes it away
