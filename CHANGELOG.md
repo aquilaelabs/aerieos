@@ -17,6 +17,7 @@
 - The editor extension signs in as a device of yours: an account with two-factor sign-in gives its authenticator's code and is in, the editor is listed under your devices on your Profile where Sign out ends it, AerieOS: Sign Out ends it on the controller too, and its sign-in opens the files of your spaces and your agents' sessions and nothing else of the dashboard. An extension already signed in keeps working. Open Agent Session offers the coding agents the controller has, one a pack brings included. (d30fb9c)
 - A phone app or a session's command too old for the controller is told so in one sentence that says what to update, where it used to meet answers it could not read. The API page (docs/api.md) says who calls each route. (d30fb9c)
 - A backup and a move bundle say in their own details how they were sealed and how a backup's key is made from its password, and every release keeps one of each that every later release is tested to open: a copy made today is restored by a build years newer. (f06713e)
+- In the phone app, a space's changes waiting for your approval have a note of their own with Approve and Deny, which answer exactly the changes it names, and each space's row on Spaces says when its tests last ran, or that they are running, and its newest release. (8b37760)
 
 ### Changed
 
@@ -67,6 +68,7 @@
 - A session refused with a reason (not signed in on the node, an agent not installed) also said its terminal had ended before it started, at an unknown line. (04eabe1)
 - On a phone, a press that opens an installed thing's page at one section (Sign in from Start, a card's Configure) left that section folded. (e4a5e7e)
 - In the phone app, Any model was said to be not signed in on a node and could not be started: nobody signs in to it. (df2f3a3)
+- The phone app's color schemes had drifted from the dashboard's themes: they are the same twelve again, both halves. (8b37760)
 
 ## 0.9.0-dev.6752: 2026-12-01
 
