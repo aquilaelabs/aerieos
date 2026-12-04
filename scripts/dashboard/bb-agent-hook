@@ -9,6 +9,7 @@
                                                  models and efforts, as shell assignments
     bb-agent-hook --pack-agent AGENT             a pack agent's adapter, as JSON
     bb-agent-hook --pack-hooks AGENT             its hooks file written in its shape
+    bb-agent-hook --model-provider AGENT         the provider its model is picked under, or nothing
     bb-agent-hook --launch-lines AGENT CACHE TDIR   an agent's own lines of its launcher,
                                                  from its adapter's launch words
     bb-agent-hook --launch-respawn AGENT TDIR    ...and its lines for a respawn
@@ -596,7 +597,9 @@ def pack_hooks(agent, home, cmd):
     if h.get("shape") in ("settings", "plugin"):
         return ""
     base = os.path.realpath(_own_home(h, home))
-    path = os.path.realpath(os.path.join(base, h.get("file") or ""))
+    # {slug} in its name is the product's: the one a home already has the
+    # file by, else today's (product.found).
+    path = os.path.realpath(product.found(base, h.get("file") or ""))
     if not h.get("file") or not path.startswith(base + os.sep):
         return ""
     layout = h.get("document") if isinstance(h.get("document"), dict) else DOCUMENTS.get(h.get("shape")) or DOCUMENTS["grouped"]
@@ -877,6 +880,19 @@ ORDER = ("model", "from", "steps", "env", "briefing")
 ORDER_OLDER = ("env", "briefing", "model")
 
 
+def model_provider(agent):
+    """The provider an agent's model is picked under, as its own launch
+    words say it: what comes before /{model} in its model_args, which the
+    session's config then names the router by. "" where a model is picked
+    by its bare name."""
+    got = _launch(agent)
+    for w in ((got[1].get("model_args") if got else None) or []):
+        w = str(w)
+        if w.endswith("/{model}") and re.fullmatch(r"[A-Za-z0-9._-]{1,40}", w[:-len("/{model}")]):
+            return w[:-len("/{model}")]
+    return ""
+
+
 def launch_lines(agent, cache, tdir):
     """An agent's own lines of the launcher bb-tty writes, from its
     adapter's launch words, a shipped agent's row or a pack's manifest
@@ -1055,7 +1071,10 @@ def main(argv):
         h = (adapter(argv[1]) or {}).get("hooks") or {}
         if not h.get("file"):
             return 1
-        print(os.path.join(_own_home(h, os.environ.get("HOME", "")), h["file"]))
+        print(product.found(_own_home(h, os.environ.get("HOME", "")), h["file"]))
+        return 0
+    if argv[:1] == ["--model-provider"] and len(argv) == 2:
+        print(model_provider(argv[1]))
         return 0
     if argv[:1] == ["--launch-lines"] and len(argv) == 4:
         got = launch_lines(*argv[1:])

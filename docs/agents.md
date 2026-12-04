@@ -334,7 +334,7 @@ refused.
 Every guard a Claude session is held by holds for Codex, Copilot and Grok too,
 through their own hooks rather than Claude Code's: AerieOS writes them
 into the account's hooks file for each (Codex's `hooks.json`, Copilot's
-`hooks/builderbot.json`, Grok's `~/.grok/hooks/builderbot.json`), each calling `bb-agent-hook` with the agent and
+`hooks/aerieos.json`, Grok's `~/.grok/hooks/aerieos.json`), each calling `bb-agent-hook` with the agent and
 the event, which says the agent's payload again in Claude's shape and runs
 the same hooks in the same order: before a tool the hold while AerieOS
 updates, the house rules' command guard and the work note; on a prompt the

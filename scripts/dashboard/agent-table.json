@@ -460,7 +460,7 @@
         },
         "home_env": "COPILOT_HOME",
         "home": ".copilot",
-        "file": "hooks/builderbot.json"
+        "file": "hooks/{slug}.json"
       },
       "launch": {
         "model_args": [
@@ -601,7 +601,7 @@
         },
         "home_env": "GROK_HOME",
         "home": ".grok",
-        "file": "hooks/builderbot.json"
+        "file": "hooks/{slug}.json"
       },
       "launch": {
         "env": {
@@ -691,12 +691,12 @@
         },
         "home_env": "OPENCODE_CONFIG_DIR",
         "home": ".config/opencode",
-        "file": "plugins/builderbot.js"
+        "file": "plugins/{slug}.js"
       },
       "launch": {
         "model_args": [
           "--model",
-          "builderbot/{model}"
+          "aerieos/{model}"
         ],
         "env_from": {
           "BB_ROUTER_KEY": "{router_key}",

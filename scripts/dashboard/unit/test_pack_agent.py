@@ -22,7 +22,7 @@ KITE = {"name": "kite", "label": "Kite", "about": "A coding agent.", "platforms"
         "install": {"steps": [["sh", "{dir}/install.sh"]]}, "layout": {"bin": ["bin"], "tool": "bin/kite"},
         "agent": {"name": "Kite", "product": "Kite CLI", "provider": "Kite Labs", "command": "kite",
                   "briefing": {"how": "flag-text", "flag": "--rules"},
-                  "hooks": {"file": ".kite/hooks/builderbot.json", "shape": "grouped", "payload": "camel",
+                  "hooks": {"file": ".kite/hooks/guards.json", "shape": "grouped", "payload": "camel",
                             "events": {"pre": "PreToolUse", "prompt": "UserPromptSubmit", "stop": "Stop", "recall": "PostCompact"},
                             "tools": {"shell": ["run_command"]}},
                   "env": {"KITE_DISABLE_AUTOUPDATER": "1"}, "respawn": ["-c"],
@@ -195,7 +195,7 @@ class OnTheNode(unittest.TestCase):
     def test_its_hooks_file_is_written_in_its_shape_under_home_alone(self):
         home = os.environ["HOME"]
         path = self.h.pack_hooks("kite", home, "/b/bb-agent-hook kite")
-        self.assertEqual(path, os.path.join(os.path.realpath(home), ".kite", "hooks", "builderbot.json"))
+        self.assertEqual(path, os.path.join(os.path.realpath(home), ".kite", "hooks", "guards.json"))
         doc = json.loads(Path(path).read_text())
         self.assertEqual(doc["hooks"]["PreToolUse"], [{"hooks": [{"type": "command", "command": "/b/bb-agent-hook kite pre", "timeout": 120}]}])
         self.assertEqual(self.h.protocol("kite"), "exit", "a refusal is exit 2 and the reason on stderr")
@@ -206,6 +206,21 @@ class OnTheNode(unittest.TestCase):
         self.assertEqual(doc["version"], 1)
         self.assertEqual(doc["hooks"]["Stop"], [{"type": "command", "bash": "/b/h kite stop", "timeoutSec": 3600}])
         self.assertEqual(self.h.protocol("kite"), "decision", "a flat file's agent reads a refusal as a decision on stdout")
+
+    def test_the_product_s_word_in_its_name_is_the_one_a_home_has_it_by(self):
+        named = with_agent(hooks={**KITE["agent"]["hooks"], "file": ".kite/hooks/{slug}.json"})
+        self.write(named)
+        P = self.h.product
+        with tempfile.TemporaryDirectory() as fresh:
+            self.assertEqual(self.h.pack_hooks("kite", fresh, "/b/bb-agent-hook kite"),
+                             os.path.join(os.path.realpath(fresh), ".kite", "hooks", f"{P.SLUG}.json"), "today's in a new home")
+        for s in P.EARLIER_SLUGS:
+            with tempfile.TemporaryDirectory() as kept:
+                os.makedirs(os.path.join(kept, ".kite", "hooks"))
+                Path(kept, ".kite", "hooks", f"{s}.json").write_text("{}")
+                self.assertEqual(self.h.pack_hooks("kite", kept, "/b/bb-agent-hook kite"),
+                                 os.path.join(os.path.realpath(kept), ".kite", "hooks", f"{s}.json"), "a home's own name kept")
+                self.assertFalse(Path(kept, ".kite", "hooks", f"{P.SLUG}.json").exists(), "and no second file beside it")
 
     def test_its_launcher_lines_are_quoted_words(self):
         # One writer for a pack's agent and a shipped one's (launch_lines):

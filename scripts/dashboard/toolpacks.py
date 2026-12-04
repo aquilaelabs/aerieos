@@ -449,7 +449,8 @@ def hooks_checked(h, errors, official=False):
         h = {}
     shapes = PACK_AGENT_SHAPES + (("settings", "plugin") if official else ())
     # Hooks carried in its settings have no file of their own.
-    if not (official and h.get("shape") == "settings") and not (isinstance(h.get("file"), str) and REL.fullmatch(h["file"])):
+    # {slug} in its name is the product's, found under the name a home has it by.
+    if not (official and h.get("shape") == "settings") and not (isinstance(h.get("file"), str) and REL.fullmatch(h["file"].replace("{slug}", "x"))):
         errors.append("agent.hooks.file is its hooks file's path under the account's home, e.g. .foo/hooks/aerie.json")
     document, paths, answers = _hooks_data(h, errors)
     if h.get("document") is None and h.get("shape") not in shapes:

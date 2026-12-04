@@ -22,7 +22,7 @@
     "prompt": "userPromptSubmitted",
     "stop": "agentStop"
    },
-   "file": "hooks/builderbot.json",
+   "file": "hooks/{slug}.json",
    "home": ".copilot",
    "home_env": "COPILOT_HOME",
    "log": {

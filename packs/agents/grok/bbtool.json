@@ -16,7 +16,7 @@
     "recall": "PostCompact",
     "stop": "Stop"
    },
-   "file": "hooks/builderbot.json",
+   "file": "hooks/{slug}.json",
    "home": ".grok",
    "home_env": "GROK_HOME",
    "log": {

@@ -12,7 +12,7 @@
     "recall": "session.compacted",
     "stop": "session.idle"
    },
-   "file": "plugins/builderbot.js",
+   "file": "plugins/{slug}.js",
    "home": ".config/opencode",
    "home_env": "OPENCODE_CONFIG_DIR",
    "log": {
@@ -79,7 +79,7 @@
    },
    "model_args": [
     "--model",
-    "builderbot/{model}"
+    "aerieos/{model}"
    ],
    "more_dirs": [
     "--add-dir",

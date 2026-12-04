@@ -749,8 +749,8 @@ sleep 60
          `...and handed no rule about aerie: its own rules name a command by its first word alone, which would let aerie run through (${cp.filter(a => a === '--allow-tool').length} rules)`);
       const rcp = await respawn('copilot');
       ok(rcp.includes('--continue'), `...and a respawn continues Copilot's newest session (${rcp.slice(-3).join(' ')})`);
-      const cph = existsSync(join(HOMEDIR, '.copilot', 'hooks', 'builderbot.json'))
-        ? JSON.parse(readFileSync(join(HOMEDIR, '.copilot', 'hooks', 'builderbot.json'), 'utf8')) : {};
+      const cph = existsSync(found(join(HOMEDIR, '.copilot', 'hooks'), '{slug}.json'))
+        ? JSON.parse(readFileSync(found(join(HOMEDIR, '.copilot', 'hooks'), '{slug}.json'), 'utf8')) : {};
       ok(cph.version === 1 && /bb-agent-hook copilot pre$/.test(cph.hooks?.preToolUse?.[0]?.bash || '')
          && /bb-agent-hook copilot stop$/.test(cph.hooks?.agentStop?.[0]?.bash || ''),
          `...and its guards are Copilot's own hooks, in a file of AerieOS's in its hooks folder (${Object.keys(cph.hooks || {}).join(', ')})`);
@@ -790,8 +790,8 @@ sleep 60
            `signed in, a Grok session starts with the briefing appended to its prompt, Claude's hooks and its own updater off (${genv})`);
         const rgk = await respawn('grok');
         ok(rgk.includes('-c'), `...and a respawn goes on with Grok's newest session (${rgk.slice(-2).join(' ')})`);
-        const gkh = existsSync(join(HOMEDIR, '.grok', 'hooks', 'builderbot.json'))
-          ? JSON.parse(readFileSync(join(HOMEDIR, '.grok', 'hooks', 'builderbot.json'), 'utf8')) : {};
+        const gkh = existsSync(found(join(HOMEDIR, '.grok', 'hooks'), '{slug}.json'))
+          ? JSON.parse(readFileSync(found(join(HOMEDIR, '.grok', 'hooks'), '{slug}.json'), 'utf8')) : {};
         ok(/bb-agent-hook grok pre$/.test(gkh.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
            && /bb-agent-hook grok stop$/.test(gkh.hooks?.Stop?.[0]?.hooks?.[0]?.command || '') && !gkh.hooks?.Notification,
            `...its guards Grok's own hooks in a file of AerieOS's, no asking mark among them (${Object.keys(gkh.hooks || {}).join(', ')})`);

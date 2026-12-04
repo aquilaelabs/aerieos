@@ -963,7 +963,7 @@ lasting_dir() {
 
 # agent_hooks AGENT: AerieOS's guards as the agent's own hooks,
 # in the account's home for it, where its every session reads them:
-# Codex CLI's hooks.json, Copilot CLI's hooks/builderbot.json. Each hook is
+# Codex CLI's hooks.json, Copilot CLI's hooks/aerieos.json. Each hook is
 # bb-agent-hook with the agent and the event; it takes the project and the
 # account from the session's environment (AERIE_PROJECT, AERIE_AGENT_WHO, which
 # the launcher sets), so a session AerieOS did not start runs none of
@@ -1038,16 +1038,19 @@ PLUGIN
 
 # opencode_config PROJECT DIR: OpenCode's config for this session, beside
 # the launcher: the router as its one provider (@ai-sdk/openai-compatible at
-# the router's address, the key out of the environment the launcher sets),
+# the router's address, the key out of the environment the launcher sets,
+# named as the agent's model argument names it: bb-agent-hook --model-provider),
 # each model the router offers with its context, the briefing as an
 # instructions file, and its permissions: edits and commands run without
 # asking, as the other agents' do under the view and the guards.
 opencode_config() {
-    local proj="$1" dir="$2" f="$2/opencode.json" models
+    local proj="$1" dir="$2" f="$2/opencode.json" models prov
     models="${AERIE_ROUTER_MODELS:-[]}"
-    ( umask 077; jq -n --arg url "${AERIE_ROUTER_URL:-}" --arg pref "${AERIE_AGENT_BRIEFING:-}" --argjson models "$models" '
+    prov="$(python3 "$(lasting_dir)/bb-agent-hook" --model-provider "$agent" 2>/dev/null)" || prov=""
+    [ -n "$prov" ] || prov=router
+    ( umask 077; jq -n --arg url "${AERIE_ROUTER_URL:-}" --arg pref "${AERIE_AGENT_BRIEFING:-}" --arg prov "$prov" --argjson models "$models" '
         {"$schema": "https://opencode.ai/config.json",
-         provider: {builderbot: {npm: "@ai-sdk/openai-compatible", name: "AerieOS router",
+         provider: {($prov): {npm: "@ai-sdk/openai-compatible", name: "AerieOS router",
                                  options: {baseURL: $url, apiKey: "{env:AERIE_ROUTER_KEY}"},
                                  models: ($models | map({key: .id, value: ({name: .id} + (if (.context // 0) > 0 then {limit: {context: .context, output: 16384}} else {} end))}) | from_entries)}},
          instructions: (if $pref == "" then [] else [$pref] end),
