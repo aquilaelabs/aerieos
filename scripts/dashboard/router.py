@@ -40,6 +40,8 @@ import sealtext
 import statefile
 import syscontainer
 import refusals
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 STATE = None
 write_json = None
@@ -479,7 +481,7 @@ def allow(nid, project, by=""):
     if project in (rec.get("projects") or {}):
         return {"ok": True, "same": True}
     try:
-        got = _api(nid, "/key/generate", {"key_alias": f"builderbot-{project}", "metadata": {"project": project, "by": by}})
+        got = _api(nid, "/key/generate", {"key_alias": f"{product.SLUG}-{project}", "metadata": {"project": project, "by": by}})
     except Exception as e:                                  # noqa: BLE001 (said to the person)
         return {"error": f"no key for {project}: {_why(e)}"}
     key = str(got.get("key") or "")
@@ -541,7 +543,7 @@ def container_key(nid, name, by=""):
     if have:
         return {"url": url, "key": _open(have.get("key"))}
     try:
-        got = _api(nid, "/key/generate", {"key_alias": f"builderbot-container-{name}", "metadata": {"container": name, "by": by}})
+        got = _api(nid, "/key/generate", {"key_alias": f"{product.SLUG}-container-{name}", "metadata": {"container": name, "by": by}})
     except Exception as e:                                  # noqa: BLE001 (said to the person)
         return {"error": f"no key for {name}: {_why(e)}"}
     key = str(got.get("key") or "")

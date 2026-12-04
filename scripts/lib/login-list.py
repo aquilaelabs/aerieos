@@ -24,6 +24,7 @@ import sys
 # it by its path.
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import agentids  # noqa: E402
+import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -43,7 +44,7 @@ def _claims(jwt):
 # home's own file is a link to a copy that is only open while the account
 # works here. Read as root, as this runs on a node.
 # Under AerieOS's own name where the node has it, else the one before.
-SEAL_DIR = ("/var/lib/aerieos" if os.path.isdir("/var/lib/aerieos") else "/var/lib/builderbot") + "/tokens"
+SEAL_DIR = str(product.found("/var/lib", "{slug}")) + "/tokens"
 # ...and where the copy a terminal opens is kept while the account works
 # here (the agent's OPEN_DIR), which the home's file is a link to.
 OPEN_DIR = "/run/bb-tokens"

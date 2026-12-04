@@ -173,8 +173,9 @@ def refusal(g, command):
     the line as the session wrote it: the part refused hands back is
     cmdmatch's words joined again, which read `2>&1` as `2 >` and dropped
     quotes, so a session could not see what to change."""
-    whose = {"builderbot": "AerieOS's briefing", agentids.SESSION_WORD: "a note a session left"}.get(
-        g.get("by"), "the operator's house rule")
+    # A rule kept from a release before says the product's first word as its author.
+    whose = {agentids.SHIPPED_WORD: "AerieOS's briefing", product.ORIGIN: "AerieOS's briefing",
+             agentids.SESSION_WORD: "a note a session left"}.get(g.get("by"), "the operator's house rule")
     line = " ".join(str(command).split())
     return (f"Refused by {whose} [{g.get('name', '')}], and nothing in this call ran: `{line[:200]}"
             f"{'…' if len(line) > 200 else ''}` is a line it does not let run.\n{g.get('text', '')}\n"

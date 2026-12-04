@@ -28,11 +28,18 @@ PRODUCT_MAKER="aquilaeLabs"
 PRODUCT_REPOSITORY="aquilaelabs/aerieos"
 PRODUCT_IMAGE="ghcr.io/aquilaelabs/aerieos"
 
+# The word the formats made under the product's first name are labeled with:
+# a key's derivation, a seal's or a bundle's mark, the catalog's signature
+# words. Kept as it is through every rename, since what was made with it is
+# read with it.
+PRODUCT_ORIGIN="builderbot"
+
 # The names before these, still answered to, apart by spaces: a variable
 # set under an earlier prefix is taken over under today's at start (the
 # first of them is the one a kept file's keys were written with, and is
 # written beside today's), a file is found under each earlier slug, and a
 # kept log's lines are read under each earlier word.
+PRODUCT_EARLIER_NAMES="BuilderBot"
 PRODUCT_EARLIER_COMMANDS=""
 PRODUCT_EARLIER_SAYS="builderbot"
 PRODUCT_EARLIER_PREFIXES="BUILDERBOT BB AERIEOS"

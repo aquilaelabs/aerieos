@@ -17,6 +17,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import router     # noqa: E402
 import signing    # noqa: E402
 import statefile  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 KEY = b"m" * 32
 
@@ -218,8 +220,8 @@ class Router(unittest.TestCase):
             router._save(d)
         self.assertEqual(router.routers(), [{"node": "n1", "name": "GPU Box"}])
         got = router.container_key("n1", "paperclip", "ann")
-        self.assertEqual(got, {"url": f"http://127.0.0.1:{self.port}", "key": "sk-proj-builderbot-container-paperclip"})
-        self.assertNotIn("sk-proj-builderbot-container-paperclip", open(os.path.join(self.tmp, "router.json")).read(), "kept sealed")
+        self.assertEqual(got, {"url": f"http://127.0.0.1:{self.port}", "key": f"sk-proj-{product.SLUG}-container-paperclip"})
+        self.assertNotIn(f"sk-proj-{product.SLUG}-container-paperclip", open(os.path.join(self.tmp, "router.json")).read(), "kept sealed")
         made = len([x for x in FakeLiteLLM.seen if x[0] == "/key/generate"])
         self.assertEqual(router.container_key("n1", "paperclip")["key"], got["key"])
         self.assertEqual(len([x for x in FakeLiteLLM.seen if x[0] == "/key/generate"]), made, "asked again, the key it has: none made")
@@ -229,7 +231,7 @@ class Router(unittest.TestCase):
         router.drop_container("paperclip", keep=("n1",))
         self.assertIn("paperclip", router.record("n1").get("containers") or {}, "kept where it is still used")
         router.drop_container("paperclip")
-        self.assertEqual(next(x for x in FakeLiteLLM.seen if x[0] == "/key/delete")[2], {"keys": ["sk-proj-builderbot-container-paperclip"]})
+        self.assertEqual(next(x for x in FakeLiteLLM.seen if x[0] == "/key/delete")[2], {"keys": [f"sk-proj-{product.SLUG}-container-paperclip"]})
         self.assertNotIn("paperclip", router.record("n1").get("containers") or {})
         # One whose container went while the router was away goes at the next spend read.
         router.container_key("n1", "gone")
@@ -255,10 +257,10 @@ class Router(unittest.TestCase):
         self.assertTrue(router.allow("n1", "web", "ann")["ok"])
         path, auth, body = next(x for x in FakeLiteLLM.seen if x[0] == "/key/generate")
         self.assertTrue(auth.startswith("Bearer sk-"))
-        self.assertEqual(body["key_alias"], "builderbot-web")
-        self.assertNotIn("sk-proj-builderbot-web", open(os.path.join(self.tmp, "router.json")).read())
+        self.assertEqual(body["key_alias"], f"{product.SLUG}-web")
+        self.assertNotIn(f"sk-proj-{product.SLUG}-web", open(os.path.join(self.tmp, "router.json")).read())
         got = router.for_project("web")
-        self.assertEqual((got["url"], got["key"], got["node"]), (f"http://127.0.0.1:{self.port}/v1", "sk-proj-builderbot-web", "n1"))
+        self.assertEqual((got["url"], got["key"], got["node"]), (f"http://127.0.0.1:{self.port}/v1", f"sk-proj-{product.SLUG}-web", "n1"))
         self.assertEqual(router.for_project("app"), {})
         self.assertEqual(router.peers_for("web"), [("127.0.0.1", self.port)])
         own = router.with_peers({"web": {"compose": set(), "names": set(), "peers": set(), "hosts": set()}})

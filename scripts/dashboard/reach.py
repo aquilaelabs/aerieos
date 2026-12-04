@@ -29,6 +29,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 import sealtext
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 STATE = None
 write_json = None
@@ -261,7 +263,7 @@ def _send(dest, title, lines, url="", rows=None):
             raise RuntimeError("no mail server is set: Controller settings, Mail")
         msg = email.message.EmailMessage()
         msg["Subject"] = title
-        msg["From"] = s.get("from") or s.get("user") or "builderbot@localhost"
+        msg["From"] = s.get("from") or s.get("user") or f"{product.SLUG}@localhost"
         msg["To"] = f.get("to", "")
         msg.set_content(text + (f"\n\n{url}\n" if url else ""))
         port = int(s.get("port") or (465 if s.get("security") == "tls" else 587))

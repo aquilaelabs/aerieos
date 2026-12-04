@@ -59,13 +59,16 @@ command -v tmux >/dev/null 2>&1 \
 # merely sources it, and is created only if absent. The home directory is a
 # persistent volume, so writing ~/.tmux.conf directly meant reverting the
 # user's own tmux config on every container start.
-cp -f /opt/aerieos/scripts/lib/tmux.conf "$HOME/.tmux.builderbot.conf"
+# Under the name this home has it by (today's slug on a new one).
+product_found "$HOME" '.tmux.{slug}.conf'
+tmux_ours="${REPLY##*/}"
+cp -f /opt/aerieos/scripts/lib/tmux.conf "$HOME/$tmux_ours"
 
 if [ ! -e "$HOME/.tmux.conf" ]; then
-    printf 'source-file ~/.tmux.builderbot.conf\n' > "$HOME/.tmux.conf"
-elif ! grep -qF 'tmux.builderbot.conf' "$HOME/.tmux.conf"; then
+    printf 'source-file ~/%s\n' "$tmux_ours" > "$HOME/.tmux.conf"
+elif ! grep -qF "$tmux_ours" "$HOME/.tmux.conf"; then
     # The operator's own file is left alone.
-    log "dashboard: keeping your ~/.tmux.conf: add 'source-file ~/.tmux.builderbot.conf' to it for the defaults"
+    log "dashboard: keeping your ~/.tmux.conf: add 'source-file ~/$tmux_ours' to it for the defaults"
 fi
 
 # One port to publish: the terminals are websockets on it (/termws).

@@ -50,6 +50,8 @@ from pathlib import Path
 
 import releasecheck
 import seams
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 # The releases are AerieOS's own on GitHub; a test in the source tree
 # points this at a file (seams.py).
@@ -237,7 +239,7 @@ def _get(url, limit=MAX_BYTES, accept="application/octet-stream, application/jso
     # No credential: the apps come from AerieOS's public releases alone,
     # so a controller holds no GitHub token for them. `wait` is how long an
     # address that only sends the ask on is given (addresses.first).
-    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "builderbot-apps"})
+    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": f"{product.SLUG}-apps"})
     with urllib.request.urlopen(req, timeout=min(TIMEOUT, wait) if wait else TIMEOUT) as r:                   # noqa: S310 (our releases, or a test's file)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         body = r.read(limit + 1)
     if len(body) > limit:

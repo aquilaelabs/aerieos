@@ -1159,6 +1159,8 @@ export const REPO = fileURLToPath(new globalThis.URL('../../..', import.meta.url
 const NAMES = readFileSync(new globalThis.URL('../../lib/names', import.meta.url), 'utf8');
 const named = key => (new RegExp(`^PRODUCT_${key}="([^"]*)"`, 'm').exec(NAMES) || [, ''])[1];
 export const SAY = '[' + named('SAY') + ']';
+// The word in paths, packages and file names (the table's slug).
+export const SLUG = named('SLUG');
 // The path of a file of that kind in a folder ("{slug}.db"), as product.found
 // has it: today's name where it is there or where none is, an earlier one
 // where only that is.

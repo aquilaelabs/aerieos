@@ -15,6 +15,7 @@ import time
 from say import SAY
 
 import dash
+import product  # noqa: E402  (the product's names)
 
 verb, args = sys.argv[1], sys.argv[2:]
 
@@ -110,7 +111,7 @@ def sample():
     doc = {"version": "2.1.0",
            "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
            "runs": [{"tool": {"driver": {
-               "name": "builderbot-sample",
+               "name": f"{product.SLUG}-sample",
                "informationUri": "https://github.com/aquilaelabs/aerieos",
                "rules": [{"id": r, "shortDescription": {"text": t}} for r, _, t in RULES]}},
                "results": results}]}

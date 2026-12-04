@@ -428,23 +428,24 @@ def metrics_text():
     depth is not a secret, but a node list is a map of the operator's
     machines and this carries one name per node."""
     c = nodes.job_counts()
-    out = ["# HELP builderbot_jobs Jobs by state.", "# TYPE builderbot_jobs gauge"]
+    M = product.COMMAND
+    out = [f"# HELP {M}_jobs Jobs by state.", f"# TYPE {M}_jobs gauge"]
     for k, v in sorted(c["jobs"].items()):
-        out.append(f'builderbot_jobs{{state="{k}"}} {v}')
-    out += ["# HELP builderbot_nodes Nodes by state.", "# TYPE builderbot_nodes gauge"]
+        out.append(f'{M}_jobs{{state="{k}"}} {v}')
+    out += [f"# HELP {M}_nodes Nodes by state.", f"# TYPE {M}_nodes gauge"]
     for k, v in sorted(c["nodes"].items()):
-        out.append(f'builderbot_nodes{{state="{k}"}} {v}')
-    out += ["# HELP builderbot_node_running Jobs running on a node.",
-            "# TYPE builderbot_node_running gauge"]
+        out.append(f'{M}_nodes{{state="{k}"}} {v}')
+    out += [f"# HELP {M}_node_running Jobs running on a node.",
+            f"# TYPE {M}_node_running gauge"]
     for n in nodes.node_list():
         name = n["name"].replace('"', "'")
-        out.append(f'builderbot_node_running{{node="{name}",kind="{n["kind"]}"}} '
+        out.append(f'{M}_node_running{{node="{name}",kind="{n["kind"]}"}} '
                    f'{nodes.job_running(n["id"])}')
         s = (n.get("reported") or {}).get("sample") or {}
         if "cpu_pct" in s:
-            out.append(f'builderbot_node_cpu_pct{{node="{name}"}} {s["cpu_pct"]}')
+            out.append(f'{M}_node_cpu_pct{{node="{name}"}} {s["cpu_pct"]}')
         if "mem_used_mb" in s:
-            out.append(f'builderbot_node_mem_used_mb{{node="{name}"}} {s["mem_used_mb"]}')
+            out.append(f'{M}_node_mem_used_mb{{node="{name}"}} {s["mem_used_mb"]}')
     return "\n".join(out) + "\n"
 
 

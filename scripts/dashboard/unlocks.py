@@ -32,6 +32,8 @@ import threading
 import time
 from pathlib import Path
 
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
 import statefile
 
 STATE = None
@@ -39,7 +41,7 @@ RUN_DIR = Path("/run/bb-git")
 DEFAULT_FOR = 3600
 CHOICES = (900, 3600, 28800, 0)              # 0: while signed in
 USES_KEEP = 200
-OWN_INFO = b"builderbot own key v1|"
+OWN_INFO = f"{product.ORIGIN} own key v1|".encode()
 _lock = threading.RLock()
 # {uid: {"key": bytes or None, "until": t (0: while signed in), "tokens": {fid: {"line", "until"}}}}
 _open = {}

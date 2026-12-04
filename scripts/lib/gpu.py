@@ -32,13 +32,15 @@ import sys
 import time
 
 from say import SAY, die
+import product  # noqa: E402  (the product's names)
 
 SYS_ROOT = os.environ.get("AERIE_SYS_ROOT", "/sys")
 # The lease: a lock every session on the node can reach. /run/lock is the
 # machine's own, world-writable and sticky, and the same in every view.
 LOCK_DIR = os.environ.get("AERIE_GPU_LOCK_DIR") or ("/run/lock" if os.access("/run/lock", os.W_OK) else "/tmp")
-LOCK = os.path.join(LOCK_DIR, "builderbot-gpu.lock")
-NOTE = os.path.join(LOCK_DIR, "builderbot-gpu.holder")
+# Under the slug a lock was first made with in that folder (product.found).
+LOCK = str(product.found(LOCK_DIR, "{slug}-gpu.lock"))
+NOTE = str(product.found(LOCK_DIR, "{slug}-gpu.holder"))
 
 
 def card():

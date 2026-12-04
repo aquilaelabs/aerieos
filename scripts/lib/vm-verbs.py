@@ -17,6 +17,7 @@ import time
 import bbapi
 import waits
 from say import SAY, die
+import product  # noqa: E402  (the product's names)
 
 PROJECT = os.environ.get("AERIE_PROJECT", "")
 USAGE = """usage: aerie vm [list]
@@ -108,7 +109,7 @@ def own_key(path):
     pub = os.path.join(home, "id_ed25519.pub")
     if not os.path.isfile(pub):
         os.makedirs(home, mode=0o700, exist_ok=True)
-        r = subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"builderbot {PROJECT}",
+        r = subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"{product.SLUG} {PROJECT}",
                             "-f", pub[:-4]], capture_output=True, text=True, check=False)
         if r.returncode:
             die(f"could not make an ssh key for the VM: {r.stderr.strip()}")

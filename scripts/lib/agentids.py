@@ -107,6 +107,9 @@ def row(agent):
 SHIPPED = tuple(r["id"] for r in _rows())
 # What a record stores for a change a session made, whichever agent ran it.
 SESSION_WORD = str(_table().get("session_word") or "")
+# ...and what one AerieOS ships carries as its author, beside the operator's
+# and a session's.
+SHIPPED_WORD = "shipped"
 
 
 def commands(here=None):

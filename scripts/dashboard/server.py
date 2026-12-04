@@ -43,6 +43,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import refusals  # noqa: E402
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 WORKSPACE = Path(os.environ.get("WORKSPACE", "/workspace"))
@@ -128,7 +130,7 @@ def _session_secret():
             p.unlink()
         except OSError:
             pass
-        return hmac.new(key, b"builderbot session cookies v1", hashlib.sha256).digest()
+        return hmac.new(key, f"{product.ORIGIN} session cookies v1".encode(), hashlib.sha256).digest()
     try:
         s = p.read_bytes()
         if len(s) >= 32:
@@ -935,12 +937,14 @@ def _ensure_deploy_alias(alias, name, pub, host):
     # The marker carries the alias, not the key: one key on two hosts is two
     # blocks, and a marker naming only the key would write the first and call
     # the second already done.
-    marker = f"# builderbot:deploy-key:{alias}"
+    # Under today's slug, or the one a block written before has.
+    markers = [f"# {s}:deploy-key:{alias}" for s in (product.SLUG, *product.EARLIER_SLUGS)]
+    marker = markers[0]
     try:
         have = cfg.read_text()
     except OSError:
         have = ""
-    if marker not in have:
+    if not any(m in have for m in markers):
         hostname, _, port = host.partition(":")
         block = (f"\n{marker}\nHost {alias}\n"
                  f"    HostName {hostname}\n"
@@ -2060,7 +2064,7 @@ def _room_loop():
                     continue
                 with devapp.on_node(n["id"]):
                     said = {k: devapp.prune(k) for k in ("cache", "unused")}
-                db.audit("builderbot", "room-prune", n.get("name") or n["id"], {"kinds": sorted(said)})
+                db.audit(product.COMMAND, "room-prune", n.get("name") or n["id"], {"kinds": sorted(said)})
                 for k, v in said.items():
                     print(f"[room] {n.get('name') or n['id']}: pruned {k}: "
                           f"{v.get('error') or (v.get('out') or 'nothing').splitlines()[-1][:200]}", flush=True)
@@ -3649,7 +3653,9 @@ PHONE_WAIT_S = 45
 
 
 # AerieOS's own repository, as a project's origin names it over https or ssh.
-SELF_REPO = re.compile(r"github\.com[:/]aquilaelabs/(?:aerieos|builderbot)(?:\.git)?/?$", re.I)
+# Under today's address or the name it had (the git host sends that on).
+SELF_REPO = re.compile(r"github\.com[:/]" + re.escape(product.MAKER.lower()) + r"/(?:"
+                       + "|".join(re.escape(s) for s in (product.SLUG, product.ORIGIN)) + r")(?:\.git)?/?$", re.I)
 
 
 def self_dist():
@@ -4664,7 +4670,6 @@ import tunnel                                                    # noqa: E402
 import storage                                                   # noqa: E402
 import db                                                        # noqa: E402
 import nodes                                                     # noqa: E402
-import product                                                   # noqa: E402  (nodes put the library on the path)
 import history                                                   # noqa: E402
 import extmounts                                                 # noqa: E402
 import storebackups                                              # noqa: E402
@@ -5512,7 +5517,7 @@ def _own_host():
     return dict(((n or {}).get("reported") or {}).get("host_updates") or {})
 
 
-def _builderbot_repo_token():
+def _own_repo_token():
     """In debug mode, the GitHub token Controller settings' Unpublished
     builds holds, with which the update check sees AerieOS's draft
     releases; "" otherwise."""
@@ -6716,7 +6721,7 @@ def session_nodes(me):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "builderbot-dashboard"
+    server_version = f"{product.SLUG}-dashboard"
     # Kept connections: every poll and every file was a new
     # connection and a thread, and over TLS a handshake. A reply whose end
     # the client cannot know (no Content-Length: a stream, a websocket, a
@@ -9095,7 +9100,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "no certificate is in force: the dashboard is served over http"}, 404)
             self.send_response(200)
             self.send_header("Content-Type", "application/x-pem-file")
-            self.send_header("Content-Disposition", 'attachment; filename="builderbot.pem"')
+            self.send_header("Content-Disposition", 'attachment; filename="controller-certificate.pem"')
             self.send_header("Content-Length", str(len(pem)))
             self.end_headers()
             self.wfile.write(pem)
@@ -16427,7 +16432,7 @@ def wire():
                            # sees the drafts with AerieOS's own repository's token.
                            channel=lambda: settings.channel_picked() or ("dev" if "-dev." in (image_stamp().get("version") or "") else "normal"),
                            debug=settings.debug_available,
-                           draft_token=lambda: _builderbot_repo_token())
+                           draft_token=lambda: _own_repo_token())
     # This install counted (count.py): its edition, the switch, and whether
     # this boot went back from an update, as the machine's own node says it.
     count.configure(state=STATE, version=lambda: image_stamp().get("version") or "",

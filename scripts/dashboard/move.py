@@ -208,11 +208,11 @@ def key_of(token):
     """The sealing key from the token: HKDF-SHA256 with a fixed info."""
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"builderbot move v1").derive(token.encode())
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=f"{product.ORIGIN} move v1".encode()).derive(token.encode())
 
 
 def token_hash(token):
-    return hashlib.sha256(b"builderbot move token\0" + token.encode()).hexdigest()
+    return hashlib.sha256(f"{product.ORIGIN} move token\0".encode() + token.encode()).hexdigest()
 
 
 def challenge(key, nid):
@@ -705,7 +705,7 @@ MANIFEST_MARK = "bundle.json"
 
 def _manifest_mac(key, m):
     body = json.dumps({k: v for k, v in m.items() if k != "mac"}, sort_keys=True, separators=(",", ":")).encode()
-    return hmac.new(hmac.new(key, b"builderbot bundle manifest", hashlib.sha256).digest(), body, hashlib.sha256).hexdigest()
+    return hmac.new(hmac.new(key, f"{product.ORIGIN} bundle manifest".encode(), hashlib.sha256).digest(), body, hashlib.sha256).hexdigest()
 
 
 def _manifest_held(path, key, work):

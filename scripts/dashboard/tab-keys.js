@@ -162,7 +162,7 @@ function wireKeys(root){
   on("bKeyDown", () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([`INSTALL_KEY=${keysShown}\n`], {type: "text/plain"}));
-    a.download = "builderbot-install-key.env";
+    a.download = "install-key.env";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });

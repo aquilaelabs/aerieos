@@ -46,6 +46,8 @@ import packformat
 import seams
 import services
 import statefile
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 FILE = None
 write_json = None
@@ -92,7 +94,7 @@ HOSTED_MAX = 8 << 20
 HOSTED_FILES = 2000
 STAGE_TTL = 30 * 60
 STAGE_ID = re.compile(r"^[0-9a-f]{16}$")
-AUTHOR = ("-c", "user.name=AerieOS", "-c", "user.email=builderbot@localhost")
+AUTHOR = ("-c", f"user.name={product.NAME}", "-c", f"user.email={product.SLUG}@localhost")
 
 
 def configure(*, state, write_json, unpack=None):
@@ -447,7 +449,7 @@ def hooks_checked(h, errors, official=False):
     shapes = PACK_AGENT_SHAPES + (("settings", "plugin") if official else ())
     # Hooks carried in its settings have no file of their own.
     if not (official and h.get("shape") == "settings") and not (isinstance(h.get("file"), str) and REL.fullmatch(h["file"])):
-        errors.append("agent.hooks.file is its hooks file's path under the account's home, e.g. .foo/hooks/builderbot.json")
+        errors.append("agent.hooks.file is its hooks file's path under the account's home, e.g. .foo/hooks/aerie.json")
     document, paths, answers = _hooks_data(h, errors)
     if h.get("document") is None and h.get("shape") not in shapes:
         errors.append(f"agent.hooks.shape is one of {', '.join(PACK_AGENT_SHAPES)}, or agent.hooks.document lays the file out")

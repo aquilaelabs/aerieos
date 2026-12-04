@@ -960,7 +960,7 @@ const SETTING_GROUPS = [
      hint: "Empty sends without signing in, which a server on this network may allow."},
     {key: "smtp_password", label: "Password", type: "secret",
      hint: "Kept sealed under the install key, as the tokens are."},
-    {key: "smtp_from", label: "From", type: "text", placeholder: "AerieOS <builderbot@example.com>",
+    {key: "smtp_from", label: "From", type: "text", placeholder: "AerieOS <aerieos@example.com>",
      hint: "The address the mail is from; the sign-in name when empty."}]},
   // The room a node keeps for itself: the numbers the bell, the
   // build gate, a rebuild's check and the hourly prune go by, and a memory
@@ -1043,7 +1043,7 @@ function connectionIntro(s){
   return `<div class="hint">https with ${t.kind === "acme" ? "a Let's Encrypt certificate" : "the install's own certificate"} for ${esc((t.names || []).join(", ") || "this install")}${when ? `, until ${esc(when)}` : ""}${
       t.kind === "self" ? "; a browser warns once until it is pinned, and the phone and the companion pin it by its fingerprint" : ""}.</div>
     <div class="field"><div class="sub mono">${esc(t.fingerprint || "")}</div></div>
-    <div class="field"><div class="actbar"><span class="sp"></span><a class="btn" href="/api/tls?download=1" download="builderbot.pem">Download the certificate</a>${
+    <div class="field"><div class="actbar"><span class="sp"></span><a class="btn" href="/api/tls?download=1" download="controller-certificate.pem">Download the certificate</a>${
       t.mode === "acme" ? `<button type="button" data-tlsissue${p.state && !["done", "failed"].includes(p.state) ? " disabled" : ""}>Ask Let's Encrypt now</button>` : ""}</div></div>${
     p.state ? `<div class="field"><div class="sub${p.state === "failed" ? " bad" : ""}">${p.state === "failed" ? `Let's Encrypt: ${esc(p.error || "it failed")}` : p.state === "done" ? "the Let's Encrypt certificate is in force" : `asking Let's Encrypt (${esc(p.state)})`}</div></div>` : ""}`;
 }

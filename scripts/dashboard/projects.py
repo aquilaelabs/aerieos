@@ -1646,7 +1646,7 @@ def _init(dest, name, about, version="", env=None):
 # is, and an upload nobody follows up on is swept on the next one. The spool
 # is container-local on purpose: it holds nothing worth keeping.
 SPOOL = Path(os.environ.get("AERIE_ARCHIVE_SPOOL") or
-             os.path.join(tempfile.gettempdir(), "builderbot-archives"))
+             os.path.join(tempfile.gettempdir(), f"{product.SLUG}-archives"))
 ARCHIVE_MAX = 512 * 1024 * 1024        # the upload, on the wire
 UNPACKED_MAX = 4 * 1024 * 1024 * 1024  # what it may become on disk
 MEMBERS_MAX = 200_000
@@ -3049,7 +3049,7 @@ def auth_test(name, typed="", uid=None):
             notes.append("Nothing is committed yet, so a push could not be tried.")
         elif can_read:
             r = _ran(gitview.read_run(d, *scope, "push", "--dry-run", "--no-verify", "--porcelain",
-                                      "--", remote, "HEAD:refs/heads/builderbot-access-check",
+                                      "--", remote, f"HEAD:refs/heads/{product.SLUG}-access-check",
                                       timeout=60, env={**env, "GIT_TERMINAL_PROMPT": "0"}), d)
             can_push = r["code"] == 0
             if not can_push:

@@ -108,9 +108,9 @@ await section("/metrics: authenticated, prometheus text", async () => {
   const r = await fetch(base + '/metrics', { headers: auth });
   const text = await r.text();
   ok(r.status === 200 && /^text\/plain/.test(r.headers.get('content-type'))
-     && /builderbot_jobs\{state="succeeded"\} [1-9]/.test(text)
-     && /builderbot_jobs\{state="canceled"\} [1-9]/.test(text)
-     && /builderbot_nodes\{state="online"\}/.test(text),
+     && /aerie_jobs\{state="succeeded"\} [1-9]/.test(text)
+     && /aerie_jobs\{state="canceled"\} [1-9]/.test(text)
+     && /aerie_nodes\{state="online"\}/.test(text),
      'it counts jobs by state and nodes by state, in the exposition format');
 });
 

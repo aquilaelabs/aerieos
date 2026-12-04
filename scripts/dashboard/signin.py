@@ -32,6 +32,8 @@ import threading
 import time
 
 import agents
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 # The words the card waits for where a flow wants a code pasted back.
 PROMPT = "Paste code"
@@ -167,7 +169,7 @@ class NodeFlow:
                 line = line.strip()
                 if line and not line.startswith("http") and line not in url and not (url and url in line) and (not prompt or prompt not in line):
                     # Without the mark a driver's or a check's line opens with.
-                    why = re.sub(r"^\[(?:aerieos|builderbot)\]\s*", "", line)[-300:]
+                    why = re.sub(rf"^(?:\[{re.escape(product.SLUG)}\]|{product.SAID_RE})\s*", "", line)[-300:]
                     break
             why = why or "the sign-in did not finish"
         return {"running": not done, "url": url,

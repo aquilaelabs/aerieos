@@ -51,6 +51,7 @@ import urllib.request
 # external entities (see above). The rule's full id, which is what a
 # suppression has to name to be honored.
 import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
+import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The file a node's bundle may carry beside the shipped catalog: the shipped
@@ -93,7 +94,7 @@ TIMEOUT = 30
 # Some of these hosts hand a bare urllib a different answer, or none: go.dev
 # serves the plain version file happily, github's release redirect does not
 # mind, but it costs nothing to look like something that reads web pages.
-UA = {"User-Agent": "builderbot-sdk/1 (+https://github.com/aquilaelabs/aerieos)"}
+UA = {"User-Agent": f"{product.SLUG}-sdk/1 (+https://github.com/{product.REPOSITORY})"}
 
 
 def die(msg):

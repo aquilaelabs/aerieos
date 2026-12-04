@@ -82,6 +82,7 @@ import share  # noqa: E402
 _lib = os.path.join(os.path.dirname(_here), "lib")
 if _lib not in sys.path:
     sys.path.insert(0, _lib)
+import agentids  # noqa: E402
 import rulehook  # noqa: E402
 from pathlib import Path  # noqa: E402
 
@@ -358,7 +359,7 @@ def builtins():
     out = []
     for i, r in enumerate(BUILTIN):
         r = _clean(dict(r), i)
-        r["scope"], r["builtin"], r["by"] = "global", True, "builderbot"
+        r["scope"], r["builtin"], r["by"] = "global", True, agentids.SHIPPED_WORD
         # Every one has a switch: what nobody would turn off is said in the
         # briefing instead (see BUILTIN).
         r["disabled"] = r["name"] in off
@@ -992,7 +993,7 @@ def guards(project):
     with contextlib.suppress(Exception):                        # a store that cannot answer refuses nothing extra
         if work_of and work_of(project):
             always.append(WORK_GUARD)
-    return out + [dict(g, by="builderbot") for g in always]
+    return out + [dict(g, by=agentids.SHIPPED_WORD) for g in always]
 
 
 def refusing(project, command, background=False):

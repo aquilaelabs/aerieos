@@ -26,6 +26,8 @@ import urllib.request
 # name (diag.py), and the one beside this file is the dashboard's.
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 import addresses  # noqa: E402
+import libpath  # noqa: E402, F401
+import product  # noqa: E402
 import packformat  # noqa: E402
 import seams  # noqa: E402
 
@@ -94,7 +96,7 @@ def _pubkeys(path=None):
     try:
         with open(path or os.path.normpath(PUB_FILE), encoding="utf-8") as f:
             lines = [ln.split() for ln in f if ln.strip() and not ln.lstrip().startswith("#")]
-        if not 1 <= len(lines) <= 2 or any(len(w) != 2 or w[0] != "builderbot-catalog-ed25519" for w in lines):
+        if not 1 <= len(lines) <= 2 or any(len(w) != 2 or w[0] != f"{product.ORIGIN}-catalog-ed25519" for w in lines):
             return []
         keys = [bytes.fromhex(w[1]) for w in lines]
         return keys if all(len(k) == 32 for k in keys) else []
@@ -111,7 +113,7 @@ def verify(index_bytes, sig_text, pub=None):
     if not keys:
         return "this install ships no catalog key, so no index is trusted"
     words = str(sig_text or "").split()
-    if len(words) != 2 or words[0] != "builderbot-catalog-ed25519-signature":
+    if len(words) != 2 or words[0] != f"{product.ORIGIN}-catalog-ed25519-signature":
         return "index.sig is not a catalog signature"
     try:
         from cryptography.hazmat.primitives.asymmetric import ed25519  # noqa: PLC0415
@@ -133,7 +135,7 @@ def _fresh_keys(path=None):
     try:
         with open(path or os.path.normpath(FRESH_PUB_FILE), encoding="utf-8") as f:
             lines = [ln.split() for ln in f if ln.strip() and not ln.lstrip().startswith("#")]
-        if not 1 <= len(lines) <= 2 or any(len(w) != 2 or w[0] != "builderbot-catalog-fresh-ed25519" for w in lines):
+        if not 1 <= len(lines) <= 2 or any(len(w) != 2 or w[0] != f"{product.ORIGIN}-catalog-fresh-ed25519" for w in lines):
             return []
         keys = [bytes.fromhex(w[1]) for w in lines]
         return keys if all(len(k) == 32 for k in keys) else []
@@ -152,7 +154,7 @@ def fresh_until(index_bytes, made_s, fresh_bytes, fresh_sig, keys=None, now=None
     if not keys or not fresh_bytes or not fresh_sig:
         return base
     words = str(fresh_sig).split()
-    if len(words) != 2 or words[0] != "builderbot-catalog-fresh-ed25519-signature":
+    if len(words) != 2 or words[0] != f"{product.ORIGIN}-catalog-fresh-ed25519-signature":
         return base
     try:
         from cryptography.hazmat.primitives.asymmetric import ed25519  # noqa: PLC0415

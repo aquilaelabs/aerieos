@@ -1,7 +1,7 @@
 """The product's names, read from the one table (lib/names).
 
     import product
-    product.NAME, product.COMMAND, product.SAY, product.PREFIX, product.SLUG
+    product.NAME, product.COMMAND, product.SAY, product.PREFIX, product.SLUG, product.ORIGIN
     product.DOMAIN, product.MAKER, product.REPOSITORY, product.IMAGE
     product.EARLIER_COMMANDS, product.EARLIER_PREFIXES, product.EARLIER_SLUGS
     product.said, product.unsaid(line)
@@ -60,7 +60,10 @@ IMAGE = _T.get("IMAGE", "")
 EARLIER_COMMANDS = tuple(_T.get("EARLIER_COMMANDS", "").split())
 EARLIER_PREFIXES = tuple(_T.get("EARLIER_PREFIXES", "").split())
 EARLIER_SLUGS = tuple(_T.get("EARLIER_SLUGS", "").split())
+EARLIER_NAMES = tuple(_T.get("EARLIER_NAMES", "").split())
 EARLIER_SAYS = tuple(_T.get("EARLIER_SAYS", "").split())
+# The word what freezes was labeled with under the first name: never renamed.
+ORIGIN = _T.get("ORIGIN", "")
 # {a variable's whole earlier name: today's without the prefix}, where the
 # name changed with the prefix.
 RENAMED = dict(pair.split("=", 1) for pair in _T.get("RENAMED_VARIABLES", "").split() if "=" in pair)

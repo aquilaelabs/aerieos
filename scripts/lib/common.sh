@@ -568,8 +568,11 @@ BUILDER_USERS="${BUILDER_USERS:-${BUILDER_HOME}/users}"
 AERIE_SHARED_DOTFILES="
 .android .gradle .npm .m2 .nuget .pub-cache .cache .dotnet .docker .nv
 .npm-global .local .config .ssh .gnupg .npmrc .dart-tool .templateengine
-.tmux.conf .tmux.builderbot.conf .emulator_console_auth_token
+.tmux.conf .emulator_console_auth_token
 "
+# ...and AerieOS's tmux settings under every name a home has them by.
+for _s in ${PRODUCT_SLUG:-} ${PRODUCT_EARLIER_SLUGS:-}; do AERIE_SHARED_DOTFILES+=" .tmux.$_s.conf"; done
+unset _s
 
 # The account that keeps /home/builder, read from the store rather than passed
 # in: every caller of user_home would otherwise have to know it, and one that

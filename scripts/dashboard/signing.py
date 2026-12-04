@@ -130,7 +130,7 @@ def _aead(key=None):
     from cryptography.hazmat.primitives import hashes                      # noqa: PLC0415
     from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305  # noqa: PLC0415
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF               # noqa: PLC0415
-    k = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"builderbot signing seal v2").derive(bytes(key or MASTER))
+    k = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=f"{product.ORIGIN} signing seal v2".encode()).derive(bytes(key or MASTER))
     return ChaCha20Poly1305(k)
 
 

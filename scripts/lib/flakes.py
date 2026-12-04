@@ -25,8 +25,9 @@ import os
 import re
 import sys
 import time
+import product  # noqa: E402  (the product's names)
 
-BANNER = re.compile(r"\[(?:dashboard-test|builderbot)\] == (\S+?)(?:\.mjs)?(?: \[\w+\])?(?: again)? ==")
+BANNER = re.compile(rf"(?:\[dashboard-test\]|{product.SAID_RE}) == (\S+?)(?:\.mjs)?(?: \[\w+\])?(?: again)? ==")
 # What a failure waited for: the harness's own diagnosis under a FAIL, or
 # the error a suite stopped on (a timeout, a route handled twice).
 WAITED = re.compile(r"^\[wait\] ")

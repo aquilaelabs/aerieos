@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 import unittest
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 GPU = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib", "gpu.py")
 
@@ -93,7 +95,7 @@ class GpuVerb(unittest.TestCase):
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(first.kill)
         for _ in range(50):
-            if os.path.exists(os.path.join(self.lock, "builderbot-gpu.holder")):
+            if any(os.path.exists(os.path.join(self.lock, n)) for n in product.every("{slug}-gpu.holder")):
                 break
             time.sleep(0.1)
         self.assertIn("held by alpha", self.go("line").stdout)

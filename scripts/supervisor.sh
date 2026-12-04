@@ -108,7 +108,7 @@ shutdown() {
 trap shutdown TERM INT
 
 # The container NAME is what `docker exec` needs, and it is not the hostname:
-# A NAS host may name the container AerieOS while the hostname is builderbot,
+# A NAS host may name the container AerieOS while its hostname is another word,
 # and docker matches names case-sensitively. Such a host exports HOST_CONTAINERNAME;
 # fall back to the hostname elsewhere.
 CONTAINER_NAME="${HOST_CONTAINERNAME:-${HOSTNAME:-}}"
@@ -117,7 +117,7 @@ CONTAINER_NAME="${HOST_CONTAINERNAME:-${HOSTNAME:-}}"
 # with its env file, for anybody who may sudo.
 if [ "${AERIE_INSTALL:-}" = bare-metal ]; then
     SHELL_HOW="sudo aerie shell"
-    SHELL_WHO="the controller's account (${USER:-builderbot})"
+    SHELL_WHO="the controller's account (${USER:-${AERIE_ACCOUNT:-its own}})"
 else
     SHELL_HOW="docker exec -it ${CONTAINER_NAME} aerie shell"
     SHELL_WHO="the builder user"

@@ -33,6 +33,8 @@ import urllib.request
 from pathlib import Path
 
 import forges
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 STATE = None
 write_json = None
@@ -284,11 +286,11 @@ def measure(project, t=None):
             # Each refused for its content when allowed: a ref with no sha,
             # a pull request and an issue with no title, a release with no
             # tag, a run of a workflow that is not there.
-            write("push", "POST", f"/repos/{r}/git/refs", {"ref": "refs/heads/builderbot-access-probe"})
+            write("push", "POST", f"/repos/{r}/git/refs", {"ref": f"refs/heads/{product.SLUG}-access-probe"})
             write("pr_write", "POST", f"/repos/{r}/pulls", {})
             write("issues_write", "POST", f"/repos/{r}/issues", {})
             write("releases_write", "POST", f"/repos/{r}/releases", {})
-            write("actions_write", "POST", f"/repos/{r}/actions/workflows/builderbot-access-probe.yml/dispatches", {})
+            write("actions_write", "POST", f"/repos/{r}/actions/workflows/{product.SLUG}-access-probe.yml/dispatches", {})
             # ...and the push asked of the git door itself: a token
             # the organization has not approved reads as allowed above.
             if has["push"] and _receive_pack_probe(t, r) is False:

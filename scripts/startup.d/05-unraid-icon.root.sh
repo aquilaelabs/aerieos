@@ -63,6 +63,6 @@ install_icon() {
     log "installed the container icon at $DEST"
 }
 
-# The template's name, and the one a container made from an older template keeps.
+# The template's name, and each one a container made from an older template keeps.
 install_icon "${UNRAID_ICON_NAME:-Aerie-Workshop}"
-install_icon BuilderBot
+for name in ${PRODUCT_EARLIER_NAMES:-}; do install_icon "$name"; done

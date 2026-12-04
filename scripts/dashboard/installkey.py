@@ -26,6 +26,8 @@ import threading
 import time
 from pathlib import Path
 
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
 import signing
 
 _lock = threading.Lock()
@@ -60,7 +62,7 @@ def where():
 
 def fingerprint(key):
     """Eight hex characters in two groups that name a key and open nothing."""
-    h = hashlib.sha256(b"builderbot install key fingerprint\0" + key).hexdigest()[:8]
+    h = hashlib.sha256(f"{product.ORIGIN} install key fingerprint\0".encode() + key).hexdigest()[:8]
     return f"{h[:4]} {h[4:]}"
 
 

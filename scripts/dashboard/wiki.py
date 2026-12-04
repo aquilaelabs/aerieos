@@ -28,6 +28,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
@@ -223,7 +225,7 @@ def history(project, limit=30):
 
 def _commit(project, message, who):
     name = (who or {}).get("name") or "AerieOS"
-    email = (who or {}).get("email") or "wiki@builderbot.invalid"
+    email = (who or {}).get("email") or f"wiki@{product.SLUG}.invalid"
     env = dict(_env(), GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL=email,
                GIT_COMMITTER_NAME=name, GIT_COMMITTER_EMAIL=email)
     _git(project, "commit", "--quiet", "--no-verify", "-m", message, env=env)
@@ -430,7 +432,7 @@ def pull(project, who=None):
             _git(project, "reset", "--quiet", "--hard", theirs)
             return {"ok": True, "took": "all", "pages": len(pages(project))}
         name = (who or {}).get("name") or "AerieOS"
-        email = (who or {}).get("email") or "wiki@builderbot.invalid"
+        email = (who or {}).get("email") or f"wiki@{product.SLUG}.invalid"
         menv = dict(_env(), GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL=email,
                     GIT_COMMITTER_NAME=name, GIT_COMMITTER_EMAIL=email)
         r = _git(project, "merge", "--no-edit", "--allow-unrelated-histories", theirs,

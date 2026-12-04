@@ -28,6 +28,8 @@ import urllib.error
 import urllib.request
 
 import seams
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 # Which binary: the image's, or a stub the harness points at in the source
 # tree alone (seams.py).
@@ -186,7 +188,7 @@ def route_check(host):
     answer is this controller's (JSON with an error in it), with what was
     seen otherwise."""
     req = urllib.request.Request(f"{ROUTE_BASE or 'https://' + host}/api/v1/agent/route-check", method="GET",
-                                 headers={"User-Agent": "builderbot-route-check"})
+                                 headers={"User-Agent": f"{product.SLUG}-route-check"})
     try:
         with urlopen(req, timeout=15) as r:
             code, ctype, body = r.status, r.headers.get("Content-Type", ""), r.read(400)

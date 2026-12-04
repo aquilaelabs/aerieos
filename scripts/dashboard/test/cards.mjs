@@ -4,7 +4,7 @@
 // project on several nodes, and dialogs that scroll.
 import { launch, newPage, ok, done, ready, openArchived, doctorFixture, animatedDuring, refreshUntil,
          holdPoll, freePoll, tmuxNew, tmuxKill, tmuxFmt, nbShown, URL, DIR, unfold, registerProject,
-         saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO } from './lib.mjs';
+         saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO, SLUG } from './lib.mjs';
 import { writeFileSync, readFileSync, existsSync, rmSync, utimesSync,
          mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -383,12 +383,12 @@ await section("`aerie findings sample`", async () => {
     } catch (e) { return { code: e.status ?? 1, out: String(e.stdout || '') + String(e.stderr || '') }; }
   };
   const made = bb('sample');
-  const f = `${DIR}/sample-reports/builderbot-sample.sarif`;
+  const f = `${DIR}/sample-reports/${SLUG}-sample.sarif`;
   ok(made.code === 0 && existsSync(f), `a sample report is written where no scanner runs (${
     made.out.trim().split('\n')[0].slice(0, 70)})`);
   const doc = JSON.parse(readFileSync(f, 'utf8'));
   const rows = doc.runs[0].results;
-  ok(doc.runs[0].tool.driver.name === 'builderbot-sample'
+  ok(doc.runs[0].tool.driver.name === `${SLUG}-sample`
      && rows.every(r => /sample/i.test(r.message.text)),
      '...named and worded so nobody reads it as a scan');
   // One per project, so the per-project rows have something, plus one the
@@ -407,7 +407,7 @@ await section("`aerie findings sample`", async () => {
       return '';
     } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); }
   })();
-  ok(/already holds a real report/.test(beside) && !existsSync(`${DIR}/reports/builderbot-sample.sarif`),
+  ok(/already holds a real report/.test(beside) && !existsSync(`${DIR}/reports/${SLUG}-sample.sarif`),
      `...and refused beside a real one, which is left alone (${beside.trim().slice(-60)})`);
   ok(bb('sample', '--remove').code === 0 && !existsSync(f),
      '...and taken away again by the same verb');

@@ -56,6 +56,8 @@ import threading
 import time
 from pathlib import Path
 import sealtext
+import libpath  # noqa: E402, F401  (the library, where the product's names are read)
+import product  # noqa: E402
 
 STATE = None
 seal = None
@@ -511,7 +513,7 @@ def _context_of(kind):
             os.write(fd, key.encode())
             where = f"/proc/self/fd/{fd}"
         else:
-            kf = Path(RUN_DIR) / f"builderbot-tls-{os.getpid()}-{kind}.pem"
+            kf = Path(RUN_DIR) / f"{product.SLUG}-tls-{os.getpid()}-{kind}.pem"
             with os.fdopen(os.open(kf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as fh:
                 fh.write(key)
             where = str(kf)

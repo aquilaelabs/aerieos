@@ -41,6 +41,8 @@ import threading
 import time
 import urllib.parse
 
+import libpath  # noqa: F401  (the library, where the product's names are read)
+import product
 import signing
 import statefile
 import unlocks
@@ -154,7 +156,7 @@ def previous_of(uid):
 
 
 def fingerprint(k):
-    h = hashlib.sha256(b"builderbot account key fingerprint\0" + k).hexdigest()[:8]
+    h = hashlib.sha256(f"{product.ORIGIN} account key fingerprint\0".encode() + k).hexdigest()[:8]
     return f"{h[:4]} {h[4:]}"
 
 

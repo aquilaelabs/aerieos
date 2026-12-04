@@ -43,7 +43,12 @@ chown "$PUID:$PGID" "$ENV_FILE" 2>/dev/null || true
 # One source line, added once. Anchored on a marker rather than the path, so
 # moving the share rewrites the line instead of adding a second one.
 BASHRC="${BUILDER_HOME:-/home/builder}/.bashrc"
-MARK='# builderbot:sdk-env'
+# Under today's slug; a bashrc written before has it under an earlier one,
+# which is found and rewritten in place.
+MARK="# ${PRODUCT_SLUG}:sdk-env"
+for s in ${PRODUCT_EARLIER_SLUGS:-}; do
+    [ -f "$BASHRC" ] && grep -qxF "# $s:sdk-env" "$BASHRC" && MARK="# $s:sdk-env"
+done
 # Rewritten rather than merely added, which the comment above always claimed
 # and the code never did: it only ever appended when the marker was absent,
 # so a bashrc written before the file moved went on sourcing the old path

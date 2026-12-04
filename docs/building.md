@@ -274,7 +274,7 @@ aerie findings sample --remove
 The scanner is the host's and a development stack has none, so the Analysis
 page, the notebook's Analysis view and the findings log have nothing to show
 in a dev instance. `aerie findings sample` writes one obviously-fake report,
-tool `builderbot-sample`, with a finding in each of the first few spaces on
+tool named for AerieOS with `-sample` after it, with a finding in each of the first few spaces on
 the share and one on a path that places nowhere, so every shape those surfaces
 draw has something to draw. It refuses to sit beside a real report, and it
 refuses a read-only `/reports`, which is what a box with a real scanner has.
