@@ -3,6 +3,7 @@
 table; the page is sent the rows and keeps none, and the node agent's
 prefixes are held to the table here."""
 import dataclasses
+import glob
 import json
 import os
 import re
@@ -430,7 +431,8 @@ class Copies(unittest.TestCase):
         # own, and every field it reads of a row is one a row carries, as
         # the type the app's pinned surface says.
         app = os.path.join(HERE, "..", "..", "..", "apps", "android")
-        main = os.path.join(app, "app", "src", "main", "java", "org", "aerieos", "app")
+        # The app's id is its store's, kept through a rename: found, not spelled.
+        main = os.path.dirname(next(iter(glob.glob(os.path.join(app, "app", "src", "main", "java", "*", "*", "app", "MainActivity.kt")))))
         src = {}
         for d, _dirs, files in os.walk(main):
             for f in files:

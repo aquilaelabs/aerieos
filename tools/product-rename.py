@@ -75,6 +75,11 @@ def kept(t):
     # as an entry's tier, in a list of the tiers and as a key of their words.
     pats += [r"tier\W{1,4}aerie\b", r"[\"']aerie[\"'](?=,\s*[\"'](?:verified|vetted)[\"'])",
              r"[\"']official[\"'],\s*[\"']aerie[\"']", r"[\"']aerie[\"'](?=:\s*[\"']Packaged by)"]
+    # The catalog's folder for those packs, a path its signed index stores.
+    pats.append(r"\bpacks/aerie/")
+    # The image's own words on the kernel's line, refused by a glob of their
+    # head in the slot tool's case: the words stay, so the glob does too.
+    pats.append(rf"\b{re.escape(t['COMMAND'])}\*(?=\|)")
     # An address is one whatever its case (a registry reads it in lower case).
     return re.compile("|".join(f"(?:{p})" for p in pats), re.I)
 
@@ -232,7 +237,9 @@ def main():
         text = fh.read()
     with open(os.path.join(root, TABLE), "w", encoding="utf-8") as fh:
         fh.write(table_text(text, t, {k: v for k, v in new.items() if v}))
-    for tool in (["tools/names-carry.py", "--write"], ["scripts/lib/lint-checks.py", "oldname", "--write"]):
+    # The blocks the table is carried in, the ratchet, and the pages written
+    # from the tree, whose words are cut at a width a new name moves.
+    for tool in (["tools/names-carry.py", "--write"], ["scripts/lib/lint-checks.py", "oldname", "--write"], ["tools/api-doc.py"]):
         subprocess.run([sys.executable, os.path.join(root, tool[0]), *tool[1:]], cwd=root, check=True)
     print("applied: the table, the tree and the carried blocks")
     return 0

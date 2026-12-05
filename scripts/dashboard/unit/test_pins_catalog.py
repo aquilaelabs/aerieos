@@ -284,7 +284,7 @@ class Catalog(Case):
         self.assertEqual(sorted(k for k in after if after[k] != before.get(k) and not k.endswith(packformat.HISTORY)),
                          ["packs/aerie/kit/bbtool.json", "packs/agents/claude/bbtool.json", "packs/apps/web/compose.yml", "packs/services/nginx/bbtool.json"])
         # ...and what moved is an entry of each one's history, beside it.
-        self.assertEqual(sorted(set(after) - set(before)), [f"packs/{rel}/{packformat.HISTORY}" for rel in ("aerie/kit", "agents/claude", "apps/web", "services/nginx")])
+        self.assertEqual(sorted(set(after) - set(before)), [f"{folder}/{packformat.HISTORY}" for folder in ("packs/aerie/kit", "packs/agents/claude", "packs/apps/web", "packs/services/nginx")])
         # A pack: the version and the digest of the download that moved, and no other line.
         self.assertEqual(after["packs/aerie/kit/bbtool.json"],
                          before["packs/aerie/kit/bbtool.json"].replace('"version": "1.4.0"', '"version": "1.5.0"').replace(sha("kit 1.4.0"), sha("kit 1.5.0")))
@@ -300,8 +300,8 @@ class Catalog(Case):
         self.assertEqual(after["packs/apps/web/compose.yml"], COMPOSE.replace(WEB_D, NEWER_D))
         self.assertIn("go: nothing to move", out)
         # Each is still a manifest an install takes, and then nothing would move.
-        for rel, official in (("aerie/kit", False), ("agents/claude", True), ("services/nginx", True)):
-            self.assertEqual(toolpacks.validate(json.loads(after[f"packs/{rel}/bbtool.json"]), (), official=official)[1], [], rel)
+        for folder, official in (("packs/aerie/kit", False), ("packs/agents/claude", True), ("packs/services/nginx", True)):
+            self.assertEqual(toolpacks.validate(json.loads(after[f"{folder}/bbtool.json"]), (), official=official)[1], [], folder)
         self.assertEqual(self.catalog("check")[0], 0)
 
     def test_a_move_adds_an_entry_to_the_folder_s_history_with_the_maker_s_notes_for_that_version(self):

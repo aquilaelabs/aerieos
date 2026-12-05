@@ -150,7 +150,8 @@ class Launched(unittest.TestCase):
             json.dump({"account": {"email": "pat@example.com"}}, f)
         self.assertTrue(self.h.signed_in("dunlin"))
         wrote = self.h.pack_hooks("dunlin", self.d, "/b/h dunlin")
-        self.assertEqual(wrote, os.path.realpath(os.path.join(self.d, ".dunlin", "hooks", "aerieos.json")))
+        # Where the kept manifest says: its own words, which a rename never rewrites.
+        self.assertEqual(wrote, os.path.realpath(os.path.join(self.d, ".dunlin", DUNLIN["agent"]["hooks"]["file"])))
         self.assertEqual(self.h.first_run("dunlin", "/w/tree"), os.path.join(self.d, ".dunlin", "config.toml"))
         with open(os.path.join(self.d, ".dunlin", "config.toml")) as f:
             self.assertIn('[folders."/w/tree"]\ntrusted = true', f.read())

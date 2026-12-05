@@ -460,6 +460,11 @@ Three rules follow from that and are held on their own:
   the `bb_session` cookie and the `X-BB-` headers; a pack's `bbtool.json`
   and an app's `bbapp.json`; the marks `BBSEAL2`, `BBMOVE1`, `BBBACKUP1`
   and `BB-MIRROR-1`; the node's `bb` and `bbu-` accounts; and the `.bb-`
-  marker files. A rename of the product touches none of them.
+  marker files. With them, the words made under today's name that are
+  already stored or on a disk: a space repository's `.aerie/` folder, a
+  bundle's `.aeriemove` suffix, the marker files `.aerie-project`,
+  `.aerie-snapraid` and `.aerie-modes`, the catalog's tier `aerie` and its
+  folder `packs/aerie/`, and the editor extension's `aerieosApi` key. A
+  rename of the product touches none of them.
 - **Held by**: `scripts/dashboard/unit/test_session_token_ends.py`,
   `scripts/dashboard/unit/test_packformat.py`.

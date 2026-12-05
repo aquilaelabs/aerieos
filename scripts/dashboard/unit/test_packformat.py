@@ -302,7 +302,7 @@ class Tiers(unittest.TestCase):
     def test_a_pack_s_agent_is_offered_from_any_signed_tier_and_never_from_an_address(self):
         m, errors = toolpacks.validate(json.loads((KEPT / "1" / "kite.json").read_text()))
         self.assertEqual(errors, [])
-        for tier, offered in (("official", True), ("aerie", True), ("verified", True), ("vetted", True), ("url", False), ("here", False)):
+        for tier, offered in [(t, True) for t in packformat.TIERS] + [("url", False), ("here", False)]:
             self.assertEqual(bool(toolpacks.offers_agent({"manifest": m, "tier": tier})), offered, tier)
 
 
