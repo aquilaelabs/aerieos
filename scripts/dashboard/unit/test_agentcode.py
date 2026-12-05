@@ -25,6 +25,11 @@ sys.path.insert(0, HERE)
 import agentpkg  # noqa: E402
 
 
+def NEWER():  # noqa: N802
+    """A rev past the table's codex recipe, whatever the table is at."""
+    return agents.get("codex").install["rev"] + 1
+
+
 def node(codex="codex-cli 0.160.0", copilot="", up=True, **kw):
     return {"id": "n1", "name": "box", "kind": "agent", "live": True,
             "reported": {"sandbox": True, "session": {"up": up, "codex": codex, "copilot": copilot}}} | kw
@@ -200,7 +205,7 @@ class Controller(unittest.TestCase):
     def test_a_newer_recipe_in_the_catalog_is_the_one_sent(self):
         # The point of it: an installer that changed upstream is answered
         # by the catalog, with no release of AerieOS.
-        theirs = agents.get("codex").install | {"rev": 3, "bin": ".codex/bin/codex", "also": [".local/bin/codex"]}
+        theirs = agents.get("codex").install | {"rev": NEWER(), "bin": ".codex/bin/codex", "also": [".local/bin/codex"]}
         asked = self.catalog(theirs)
         ns = self.use(node())
         agentcode.update("user:admin", "n1", "codex")
@@ -276,13 +281,13 @@ class Controller(unittest.TestCase):
         self.assertEqual(agentcode.recipe("codex"), (agents.get("codex").install, "release"))
 
     def test_a_pack_that_cannot_be_read_leaves_the_table_s(self):
-        asked = self.catalog(None, error="its archive's sha256 differs, so it is refused", says=3)
+        asked = self.catalog(None, error="its archive's sha256 differs, so it is refused", says=NEWER())
         self.assertEqual(agentcode.recipe("codex"), (agents.get("codex").install, "release"))
         self.assertEqual(agentcode.recipe("codex"), (agents.get("codex").install, "release"))
         self.assertEqual(len(asked), 1)          # asked again only after RECIPE_MISS_S
 
     def test_the_library_s_read_fetches_a_newer_recipe_ahead_of_the_press(self):
-        theirs = agents.get("codex").install | {"rev": 3, "bin": ".codex/bin/codex"}
+        theirs = agents.get("codex").install | {"rev": NEWER(), "bin": ".codex/bin/codex"}
         asked = self.catalog(theirs)
         agentcode.warm()
         for _ in range(200):
