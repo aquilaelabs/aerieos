@@ -9,6 +9,7 @@ files are, AERIE_WORKSPACE where the projects are, and AERIE_ACCOUNT_UID which
 seat this session sits in.
 """
 import os
+import re
 import sys
 import time
 
@@ -44,7 +45,15 @@ def dump_records(rs):
     sys.stdout.write(records.dump(records.document("bugs", rs, proj), fmt))
 
 import ids  # noqa: E402 (bugs.py put its directory on sys.path)
+import product  # noqa: E402
 import pending  # noqa: E402 (the approval queue, roadmap #27)
+
+# A title that names the product: any name it has or had, a camel-cased one
+# also as two words ("Builder Bot"), or bb, the first command.
+NAMES_PRODUCT = re.compile(r"\b(?:" + "|".join(
+    r" ?".join(re.escape(part) for part in re.split(r"(?<=[a-z])(?=[A-Z])", w))
+    for w in dict.fromkeys((product.NAME, product.SHORT, product.COMMAND, product.SLUG, *product.EARLIER_NAMES,
+                            *product.EARLIER_SLUGS, *product.EARLIER_COMMANDS, "bb")) if w) + r")\b", re.I)
 
 
 def B(n):
@@ -300,11 +309,10 @@ elif op == "add":
     # copy: a session that read the first 200 bytes of the old one met
     # neither, filed nothing and reported nothing, and its containers
     # being out of reach went unsaid.
-    import re
     import prefs
     if not here and prefs.get(proj).get("report") != "deny" \
             and not own_tree(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj)) \
-            and re.search(r"\bbuilder ?bot\b|\baerie(?: ?os)?\b|\bbb\b", said, re.I):
+            and re.search(NAMES_PRODUCT, said):
         print(f"{SAY} not filed yet. Send it with aerie report \"what happened\" [--area A] "
               f"[--repro \"...\"] if it is a problem with AerieOS itself, or add --here if it is "
               f"{proj}'s own bug. It names AerieOS or aerie, and AerieOS's problems go to its "

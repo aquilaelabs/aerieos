@@ -922,7 +922,7 @@ sleep 60
            `...and signed in it starts on its own words: its base, the model and effort after its options, its own server kept off, the briefing as a JSON string (${
              argv.length ? argv.map(a => a.slice(0, 24)).join(' ') : (said.trim().split('\n').pop() || 'no session').slice(0, 90)})`);
         const dnEnv = existsSync(`${dnArgv}.env`) ? readFileSync(`${dnArgv}.env`, 'utf8') : '';
-        const hooksFile = join(dnHome, 'hooks', 'aerieos.json');
+        const hooksFile = join(dnHome, JSON.parse(adapter).hooks.file);
         const hooks = existsSync(hooksFile) ? JSON.parse(readFileSync(hooksFile, 'utf8')) : {};
         const trust = existsSync(join(dnHome, 'config.toml')) ? readFileSync(join(dnHome, 'config.toml'), 'utf8') : '';
         ok(/^off\|.*\/dunlin$/.test(dnEnv) && /bb-agent-hook dunlin pre$/.test(hooks.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')

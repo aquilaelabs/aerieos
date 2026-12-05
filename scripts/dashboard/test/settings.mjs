@@ -6,7 +6,7 @@
 // identity landing in the repo's own config through /api/prefs and coming out
 // of aerie settings, and bb_setting (the boot scripts' read) run as bash
 // against the same file.
-import { launch, newPage, ok, skip, done, ready, saveDialog, sectSave, rnSect, splitPick, refreshUntil, openFold, URL, DIR, unfold, until, settled, OWNER, section, pageCall, ORIGIN } from './lib.mjs';
+import { launch, newPage, ok, skip, done, ready, saveDialog, sectSave, rnSect, splitPick, refreshUntil, openFold, URL, DIR, unfold, until, settled, OWNER, section, pageCall, ORIGIN, DOMAIN } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -123,8 +123,9 @@ await section("The vetted catalog", async () => {
   const good = await set({catalog_url: 'https://example.com/catalog/'});
   const bad = await set({catalog_url: 'ftp://example.com/catalog/'});
   const mail = await set({smtp_port: '587', smtp_from: 'AerieOS <bb@example.com>', tls_email: 'me@example.com'});
-  await set({catalog_url: 'https://aerieos.org/cgi-bin/at/catalog/', smtp_port: '', smtp_from: '', tls_email: ''});
-  ok(/^https:\/\/aerieos\.org\/cgi-bin\/at\/catalog\/$/.test(drawn.url) && /No mirror imported/.test(drawn.said) && good.ok && /an address like/.test(bad.error || '') && mail.ok,
+  const home = `https://${DOMAIN}/cgi-bin/at/catalog/`;
+  await set({catalog_url: home, smtp_port: '', smtp_from: '', tls_email: ''});
+  ok(drawn.url === home && /No mirror imported/.test(drawn.said) && good.ok && /an address like/.test(bad.error || '') && mail.ok,
      `Vetted catalog draws the catalog's address and says no mirror is held; an address saves, a port, a From line and an email too, and ftp is refused (${drawn.url}; ${bad.error}; ${mail.error || 'mail saved'})`);
   // When the index in use was made, and a mirror held, are the status read's
   // own keys: drawn from there, where the groups are handed its settings part.

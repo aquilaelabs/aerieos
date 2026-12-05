@@ -6,7 +6,7 @@
 // operator's window on all of it. Every assertion here goes through the queue
 // end to end (a job queued, placed, run, logged, ended), because the queue is
 // what this phase exists to prove.
-import { URL, launch, newPage, ok, done, ready, sleep, DIR, quiet, OWNER, api, section, REPO, jobEnd } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, sleep, DIR, quiet, OWNER, api, section, REPO, jobEnd, COMMAND } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 
 const auth = OWNER;
@@ -108,9 +108,9 @@ await section("/metrics: authenticated, prometheus text", async () => {
   const r = await fetch(base + '/metrics', { headers: auth });
   const text = await r.text();
   ok(r.status === 200 && /^text\/plain/.test(r.headers.get('content-type'))
-     && /aerie_jobs\{state="succeeded"\} [1-9]/.test(text)
-     && /aerie_jobs\{state="canceled"\} [1-9]/.test(text)
-     && /aerie_nodes\{state="online"\}/.test(text),
+     && new RegExp(`^${COMMAND}_jobs\\{state="succeeded"\\} [1-9]`, 'm').test(text)
+     && new RegExp(`^${COMMAND}_jobs\\{state="canceled"\\} [1-9]`, 'm').test(text)
+     && new RegExp(`^${COMMAND}_nodes\\{state="online"\\}`, 'm').test(text),
      'it counts jobs by state and nodes by state, in the exposition format');
 });
 

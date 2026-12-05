@@ -22,8 +22,10 @@ A build run from AerieOS's own source tree (the suites, a unit test) counts
 nowhere: only a test's seam names an address there.
 """
 import json
+import os
 import re
 import secrets
+import sys
 import threading
 import time
 import urllib.parse
@@ -33,7 +35,10 @@ from pathlib import Path
 import seams
 import statefile
 
-URL = "https://aerieos.org/cgi-bin/here"
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
+
+URL = f"https://{product.DOMAIN}/cgi-bin/here"
 WEEK_S = 7 * 86400
 # A check-in comes a week after the last give or take half a day, drawn anew
 # each time: at a fixed week from its first, an install's asks fell on the

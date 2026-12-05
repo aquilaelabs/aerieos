@@ -44,14 +44,19 @@ API = "https://discord.com/api/v10"
 LAYOUT = ".aerie/discord.yml"
 
 
-def layout_at(root):
-    """Where the layout is in the repository at `root`, from its top: the
-    place that holds one, or LAYOUT where none does yet."""
+def _lib():
+    """scripts/lib on the path, after this folder's own modules, never before."""
     import os
     import sys
     lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
     if lib not in sys.path:
-        sys.path.append(lib)        # after this folder's own modules, never before
+        sys.path.append(lib)
+
+
+def layout_at(root):
+    """Where the layout is in the repository at `root`, from its top: the
+    place that holds one, or LAYOUT where none does yet."""
+    _lib()
     import repofiles
     return repofiles.rel(root, "discord")
 KEEP_PLANS = 10
@@ -153,10 +158,12 @@ def _call(token, method, path, body=None, tries=3):
     rate limit is waited out (its retry_after, a few seconds at most) and
     asked again; anything else refused raises Refused in a sentence."""
     url = API + path
+    _lib()
+    import product
     for _ in range(tries):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, method=method, headers={
-            "Authorization": f"Bot {token}", "User-Agent": "DiscordBot (https://aerieos.org, 1)",
+            "Authorization": f"Bot {token}", "User-Agent": f"DiscordBot (https://{product.DOMAIN}, 1)",
             **({"Content-Type": "application/json"} if data is not None else {})})
         try:
             with urllib.request.urlopen(req, timeout=20) as r:   # noqa: S310 (Discord's own address)

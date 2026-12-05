@@ -61,7 +61,8 @@ def kept(t):
     """What a rename never rewrites, as patterns: the addresses and the app's
     id, which carry today's slug but are other hosts' names."""
     words = [t.get("DOMAIN", ""), t.get("REPOSITORY", ""), t.get("IMAGE", "")]
-    pats = [re.escape(w) + r"[\w.-]*" for w in words if w]
+    # As written, or with its dots and slashes escaped in a pattern.
+    pats = ["".join(r"\\?" + re.escape(c) if c in "./" else re.escape(c) for c in w) + r"[\w.-]*" for w in words if w]
     slug = t["SLUG"]
     # The repositories beside this one, and the app's id and its folders.
     if t.get("REPOSITORY"):

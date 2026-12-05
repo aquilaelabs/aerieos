@@ -3662,10 +3662,13 @@ def app_api_refused(agent):
 PHONE_WAIT_S = 45
 
 
-# AerieOS's own repository, as a project's origin names it over https or ssh.
-# Under today's address or the name it had (the git host sends that on).
-SELF_REPO = re.compile(r"github\.com[:/]" + re.escape(product.MAKER.lower()) + r"/(?:"
-                       + "|".join(re.escape(s) for s in (product.SLUG, product.ORIGIN)) + r")(?:\.git)?/?$", re.I)
+# AerieOS's own repository, as a project's origin names it over https or ssh:
+# the table's repository, or the slug or first name it had (the git host
+# sends an old address on).
+_SELF_OWNER, _, _SELF_NAME = product.REPOSITORY.partition("/")
+SELF_REPO = re.compile(r"github\.com[:/]" + re.escape((_SELF_OWNER or product.MAKER).lower()) + r"/(?:"
+                       + "|".join(re.escape(s) for s in dict.fromkeys((_SELF_NAME, product.SLUG, product.ORIGIN)) if s)
+                       + r")(?:\.git)?/?$", re.I)
 
 
 def self_dist():

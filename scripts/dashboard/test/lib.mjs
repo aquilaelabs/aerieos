@@ -1161,6 +1161,12 @@ const named = key => (new RegExp(`^PRODUCT_${key}="([^"]*)"`, 'm').exec(NAMES) |
 export const SAY = '[' + named('SAY') + ']';
 // The word in paths, packages and file names (the table's slug).
 export const SLUG = named('SLUG');
+// The command's name, which a metric's or a verb's name is made from.
+export const COMMAND = named('COMMAND');
+// The short name, which the page says where it says who packaged a tool.
+export const SHORT = named('SHORT');
+// The product's own web address, which its default addresses are made on.
+export const DOMAIN = named('DOMAIN');
 // The slugs before it, newest first, and the word formats made under the
 // first name are labeled with (a catalog's signature words), which a rename
 // never moves.

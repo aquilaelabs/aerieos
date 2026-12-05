@@ -4,8 +4,10 @@
 // /api/library; the search and the chips narrow the list and save nothing;
 // a row opens on its description; the verbs are the pages' own (an install
 // is the toolchain job, which the bb stub runs in a second).
-import { launch, newPage, ok, done, ready, sleep, until, URL, DIR, section, libraryRowsWrong } from './lib.mjs';
+import { launch, newPage, ok, done, ready, sleep, until, URL, DIR, section, libraryRowsWrong, SHORT } from './lib.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
+// The tier pill's words for what the maintainers packaged, as the page lowers them.
+const packagedBy = `packaged by ${SHORT.toLowerCase()}`;
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -81,7 +83,7 @@ ok(await page.evaluate(n => (lib.facts?.other_platform || 0) === n, ALL.filter(r
 // Nov): Packaged by Aerie for what AerieOS ships or wrote, never the stored
 // word official.
 const tierPills = await page.$$eval('.doc .librarytab .lcard', cs => cs.map(c => c.querySelector('.lcmeta .pill')?.textContent.trim() || ''));
-ok(tierPills.length > 0 && tierPills.every(t => /^(packaged by aerie|verified|vetted|sideloaded)$/.test(t)) && tierPills.includes('packaged by aerie'),
+ok(tierPills.length > 0 && tierPills.every(t => [packagedBy, 'verified', 'vetted', 'sideloaded'].includes(t)) && tierPills.includes(packagedBy),
    `the tier reads on every card as a pill, in a person's words (${[...new Set(tierPills)].join(', ')})`);
 ok(await page.evaluate(() => libTierWord('official') === 'Packaged by Aerie' && libTierWord('verified') === 'Verified'
      && LIB_TIERS.map(([, l]) => l).join(', ') === 'Packaged by Aerie, Verified, Vetted, Sideloaded'),
@@ -95,7 +97,7 @@ await section("and to the left of that pill a card names who the tool itself is 
   const by = await page.evaluate(() => { const c = document.querySelector('.librarytab .lcard[data-lrow="toolchain:jdk"] .lcmeta');
     return c && { first: c.firstElementChild?.className, text: c.firstElementChild?.textContent, pill: c.querySelector('.pill')?.textContent,
                   left: c.firstElementChild.getBoundingClientRect().right <= c.querySelector('.pill').getBoundingClientRect().left + 1 }; });
-  ok(by && by.first === 'lcby' && by.text === 'Eclipse Adoptium' && by.pill === 'packaged by aerie' && by.left,
+  ok(by && by.first === 'lcby' && by.text === 'Eclipse Adoptium' && by.pill === packagedBy && by.left,
      `a card names its tool's maker to the left of the pill that says who packaged it (${JSON.stringify(by)})`);
   // What this build ships, not what the live catalog offers: an entry it
   // lists is the catalog's to name (its own check holds it to that).

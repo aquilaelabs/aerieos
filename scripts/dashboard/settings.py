@@ -37,6 +37,9 @@ import checks  # noqa: E402
 import sealtext
 import statefile  # noqa: E402
 
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
+
 write_json = None
 # A secret's value sealed under the install key where there is one,
 # as signing keys and two-factor secrets are: set by the server.
@@ -96,7 +99,7 @@ KEYS = {
     # is everybody behind it. The install's own tunnel needs no entry.
     "trusted_proxies": {"default": "", "kind": "text", "shape": "line", "applied": "now"},
     # The vetted catalog's address: where index.json and index.sig are read from.
-    "catalog_url": {"default": "https://aerieos.org/cgi-bin/at/catalog/", "kind": "text", "shape": "url", "applied": "now"},
+    "catalog_url": {"default": f"https://{product.DOMAIN}/cgi-bin/at/catalog/", "kind": "text", "shape": "url", "applied": "now"},
     # A test catalog's public key, for proving a catalog branch on a dev
     # instance before the maintainers sign it for everyone: an index under
     # this key is read beside one under theirs. A dev option, taken only
