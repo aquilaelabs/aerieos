@@ -101,7 +101,10 @@ def rules(t, new):
     if new.get("SLUG") and new["SLUG"] != t["SLUG"]:
         out.append(("slug", re.compile(rf"(?:(?<![A-Za-z0-9])|(?<=\\[ntr])){re.escape(t['SLUG'])}(?![A-Za-z0-9])"), new["SLUG"]))
     if new.get("PREFIX") and new["PREFIX"] != t["PREFIX"]:
-        out.append(("prefix", re.compile(rf"{AT}{re.escape(t['PREFIX'])}_(?=[A-Z0-9])"), new["PREFIX"] + "_"))
+        # Whatever follows but a lower-case letter: a name (AERIE_TOKEN), a
+        # glob (AERIE_*), a name a program builds (AERIE_{id}_INSTALLER,
+        # "AERIE_" + id, AERIE_${k}) or one a comment stands in (AERIE_<ID>).
+        out.append(("prefix", re.compile(rf"{AT}{re.escape(t['PREFIX'])}_(?![a-z])"), new["PREFIX"] + "_"))
     if new.get("COMMAND") and new["COMMAND"] != t["COMMAND"]:
         # The command as a word: typed, run, a file of that name, the word
         # its lines start with, or the first part of a name made from it
