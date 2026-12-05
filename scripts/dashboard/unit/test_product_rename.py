@@ -51,7 +51,8 @@ class ARename(unittest.TestCase):
     def test_the_prefix_is_renamed_wherever_a_variable_s_name_is_made(self):
         p = product.PREFIX
         for was, now in ((f"{p}_TOKEN", "KESTREL_TOKEN"), (f"{p}_*) ;;", "KESTREL_*) ;;"), (f'f"{p}_{{aid}}_INSTALLER"', 'f"KESTREL_{aid}_INSTALLER"'),
-                         (f'"{p}_" + x', '"KESTREL_" + x'), (f"{p}_${{k#*_}}", "KESTREL_${k#*_}"), (f"{p}_<ID>_LATEST_URL", "KESTREL_<ID>_LATEST_URL")):
+                         (f'"{p}_" + x', '"KESTREL_" + x'), (f"{p}_${{k#*_}}", "KESTREL_${k#*_}"), (f"{p}_<ID>_LATEST_URL", "KESTREL_<ID>_LATEST_URL"),
+                         (f'b"PATH=/bin\\0{p}_HOLD=1"', 'b"PATH=/bin\\0KESTREL_HOLD=1"')):
             self.assertEqual(self.renamed(was), now)
 
     def test_what_a_disk_or_a_repository_already_carries_stays(self):

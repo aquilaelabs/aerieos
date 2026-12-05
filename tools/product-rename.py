@@ -81,7 +81,7 @@ def kept(t):
 
 # Where a name starts: after anything but a letter or a digit, or right
 # after an escape in a string (a name at the head of "\nNAME=1").
-AT = r"(?:(?<![A-Za-z0-9_])|(?<=\\[ntr]))"
+AT = r"(?:(?<![A-Za-z0-9_])|(?<=\\[ntr0]))"
 
 
 def rules(t, new):
@@ -97,9 +97,9 @@ def rules(t, new):
     if new.get("SHORT") and t.get("SHORT") and new["SHORT"] != t["SHORT"]:
         out.append(("short", re.compile(rf"\b{re.escape(t['SHORT'])}\b"), new["SHORT"]))
     if new.get("NAME") and new["NAME"] != t["NAME"]:
-        out.append(("name", re.compile(rf"(?:\b|(?<=\\[ntr])){re.escape(t['NAME'])}\b"), new["NAME"]))
+        out.append(("name", re.compile(rf"(?:\b|(?<=\\[ntr0])){re.escape(t['NAME'])}\b"), new["NAME"]))
     if new.get("SLUG") and new["SLUG"] != t["SLUG"]:
-        out.append(("slug", re.compile(rf"(?:(?<![A-Za-z0-9])|(?<=\\[ntr])){re.escape(t['SLUG'])}(?![A-Za-z0-9])"), new["SLUG"]))
+        out.append(("slug", re.compile(rf"(?:(?<![A-Za-z0-9])|(?<=\\[ntr0])){re.escape(t['SLUG'])}(?![A-Za-z0-9])"), new["SLUG"]))
     if new.get("PREFIX") and new["PREFIX"] != t["PREFIX"]:
         # Whatever follows but a lower-case letter: a name (AERIE_TOKEN), a
         # glob (AERIE_*), a name a program builds (AERIE_{id}_INSTALLER,
@@ -110,7 +110,7 @@ def rules(t, new):
         # its lines start with, or the first part of a name made from it
         # (the container's, a doc's). Never inside a longer word, and never
         # the folder a space's repository carries (.aerie), which is kept.
-        out.append(("command", re.compile(rf"(?:(?<![\w.$])|(?<=\\[ntr])){re.escape(t['COMMAND'])}(?!\w)"), new["COMMAND"]))
+        out.append(("command", re.compile(rf"(?:(?<![\w.$])|(?<=\\[ntr0])){re.escape(t['COMMAND'])}(?!\w)"), new["COMMAND"]))
     return out
 
 
