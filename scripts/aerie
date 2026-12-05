@@ -4426,7 +4426,7 @@ cmd_users() {
             # for an owner who lost their app, their passkeys and their
             # recovery codes. A shell on the controller only, as enroll-token.
             [ -z "${AERIE_TOKEN:-}${AERIE_ACCOUNT_UID:-}" ] && ! on_node \
-                || die "aerie users reset-2fa is run in a shell on the controller (docker exec Aerie-Workshop aerie users reset-2fa NAME), not from a session"
+                || die "aerie users reset-2fa is run in a shell on the controller (docker exec ${PRODUCT_EDITION// /-} aerie users reset-2fa NAME), not from a session"
             [ -n "${1:-}" ] || die "which account? aerie users reset-2fa NAME"
             DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/users-verbs.py" reset-2fa "$py" "$1"
             return ;;
@@ -4458,7 +4458,7 @@ cmd_nodes() {
             # session's bb answers for the machine it is on, and minting a
             # node is nothing a session decides.
             [ -z "${AERIE_TOKEN:-}${AERIE_ACCOUNT_UID:-}" ] && ! on_node \
-                || die "aerie nodes enroll-token is run in a shell on the controller (docker exec Aerie-Workshop aerie nodes enroll-token NAME), not from a session"
+                || die "aerie nodes enroll-token is run in a shell on the controller (docker exec ${PRODUCT_EDITION// /-} aerie nodes enroll-token NAME), not from a session"
             shift
             DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" python3 "$AERIE_LIB/nodes-verbs.py" enroll-token "$py" "$@" ;;
         *) die "aerie nodes [show NAME|enroll-token NAME]: '$1' is not one of its forms" ;;

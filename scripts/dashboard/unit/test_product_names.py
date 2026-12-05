@@ -40,8 +40,16 @@ class TheTable(unittest.TestCase):
         for key in ("NAME", "COMMAND", "SAY", "PREFIX", "SLUG", "DOMAIN", "MAKER", "REPOSITORY", "IMAGE",
                     "EARLIER_COMMANDS", "EARLIER_PREFIXES", "EARLIER_SLUGS"):
             self.assertIn(key, t, f"PRODUCT_{key} is in scripts/lib/names")
-        for key in ("NAME", "COMMAND", "SAY", "PREFIX", "SLUG", "DOMAIN"):
+        for key in ("NAME", "SHORT", "EDITION", "COMMAND", "SAY", "PREFIX", "SLUG", "DOMAIN"):
             self.assertTrue(t[key], f"PRODUCT_{key} says something")
+
+    def test_the_edition_is_named_as_a_container_and_a_host_are(self):
+        self.assertEqual(product.EDITION_FOLDER, product.EDITION.replace(" ", "-"))
+        self.assertEqual(product.EDITION_HOST, product.EDITION_FOLDER.lower())
+        self.assertNotIn(" ", product.EDITION_FOLDER)
+        got = subprocess.run(["bash", "-c", '. "$1"; printf "%s|%s" "$PRODUCT_SHORT" "${PRODUCT_EDITION// /-}"', "sh",
+                              os.path.join(LIB, "names")], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(got, f"{product.SHORT}|{product.EDITION_FOLDER}")
 
     def test_a_shell_and_python_read_the_same_values(self):
         got = subprocess.run(["bash", "-c", '. "$1"; printf "%s|" "$PRODUCT_NAME" "$PRODUCT_COMMAND" "$PRODUCT_SAY" "$PRODUCT_PREFIX" '

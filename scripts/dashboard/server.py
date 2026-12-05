@@ -398,8 +398,8 @@ SETUP_2FA_FIELDS = """  <p class="note">A role of yours, <b><!--NAME--></b>, req
   </script>"""
 
 # What this install calls itself where it shows its name: the container is
-# Aerie Workshop, the AI workshop alone, and a machine of its own is AerieOS.
-PRODUCT = "AerieOS" if os.environ.get("AERIE_INSTALL", "") == "bare-metal" else "Aerie Workshop"
+# the edition, the AI workshop alone, and a machine of its own is the product.
+PRODUCT = product.NAME if os.environ.get("AERIE_INSTALL", "") == "bare-metal" else product.EDITION
 
 
 def _host_is_name(host):

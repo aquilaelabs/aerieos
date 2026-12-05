@@ -12,6 +12,14 @@
 
 # The name people read.
 PRODUCT_NAME="AerieOS"
+# The name said short, where the product speaks of itself as a maker
+# (Packaged by Aerie): one word, letters and digits.
+PRODUCT_SHORT="Aerie"
+# The container edition's name, the AI workshop alone on a host somebody
+# already runs. Its container and its folder take it with a hyphen for the
+# space (Aerie-Workshop), and its host name in lower case (aerie-workshop);
+# an install keeps the names it was made with.
+PRODUCT_EDITION="Aerie Workshop"
 # The command people and sessions type.
 PRODUCT_COMMAND="aerie"
 # The word in brackets at the head of every line the command says of its

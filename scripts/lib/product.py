@@ -57,6 +57,12 @@ DOMAIN = _T.get("DOMAIN", "")
 MAKER = _T.get("MAKER", "")
 REPOSITORY = _T.get("REPOSITORY", "")
 IMAGE = _T.get("IMAGE", "")
+SHORT = _T.get("SHORT", "") or NAME
+EDITION = _T.get("EDITION", "") or NAME
+# The container edition's name as a container and a folder are named, and as
+# a host is.
+EDITION_FOLDER = EDITION.replace(" ", "-")
+EDITION_HOST = EDITION_FOLDER.lower()
 EARLIER_COMMANDS = tuple(_T.get("EARLIER_COMMANDS", "").split())
 EARLIER_PREFIXES = tuple(_T.get("EARLIER_PREFIXES", "").split())
 EARLIER_SLUGS = tuple(_T.get("EARLIER_SLUGS", "").split())

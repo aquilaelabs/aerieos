@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rename the product across a checkout, from the names table.
 
-    tools/product-rename.py [--name NAME] [--command WORD] [--slug WORD] [--prefix WORD] [--apply] [ROOT]
+    tools/product-rename.py [--name NAME] [--short WORD] [--edition "NAME"] [--command WORD] [--slug WORD] [--prefix WORD] [--apply] [ROOT]
 
 What runs reads the table (scripts/lib/names) at the moment it says a name,
 so a rename is first an edit to it: each name given here takes its line,
@@ -21,6 +21,8 @@ Left as they are, since nothing in the tree can move them:
     reaches through their own hosts first (docs/compatibility.md);
   the app's id in its store, a new app if it changed;
   ORIGIN, the word what was made under the first name is labeled with;
+  the catalog's tier for the packs the maintainers wrote (aerie), a word an
+    index stores and every release reads;
   what a disk already laid is read by: the words on the kernel's line and a
     parity disk's partition label;
   the folder a space's repository carries (.aerie), which installs read;
@@ -68,6 +70,11 @@ def kept(t):
     # A parity disk's partition label, read back off disks already laid
     # (docs/compatibility.md, the installed system's disk).
     pats.append(rf"\b{re.escape(t['COMMAND'])}-p(?=\d|\{{)")
+    # The catalog's tier for the maintainers' own packs, a stored word that is
+    # the first short name's and stays it (docs/compatibility.md, short tags):
+    # as an entry's tier, in a list of the tiers and as a key of their words.
+    pats += [r"tier\W{1,4}aerie\b", r"[\"']aerie[\"'](?=,\s*[\"'](?:verified|vetted)[\"'])",
+             r"[\"']official[\"'],\s*[\"']aerie[\"']", r"[\"']aerie[\"'](?=:\s*[\"']Packaged by)"]
     # An address is one whatever its case (a registry reads it in lower case).
     return re.compile("|".join(f"(?:{p})" for p in pats), re.I)
 
@@ -80,6 +87,15 @@ AT = r"(?:(?<![A-Za-z0-9_])|(?<=\\[ntr]))"
 def rules(t, new):
     """[(kind, pattern, replacement)] for each name that changes."""
     out = []
+    # The edition before the command, whose word its host name starts with:
+    # as it is read, as a container and a folder are named, as a host is.
+    ed, new_ed = t.get("EDITION", ""), new.get("EDITION")
+    if new_ed and ed and new_ed != ed:
+        for was, now in ((ed, new_ed), (ed.replace(" ", "-"), new_ed.replace(" ", "-")),
+                         (ed.replace(" ", "-").lower(), new_ed.replace(" ", "-").lower())):
+            out.append(("edition", re.compile(rf"(?<![\w-]){re.escape(was)}(?![\w-])"), now))
+    if new.get("SHORT") and t.get("SHORT") and new["SHORT"] != t["SHORT"]:
+        out.append(("short", re.compile(rf"\b{re.escape(t['SHORT'])}\b"), new["SHORT"]))
     if new.get("NAME") and new["NAME"] != t["NAME"]:
         out.append(("name", re.compile(rf"(?:\b|(?<=\\[ntr])){re.escape(t['NAME'])}\b"), new["NAME"]))
     if new.get("SLUG") and new["SLUG"] != t["SLUG"]:
@@ -118,7 +134,11 @@ def table_text(text, t, new):
         if not val or val == t[key]:
             continue
         text = re.sub(rf'^PRODUCT_{key}=".*"$', f'PRODUCT_{key}="{val}"', text, count=1, flags=re.M)
-        lst = EARLIER[key]
+        lst = EARLIER.get(key)
+        if not lst:
+            # A name nothing answers to under an earlier spelling (the short
+            # name, the edition): an install keeps what it was made with.
+            continue
         was = t.get(lst, "")
         text = re.sub(rf'^PRODUCT_{lst}=".*"$', f'PRODUCT_{lst}="{" ".join(x for x in (t[key], was) if x)}"', text, count=1, flags=re.M)
     if new.get("PREFIX") and new["PREFIX"] != t["PREFIX"]:
@@ -148,6 +168,8 @@ def tracked(root):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--name")
+    ap.add_argument("--short")
+    ap.add_argument("--edition")
     ap.add_argument("--command")
     ap.add_argument("--slug")
     ap.add_argument("--prefix")
@@ -156,15 +178,17 @@ def main():
     a = ap.parse_args()
     root = os.path.abspath(a.root)
     t = product.read(os.path.join(root, TABLE))
-    new = {"NAME": a.name, "COMMAND": a.command, "SLUG": a.slug, "PREFIX": a.prefix}
+    new = {"NAME": a.name, "SHORT": a.short, "EDITION": a.edition, "COMMAND": a.command, "SLUG": a.slug, "PREFIX": a.prefix}
+    if a.edition and not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*( [A-Za-z0-9]+){0,3}", a.edition):
+        sys.exit("product-rename: --edition is words of letters and digits, one space between them")
     for key, val in new.items():
-        if val and not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{1,30}", val):
+        if key != "EDITION" and val and not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{1,30}", val):
             sys.exit(f"product-rename: --{key.lower()} is letters and digits, starting with a letter")
     if new["PREFIX"] and not new["PREFIX"].isupper():
         sys.exit("product-rename: --prefix is in capitals, as a variable's is")
     rs, keep = rules(t, new), kept(t)
     if not rs:
-        sys.exit("product-rename: nothing to change: name at least one of --name, --command, --slug, --prefix")
+        sys.exit("product-rename: nothing to change: name at least one of --name, --short, --edition, --command, --slug, --prefix")
     by_kind, files, moves = collections.Counter(), collections.Counter(), []
     for f in tracked(root):
         path = os.path.join(root, f)
