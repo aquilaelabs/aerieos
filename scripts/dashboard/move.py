@@ -968,7 +968,7 @@ def pack_bundle():
     out_dir.mkdir(parents=True, exist_ok=True)
     # Named to the millisecond: two packs in one second are two bundles.
     stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
-    name = f"aerieos-move-{stamp}{BUNDLE_SUFFIX}"
+    name = f"{product.SLUG}-move-{stamp}{BUNDLE_SUFFIX}"
     tmp = out_dir / (name + ".partial")
 
     def manifest_of(counts):
@@ -1014,7 +1014,10 @@ def _no_room_said(e, where, repos):
 # A backup of the controller under a token of its own:
 # kept here under a name never packed, the newest alone.
 BACKUP_DIR = ".move-backup"
-BACKUP_NAME = re.compile(r"aerieos-backup-[0-9-]+\.aeriemove")
+# Named for the product, and found under each name it has had, so a backup
+# made just before a rename is still downloaded after it.
+BACKUP_NAME = re.compile("(?:" + "|".join(re.escape(s) for s in (product.SLUG, *product.EARLIER_SLUGS) if s)
+                         + r")-backup-[0-9-]+" + re.escape(BUNDLE_SUFFIX))
 
 
 def backup_bundle(principal, repos=False, carry_key=False, stores=None):
@@ -1032,7 +1035,7 @@ def backup_bundle(principal, repos=False, carry_key=False, stores=None):
     out_dir = STATE / BACKUP_DIR
     out_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     stamp = time.strftime("%Y%m%d-%H%M%S") + f"-{int(time.time() * 1000) % 1000:03d}"
-    name = f"aerieos-backup-{stamp}.aeriemove"
+    name = f"{product.SLUG}-backup-{stamp}{BUNDLE_SUFFIX}"
     tmp = out_dir / (name + ".partial")
     now = int(time.time())
 
