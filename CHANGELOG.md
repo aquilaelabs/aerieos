@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The toolchains and coding agents AerieOS installs move to newer pinned versions: JDK 21.0.13.1, uv 0.13.13, the Kotlin language server 271.3588, xcodes 2.2.1, Codex 0.174, Copilot CLI 1.0.121 and Grok 1.0.100, with newer Python and npm packages for audio, PyTorch, documents, diagrams and FTP; the model router's and nginx's images move to their tags' newest builds (44bf7d6)
+
 ## 0.9.0-dev.6940: 2026-12-04
 
 ### Added
