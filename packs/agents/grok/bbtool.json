@@ -36,30 +36,30 @@
    "fetch": [
     {
      "platform": "linux/amd64",
-     "sha256": "a3dface51d9bdc71fd121e0481dd02d9b46a721f7a6b892f756480e9666eba1f",
+     "sha256": "0d124621fd4e6fa9267fb9983779c037d9df0a4b47b0acc23724c9cae5924cba",
      "to": "dl/grok",
      "track": {
       "resolver": "text",
       "url": "https://x.ai/cli/stable"
      },
      "url": "https://x.ai/cli/grok-{version}-linux-x86_64",
-     "version": "1.0.89"
+     "version": "1.0.100"
     },
     {
      "platform": "linux/arm64",
-     "sha256": "641b3e500d6420d3b07117a2c857cceeb82b33f4b53d23a95895bd76a4773f96",
+     "sha256": "a23eaf7042b7858cecd01435e08e8bf5ffcfffc2e05325e68e2c9bfa10a111bd",
      "to": "dl/grok",
      "track": {
       "resolver": "text",
       "url": "https://x.ai/cli/stable"
      },
      "url": "https://x.ai/cli/grok-{version}-linux-aarch64",
-     "version": "1.0.89"
+     "version": "1.0.100"
     }
    ],
    "fresh": "",
    "pin": null,
-   "rev": 2,
+   "rev": 3,
    "steps": [
     [
      "mkdir",

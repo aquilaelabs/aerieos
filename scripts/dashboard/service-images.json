@@ -3,26 +3,26 @@
   "services": [
     {
       "name": "model-router",
-      "rev": 1,
+      "rev": 2,
       "platforms": [
         "linux/amd64",
         "linux/arm64"
       ],
       "images": {
-        "litellm": "ghcr.io/berriai/litellm:main-stable@sha256:ef798594ca3db8d81bad2e1439f536f49b71fe095ee9f20416f5e149b4e22035",
-        "db": "postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857",
+        "litellm": "ghcr.io/berriai/litellm:main-stable@sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f",
+        "db": "postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
         "ollama": "ollama/ollama:0.40.16@sha256:910d0d8107b538fb0894e63163eb195de0cc7aefcbc666dc62d3b18f71124592"
       }
     },
     {
       "name": "nginx",
-      "rev": 1,
+      "rev": 2,
       "platforms": [
         "linux/amd64",
         "linux/arm64"
       ],
       "images": {
-        "nginx": "nginx:1.31-alpine@sha256:fb4658584bd9a916ffb6f6e365f97c25cfdb2923801f551ea08356e695f14ff7"
+        "nginx": "nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
       }
     },
     {

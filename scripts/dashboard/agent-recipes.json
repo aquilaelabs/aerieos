@@ -60,12 +60,12 @@
       "fresh": ".local/share/claude/versions/{v}"
     },
     "codex": {
-      "rev": 2,
+      "rev": 3,
       "fetch": [
         {
           "url": "https://github.com/openai/codex/releases/download/rust-v{version}/install.sh",
-          "version": "0.171.0",
-          "sha256": "b698d8eb50c0fbe0214ea57b5bf2af439054108404c6d2b872989db02f4bd574",
+          "version": "0.174.0",
+          "sha256": "58a00f6540fe1abc76766e329ae799172836af75c1766e30e9dcc6c22f20ba99",
           "to": "dl/install.sh",
           "track": {
             "resolver": "github-release",
@@ -96,12 +96,12 @@
       "fresh": ""
     },
     "copilot": {
-      "rev": 2,
+      "rev": 3,
       "fetch": [
         {
           "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-x64.tar.gz",
-          "version": "1.0.114",
-          "sha256": "b91a96f2257297cfb67ed6784a2a658609a6b8c2ee2ded18af9c9abe8cc790ae",
+          "version": "1.0.121",
+          "sha256": "27a269d41bd5436a1cca1f8763cedc957c52e5cf185999374a9f679114a0f267",
           "to": "dl/copilot.tar.gz",
           "platform": "linux/amd64",
           "track": {
@@ -115,8 +115,8 @@
         },
         {
           "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-arm64.tar.gz",
-          "version": "1.0.114",
-          "sha256": "a204154d4522a7c3aa73a65ba598e432f6aafe37d5fa31cf853163a27d98018e",
+          "version": "1.0.121",
+          "sha256": "26644de7527063a2d422bd9aa32c6c48f9f5d2df27f1eac9921eab8929c7d383",
           "to": "dl/copilot.tar.gz",
           "platform": "linux/arm64",
           "track": {
@@ -155,12 +155,12 @@
       "fresh": ""
     },
     "grok": {
-      "rev": 2,
+      "rev": 3,
       "fetch": [
         {
           "url": "https://x.ai/cli/grok-{version}-linux-x86_64",
-          "version": "1.0.89",
-          "sha256": "a3dface51d9bdc71fd121e0481dd02d9b46a721f7a6b892f756480e9666eba1f",
+          "version": "1.0.100",
+          "sha256": "0d124621fd4e6fa9267fb9983779c037d9df0a4b47b0acc23724c9cae5924cba",
           "to": "dl/grok",
           "platform": "linux/amd64",
           "track": {
@@ -170,8 +170,8 @@
         },
         {
           "url": "https://x.ai/cli/grok-{version}-linux-aarch64",
-          "version": "1.0.89",
-          "sha256": "641b3e500d6420d3b07117a2c857cceeb82b33f4b53d23a95895bd76a4773f96",
+          "version": "1.0.100",
+          "sha256": "a23eaf7042b7858cecd01435e08e8bf5ffcfffc2e05325e68e2c9bfa10a111bd",
           "to": "dl/grok",
           "platform": "linux/arm64",
           "track": {
