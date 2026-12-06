@@ -49,7 +49,7 @@ import product  # noqa: E402
 import pending  # noqa: E402 (the approval queue, roadmap #27)
 
 # A title that names the product: any name it has or had, a camel-cased one
-# also as two words ("Builder Bot"), or bb, the first command.
+# also as two words, or bb, the first command.
 NAMES_PRODUCT = re.compile(r"\b(?:" + "|".join(
     r" ?".join(re.escape(part) for part in re.split(r"(?<=[a-z])(?=[A-Z])", w))
     for w in dict.fromkeys((product.NAME, product.SHORT, product.COMMAND, product.SLUG, *product.EARLIER_NAMES,
