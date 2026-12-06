@@ -938,6 +938,7 @@ body.firstrun #panes{display:none}
   .librarytab .lgrid.lrows>.lcard .lmore{flex:none}
   .librarytab .lgrid.lrows>.lcard .lcmeta{grid-column:2;grid-row:2;flex-wrap:wrap;min-width:0;align-self:center}
   .librarytab .lgrid.lrows>.lcard .lcmeta>*{max-width:100%;overflow-wrap:anywhere}
+  .librarytab .lgrid.lrows>.lcard .lcmeta .lcby{flex:0 1 auto;white-space:normal}
   .librarytab .lgrid.lrows>.lcard>.pcacts{grid-column:3;grid-row:2}
   .librarytab .lgrid.lrows>.lcard .lcabout{display:none}
   .librarytab .lgrid.lrows>.lcard .pcacts>.state{display:none}
@@ -953,8 +954,12 @@ body.firstrun #panes{display:none}
 .librarytab .lcard .name{font-weight:600;font-size:1.05rem;line-height:1.3;color:var(--ink);overflow-wrap:anywhere}
 .librarytab .lcmeta{display:flex;gap:4px;flex-wrap:wrap}
 /* Who the tool is by, at the left of its pills in the quiet voice: a name,
-   not a state, so it wears no pill. */
-.librarytab .lcmeta .lcby{font:var(--f-note);color:var(--dim);align-self:center;margin-right:4px;overflow-wrap:anywhere}
+   not a state, so it wears no pill. It never pushes the pills onto a line
+   of their own: its basis is nothing, it grows to its own width where the
+   line has room, and where it has not, its name ends in an ellipsis (the
+   entry's Details page names it whole). */
+.librarytab .lcmeta .lcby{font:var(--f-note);color:var(--dim);align-self:center;margin-right:4px;
+  flex:1 1 0;max-width:max-content;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .librarytab .lcmeta:empty{display:none}
 .librarytab .lcabout{color:var(--dim);font:var(--f-ui);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .librarytab .lcard.open .lcabout{display:block}
