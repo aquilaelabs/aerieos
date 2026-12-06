@@ -74,7 +74,10 @@ def kept(t):
     # The catalog's tier for the maintainers' own packs, a stored word that is
     # the first short name's and stays it (docs/compatibility.md, short tags):
     # as an entry's tier, in a list of the tiers and as a key of their words.
-    pats += [r"tier\W{1,4}aerie\b", r"[\"']aerie[\"'](?=,\s*[\"'](?:verified|vetted)[\"'])",
+    # The word stands quoted right after "tier" ("tier": "aerie", --tier
+    # "aerie", the tier `aerie`); "the unit tier (aerie tests unit)" is the
+    # command and is renamed.
+    pats += [r"\btier\W{1,4}aerie(?=\\?[\"'`])", r"[\"']aerie[\"'](?=,\s*[\"'](?:verified|vetted)[\"'])",
              r"[\"']official[\"'],\s*[\"']aerie[\"']", r"[\"']aerie[\"'](?=:\s*[\"']Packaged by)"]
     # The catalog's folder for those packs, a path its signed index stores.
     pats.append(r"\bpacks/aerie/")
@@ -106,6 +109,13 @@ def rules(t, new):
         out.append(("name", re.compile(rf"(?:\b|(?<=\\[ntr0])){re.escape(t['NAME'])}\b"), new["NAME"]))
     if new.get("SLUG") and new["SLUG"] != t["SLUG"]:
         out.append(("slug", re.compile(rf"(?:(?<![A-Za-z0-9])|(?<=\\[ntr0])){re.escape(t['SLUG'])}(?![A-Za-z0-9])"), new["SLUG"]))
+        # In capitals, as a file a space is given is named (SLUG-BRIEF.md);
+        # never before an underscore, where it is an earlier variable's prefix.
+        out.append(("slug", re.compile(rf"(?<![A-Za-z0-9_]){re.escape(t['SLUG'].upper())}(?![A-Za-z0-9_])"), new["SLUG"].upper()))
+    if new.get("NAME") and new["NAME"] != t["NAME"]:
+        # A link to a heading that says the name's possessive (#what-stays-aerieoss-own),
+        # which the rule for the name, in its case, does not reach.
+        out.append(("name", re.compile(rf"(?<=[#-]){re.escape(t['NAME'].lower())}(?=s-)"), new["NAME"].lower()))
     if new.get("PREFIX") and new["PREFIX"] != t["PREFIX"]:
         # Whatever follows but a lower-case letter: a name (AERIE_TOKEN), a
         # glob (AERIE_*), a name a program builds (AERIE_{id}_INSTALLER,

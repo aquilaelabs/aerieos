@@ -50,8 +50,15 @@ class ARename(unittest.TestCase):
             self.assertEqual(self.renamed(text), text.replace(f"Packaged by {product.SHORT}", "Packaged by Wrenfold"), text)
         # ...and the catalog's folder for those packs, a path its index stores.
         self.assertEqual(self.renamed("packs/aerie/gemini"), "packs/aerie/gemini")
-        # ...while the command, typed or run, is renamed.
+        # ...while the command, typed or run, is renamed, after the word tier too.
         self.assertEqual(self.renamed(f'["{product.COMMAND}", "doctor"]'), '["wrf", "doctor"]')
+        self.assertEqual(self.renamed(f"The unit tier ({product.COMMAND} tests unit), roottier`, `{product.COMMAND} tests root`"),
+                         "The unit tier (wrf tests unit), roottier`, `wrf tests root`")
+
+    def test_the_slug_in_capitals_and_a_heading_s_possessive_are_renamed(self):
+        s, n = product.SLUG.upper(), product.NAME.lower()
+        self.assertEqual(self.renamed(f"as `{s}-BRIEF.md`, beside {s}_SLOT"), "as `WRENFOLDOS-BRIEF.md`, beside " + s + "_SLOT")
+        self.assertEqual(self.renamed(f"(tool-packs.md#what-stays-{n}s-own)"), "(tool-packs.md#what-stays-wrenfoldoss-own)")
 
     def test_the_prefix_is_renamed_wherever_a_variable_s_name_is_made(self):
         p = product.PREFIX
