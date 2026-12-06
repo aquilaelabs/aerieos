@@ -23,6 +23,7 @@ class NodeEnv(unittest.TestCase):
                 mock.patch.object(devapp, "node_reported", lambda nid: {"docker_gid": 988}):
             cfg = devapp._config("demo", devapp.MAIN)
             self.assertEqual(seen["env"]["AERIE_DOCKER_GID"], "988")
+            self.assertEqual(seen["env"]["BB_DOCKER_GID"], "988", "under the name a compose written before reads it by")
             self.assertEqual(list(cfg["services"]), ["web"])
             cfg = devapp._config("demo", devapp.MAIN, env_extra={"X": "1"})
             self.assertEqual((seen["env"]["X"], seen["env"]["AERIE_DOCKER_GID"]), ("1", "988"), "a caller's own variables beside the node's")

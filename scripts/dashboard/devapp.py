@@ -2787,14 +2787,15 @@ def _node_env(project, instance=MAIN):
     docker group's id there (AERIE_DOCKER_GID), for a compose that runs a
     service as a member of it to reach the daemon's socket. Every compose
     call has it, `config` too: a file that requires it (${AERIE_DOCKER_GID:?})
-    could not be read at all without it."""
+    could not be read at all without it. Under the name a compose file
+    written before reads it by, too."""
     out = {}
     with contextlib.suppress(Exception):
         nid = _instance_node(project, instance) if instance else ""
         g = (node_reported(nid) or {}).get("docker_gid") if nid and node_reported else None
         if isinstance(g, int):
             out["AERIE_DOCKER_GID"] = str(g)
-    return out
+    return product.mirror(out)
 
 
 def _dev_data_env(project, instance=MAIN):
