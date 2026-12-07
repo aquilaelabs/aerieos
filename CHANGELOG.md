@@ -10,6 +10,7 @@
 
 - A Library card whose maker and tier did not fit one line put the tier under the maker; the maker's name now shortens instead (e0420af)
 - A compose that reads the node's docker group id as BB_DOCKER_GID, as files written before 0.9.0-dev.6940 do, is handed it again; on 6940 one that required it would not start (ed2ef57)
+- Start agent offers a coding agent installed from a Library pack, such as Gemini, on a node that has it; before, only the agents AerieOS ships were listed. (90e1dd7)
 
 ## 0.9.0-dev.6940: 2026-12-04
 
