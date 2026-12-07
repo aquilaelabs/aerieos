@@ -505,6 +505,17 @@ PACK_LOGIN, PACK_LOGOUT = "agent-login", "agent-logout"
 _packs = {"key": None, "rows": ()}
 
 
+
+def installed_on(reported):
+    """The ids of the coding agents a node has, from what it reported: a
+    shipped one by the version its session facts carry, a pack's by its
+    pack among what the node's toolchain store holds, which is where a node
+    says a pack is there."""
+    se, held = (reported or {}).get("session") or {}, (reported or {}).get("toolchain_versions")
+    held = held if isinstance(held, dict) else {}
+    return [a.id for a in live() if (held.get(a.id) if a.pack else se.get(a.reported))]
+
+
 def _pack_rows():
     got = tuple(pack_source() or ())
     if got != _packs["key"]:

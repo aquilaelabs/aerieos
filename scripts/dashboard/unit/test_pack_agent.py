@@ -123,6 +123,15 @@ class Listed(unittest.TestCase):
         self.assertEqual(toolpacks.recipe(rec)["agent"]["command"], "kite", "the node's bundle carries the adapter")
         self.assertTrue(toolpacks.recipe(rec)["pack"]["agent"])
 
+    def test_a_node_has_a_pack_s_agent_where_its_store_holds_the_pack(self):
+        self.keep("vetted")
+        first = agents.default()
+        se = {first.reported: "2.1.0"}
+        self.assertEqual(agents.installed_on({"session": se}), [first.id], "no pack in the store: the shipped one alone")
+        self.assertEqual(agents.installed_on({"session": se, "toolchain_versions": {"kite": "1.0"}}), [first.id, "kite"])
+        self.assertEqual(agents.installed_on({"session": se, "toolchain_versions": ["kite"]}), [first.id], "a report that is no map")
+        self.assertEqual(agents.installed_on(None), [])
+
     def test_a_pack_added_by_its_address_offers_no_agent(self):
         rec = self.keep("url")
         self.assertIsNone(agents.get("kite"))

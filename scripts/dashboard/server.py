@@ -1012,7 +1012,7 @@ def _session_nodes(name):
                     # The coding agents installed there, which the chooser
                     # offers a session of (the table's first it offers
                     # whether it is or not, and says what is missing).
-                    "agents": [a.id for a in agents.live() if (rep.get("session") or {}).get(a.reported) or ""]})
+                    "agents": agents.installed_on(rep)})
     return out
 
 
