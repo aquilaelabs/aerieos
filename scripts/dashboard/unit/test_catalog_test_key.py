@@ -33,8 +33,11 @@ class TestKey(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
-        was = {k: getattr(catalogindex, k) for k in ("STATE", "write_json", "test_keys", "mirror_index")}
+        was = {k: getattr(catalogindex, k) for k in ("STATE", "write_json", "test_keys", "mirror_index", "floor")}
         self.addCleanup(lambda: [setattr(catalogindex, k, v) for k, v in was.items()])
+        # What is tested is the key, not the shipped floor, which moves at
+        # every release past the fixture's own stamp.
+        catalogindex.floor = lambda: (None, "")
         self.addCleanup(lambda: catalogindex._cache.update(at=0.0, index=None, error=""))
         catalogindex.configure(state=self.d, write_json=None)
         catalogindex.mirror_index = None
