@@ -489,9 +489,11 @@ def hooks_checked(h, errors, official=False):
     return out, answers
 
 
-def _pack_agent(name, a, errors, newer=False):
-    """The adapter of a coding agent a vetted pack brings, checked and cut
-    down to what bb-tty and bb-agent-hook read, or None."""
+def _pack_agent(name, a, errors, newer=False, official=False):
+    """The adapter of a coding agent a pack brings, checked and cut down to
+    what bb-tty and bb-agent-hook read, or None: one reading for every
+    agent. `official` is the caller's word for an entry of AerieOS's own
+    tier, which may say the few words that reach AerieOS's own scripts."""
     if not isinstance(a, dict):
         errors.append("agent is an object: name, product, command, briefing, hooks, signin, transcripts")
         return None
@@ -539,7 +541,7 @@ def _pack_agent(name, a, errors, newer=False):
             errors.append("agent.briefing.env is the variable that names the briefing's file")
         out["briefing"]["env"] = str(b.get("env") or "")
     h = a.get("hooks") if isinstance(a.get("hooks"), dict) else {}
-    out["hooks"], answers = hooks_checked(a.get("hooks"), errors)
+    out["hooks"], answers = hooks_checked(a.get("hooks"), errors, official=official)
     # What only an answer can do is asked of an adapter that says the answer.
     if how == "hook" and not any((answers or {}).get(ev, {}).get("say") for ev in ("start", "prompt")):
         errors.append("agent.briefing.how hook needs hooks.answers to say how words reach the model at a start or on a prompt (a say)")
@@ -613,14 +615,14 @@ def _pack_agent(name, a, errors, newer=False):
     out["model_flag"] = str(a.get("model_flag") or "") if models and launch is None else ""
     # What pack format 6 lets an adapter say, each held by agentwords.py:
     # its launch, what stands beside it, and where its hooks file lives.
-    more = agentwords.beside_checked(a, errors)
+    more = agentwords.beside_checked(a, errors, official=official)
     if more:
         out.update(more)
-    place = agentwords.hooks_place_checked(h, errors)
+    place = agentwords.hooks_place_checked(h, errors, official=official)
     if place:
         out["hooks"].update(place)
     if launch is not None:
-        got = agentwords.launch_checked(launch, out["command"], errors, model_from=out.get("model_from") or "list")
+        got = agentwords.launch_checked(launch, out["command"], errors, official=official, model_from=out.get("model_from") or "list")
         if got is not None:
             out["launch"] = got
             if models and out.get("model_from", "list") == "list" and not got.get("model_args"):
