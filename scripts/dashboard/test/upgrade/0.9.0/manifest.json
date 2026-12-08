@@ -125,8 +125,8 @@
    "name": "dee",
    "password": "dee-pass-0.9",
    "recovery": [
-    "464sh-aje97",
-    "av4xy-wvha9"
+    "f6gr8-nv3kh",
+    "ut5mw-kwf3v"
    ]
   },
   "webhook": {
@@ -211,8 +211,13 @@
    "tests-first"
   ]
  },
- "state": 45,
+ "state": 46,
  "toolpacks": [
+  "claude",
+  "codex",
+  "copilot",
+  "grok",
+  "open",
   "wordy"
  ],
  "values": {

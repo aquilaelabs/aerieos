@@ -94,6 +94,8 @@ const AB_CREDITS = [
   ["On a node", [
     ["Claude Code", "what a Claude session runs, by Anthropic", "Anthropic's terms", "https://www.anthropic.com/claude-code"],
     ["Codex CLI", "what a ChatGPT session runs, by OpenAI", "Apache-2.0", "https://github.com/openai/codex"],
+    ["Copilot CLI", "what a Copilot session runs, by GitHub", "GitHub's terms", "https://github.com/github/copilot-cli"],
+    ["Grok Build", "what a Grok session runs, by xAI", "xAI's terms", "https://x.ai/"],
     ["Docker Engine", "a space's containers and nginx", "Apache-2.0", "https://www.docker.com/"],
     ["QEMU, KVM and libvirt", "the VMs", "GPL-2.0, LGPL-2.1+", "https://libvirt.org/"],
     ["EDK II (OVMF)", "a VM's UEFI firmware", "BSD-2-Clause-Patent", "https://github.com/tianocore/edk2"],
