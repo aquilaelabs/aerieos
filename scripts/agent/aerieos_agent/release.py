@@ -48,7 +48,8 @@ under a third line (nodes/bundle.sig). A pinned node unpacks a bundle only
 when the signature is under a key it trusts and every file in the tar is
 the one the list names: none changed, none missing, and none beside them
 but what a controller adds of its own (BUNDLE_ADDS: a person's tool packs,
-the vetted catalog's newer rows, the signatures and the list). A bundle
+the vetted catalog's newer rows, the coding agents' rows, the signatures
+and the list). A bundle
 that fails this is unpacked nowhere, not in the job account's store and not
 in root's copies, and the node goes on with the one it has
 (may_keep_bundle). What a controller adds is still its word: a tool pack
@@ -121,11 +122,12 @@ SPARE_BUILT_MESSAGE = b"aerieos release spare v2\n"
 # what a release's list never names and a pinned node lets ride: a person's
 # tool packs and the packs made on that install, which are theirs and differ
 # on every install; the vetted catalog's newer rows, which are the catalog's
-# and newer than any release; and the two members that carry the list and
-# its signature themselves. Under any other name, a file the list does not
+# and newer than any release; the coding agents' rows, which the controller
+# makes from the packs it keeps, a person's own among them; and the two
+# members that carry the list and its signature themselves. Under any other name, a file the list does not
 # name is refused.
 BUNDLE_ADDS = re.compile(r"config/toolpacks\.json|config/toolpacks/[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.bundle"
-                         r"|config/toolchains\.catalog\.json|nodes/bundle\.list|nodes/bundle\.sig")
+                         r"|config/toolchains\.catalog\.json|config/agents\.json|nodes/bundle\.list|nodes/bundle\.sig")
 # One line of the list: a file's sha256, two spaces, its name in the bundle.
 LIST_LINE = re.compile(r"([0-9a-f]{64})  ([^\n]+)")
 KEY_RE = re.compile(r"[0-9a-f]{64}")

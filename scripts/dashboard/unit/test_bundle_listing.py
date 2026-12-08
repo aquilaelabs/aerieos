@@ -159,6 +159,17 @@ class TheControllersBundle(unittest.TestCase):
         self.assertTrue(all(r.get("launch") is not None and r.get("hooks") for r in doc["agents"]))
         self.assertNotEqual(after["digest"], before["digest"], "so every node fetches the bundle with them")
         self.assertEqual(after["files"], before["files"], "and the list a release signs does not move")
+        # A node that pinned a release key takes it: every member the
+        # controller adds beside the release's files is one its agent lets
+        # ride, the newer catalog rows and a person's packs with it.
+        import agentpkg                                         # noqa: PLC0415
+        release = agentpkg.load()
+        self.newer = '{"toolchains": [{"name": "zig", "rev": 2}]}\n'
+        full = self.members(self.bundle()["body"])
+        self.assertIn(workspace.CATALOG_ROWS, full)
+        self.assertEqual(release.bundle_wrong(full[workspace.BUNDLE_LIST].decode(),
+                                              {n: hashlib.sha256(d).hexdigest() for n, d in full.items()}), "")
+        self.newer = ""
         # A pack added or moved is a new row, and the bundle moves with it.
         said["text"] = said["text"].replace('"agents": [', '"agents": [{"id": "kite"}, ', 1)
         self.assertNotEqual(self.bundle()["digest"], after["digest"])
