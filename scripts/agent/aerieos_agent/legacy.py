@@ -15,7 +15,7 @@ Which folders those were is data (legacy-agents.json beside this module),
 by the agent's id: this module names no agent, and the file is added to by
 nobody. Once no node can hold them the file and this module go.
 
-    held()             the ids whose older pinned copy is still here
+    held(home)         the ids whose older copy is still here
     path_dirs()        those copies' folders, for a session's PATH
     sweep(store, home) the copies of every agent the store holds, taken away
 """
@@ -56,17 +56,25 @@ def _pinned(row):
     return os.path.join(PINNED_ROOT, row["pinned"])
 
 
-def held():
-    """The ids of the agents whose older pinned copy is still on this
-    node, in the file's order."""
-    return [a for a, r in table().items() if os.access(os.path.join(_pinned(r), r["command"]), os.X_OK)]
+def held(home=""):
+    """The ids of the agents an earlier release's copy of is still on this
+    node, in the file's order: its pinned copy, or, on a node whose agent
+    is not root and so pinned none, the program its installer left under
+    the session account's home (`home`, the first of the places the file
+    names for it), which is on a session's PATH as it always was."""
+    out = []
+    for a, r in table().items():
+        mine = os.path.join(home, r["home"][0]) if home and r["home"] else ""
+        if os.access(os.path.join(_pinned(r), r["command"]), os.X_OK) or (mine and os.path.isfile(mine) and os.access(mine, os.X_OK)):
+            out.append(a)
+    return out
 
 
 def path_dirs():
     """The folders of those copies, which stay on a session's PATH until
     the store holds the agent's pack."""
     t = table()
-    return [_pinned(t[a]) for a in held()]
+    return [_pinned(t[a]) for a in held() if os.path.isdir(_pinned(t[a]))]
 
 
 def _in_store(store, agent, command):

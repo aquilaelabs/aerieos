@@ -182,6 +182,10 @@ def load_toolchains(packs=()):
         if isinstance(pk, dict):
             row["pack"] = {"url": str(pk.get("url") or ""), "commit": str(pk.get("commit") or "")[:40],
                            "by": str(pk.get("by") or ""), "at": int(pk.get("at") or 0), "here": bool(pk.get("here")),
+                           # One this release carries, kept at its start:
+                           # it has no address to show and is not a
+                           # person's to remove.
+                           "bundled": bool(pk.get("bundled")),
                            # Its tier and the repository's folder it came
                            # from, for the Library's card and the catalog's
                            # newer pin.
