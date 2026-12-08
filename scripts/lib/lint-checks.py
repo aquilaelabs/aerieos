@@ -656,6 +656,51 @@ def forms():
     return 1 if bad else 0
 
 
+# The numbers a doc may say: the samples the notebook's own commands are
+# taught with (an item shown, a bug fixed, a step moved from one item to
+# another, the first two of each kind), two of which are also the names of
+# stores that are not the notebook's at all.
+_DOC_SAMPLES = frozenset({"R1", "R2", "R4", "R9", "R12", "B1", "B2", "B7", "B8"})
+_DOC_ID = re.compile(r"(?<![A-Za-z0-9_#/-])([BR][0-9]{1,5})(?:\.[0-9]+)?(?![0-9A-Za-z_-])")
+_DOC_BINARY = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".svg", ".webp", ".woff2", ".zip", ".gz", ".pdf", ".mp4", ".webm")
+
+
+def doc_ids_in(line):
+    """The numbers of the notebook's a line of a doc says, the commands'
+    samples aside."""
+    return [m.group(0) for m in _DOC_ID.finditer(line) if m.group(1) not in _DOC_SAMPLES]
+
+
+def docids():
+    """No doc names an item of the notebook: a roadmap item's or a bug's
+    number is the space's own, which a reader of the repository cannot
+    open, so a doc says what was decided and leaves the number out. Every
+    tracked Markdown file and every text file under docs/ is read, the
+    changelog aside, which its own check holds; none is allowed, and
+    nothing is counted against a baseline."""
+    import subprocess
+    listed = subprocess.run(["git", "ls-files", "*.md", "docs"], capture_output=True, text=True, check=False).stdout.split("\n")
+    bad = []
+    for f in sorted(set(listed)):
+        if not f or f == "CHANGELOG.md" or f.lower().endswith(_DOC_BINARY):
+            continue
+        try:
+            text = pathlib.Path(f).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for n, line in enumerate(text.split("\n"), 1):
+            for word in doc_ids_in(line):
+                bad.append(f"{f}:{n}: {word} is a number of the notebook's, which a reader of the repository cannot open: "
+                           "say what it decided in words and leave the number out")
+    for b in bad[:40]:
+        print(f"  [FAIL] {b}")
+    if len(bad) > 40:
+        print(f"  [FAIL] ...and {len(bad) - 40} more")
+    if not bad:
+        print("  [ok]   no doc names a roadmap item or a bug by its number")
+    return 1 if bad else 0
+
+
 CITES_BASELINE = pathlib.Path("tools/cites-baseline.json")
 # A tracker's number as it is written (R12, B340), and a dated word of the
 # operator's. A linter's rule code after noqa is neither.
@@ -1172,7 +1217,7 @@ def contracts():
     return 1 if bad else 0
 
 
-CHECKS = {"oldname": oldname, "contracts": contracts, "held": held, "runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "agentpath": agentpath, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
+CHECKS = {"oldname": oldname, "contracts": contracts, "held": held, "runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "docids": docids, "treegit": treegit, "entrynames": entrynames, "agentpath": agentpath, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
           "channels": channels, "shipped": shipped, "formats": formats, "packs": packs, "unraid": unraid,
           "changelog": changelog, "dupes": dupes, "releasekey": releasekey, "releasesigners": releasesigners}
 

@@ -62,6 +62,40 @@ class OtherHalf(unittest.TestCase):
         self.assertNotIn("Its dark half", text, "Day has one palette")
 
 
+class Published(unittest.TestCase):
+    """The file a repository publishes names no item of the notebook: a
+    rule may cite the roadmap item or the bug behind it, and the file is
+    written without the citation, the words beside it kept."""
+
+    def test_a_citation_is_left_out_and_its_sentence_stands(self):
+        for said, written in (
+                ("**What is live glows (R218 step 7).** A dot", "**What is live glows.** A dot"),
+                ("lit and carry color (R321; the operator, 2 Dec: flat)", "lit and carry color (the operator, 2 Dec: flat)"),
+                ("`--r-surface` (6px, R218 step 7) for boxes", "`--r-surface` (6px) for boxes"),
+                ("one header (R177, R178, the operator, 28 Oct)", "one header (the operator, 28 Oct)"),
+                ("bare metal (R90 step 8, R56 step 8; the operator)", "bare metal (the operator)"),
+                ("pages as one, R170, the operator 28 Oct; Emulator", "pages as one, the operator 28 Oct; Emulator"),
+                ("off its sub-nav: R264, the operator, 19 Nov, where", "off its sub-nav: the operator, 19 Nov, where"),
+                ("the Containers group's, R181; CI runner", "the Containers group's; CI runner"),
+                ("the browser's default (B711). Nothing", "the browser's default. Nothing"),
+                ("its step (the operator, 26 Nov, R284 step 4: the step", "its step (the operator, 26 Nov: the step"),
+                ("The nginx tab (roadmap R171) is a tab", "The nginx tab is a tab")):
+            self.assertEqual(design.public_text(said), written)
+
+    def test_what_is_no_citation_is_as_it_was_written(self):
+        for said in ("a radius of 6px (the cards)", "RGB 255, 0, 0 (red)", "Until R218 step 3 lands, the strip stays",
+                     "the B612 face", "an R2 bucket", ""):
+            self.assertEqual(design.public_text(said), said)
+
+    def test_the_file_is_written_without_them_and_the_record_keeps_them(self):
+        rule = {"name": "glow", "text": "What is live glows (R218 step 7), a dot or a ring (B40, the operator).", "paths": [], "words": []}
+        got, _ = clean({"themes": [{**OtherHalf.THEME, "rules": [rule]}]})
+        self.assertIn("(R218 step 7)", got["themes"][0]["rules"][0]["text"])
+        text = design.file_text({"language": got, "pages": []})
+        self.assertIn("What is live glows, a dot or a ring (the operator).", text)
+        self.assertNotRegex(text, r"\b[RB]\d+\b")
+
+
 class Language(unittest.TestCase):
     def test_what_is_each_themes_own_is_refused_on_the_language_by_name(self):
         # Migration 0038 wrote older records with these on their themes; a

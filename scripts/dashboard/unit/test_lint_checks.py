@@ -66,7 +66,7 @@ class Verdicts(unittest.TestCase):
     def test_every_check_is_one_the_dispatcher_knows(self):
         self.assertEqual(set(checks.CHECKS), {"runner", "xml", "settings", "layout", "hosted", "pinned", "channels", "shipped",
                                               "formats", "packs", "unraid", "changelog", "dupes", "releasekey",
-                                              "releasesigners", "selectors", "forms", "cites", "treegit", "entrynames", "agentpath", "unsaid", "held", "contracts", "oldname"})
+                                              "releasesigners", "selectors", "forms", "cites", "docids", "treegit", "entrynames", "agentpath", "unsaid", "held", "contracts", "oldname"})
 
     def test_from_1_0_the_state_floor_does_not_rise_within_a_major(self):
         os.makedirs(os.path.join(self.d, "scripts", "dashboard", "statemigrations"))
@@ -167,6 +167,33 @@ class Verdicts(unittest.TestCase):
         rc, said = self.run_check("cites")
         self.assertEqual(rc, 1, said)
         self.assertIn("scripts/gone.py is in tools/cites-baseline.json and is no tracked source file", said)
+
+    def test_a_doc_names_no_item_of_the_notebook(self):
+        # A doc is read by people who cannot open the notebook: no roadmap
+        # item's or bug's number in a Markdown file or a text file under
+        # docs/, the commands' samples and the changelog aside.
+        os.makedirs(os.path.join(self.d, "scripts"))
+        os.makedirs(os.path.join(self.d, "apps", "windows"))
+        self.put("README.md", "Run `aerie roadmap show R4`, or `aerie bug fix B7 B8 \"...\"`; N is R12 or 12.\n")
+        self.put("docs/storage.md", "A cloud store (S3, R2 or B2) is a share. A step is R4.2.\n")
+        self.put("docs/notes.txt", "plain words\n")
+        self.put("docs/shot.png", "R158 in a picture's bytes\n")
+        self.put("CHANGELOG.md", "- held by its own check, R158\n")
+        self.put("scripts/ids.py", "# R158 in source is the other check's\n")
+        self.git("add", "-A")
+        rc, said = self.run_check("docids")
+        self.assertEqual(rc, 0, said)
+        self.put("docs/security.md", "Written before it ships (R158), so each step\nnames B340's line and R56.9.\n")
+        self.put("docs/notes.txt", "see R90 step 12\n")
+        self.put("apps/windows/README.md", "the companion (R319)\n")
+        self.git("add", "-A")
+        rc, said = self.run_check("docids")
+        self.assertEqual(rc, 1, said)
+        for line in ("docs/security.md:1: R158 is a number of the notebook's", "docs/security.md:2: B340", "docs/security.md:2: R56.9",
+                     "docs/notes.txt:1: R90", "apps/windows/README.md:1: R319"):
+            self.assertIn(line, said)
+        self.assertNotIn("CHANGELOG.md", said)
+        self.assertEqual(checks.doc_ids_in("an R2 bucket, RFC 2119, #B12, a path/R12x and `R4`"), [])
 
     def test_git_run_in_a_tree_only_ever_gets_rarer(self):
         # git -C runs under the tree's own config and hooks, which a session

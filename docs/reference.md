@@ -573,8 +573,8 @@ aerie tests run [ARGS]  run the space's test command, time it, and record the ru
                    and the fact that nothing after it ran. A crash prints no `FAIL` line and no totals, so a
                    run that only said "failures above" cost four whole runs to read once. ARGS go to the
                    command, so `aerie tests run auth cards` times and records those two files and nothing else
-                   else. On the test node a repository's settings name (Tests run, under Build and test;
-                   R151) the suites run there as a job, this tree snapshotted, with as
+                   else. On the test node a repository's settings name (Tests run, under Build and test)
+                   the suites run there as a job, this tree snapshotted, with as
                    many workers as its cores and memory allow, the lines streamed here and the
                    run recorded as a local one; aerie dashboard test and the gate go there too
 
@@ -584,7 +584,7 @@ aerie tests log [-f]  the last run's output, whole; -f follows a run still going
 aerie devapp test [ARGS]  the space's test command inside its running dev instance, as a compose job on
                    its node: the whole log, and the job's exit code. `aerie test` takes this path on its own
                    where "Tests run" in the space's settings says the dev instance, so a suite that
-                   tests AerieOS cannot disturb the AerieOS it runs on (roadmap R48). Only for an
+                   tests AerieOS cannot disturb the AerieOS it runs on. Only for an
                    image that carries its tests: one built to ship has none, and a run inside it finds
                    nothing and passes. Agents may: Run its container is not asked: a test runs in a
                    container that is already up
@@ -730,7 +730,7 @@ aerie phone touch tap X Y | hold X Y [--ms N] | glide X Y X Y... [--hand NAME] [
                    in front (another space's keyboard), and Approve for this
                    session does not cover it; aerie phone ui prints the screen's
                    layout under the same rule
-aerie vm [list]       this space's VMs (R91): state, OS, node, address, size, snapshots
+aerie vm [list]       this space's VMs: state, OS, node, address, size, snapshots
 aerie vm os           the operating systems a VM is made from
 aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
                    a VM on one of the space's nodes with VM host installed,
@@ -751,7 +751,7 @@ aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
                    a stopped VM's disk made larger or another added, and an
                    installer's ISO taken out of its drive
 aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--share PATH|none] [--ro]
-                   a stopped VM's hardware beyond its size (R100), what is
+                   a stopped VM's hardware beyond its size, what is
                    named and no more: its vCPUs pinned to host threads, the
                    memory it may balloon up to, a folder of the space seen
                    inside it by mount -t virtiofs space /mnt; the LAN and a
@@ -759,7 +759,7 @@ aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--sh
 aerie vm autostart NAME on|off
                    whether it starts when its node boots
 aerie vm devices [NODE]
-                   the USB devices on the space's VM hosts (R116), each
+                   the USB devices on the space's VM hosts, each
                    with what holds it: the host, a VM, or nothing
 aerie vm usb NAME give|take VENDOR:PRODUCT[:SERIAL] [--port 1-3]
                    a USB device to a VM, or back: a running VM has it now,
@@ -768,7 +768,7 @@ aerie vm usb NAME give|take VENDOR:PRODUCT[:SERIAL] [--port 1-3]
 aerie vm ip NAME | ssh NAME [COMMAND...]
                    its address, and ssh in as its account
 aerie k8s [status] [ENV]
-                   this space's Kubernetes environments (R281): each
+                   this space's Kubernetes environments: each
                    workload's ready of desired, its version, its pods and
                    where it answers, read through the controller, which
                    holds every credential; a session never holds a kubeconfig
@@ -783,7 +783,7 @@ aerie k8s rollback ENV --why "..."
                    deny, asked at ask, started at auto, and an environment
                    marked production asks a person whatever it says
 aerie discord [status]
-                   this space's Discord server (R293): the server its bot is
+                   this space's Discord server: the server its bot is
                    in and the last plans, read through the controller, which
                    holds the bot's token; a person connects it in the space's
                    settings

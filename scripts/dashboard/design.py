@@ -1086,10 +1086,32 @@ def prompt(lang, page=None):
     return head + "\n\n" + page_text(page) + "\n\n" + language_text(lang, page["platform"])
 
 
+# One item of the notebook as a rule or a note cites it: a roadmap item or a
+# bug by its number, with the step or steps it names.
+_CITE = (r"(?:roadmap |bug )?[RB]\d{1,5}(?:\.\d+)?(?:,? steps? \d+(?:(?:, | and | to )\d+)*)?")
+_CITES = rf"{_CITE}(?:(?:, | and |; |, and ){_CITE})*"
+
+
+def public_text(text):
+    """A text of the design without the notebook items it cites, for the
+    file a repository publishes: the notebook's numbers are the space's own
+    and say nothing to a reader of the repository. A citation is an item's
+    number among a parenthesis's other words or alone in one, (R12),
+    (R12 step 3; the operator, 2 Dec), (6px, R12) and a list's own item
+    between commas; the words beside it stay. A number said any other way
+    is left as it is written, for whoever keeps the record to reword."""
+    text = re.sub(rf" ?\({_CITES}\)", "", str(text or ""))
+    text = re.sub(rf"\({_CITES}[,;:] ", "(", text)
+    text = re.sub(rf"[,;] {_CITES}\)", ")", text)
+    text = re.sub(rf"([,;:]) {_CITES}, ", r"\1 ", text)
+    return re.sub(rf", {_CITES}([;:]) ", r"\1 ", text)
+
+
 def file_text(rec):
     """docs/design-language.md for a project: its language and its pages,
     the shape AerieOS's own file has, generated from the saved state so
-    it cannot say what the notebook no longer does."""
+    it cannot say what the notebook no longer does. The notebook items its
+    rules cite are left out (public_text): the file is the repository's."""
     lang, pages = rec["language"], rec["pages"]
     out = ["# The design language", "",
            "What this space looks like, in one place. Written by AerieOS's Design view "
@@ -1149,7 +1171,7 @@ def file_text(rec):
             out += ["", f"### {p['name'] or 'unnamed page'} ({_platform(p['platform'])[1]})", "", page_text(p)]
             out += _file_rules(p.get("rules") or [], page_key(p),
                                f"Rules of {p['name'] or 'this page'}'s own", "####")
-    return "\n".join(out).rstrip() + "\n"
+    return public_text("\n".join(out).rstrip()) + "\n"
 
 
 def _file_rules(rules, scope, head, level):
