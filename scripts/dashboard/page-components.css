@@ -1609,8 +1609,8 @@ details.guards>summary{font:var(--f-note);color:var(--note);cursor:pointer;width
    nothing, and a color that says nothing costs the ones that do. */
 .ritem.on{color:var(--on-fill);background:var(--accent-deep)}
 /* ...and at a desk it is a chosen button whole: the same edge and the same
-   sheen over the fill, its padding a pixel less so the edge moves nothing. */
-.rail .ritem.on{box-shadow:var(--lit-glow);border:1px solid var(--accent-mid);padding:5px 1px;--sheen:initial}
+   sheen over the fill, its padding less by the edge so the edge moves nothing. */
+.rail .ritem.on{box-shadow:var(--lit-glow);border:var(--hair) solid var(--accent-mid);padding:calc(6px - var(--hair)) calc(2px - var(--hair));--sheen:initial}
 .rail .ritem.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;
   border-radius:0 2px 2px 0;background:var(--accent)}
 .ritem:focus-visible{outline:2px solid var(--accent-mid);outline-offset:-2px}
