@@ -32,6 +32,10 @@ const rowsFor = packs => {
 // running this suite has set its own: they are not this suite's to inherit
 // (as in settings.mjs).
 for (const k of Object.keys(process.env)) if (/^GIT_CONFIG_(COUNT|KEY_|VALUE_)/.test(k)) delete process.env[k];
+// Nor is the switch a coding agent's pack sets for its own program: a
+// session of one running this suite carries it, and a launch has to be seen
+// setting it by itself.
+delete process.env.DISABLE_AUTOUPDATER;
 
 const BBTTY = join(import.meta.dirname, '..', 'bb-tty');
 // This suite must not pick up the NODE'S OWN bb-session. On a node where
@@ -114,6 +118,7 @@ if [ "\${1:-}" = auth ]; then
   exit 0
 fi
 printf '%s\\0' "$@" > "${argvOut}"
+printf '%s' "\${DISABLE_AUTOUPDATER:-}" > "${argvOut}.env"
 # Held open for a pane; a launcher run on its own has its argv and goes.
 [ -n "\${FAKE_CLAUDE_QUICK:-}" ] || sleep 60
 `);
@@ -288,6 +293,8 @@ await section("What bb does with it", async () => {
      '...and a session whose own token has died reaches for exactly that');
 });
 const argv = existsSync(argvOut) ? readFileSync(argvOut, 'utf8') : '';
+ok(existsSync(`${argvOut}.env`) && readFileSync(`${argvOut}.env`, 'utf8') === '1',
+   'Claude Code starts with its own updater off, as its pack says: the Library updates it on a node');
 // In a FILE now, not in the argument: --append-system-prompt-file has no
 // MAX_ARG_STRLEN to run into, so what a project keeps is what its sessions
 // read. The argument is the path; the block is what that path holds.
@@ -1621,8 +1628,6 @@ print(uid)`);
         env14(k) !== `${k}=${join(ah, d)}` || genv14(k).includes(ah)).map(([k]) => k);
       ok(wrong.length === 0,
          `...and Gradle's, the Android tools' and the Kotlin daemon's folders are the account's too, never shared (${wrong.join(', ') || 'all three'})`);
-      ok(env14('DISABLE_AUTOUPDATER') === 'DISABLE_AUTOUPDATER=1' || genv14('DISABLE_AUTOUPDATER') === 'DISABLE_AUTOUPDATER=1',
-         '...and Claude\'s own updater is off: updating claude on a node is the provisioner\'s');
       tmuxKill(`${otherUid}~shell-wtproj-14`);
       rmSync(join(HOMEDIR, '.local', 'bin', 'claude'), { force: true });
     }
