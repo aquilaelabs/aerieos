@@ -15,15 +15,14 @@ still there for a probe to look at. A probe is a scratch Playwright script
 (importing `./lib.mjs`) that asks the page a question, which is how a
 session finds out what a page really fetches or what a variable holds. The
 kept world is not put back between runs, and a change to the dashboard's
-python needs a fresh keep; `aerie tests keep stop` ends it. Both are R75's
-second step.
+python needs a fresh keep; `aerie tests keep stop` ends it.
 
 `aerie dashboard trace [SECONDS]` prints what the dashboard was asked over
 that window, by endpoint and by who asked, from a ring the server keeps in
 memory: the command that shows a poll that should not be there or a page
 that asks twice. The design suite holds the matching invariant: an idle page
-issues only its two polls, and opening a page asks each endpoint once. R75's fourth step; the fifth puts the
-running build into every session's briefing, so no session argues from a
+issues only its two polls, and opening a page asks each endpoint once. The
+running build is put into every session's briefing, so no session argues from a
 build it assumed.
 
 `aerie tests coverage [SUITE...]` is a covered run: the copy the harness runs
@@ -31,7 +30,7 @@ from gets a counter at the head of every function the map knows, the
 server counts the functions it enters, and the counts are merged into
 `.bb-map/coverage.json`. `aerie map covered NAME` then names the suites that
 ran a function, `aerie map uncovered [FILE]` what no suite reaches, and `aerie
-map unused` what nothing calls or passes by name. R76: a refactor knows
+map unused` what nothing calls or passes by name: a refactor knows
 its regression net before it starts.
 
 `aerie tests preflight` is what a session runs before a push: the files the
@@ -48,9 +47,9 @@ run has seen falls back to what the code map says of the file (a page
 function a suite calls bare, an id or class it names, an API path a
 changed python module answers through the server's route table, a file
 named outright), and in `server.py` to every suite. A whole run refreshes
-the covered run. R75's third step, so the suites are never picked by hand.
+the covered run, so the suites are never picked by hand.
 
-`aerie map` is the code map a session asks instead of grepping (roadmap R75):
+`aerie map` is the code map a session asks instead of grepping:
 one index over the tree it is in, python, the dashboard's scripts (the
 inline script in `index.html` included), `aerie`'s own shell and the test
 suites. It knows where every function is defined, every call by name with
@@ -105,7 +104,7 @@ Speech is the **audio** toolchain's, which is a download (about 800 MB):
 an app's microphone, and `aerie tool sound hear FILE` is faster-whisper's
 base.en on the CPU, the words with their times, for a session to check what
 an app said. hear puts half a second of silence before the recording, since
-speech starting on the first sample lost its first word without it. R107.
+speech starting on the first sample lost its first word without it.
 
 **Documents a session can read.** `aerie tool docs read FILE...` prints a PDF,
 a Word document, a slide deck or a spreadsheet as Markdown, through

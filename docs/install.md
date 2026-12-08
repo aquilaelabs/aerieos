@@ -433,8 +433,7 @@ docker compose build && docker compose up -d
 
 ## Moving a controller
 
-A controller moves to another home without losing its nodes (R90 step 12,
-R175): from a container to another container on another host, from a
+A controller moves to another home without losing its nodes: from a container to another container on another host, from a
 container to a machine of its own, and back.
 
 1. On the old controller, Controller settings, **Move this controller**:

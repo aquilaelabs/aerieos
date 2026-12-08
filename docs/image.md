@@ -84,7 +84,7 @@ as it runs from that disk, and every later image is made to live with them:
 
 ## On a stick, run from memory
 
-The same disk written to a USB stick is the USB edition's base (R161): with
+The same disk written to a USB stick is the USB edition's base: with
 `aerie_toram=1` in GRUB's environment (`slot ram on`; the stick maker sets
 it) the initramfs copies the slot's squashfs into memory, exactly its
 bytes, and the root is that copy, so the stick is read once at boot and the
@@ -320,7 +320,7 @@ a container that asks for the card gets it; nouveau is kept off the card.
 On a machine without a card the modules stay unloaded. An AMD card or APU
 runs on the kernel's own amdgpu driver with the firmware the image carries.
 Which way a card is used, by this machine and its containers or by one VM
-through vfio, is a choice under Features on the Nodes page (R207).
+through vfio, is a choice under Features on the Nodes page.
 
 ## Its disks at the first run
 

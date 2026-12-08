@@ -353,7 +353,7 @@ exactly its packages and removed with them, refused while a pool or a
 share still stands; on AerieOS the packages are the image's. The
 row says which of each one's tools answer.
 
-**Shares** (R162): the own machine's SMB and NFS shares as AerieOS's own
+**Shares**: the own machine's SMB and NFS shares as AerieOS's own
 two files say them (an include of `smb.conf`, and `exports.d`): each a
 folder on a pool, served over SMB to named users of the machine or to
 everybody as a guest, over NFS to named clients (an address, a network, a
@@ -361,7 +361,7 @@ name, `*`), read-only or not, with the address to map it by and Remove;
 and a form for a new one. Every press is a job the machine's root agent
 runs: it writes the two files whole, checks Samba accepts them, and tells
 Samba and NFS to read again. Who signs in with what is below.
-**Pools** (R162): under the disks, the own machine's ZFS pools as `zpool`
+**Pools**: under the disks, the own machine's ZFS pools as `zpool`
 says them (size and what is used, health, the members by layout, the last
 scrub, errors), each with Scrub, Export and Destroy (which takes the pool's
 name again); and a form for a new pool: a name, a layout (a mirror, raidz2,
@@ -380,7 +380,7 @@ the machine's root agent runs from its table (`zpool` on the disks'
 is never offered. Nothing here is on another node: pools are the controller's
 own machine's.
 
-**On the bell** (R164): a disk SMART calls failing, a disk at 55 °C or
+**On the bell**: a disk SMART calls failing, a disk at 55 °C or
 over, a pool not online and an array slot whose disk is gone are each a
 row on the bell (kind disk, which Where the bell reaches you can send by
 email or a push), read off the census on every poll so a row leaves the
@@ -388,7 +388,7 @@ moment it stops being true, and keyed on what is wrong so a dismissal
 holds until that changes. Each links to the Storage page, where Replace
 and the rest are.
 
-**Array** (R162): an array of mixed disks beside the pools, for disks of
+**Array**: an array of mixed disks beside the pools, for disks of
 mixed sizes: each data disk its own xfs or btrfs filesystem mounted at
 `/mnt/disks/dN`, pooled into one tree at `/mnt/array` by mergerfs (the
 policy picked says where a new file lands: the emptiest disk, the disk its
@@ -418,7 +418,7 @@ The record is AerieOS's own (`/etc/aerieos/array.json`), from which
 are written whole. Destroying the array unmounts it and forgets it: every
 data disk keeps its files, readable on any Linux. There is no cache tier and no mover (see Pools by purpose below), except on an array taken over from another system, which keeps its pools in front of its data disks and its mover ([image.md](image.md)).
 
-**Other disks and shares** (R162): under the shares, a disk plugged into
+**Other disks and shares**: under the shares, a disk plugged into
 the machine (USB, eSATA) or a remote SMB share or NFS export, mounted at
 `/mnt/other/NAME` by itself as a backup target or a source to copy in,
 never pooled and never written to by anything but what a person does with
@@ -430,7 +430,7 @@ it is not plugged in. Eject (Unmount, for a share) turns the row off: the
 agent unmounts it and the row says the disk is safe to pull; Remove
 forgets it, nothing on it touched.
 
-**Backups** (R162): under the other disks and shares, what the machine
+**Backups**: under the other disks and shares, what the machine
 copies where: a folder on it (a pool's mount, the array, a disk or share
 under `/mnt/other`, or the controller's state) to another of those, by
 rsync, each run its own dated folder under `DEST/NAME` hard-linked to the
@@ -450,7 +450,7 @@ A cloud store (restic or rclone to S3 or B2) is not here yet: a share on
 another machine mounted under Other disks and shares is the way off the
 box today.
 
-**Pools by purpose** (R162): there is no cache tier and no mover. A
+**Pools by purpose**: there is no cache tier and no mover. A
 pool of solid-state disks holds the hot data and the array the shares,
 media and backups, and a share names the one place it lives on when it is
 made (the pool or the array, picked on the form, its folder under it),
@@ -461,7 +461,7 @@ that backs it up to the array nightly (seven runs kept), and a dead disk is
 restored from last night's run. A special vdev or a SLOG on a single disk
 is never offered: losing one loses the pool.
 
-**People on shares** (R164): an SMB share's users are AerieOS's own
+**People on shares**: an SMB share's users are AerieOS's own
 accounts, named on the share by account name (each becomes its own Unix
 user on the machine, `bbu-` and the account's id, made when first named)
 or by role (`role:NAME` on the API; the form offers each role, and it
@@ -486,7 +486,7 @@ and everyone named on it writes as one account, so they see each other's files. 
 share ticked as a Mac's Time Machine target is offered to the Finder as
 one (`fruit:time machine`), found by mDNS as Samba registers it.
 
-**Encryption** (R162): a new pool can be made with ZFS native encryption
+**Encryption**: a new pool can be made with ZFS native encryption
 (`aes-256-gcm`, a passphrase). Where its key lives is the person's choice,
 said on the form with what each protects against: kept on the machine,
 sealed under the install key as every secret is, so the pool unlocks at
@@ -503,7 +503,7 @@ on it says its pool is locked rather than vanishing, and Safe mode boots
 with every pool locked. Nothing recovers a pool without its passphrase.
 Each array disk under LUKS is not here yet.
 
-**Snapshots** (R162): under the pools, each pool's snapshots as `zfs`
+**Snapshots**: under the pools, each pool's snapshots as `zfs`
 lists them, counted by kind (hourly, daily, weekly, manual) with the
 newest ten named, and Snapshot now, which takes one of every dataset at
 once. Each named one has Roll back (the pool as it was then; the name is
@@ -517,7 +517,7 @@ oldest of its kind past what is kept goes. Snapshots are named
 `bb-KIND-DATE-TIME`; ones made by hand with other names are left alone and
 not counted.
 
-**Disks** (R162): on the controller's own machine the page opens with the
+**Disks**: on the controller's own machine the page opens with the
 machine's disks as its agent lists them (`lsblk`, and `smartctl` where it
 is installed): each by name, model, size, serial, spinning or solid state,
 what each partition holds (a filesystem and where it is mounted, a ZFS
@@ -528,7 +528,7 @@ each of which names the disks it takes again before anything is written.
 
 ## Installed
 
-**Installed**, under Machines beside Nodes and Storage (R172), is what the
+**Installed**, under Machines beside Nodes and Storage, is what the
 Library put on one node, picked in the Machines header, and how each is set there: a
 section per kind with anything on the node (coding agents, toolchains,
 tool packs, services), each a row with **Open** beside its name, and
@@ -616,9 +616,9 @@ as on any node. It runs containers too, through its root agent, since its
 job and session accounts stay out of the docker group: a person's press
 starts them and a session's build waits for a person (Auto is Ask there), and
 it draws no Shell in a container. The container edition has no machine of its own and does not draw
-the page (R90 step 8, R56 step 8).
+the page.
 
-**A held start** (R56 step 9). Not by default: after a shutdown that was
+**A held start**. Not by default: after a shutdown that was
 not clean (the service writes a marker on a clean stop and the next start
 misses it), when **hold the next start** was ticked before a restart (the
 checkbox in the machine's Reboot or shut down row on the Nodes page; that one boot), or on the first
@@ -629,14 +629,14 @@ shell still opens), and the pools, shares, apps, VMs and containers the
 installed OS adds are held by their own modules until **Start** is pressed
 here. A band on every page says it is held and why. Safe mode at the boot
 menu and a disk the array names gone missing are the installed OS's own
-reasons to hold (R161, R162).
+reasons to hold.
 
-Under Name and time, **Spin down disks** (R164) stops the spinning
+Under Name and time, **Spin down disks** stops the spinning
 disks but the system's after the idle time picked (`hdparm -S`, five
 minutes to two hours, or never); a solid-state disk is left alone, and the
 agent sets it again after every boot, since the timer is the drive's own.
 
-**Reporting** (R164): a Reporting section on the controller's own
+**Reporting**: a Reporting section on the controller's own
 machine's row keeps what every heartbeat samples (CPU, memory, the
 network's bytes in and out, the disks' bytes read and written, the CPU's
 temperature and the hottest disk's) for weeks at falling resolution:
@@ -647,7 +647,7 @@ rates come from the agent's cumulative counters, so an agent restart is one
 skipped point, never a spike. The hour's charts above it are the samples
 themselves and are unchanged.
 
-**Power** (R164): with the UPS feature installed (NUT, for a USB UPS;
+**Power**: with the UPS feature installed (NUT, for a USB UPS;
 the Features section installs it on the controller's own machine), a
 Power section shows the UPS as NUT reads it: on line or on battery, the
 charge as a meter, the minutes left and the load. The machine on its
@@ -657,7 +657,7 @@ machine down cleanly when the UPS says the battery is low, which is the
 feature's own configuration (`/etc/nut`, written once and left alone where
 a person changed it).
 
-**The system's own updates** (R164): on a bare-metal install that is not
+**The system's own updates**: on a bare-metal install that is not
 AerieOS, Updates under Controller settings also counts the system's
 own package updates (apt, once an hour as root), says how many are
 security ones and whether the last update asked for a restart, and Apply
@@ -670,7 +670,7 @@ AerieOS has none of this: its updates are whole images.
 ## Network
 
 **Network**, in the rail's Controller group (`#/controller/network`), is how
-this controller is reached, in every edition (R165 step 4): the address the
+this controller is reached, in every edition: the address the
 page is at and its port, what it is served over, and which nodes dial in,
 each with where it dials in from, when it was last seen and how it reaches
 the controller (this network, the public hostname, WireGuard). Under them,
@@ -692,7 +692,7 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
 - **AerieOS bug reports**: what sessions and people reported about
   AerieOS itself, each with its delete, **Download diagnostics** and
   **Clear reports**.
-- **Updates** (a controller installed bare metal, R90): the release this
+- **Updates** (a controller installed bare metal): the release this
   install runs and the newest published, checked on its cadence under
   Update checks (weekly unless set) and on **Check for updates**; **Update** runs the installer's update through this machine's
   own node, the bundle verified and the state copied aside, and the install
@@ -708,7 +708,7 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
 - The container edition has no **Updates**: its image and its container
   are its Docker manager's. Restarting or shutting down a machine is its row
   on the Nodes page, under Advanced.
-- **Backup** and **Backup copies** (R161): the backup password, under which
+- **Backup** and **Backup copies**: the backup password, under which
   a sealed copy of the configuration is written after every change onto the
   machine's pools and under the state (the five newest kept), Back up now,
   the copies listed with Download for those under the state; a fresh
@@ -717,7 +717,7 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   one weekday, the way Update does it; off by default. On an install with a
   machine of its own, it and Updates are on This controller instead, with
   the older versions kept, drawn there alone.
-- **Update checks** (R176): how often AerieOS asks by itself for what is
+- **Update checks**: how often AerieOS asks by itself for what is
   newer, each check daily, weekly (the default), monthly or off, with when it
   last ran and **Check for updates** beside it: a newer AerieOS (a bare-metal
   install's), the container images and the Library (the
@@ -755,8 +755,8 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   Library cards ([reference.md](reference.md#the-apps-a-person-installs)).
 - **Mail**: the SMTP server AerieOS sends through (its port, security,
   sign-in and the From address, the password sealed under the install key),
-  for a person who asked on their Profile for the bell by email (R149,
-  `reach.py`); nothing is sent until a server is set.
+  for a person who asked on their Profile for the bell by email
+  (`reach.py`); nothing is sent until a server is set.
 - **Maintenance**: the owner's alone. While *Maintenance mode* is on, only
   the owner signs in and is answered, from the page, the phone app or a
   session of theirs. Everybody else is told AerieOS is down for
@@ -766,7 +766,7 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   each with whose it is, its space, whether it is working or waiting, and
   its node. Nodes are not accounts and keep running, and a band under the
   header reminds the owner it is on.
-- **Move this controller** (R90 step 12, R175): the move armed (the token
+- **Move this controller**: the move armed (the token
   shown once, every node told from its next hello, however long it takes),
   what the bundle carries ticked with each piece's size, Download the
   bundle packed fresh each press, Ask the new home, Forget it, Mark as

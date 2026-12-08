@@ -279,7 +279,7 @@ split N --into "TITLE" 3 4 --into "TITLE" 7` moves those steps to new items
 in one change, each pointing back at N's details, and `aerie roadmap fold N
 INTO M` makes N a step of M with N's steps following (`INTO M.K` adds N's
 words to step K's details instead); `restore` undoes a fold. A step keeps the
-number it was first given, so `aerie roadmap show R56.9` finds R56's old step 9
+number it was first given, so `aerie roadmap show R4.9` finds R4's old step 9
 wherever it is now, and `aerie roadmap refs` lists every R number or step the
 list's own words name that finds nothing. On the view a step's open row has
 Move to, an item's has Split and Fold into, and in Reorder a step drags onto
@@ -405,7 +405,7 @@ around it moved, and by the time anything can be sent there is nothing unsaved
 left to keep quiet about, which is the next rule.
 
 The view opens the way every view does, the way the Containers page does
-(R109): one row with the search and **History** at the left and **Reorder**
+: one row with the search and **History** at the left and **Reorder**
 and **Add to roadmap** at the right, the box Add unrolls opening under it;
 then what is left to send, shelved and finished, counted on a line; then a status line
 saying whether a session is running and when one last read the list, with
@@ -573,8 +573,8 @@ no other branch has until you say so twice, and says which of the two kinds
 it is: a branch whose commits change nothing `main` lacks is history going,
 not work. Merge into main waits while the copy of `main` here is behind the
 host, and names the pull, because merging into it is how that copy ends up
-both ahead and behind. **A push is read before it goes** (`pushscan.py`,
-R219): the added lines of what it would send are looked at for a token, a
+both ahead and behind. **A push is read before it goes** (`pushscan.py`):
+the added lines of what it would send are looked at for a token, a
 key, a password, a private key block, an address with a password in it, an
 email address or an IP address, in the relay's own repository and never in
 the tree. A session's `aerie git push` with such lines is held: the bell shows
@@ -663,7 +663,7 @@ its size and age, newest first. Everything can be **downloaded**.
 What a session looked with lands in `dist/` too: a reel's sheet under
 `dist/reel/NAME`, a page's shot under `dist/shot` and an emulator's under
 `dist/emu`, each with a record
-of who asked and when (`aerie capture`, R96). Those are not what ships, so the
+of who asked and when (`aerie capture`). Those are not what ships, so the
 list leaves them out and the view draws them as one **Captures** fold, shut,
 saying how many and how long they are kept; open, each row says whose it is
 and offers Download and Remove. The recording and the full-size frames never

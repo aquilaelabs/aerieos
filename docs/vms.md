@@ -9,7 +9,7 @@ it was made for and stands under that repository's space, a space of
 several repositories being one group and one chip, never one per
 repository.
 
-**The machine's own VMs** (R165): a VM may belong to the machine rather
+**The machine's own VMs**: a VM may belong to the machine rather
 than a space: Belongs to on New VM offers "This machine's own" to an
 administrator, and such a VM is keyed under `machine`, grouped and chipped
 as This machine's own on the VMs page, acted on by administrators alone

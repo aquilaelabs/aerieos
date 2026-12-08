@@ -243,7 +243,7 @@ Inside one space the members share a repository, so one member can still
 have git run something as another member inside that space. The boundary
 here is the view and the space, not the members of one space.
 
-**The hard boundary is the session's view (roadmap R35).** Every session on a
+**The hard boundary is the session's view.** Every session on a
 node runs as one account and the node holds every space bound to it, so file
 permissions cannot keep spaces apart. On a Linux node provisioned as a
 sandbox, a space's Claude session and its space shells start inside a
@@ -300,7 +300,7 @@ view is not a VM: the kernel is shared, and so is the network unless the
 node keeps each session to its own space's network (below).
 A workspace-root shell, which needs the `terminal` right, is not confined.
 
-**Each session on its own space's network (roadmap R79)** holds on every
+**Each session on its own space's network** holds on every
 node that runs sessions, with no switch to turn it off. A session gets a
 network namespace of its own from `bb-session`: a veth pair to the node, an
 address from `10.231.0.0/16`, and a resolver file naming the node's upstream
@@ -499,7 +499,7 @@ space with no Android in it is not told how to drive an emulator.
 to generate. **A session is still held to the current environment**: a hook on
 every tool call (`bb-gate`) refuses to run anything while the controller is
 not answering, which is what a restart after an update looks like. That is
-waited out (R251): a `aerie` command that meets a refused connection asks again
+waited out: a `aerie` command that meets a refused connection asks again
 for up to ninety seconds (`AERIE_CONTROLLER_WAIT`; a hook asks once), saying it
 is waiting, since a refused connection never reached a server and asking
 again cannot do anything twice; the first refusal tells the gate at once, so
@@ -517,7 +517,7 @@ the line echoed) that AerieOS is back and to pick up from its note.
 The compatibility window still holds a space whose *node* runs an agent
 from another window, and the Nodes page's Update is what clears it. Inside a
 window an agent behind the controller is updated by the controller itself
-once its node is idle (R253): until then it takes no job but its own update,
+once its node is idle: until then it takes no job but its own update,
 so a session's job refused for that alone has `aerie` wait for the update (up
 to two and a half minutes, saying so) and send it again, and the bell's
 agent row says the update is automatic, and why when its last try failed.

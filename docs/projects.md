@@ -253,7 +253,7 @@ Build and test, What sessions reach, File access, Snapshots and Running
 sessions; its Android signing keys are a view of their own, Signing, in Ship.
 The git credential is not in it; that is the remote, in the
 same menu, so a credential has one home whether or not the space has a remote
-yet. Renaming changes the name it is shown under and nothing else (R154):
+yet. Renaming changes the name it is shown under and nothing else:
 a space has a permanent id and a directory that is never handed out again,
 and everything (the notebook, the containers, the sessions, the agents' own
 transcripts and memories) is keyed by the directory, so a rename moves
@@ -588,11 +588,11 @@ moves the directory, still asks for them to be closed first.
 ## File access over FTP
 
 A space's tree can be reached from outside AerieOS with an FTP client
-(R151, the operator, 7 Oct): the **File access** section of its settings
+(the operator, 7 Oct): the **File access** section of its settings
 turns it on, picks the port, and gives each account that sees the space
 **Read** or **Read and write**. Setting it up is the space owner's or an
 administrator's; signing in also needs File access on the account's roles
-on that space (R152), and gets the lesser of the two, so a role without it
+on that space, and gets the lesser of the two, so a role without it
 refuses even the space's owner. A session never may set it. Anybody else on the space
 is shown only that it is on, and where. An account with two-factor sign-in
 gives its password with its authenticator app's six-digit code right after

@@ -459,7 +459,7 @@ Then what differs from Unraid's placeholder, each for a reason:
 | cpu | `host-passthrough` | the same, with a note | it is what puts `/dev/kvm` inside the guest, but only if the **host** has nested virtualization on (`options kvm-amd nested=1` or `kvm-intel`, in `/boot/config/modprobe.d/`, then a reboot). Without it the emulator on this node has no acceleration |
 | rng | *(absent)* | `virtio` from `/dev/urandom` | a fresh guest can otherwise sit at boot waiting on entropy before sshd and the agent's TLS come up |
 | serial | *(absent)* | `pty` | `virsh console` from the Unraid shell, for the day ssh is what broke |
-| GPU | *(absent)* | a commented `hostdev` block | for when the card moves to the node (roadmap R20); the guest half (driver and headless X server) is not in `provision-linux.sh` yet, so it stays commented |
+| GPU | *(absent)* | a commented `hostdev` block | for when the card moves to the node; the guest half (driver and headless X server) is not in `provision-linux.sh` yet, so it stays commented |
 
 ## Unraid settings that matter
 
@@ -684,7 +684,7 @@ comes with it: a rebuild that changes nothing rebuilds nothing.
 
 Nothing of the controller's: no accounts, no notebook, no git credential
 (a node pushes through the controller), and no GPU until the commented
-`hostdev` block above is filled in (roadmap R20). What it does carry, Docker
+`hostdev` block above is filled in. What it does carry, Docker
 and, on a node that runs sessions, the coding agents, the emulator and the
 toolchains installed on it, is a node's and can be put back from the Nodes
 page, and keeping the record off it is what makes throwing it away cheap.

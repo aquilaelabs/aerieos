@@ -22,7 +22,7 @@ installed on the controller from the dashboard. A node enrolled with the same
 share is recognized as sharing it, and each keeps its own directory there.
 
 **One store, a directory per node.** A node's toolchains live under
-`<store>/<node id>` (R196), so one share can serve every node and no node's
+`<store>/<node id>`, so one share can serve every node and no node's
 binaries land on another's, whatever distro each runs; this container keeps
 its own under `<store>/<os>-<arch>` (`linux-x86_64`). The Android
 system images, the same bytes on every host and tens of gigabytes, live once
@@ -732,7 +732,7 @@ and neither mount string can be derived from the other. Nothing
 machine-specific is written into a shared store: the generated
 `sdk-env.sh`, whose every line is an absolute path, lives on the home volume
 for that reason. Any number of machines may share one: each node installs
-under its own directory in the store, named by its node id (R196), so no
+under its own directory in the store, named by its node id, so no
 machine runs a binary another put there.
 
 ### Licenses and agreements

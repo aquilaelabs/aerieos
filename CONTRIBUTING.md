@@ -75,7 +75,7 @@ The house rule `tests` says what to do; this is why each clause is there.
 Every run is from a copy of the tree because the page loads its scripts
 from disk on every reload while its server keeps the python it started
 with, so a run in a tree edited meanwhile was a run of neither version
-(B616, 10 Oct 2026; `AERIE_TEST_INPLACE=1` still runs in place). One run at a
+(10 Oct 2026; `AERIE_TEST_INPLACE=1` still runs in place). One run at a
 time because three suites side by side was the reproducer of bug 13, which
 is what the lock is for; a lock a canceled CI job left is taken over on the
 next run, since the directory is world-writable and not sticky. A run is
@@ -90,14 +90,14 @@ timed out a dozen checks a day that passed alone (27 Sep 2026). Inside tmux
 the client ignores `TMUX_TMPDIR`, so an ad-hoc harness that makes a session
 lands it on the real server. And `run.sh` called by hand once tested a
 whole day's work on the node while the container it was meant to prove sat
-untouched (R65), which is why `aerie tests run` goes through `aerie test`.
+untouched, which is why `aerie tests run` goes through `aerie test`.
 
 The `dashboard tests` workflow is separate from `lint` because the suite is
 timing-sensitive and the runner shares its box with everything else: while
 it was a step in the lint job it took the linters' verdict with it (bug 19).
 The image is built on a hosted runner because building it on the box that
 runs it is circular: a bad image would take down the runner that has to
-build the fix (R116). `aerie ci-log` exists because the runner keeps no
+build the fix. `aerie ci-log` exists because the runner keeps no
 console output, and without it the only evidence of a red run was the
 runner's `_diag` directory, which names the failing step and nothing it
 said; that cost a round trip through the operator once. The preflight

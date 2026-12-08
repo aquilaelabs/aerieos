@@ -54,7 +54,7 @@ What was pressed, in order:
    as the session account with the environment `bb-tty` gives a session.
    `aerie status` named the node; `aerie build` ran there and wrote the artifact
    onto the share, listed on the Artifacts view; `aerie test` ran there.
-   *Snag, already filed (B128):* `aerie git policy`, a read, refused until the
+   *Snag, already filed:* `aerie git policy`, a read, refused until the
    owner had a commit identity on the Profile page. With one set, the policy
    read, `ls-remote` answered, and a branch pushed through the controller's
    stored credential.
@@ -76,7 +76,7 @@ What this walk moved or confirmed:
 
 What a new user would still stumble on, in order of when they meet it: where
 to get the provisioner (filed), the `useradd` warning during provisioning
-(B131), and a git read refusing for want of a commit identity (B128).
+, and a git read refusing for want of a commit identity.
 
 ## A Docker space, an Android app, and three people on one space (16 September 2026)
 
@@ -90,7 +90,7 @@ done, with what snagged and what was moved.
 settings, and sent to Docker from its Artifacts view. The dialog asked for
 the instance name and a confirm, the build ran as a job on the node, Up
 brought it up, and the site answered on the node's address. *Snag, fixed
-(B134):* the manager's rows said "the daemon did not answer: Connection
+:* the manager's rows said "the daemon did not answer: Connection
 closed by ... port 22" and "state unknown" throughout, because the one read
 the rows are drawn from, `docker ps`, still went over ssh from the
 controller while every action ran through the agent. A bare docker read
@@ -112,11 +112,11 @@ live and Install ghosted for want of a phone. Setting the first version from
 that view wrote `VERSION` and the block read `0.1.0-dev.2+…` at once. No
 snag in the product. *Two snags beside it:* a console login shell on the
 node had no `aerie` on PATH because the provisioner's profile line named the
-store the node was born with, not the one Storage had moved it to (B135,
-fixed: the agent rewrites the line after every apply); and the Toolchains page (the
+store the node was born with, not the one Storage had moved it to
+(fixed: the agent rewrites the line after every apply); and the Toolchains page (the
 Library's today) asked to install the emulator's libraries on a node that had never
 installed the emulator, because every android recipe shares one directory
-(B139, fixed: a recipe is held when its own tool exists).
+(fixed: a recipe is held when its own tool exists).
 
 **Three people on one space.** The owner added `dev2` (a user, granted
 `hello` only) and `dev3` (an admin). As dev2: the Spaces card listed
@@ -126,15 +126,14 @@ administrator's"); the Claude button opened a session on the node in a
 worktree of her own (`.worktrees/hello/<uid>`) on the read-only console
 with the "message Claude, then Enter" bar, while the owner's session on the
 same space ran beside it in the space directory: three tmux sessions on
-the node at once, each named for its account. *Snag, fixed (B141):* with
+the node at once, each named for its account. *Snag, fixed:* with
 both accounts carrying one Claude login, pressing Claude again to get back
 to your own running session was refused with the one-account sentence
 naming the other person, and the refusal arrived as the browser's JSON
-viewer inside the tab. *Snag, fixed (B142):* dev3, an admin, was told to
+viewer inside the tab. *Snag, fixed:* dev3, an admin, was told to
 take the space on from the Users page, whose editor hid the space list
 for anyone but a user. *Filed:* the sign-out button of a user whose login
-is shared names a session that is not theirs (see the notes in B137's
-area), and a plain user's Doctor card carried the controller's whole pill
+is shared names a session that is not theirs, and a plain user's Doctor card carried the controller's whole pill
 list, now cut to the lines that are theirs.
 
 **The Doctor, read as a new owner.** Five lines were stale since sessions
@@ -205,13 +204,13 @@ from the image it was last built from, and only its TEST runs use the live
 checkout. It was serving `0a1cfb3`, built twenty hours earlier and thirty
 commits behind the branch, so everything hardened that day (a session's
 findings scoped to its own space, the per-account model and commit author,
-B165's atomic fix) was not in what was walked. The walk proved yesterday's
+the atomic write's fix) was not in what was walked. The walk proved yesterday's
 isolation.
 
 So the routine gains a first step, and it is not optional: **rebuild the dev
 instance before walking a journey on it, and record the build the walk was
 against.** A walk whose build is not written down says less than it appears
-to, which is the same fault as a green suite that ran somewhere else (R65).
+to, which is the same fault as a green suite that ran somewhere else.
 
 ### Walked again on the build it was meant to prove (against `3a0934b`)
 
@@ -283,7 +282,7 @@ What was run, in order:
 
 Two snags, both found by running it rather than reading it, both fixed in the
 same sitting. What this does not cover is a machine with no AerieOS on it
-at all, and macOS, which is R23 step 3 and wants a Mac.
+at all, and macOS, which wants a Mac.
 
 - Alpha, new evidence: a guest node enrolled, refused the verbs its class
   does not have, and removed itself completely, on a machine that was already
@@ -315,7 +314,7 @@ whoever reads it, and the two things behind it were not the same thing.
    rather than an afternoon.
 3. **With a token stored** (minted on the lab Gitea, put in through the
    space's settings dialog), Fetch answered `fetched` and Pull `Already up
-   to date`. That is B184 proven on an instance: the controller names its own
+   to date`. That is the fix proven on an instance: the controller names its own
    credential record on the command line, and the mirror git dir that
    deliberately drops the tree's helper no longer costs the view its reach.
 4. **With the token cleared again**, the refusal now reads: *you have not
@@ -360,7 +359,7 @@ controller's own request trace was read beside it.
    the node's own poll. The three counts that first looked like storms
    (sixteen fetches of the jobs list) were the walker wrapping `fetch`
    again at every step and counting itself; the instance was quiet.
-3. **Snag, and fixed (B221).** The Nodes, Toolchains and Docker tabs all
+3. **Snag, and fixed.** The Nodes, Toolchains and Docker tabs all
    said *bb-dev-sandbox runs agent 0.6.92 and this controller ships
    0.6.92: press Update agent first*, and refused work until it was
    pressed. Both numbers were right and the sentence was nonsense: the
@@ -382,8 +381,8 @@ controller's own request trace was read beside it.
 6. **A step and its arrow.** With one item added to `hello`'s roadmap and
    no session running, the arrow is drawn dead, the hint under the list
    says why, and a press on the arrow itself now says *no Claude session
-   is running here* in the band (B213 on an instance). The space row's
-   Claude button is unlit, and the two agree (B214).
+   is running here* in the band (seen on an instance). The space row's
+   Claude button is unlit, and the two agree.
 7. **The Phone page** says in one sentence that no node carries adb and how
    to change that. **The Emulator page** draws for the picked node and says
    where its images would live. **Settings** opens with its three groups
@@ -396,7 +395,7 @@ controller's own request trace was read beside it.
 - Still dev: a real Claude session on the dev pair (no Claude login there),
   so build, artifact, send-a-step and the phone journeys are still walked
   only up to the point where a session would start. The one bug this walk
-  found (B221) was in the words, not the check; it would have cost a tester
+  found was in the words, not the check; it would have cost a tester
   their first hour on a node.
 
 
@@ -448,15 +447,15 @@ space and read off the dev share. On the dev instance at 1f77097, then
 e8c11cc; `web`'s compose given `cap_add: CHOWN, SETUID` for the walk.
 
 1. **`aerie devapp list`** listed `web` and `web-dev` as the space's own.
-   **`aerie devapp log web-dev`** resolved to `web-dev-web-1` (B307's fix)
+   **`aerie devapp log web-dev`** resolved to `web-dev-web-1` (as fixed)
    and then failed: `docker logs` went out over `ssh://bb@devnode.lan`,
    "Host key verification failed". Only the bare reads ran through the
-   agent; the container verbs took the retired ssh path (B312, fixed in
+   agent; the container verbs took the retired ssh path (fixed in
    e8c11cc). Walked again after the rebuild: nginx's log came back.
 2. **Rebuild, then curl at once.** `aerie devapp --instance web-dev rebuild`
    at 1f77097 said "no build appeared within twenty seconds" over a build
    that succeeded: the same commit, finished between two looks at the row
-   (B312's other half). At e8c11cc it said "rebuilt 58e7e92; web-dev is
+   (the other half of that fix). At e8c11cc it said "rebuilt 58e7e92; web-dev is
    up", and `curl http://devnode.lan:8088/` on the next line answered
    200: the port reachable the moment the verb returns, from inside the
    session's network, which is what the agent's refresh after a compose
@@ -495,7 +494,7 @@ commented line in the compose, so a dev instance built from the compose as
 it is had no way to a scan. The line is live now, from
 `SCANNER_REPORTS_PATH` with the documented default (558f03b), and the dev
 instance names `/workspace-dev/.scanners/reports` in its env. *Snag, mine
-and filed (B314):* `aerie devapp env` printed the env without a final newline,
+and filed:* `aerie devapp env` printed the env without a final newline,
 so the line I appended joined the one before it and the default path was
 mounted; fixed on the same day. After the rebuild: `droid`'s Analysis view
 shows the StrandHogg error with its remedy; the Static analysis tab is live

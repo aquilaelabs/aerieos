@@ -1,7 +1,7 @@
 # Publishers' release keys
 
 The public keys AerieOS checks a toolchain's download against where its
-publisher signs instead of, or as well as, stating a checksum (R137):
+publisher signs instead of, or as well as, stating a checksum:
 
 - `node.asc`: Node.js's release team, every key named in
   https://github.com/nodejs/release-keys (keys.list), which signs each

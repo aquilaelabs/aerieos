@@ -170,7 +170,7 @@ CLI waiting on a pull leaves the download running if only the CLI is asked to
 stop. The row then says how the job ended rather than silently reverting to
 whatever state it was in.
 
-**From the Library** (R164, R170): an app's New container on the Library
+**From the Library**: an app's New container on the Library
 opens this dialog on that app: one kept from the vetted catalog's apps
 (Jellyfin, Plex, Sonarr, Radarr, Prowlarr, qBittorrent, Immich, Nextcloud,
 Home Assistant and Syncthing are among them), or one an administrator
@@ -209,7 +209,7 @@ Assistant runs on the machine's own network and answers on its own port.
 The
 app answers on its port on the node; a hostname and a certificate for it
 are that node's nginx page. On the controller's own machine these run
-where the Containers page runs them, under R165's arrangement of the own
+where the Containers page runs them, under the arrangement of the own
 node as a docker host.
 
 **New container** on that page runs something with no space behind it, and
@@ -451,7 +451,7 @@ routed, and is deleted only when nothing routes it, the refusal saying
 where it is. A route's hostname is picked from that list, so several routes,
 nodes and spaces' containers use one name without typing it again.
 
-nginx runs the image AerieOS names for it, by its digest (R192, the
+nginx runs the image AerieOS names for it, by its digest (the
 operator, 11 Oct and 20 Nov). Nothing asks a registry what is newest: the
 image is part of nginx's entry, `nginx:TAG@sha256:...`, and a newer one
 arrives with an update of AerieOS. A node's nginx is pinned to that digest
@@ -465,7 +465,7 @@ image yet is pinned to the entry's the next time its file is written.
 
 ### Certificates from Let's Encrypt
 
-A pair can be asked for rather than pasted (R150): **Get one from Let's
+A pair can be asked for rather than pasted: **Get one from Let's
 Encrypt** on a node's Certificates section takes a public hostname, the
 challenge and an email, and asks in the background; the row says how it
 goes and the bell says when it came, or why it could not. **HTTP-01** has
@@ -487,7 +487,7 @@ from the scanners' row in the System section,
 deploys AerieOS's own static analysis
 scanners (Semgrep, Trivy, mobsfscan) to each node that holds spaces as
 one compose space of one-shot services, each the image AerieOS names by its
-digest, pinned at the deploy like nginx's (R145), and runs them there on one schedule over
+digest, pinned at the deploy like nginx's, and runs them there on one schedule over
 the spaces whose node it is; each node sends its SARIF up to the
 controller over the agent's own API, so nothing of the controller's is
 mounted on a node, and the Analysis page reads what came. The page says
@@ -497,7 +497,7 @@ nothing covers with why. The whole of it is [scanners.md](scanners.md).
 
 ## Each space's containers on their own network
 
-**Each space's containers on their own network (R178, the operator, 11
+**Each space's containers on their own network (the operator, 11
 Oct)** is the same idea for the containers themselves, for a node two
 web-facing spaces share. Docker already keeps compose networks apart,
 but a container reached another space's container by the node's address
@@ -520,7 +520,7 @@ app to a device) is let through by an administrator: **Reaches the LAN** in
 its settings, kept in `docker-lan.json` by node and by the name the map
 gives it, puts its bridges in the table's `lanok` set, which passes the
 private ranges and nothing more of the node's. A container AerieOS
-deploys itself is **System**'s (R180, the operator, 11 Oct): the nginx
+deploys itself is **System**'s (the operator, 11 Oct): the nginx
 page's container today, set by that deployment and by no picker, a person's
 or a session's, and given every bridge and every published port on its node
 by the map (`all`), since a proxy or a monitor that is nobody's has to see
@@ -529,8 +529,8 @@ owner is for the day a deployment of AerieOS's sits on a bridge.
 
 ## Image updates
 
-Every other container's registry images keep up to date the same way (R195,
-the operator, 11 Oct). A service that runs an image by tag, with no `build:`
+Every other container's registry images keep up to date the same way (the
+operator, 11 Oct). A service that runs an image by tag, with no `build:`
 (mariadb, a linuxserver image, ghcr.io/aquilaelabs/aerieos:latest), is
 compared once a week, and on Check for updates on the Containers page: the digest
 its node pulled (`docker inspect`'s RepoDigests) against what the

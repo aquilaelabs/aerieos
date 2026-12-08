@@ -15,7 +15,7 @@ have; nothing else is reachable, signed in or not. So open it as soon as the
 container is up: until somebody claims it, whoever can reach the port can,
 for the 15 minutes after a start that the page takes a first account, a
 move or a restore; past that, restart AerieOS to open it again.
-The setup page follows (R199, R267): four steps, each a card with its state
+The setup page follows: four steps, each a card with its state
 and its own button. A first node cannot wait: **New VM** or
 **Enroll node** in its card opens the Nodes page's own dialogs, the card says
 when the machine dials in, and **Finish** stays shut, on the server too,
@@ -56,13 +56,13 @@ the ones they have not taken on marked read-only, and they can add any of them
 to their own list themselves. A user is shown only what you give them, and
 cannot grant themselves anything. So for an admin the list is a seatbelt
 against working on the wrong space; for a user it is the boundary. The
-owner wears the same seatbelt (R135): they see every space by role and
+owner wears the same seatbelt: they see every space by role and
 work on the ones on their own list; the one difference from an
 administrator is that the owner may add themselves to an invite-only
 space without an invitation.
 
 **Roles and permissions.** Everything an account may do comes from its
-roles, made on the **Roles** page (R152, the operator, 7 Oct). A role is a
+roles, made on the **Roles** page (the operator, 7 Oct). A role is a
 **kind** (**Everywhere**, which holds on every space and is the only kind
 that reaches the machinery, or **On a space**, given per space and
 holding there) and, per area, **Read** and **Write**: Spaces, Space
@@ -76,7 +76,7 @@ Controller and Storage beside them.
 **Install** is the Library's and the Installed page's install, update and
 remove on a node; **Configure** a service's and a pack's settings on a node,
 and deploying or removing a service there; **Curate** the catalog's own
-entries every node shares, a pack or an app of your own (R174; before 0.9
+entries every node shares, a pack or an app of your own (before 0.9
 the first two were one area, Toolchains). On an Everywhere role the areas
 that reach a machine (Nodes, Install, Configure, Jobs, New spaces,
 Storage) open on the nodes, CI runner on each runner and Clusters on each
@@ -266,8 +266,8 @@ one was opened and for what; **Your coding agents** is each agent with a
 sign-in of its own on each node they may sign in on, who it is signed in as
 there, with *Sign in*, its link and code drawn under the list while it runs,
 and *Sign out*; **Where the bell reaches you** is the places
-the bell's rows are sent as well as shown (R149): one block per kind
-(R173), email (through the server under Controller settings, Mail), a
+the bell's rows are sent as well as shown: one block per kind
+, email (through the server under Controller settings, Mail), a
 webhook, ntfy, Gotify, Pushover, Telegram, Discord and Slack, each with
 Set up (or Add another of that kind), its destinations under it with a
 switch each, so more than one kind is on at once and one switched off

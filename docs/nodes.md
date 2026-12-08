@@ -46,7 +46,7 @@ Four rules prevent both, and every section below is written against them:
    a fork. (This rule used to say "the local node; nothing to set"; §18 says
    why the local node stopped being a place work runs.) One install bends
    it: a controller installed bare metal may enroll its own machine as a
-   node, an ordinary agent row behind the node wall (§18, R90); the
+   node, an ordinary agent row behind the node wall (§18); the
    container install's `local` row still runs nothing.
 3. **Enterprise features are additive planes, not modifications.** Audit is a
    table every mutation writes; RBAC is a check in front of the same handlers;
@@ -434,7 +434,7 @@ the account the provisioner enrolled, the same `aerie` that docker runs as,
 before it runs anything. That account is outside every session's view and in
 the docker group, so a session token cannot queue a job at all: a session runs
 `aerie run`, `aerie build`, `aerie test` and `aerie emu` where it is, on its space's node,
-inside the view that keeps it to its own space (R35).
+inside the view that keeps it to its own space.
 
 **Ship long-poll first.** It gives sub-second job pickup, crosses every proxy
 and NAT, and needs no new protocol machinery in a stdlib-only server. Each
@@ -503,8 +503,8 @@ refreshes them itself.)
    the node's next good check-in, which after a revocation means enrolling
    it again.
 
-**Enroll node is one script (R161, 9 Oct).** The dialog asks the name, the
-account jobs run as, which system the machine runs (R204: a pulldown of the
+**Enroll node is one script (9 Oct).** The dialog asks the name, the
+account jobs run as, which system the machine runs (a pulldown of the
 systems walked on a node, Ubuntu and Rocky Linux, the rest behind Offer dev
 features and tagged dev; `scripts/dashboard/systems.py` is the list and its
 vetting), whether sessions run there, how the machine reaches the controller
@@ -586,7 +586,7 @@ space on a current node is untouched.
 What a session is briefed with is no longer in this window, or in any
 window: it is assembled per session by the controller and handed to `claude`
 on the way in, so there is no copy of it on a node or in a space to be from
-another version (R63). The window is the agent's alone.
+another version. The window is the agent's alone.
 
 **What holds across every window.** An agent from any release an install
 still updates from must be able to reach this controller's agent, so the
@@ -647,7 +647,7 @@ the first migration:
 - Log chunks batched on write (the one place SQLite's write rate is a real
   limit) and pruned by the retention job.
 
-*Amended 18 September:* the retention job exists (roadmap R17 step 1, R42).
+*Amended 18 September:* the retention job exists.
 A job's log is the only copy of what a node's job wrote, and nothing deleted
 one: `nodes.prune_job_logs` keeps the newest `JOB_LOG_KEEP` per space and
 nothing older than `JOB_LOG_DAYS`, swept as each space's jobs end and once
@@ -689,7 +689,7 @@ finding in somebody's report.
 
 A node's toolchain store is the operator's setting: a share, or a directory
 of the node's own, and the node's toolchains live one level down, under
-`<store>/<node id>` (R196, the operator, 12 Oct: `stores.tc_scope()` in the
+`<store>/<node id>` (the operator, 12 Oct: `stores.tc_scope()` in the
 agent, and `sdk_scope` in `scripts/lib/common.sh` from the `AERIE_SDK_SCOPE`
 the agent sets in every job's, session's and runner's environment).
 Everything else: the layout, the probes, the census, the bundle under `.bb`:
@@ -705,11 +705,11 @@ This controller keeps its own toolchains (Playwright's browsers for
 path, and its listing of the directory (`store_dirs`, every hello) is the
 authority on what is installed: a toolchain deleted from the store by hand
 reads as not installed within a hello, whatever the last check said
-(`toolchains.store_known`, B671), so a store emptied to start over offers
+(`toolchains.store_known`), so a store emptied to start over offers
 every row for installing again. The listing names the versions under the
 Android families too (`store_dirs.versions`: ndk, build-tools, platforms,
 cmake), which is what a version a space pins is read against
-(`toolchains.pin_rows`, B712). The Android system images are guest
+(`toolchains.pin_rows`). The Android system images are guest
 artifacts, identical on every host, and live once under `<store>/shared`
 with each scope's `android/system-images` a symlink to them: kept by the
 agent on every hello (`share_images()`) and by the controller at boot
@@ -730,7 +730,7 @@ agent on every hello (`share_images()`) and by the controller at boot
   viewing mechanism, never the execution mechanism. The agent exposes
   "list/read under this job's directory", not a filesystem.
 
-### A synced copy, the one way a node holds its spaces (R162, R163)
+### A synced copy, the one way a node holds its spaces
 
 A node holds its spaces without mounting anything: its `/workspace` is
 a directory of its own, and each space bound to it is a copy the agent
@@ -741,7 +741,7 @@ controller is.
 
 - **The first copy** is one download: the controller streams the space
   as a tar (`sync-tar`), the agent unpacks it and hashes what arrived, and
-  anything the stream did not bring is fetched a file at a time (R163).
+  anything the stream did not bring is fetched a file at a time.
 - **Up.** The agent compares the tree with its record of what the two last
   agreed (in the data store, so it survives a restart). Which paths to look
   at comes from inotify on Linux, so a tick reads the files that changed
@@ -762,18 +762,18 @@ controller is.
   `NAME.conflict-NODE-TIME.EXT` (inside `.git`, under
   `.git/bbsync-conflicts/`), which syncs everywhere; the node then takes the
   version kept. The bell lists it until the copy is deleted.
-- **What a space reads** comes down too, read-only (R163): a node holds the
+- **What a space reads** comes down too, read-only: a node holds the
   spaces bound to it and the ones those read, so a session sees the read
   ones at `/workspace/NAME` as it did on the share. The controller refuses
   a put to one, the agent never sends one, and the controller's version
   overwrites whatever changed there.
 - **A dev instance** on a synced node finds its space where a compose
   expects it: devapp's path mapping takes the node's own `/workspace` as the
-  spaces root, as it took the share mounted there (R163), and a dev
+  spaces root, as it took the share mounted there, and a dev
   instance lives on its space's own nodes, which hold the space.
 - **A second account's worktree** (`/workspace/.worktrees/PROJECT/UID`,
   session_dir) is a sync unit of its own beside its space, held by the
-  space's nodes (B615): one the controller has comes down, and one a
+  space's nodes: one the controller has comes down, and one a
   session made on a node goes up, the controller writing its `.git` line as
   git does (a node never sends a `.git` file). A session on a node waits for
   its account's worktree as it waits for the space.
@@ -787,7 +787,7 @@ controller is.
   node at once (`wssync.held_changed`), so the first copy starts on the
   save rather than at the node's next look of its own, half a minute
   later.
-- **Leaving it** (R164, 10 Oct). Stop syncing in the node's Sessions
+- **Leaving it** (10 Oct). Stop syncing in the node's Sessions
   section ends its sessions and holds new ones, while the agent keeps
   sending up what is waiting: it walks every space whole once more and
   reports what is left, files and conversations (`sync_drain` on the
@@ -799,7 +799,7 @@ controller is.
   from off, Move to a synced copy holds the spaces again. There is no way
   back to the spaces share: no node mounts the controller's disk (the
   operator, 10 Oct).
-- **Daily snapshots** (R165, 10 Oct), so a node gone wrong, or
+- **Daily snapshots** (10 Oct), so a node gone wrong, or
   compromised, cannot destroy the original through its copy: once a day
   each space's tree, exactly what the sync carries, `.git` included, is
   snapshotted on the controller (`snapshots.py`, in the project-snapshots
@@ -813,8 +813,8 @@ controller is.
   as it is (a *before restore* day), writes through the files the sync
   reads, and tells the sync, so every node follows. An administrator's;
   never a session's. Beside it, a node's writes into `.git` that would run
-  something on the controller are refused outright (B618).
-- **Conversations with Claude** (B613, 10 Oct). Every home's
+  something on the controller are refused outright.
+- **Conversations with Claude** (10 Oct). Every home's
   `~/.claude/projects` links to `/workspace/.claude/<uid>/projects`, which
   on a synced node is the node's own: the agent makes `/workspace/.claude`
   as the session account, and its mirror (`claudesync.py` on both sides)
@@ -830,7 +830,7 @@ controller is.
   across. Before this, moving a node over left the link pointing at
   nothing and its sessions saved no conversation at all.
 - **aerie waits for the copy** where the controller acts on its own copy for a
-  session (R163): a relayed `aerie git`, `aerie version` or `aerie changelog`, `aerie
+  session: a relayed `aerie git`, `aerie version` or `aerie changelog`, `aerie
   sign`, and `aerie version release --edit --attach`. Before, until a tick of
   the agent that began after the command saw nothing left to send; after a
   relayed verb, until this copy has caught up to the revision the controller
@@ -838,7 +838,7 @@ controller is.
   before it is unbundled. The agent keeps each space's state in
   `.git/.bbsync-state` (or `.bbsync-state` without git) for aerie to read
   (`lib/syncwait.py`); sync leaves the file alone.
-- **The only way** (R163 step 6, 10 Oct). A node enrolls holding a synced
+- **The only way** (10 Oct). A node enrolls holding a synced
   copy, and nothing mounts the spaces share on a node any more: the
   enroll dialog's choice, Move to a synced copy as a move off the share,
   the share reasons on the session gate (not mounted, refused by the
@@ -957,7 +957,7 @@ store and `aerie toolchains`, operator-gated; that has to generalize without for
   install or remove there. The controller is not offered at all (roadmap
   #26): it takes no toolchains, and its own record is registry plumbing.
 *Amended 18 September:* there are **five** stores, with `appdata` joining
-them (roadmap R17 step 2): what a dev instance KEEPS on this node, its
+them: what a dev instance KEEPS on this node, its
 databases and uploads and the caches its containers write, under
 `<appdata>/<project>/<instance>`. It was `AERIE_DEV_DATA_DIR` on the CONTROLLER
 with an optional `/devdata` mount beside it, which is a fact about a node
@@ -1015,7 +1015,7 @@ page says what is missing and links to the Library.
   one-install-at-a-time rule enforced across them or not at all.
 
   *Where it landed:* each node keeps its toolchains in a directory of its
-  own on the store (R196, 12 Oct), so sharing one is safe by layout rather
+  own on the store (12 Oct), so sharing one is safe by layout rather
   than by rule. What the machines on a share still write together is the
   Android system images under `<store>/shared`: `toolchains.store_sharers`
   identifies the machines on a share by the census's mount SOURCE under
@@ -1120,7 +1120,7 @@ job. The unhardwiring this phase owes: deploy targets touch no environment
 variable of their own: `DOCKER_HOST` became a node in phase 2, and both it
 and `DOCKER_HOST_PATHS` have since left the five places entirely (§11).
 
-**A container on a node its space is not on (R166, 10 Oct).** For a box
+**A container on a node its space is not on (10 Oct).** For a box
 that should run a space's container without ever holding its source (a
 web-facing one, a space kept off any public repository), Send to Docker
 offers every node, and one outside the space's set is marked *image
@@ -1162,7 +1162,7 @@ packed, it starts on the new node with empty volumes, and the old node
 keeps its volumes and data directory. One that is running is stopped
 around the packing (and a copy starts it again); one that is down or
 stopped is left as it is, and a failed move brings it back up at home
-only if it was up (B725). A
+only if it was up. A
 copy starts the original again after packing and is a new record carrying
 the original's ref, compose file, space and risk acknowledgement; a move
 keeps its name, takes its old node's containers down only once it is up
@@ -1177,12 +1177,12 @@ workers and web-facing containers and never be a way into the home network,
 the pieces stack:
 
 1. *Enroll it through a one-way tunnel.* Two kinds. Through a public
-   hostname (R170): a tunnel at home (Cloudflare Tunnel, Tailscale Funnel,
+   hostname: a tunnel at home (Cloudflare Tunnel, Tailscale Funnel,
    ngrok, frp, or another) publishes the controller at a name
    (`bb.example.com`), forwarding `/api/v1/agent/` and answering
    everything else 404 (the dialog prints the rule, with cloudflared's
    config as the example; or the controller runs that tunnel itself from
-   the Network page's Reach from outside group, R176, `tunnel.py`), the VPS dials that name over HTTPS with its node
+   the Network page's Reach from outside group, `tunnel.py`), the VPS dials that name over HTTPS with its node
    token, nothing on the router changes, and the VPS never learns the home
    address, since it only ever talks to the tunnel's edge; the controller
    answers that hostname on the agent API alone (`tunnel_refuses`, by the
@@ -1194,7 +1194,7 @@ the pieces stack:
    `Controller.upload_pieces`, `relocate.data_put`). Such a node is hosting
    only by construction: the controller cannot reach its screen relay back
    through the tunnel.
-1a. *Its journal is kept across boots* (R185): the provisioner writes a
+1a. *Its journal is kept across boots*: the provisioner writes a
    journald drop-in (`Storage=persistent`), and the agent does the same on
    a managed node enrolled before, so `aerie logs --node NAME --crash` has the
    boot before a crash to read; a fresh VPS keeps its journal in memory.
@@ -1210,18 +1210,18 @@ the pieces stack:
    placed on it. Its Library offers the services and apps it runs and says
    that toolchains, coding agents and tool packs go on the nodes where
    spaces build; an install of one there is refused in that sentence, never
-   queued (R291). A node a space still lists is refused until it is taken
+   queued. A node a space still lists is refused until it is taken
    off; the node's own Spaces section lists them, each with Remove
    (`nodeProjectsSection`), which saves that space's settings without it.
 3. *Move the containers over* with Copy or move: each comes with its
    volumes and data, its image built on the space's own node at home and
    shipped, its env changed on the way where the VPS needs another port or
    address. A service that runs a registry image (mariadb) is pulled on the
-   VPS (B660). One that does not come up goes back where it was, and why is
+   VPS. One that does not come up goes back where it was, and why is
    a note in the bell, not a line on the row. Its name is its own and can be
    changed in Edit while it is down, the node carrying its volumes and data
-   directory to the new one (R191). Its registry images keep up to date
-   with Check for updates and Update on the Containers page (R195); what is
+   directory to the new one. Its registry images keep up to date
+   with Check for updates and Update on the Containers page; what is
    built from code keeps Rebuild.
 4. *Tick it under Also works on*, in the space's settings, where it is
    marked Hosting only (the Nodes section; one list on screen, `prefs.hosts`
@@ -1241,7 +1241,7 @@ the pieces stack:
    a new token, since a token is good once and never kept) and Discard,
    which takes a row that never enrolled off outright (`node_discard`);
    an enrolled node is retired, its history kept.
-4a. *Enroll it again* (R177, R210): Enroll script on the node's page makes
+4a. *Enroll it again*: Enroll script on the node's page makes
    a new script for a node already here in one press, built from the
    answers on its row (`row_answers`: its account, its ticks, how it
    reaches the controller, its door, and the system it was enrolled as,
@@ -1258,7 +1258,7 @@ the pieces stack:
    enrolling under the same id, every earlier token of the node revoked so
    one agent is left. For setting a node up afresh, or changing how it
    reaches the controller.
-4b. *A door in for SSH* (R174): a tunnel client on the node, switched on
+4b. *A door in for SSH*: a tunnel client on the node, switched on
    and off from the node's page (a `door` system job the agent answers by
    starting or stopping it; the census reports `door: {kind, host,
    installed, active}` and the page's switch reads that). Which client is a
@@ -1276,7 +1276,7 @@ the pieces stack:
    --hostname %h`), so each server keeps its own name and saved password
    rather than all being `localhost:22`, and says MobaXterm's way in: its
    own SSH sessions read no ssh config, so a Shell session that runs `ssh
-   NAME` (R179).
+   NAME`.
 
    The door's program is installed by the machine's package manager, from
    a source it verifies, and one already on the machine is left as it is.
@@ -1303,7 +1303,7 @@ the pieces stack:
    door by an earlier version keeps the copy that version downloaded to
    `/usr/local/bin/cloudflared`, which nothing updates: remove it and run
    the enroll script again for the packaged one.
-5. *Put nginx in front of them* (R171, the nginx page): one reverse proxy
+5. *Put nginx in front of them* (the nginx page): one reverse proxy
    per node, AerieOS's own, listed for every node on the nginx page,
    which Configure on a node's nginx row opens (the Containers page's
    System section). Its routes (a hostname or path to a port a container
@@ -1311,7 +1311,7 @@ the pieces stack:
    Cloudflare origin certificate for a site behind Cloudflare) are kept on
    the controller (`nginxproxy.py`, the key 0600 and never shown back). A
    route's hostname is picked from one list every node's nginx shares
-   A container's row on the Containers page writes a route too (R209): the
+   A container's row on the Containers page writes a route too: the
    certificate it serves under, one of its published ports, Add route; a
    port that has a route already is refused by name.
    (Hostnames on the nginx page, the operator, 12 Oct; or typed into a route row
@@ -1324,31 +1324,31 @@ the pieces stack:
    same key again is a renewal), and every route serves 443 with the pair
    it picks, or with the one its hostname resolves to (its own, else the
    nearest parent domain's) when it picks none; a hostname nothing covers
-   answers on 80 alone. There is no default pair (R188, the operator, 11
+   answers on 80 alone. There is no default pair (the operator, 11
    Oct): the catch-all on 443 refuses the handshake with no certificate
    (`ssl_reject_handshake`), and a default from before is read in as a
    listed pair under its domain. An origin certificate covers one zone and
    a node may serve sites on several; nginx picks by server name.
    On a hosting-only node a container's published ports bind to
-   `127.0.0.1` by default (R190), so only the node's nginx and its tunnel
+   `127.0.0.1` by default, so only the node's nginx and its tunnel
    reach them and nothing is open to the internet by accident; a port that
    must be public is published as `0.0.0.0:PORT:80` in the compose on
    purpose. The agent writes two keys to `daemon.json` when the switch on
    the node's page says so (on by default for a hosting-only node): `ip`,
    the default bridge's, and `default-network-opts`'
    `com.docker.network.bridge.host_binding_ipv4`, which every network
-   compose makes takes instead (B666: with `ip` alone a compose
+   compose makes takes instead (with `ip` alone a compose
    container's ports answered from the internet). It checks on every
    hello and restarts docker only when the file differs, so an agent
-   update that learns more of the setting applies it by itself (B667). A
+   update that learns more of the setting applies it by itself. A
    network keeps the options it was made with, so a container made before
    is bound again by a Down and Up; its Containers row says so in red while a
    port is still published on every address, and says why when the compose
-   file is the reason (R217): a variable defaulting to `0.0.0.0` (named, to
+   file is the reason: a variable defaulting to `0.0.0.0` (named, to
    set to `127.0.0.1` under Env) or the address written in, since either
    wins over the daemon's default; a down row with such a file says so
    before it comes up.
-   nginx's image is pinned per node by digest (R192): a weekly check of the
+   nginx's image is pinned per node by digest: a weekly check of the
    registry, Check now and Update on the nginx page, Update on its Containers
    row, and a bell note when a newer line is out. Its Containers row's Edit is
    for reading: name, compose file and env are the nginx page's to write,
@@ -1364,7 +1364,7 @@ the pieces stack:
    deploys it on the node's first hello, so a box runs the script and
    nginx appears with whatever the page holds for it. A node without nginx
    shows one line and Deploy on the nginx page, and the routes and certificates
-   once it is there (R181); routes kept for it before (the API, the Enroll
+   once it is there; routes kept for it before (the API, the Enroll
    tick) are said on that line and come up with it. On the Containers page, a
    running container on such a node whose 127.0.0.1 port no route points at
    says so, with the way to the nginx page: a container moved to a VPS
@@ -1375,7 +1375,7 @@ the agent's own file) and reaches the controller, if at all, only as the
 tunnel's address, which is refused everything but the agent API.
 Development stays on the space's own nodes.
 
-**When the box may have been taken over (R92).** The controller assumes it
+**When the box may have been taken over.** The controller assumes it
 might be, and nothing the box says reaches past its own containers. The
 tunnel address the controller refuses everything but the agent API from is
 the enroll script's, never what the node reports (`tunnel_addr`), and a
@@ -1398,7 +1398,7 @@ node is retired and its credential revoked. A box whose agent is away is
 retired at the press. Powering the box off from its provider's console is
 the stop that needs nothing from the agent, and the dialog says so.
 
-**Closed on the box itself (R93).** Enroll node offers, ticked, *Take in
+**Closed on the box itself.** Enroll node offers, ticked, *Take in
 only 80 and 443* for a hosting-only node, and the script passes the
 provisioner `--firewall`, which it refuses on a node with sessions. It
 writes its own nftables table (`aerieos_hosting`, re-applied at boot by
@@ -1412,7 +1412,7 @@ box's own bridges but on 80 and 443: a compose that publishes
 container. Going out is left alone, since the box pulls images, renews
 certificates and dials the controller. Uninstall's `--doors` takes it away.
 
-**Features (R91).** What a node has beyond the base is a list of features,
+**Features.** What a node has beyond the base is a list of features,
 each an install and a remove in `bb-sandbox feature install|remove|state
 ID`, the node's own root helper: Enroll node's ticks hand the provisioner
 `--feature ID` (and `--firewall`, which is `--feature firewall`), which runs
@@ -1428,7 +1428,7 @@ itself a VM has only when its host passes virtualization through (CPU mode
 host-passthrough, nested KVM on), and without it the row says so rather
 than offering a software-emulated VM. Its remove is refused while any VM is
 there. The firewall above is the second feature, a hosting-only node's
-alone. The third is the **IOMMU** (R116): `intel_iommu=on` or `amd_iommu=on`
+alone. The third is the **IOMMU**: `intel_iommu=on` or `amd_iommu=on`
 with `iommu=pt` on the kernel's command line, written as one marked block
 by whichever of grubby, GRUB's defaults, extlinux or systemd-boot boots the
 machine (the marker names the way, so the remove undoes exactly that), read
@@ -1499,7 +1499,7 @@ Minimal and in the core, because both tiers debug the same way:
   the channel is already there, so this is a payload, not a feature. The
   controller keeps the current sample per node (in the DB, so the row can
   show it) and an in-memory ring of the last hour, kept by time, which the
-  node's page draws as two small charts (R218 step 9). The agent adds each
+  node's page draws as two small charts. The agent adds each
   running container's CPU and memory once a minute (one `docker stats`
   beside its minute's `docker ps`), kept the same way, and a container's
   CPU and memory tiles carry its last half hour as a sparkline. Long
@@ -1641,7 +1641,7 @@ Notably absent: a `--workspace` role for agent nodes, since job-scoped snapshots
 replaced it (§6) for JOBS. A node that runs sessions (§19, phase 10a) mounts
 the spaces share at `/workspace` all the same, through the phase-5 config
 plane like any other mount; that is the session's tree, not a job's.
-*Since replaced* (R162, R163, 10 Oct): the session's tree is a synced copy
+*Since replaced* (10 Oct): the session's tree is a synced copy
 the agent keeps at `/workspace`, and nothing is mounted there.
 
 **Any size of VM, by construction.** The script assumes no disk layout and no
@@ -1676,7 +1676,7 @@ of the three goes through from the page while a session or a container
 runs on the node: end them first, and the refusal counts them. What always
 goes is what the provisioner put there for AerieOS alone: the agent and
 its unit, the sessions' firewall rules and their own networks (every piece
-of the isolation, R79), the `aerie` and `builder` accounts with their homes
+of the isolation), the `aerie` and `builder` accounts with their homes
 (Claude Code, the runners' directories, caches), `/etc/aerieos` with the
 tunnel to the controller, the sandbox label in `daemon.json` (docker keeps
 running; it takes at its next restart) and bb-sandbox itself. Three rings
@@ -1767,7 +1767,7 @@ can legitimately run for hours, a storage apply that moves a store gets a
 six-hour clock instead of the usual fifteen minutes, and the Nodes page asks
 before starting one.
 
-**Every data location is asked about before it is saved (R120, the operator,
+**Every data location is asked about before it is saved (the operator,
 23 Oct).** Save on a node's Storage asks the node what is at each store path
 that changed, and at each new mount point, before anything is written: a
 read-only look (exists, empty or holding files) that never shows on the Jobs
@@ -1775,7 +1775,7 @@ page. Then, for each store:
 
 - a path that is empty or does not exist yet asks *are you sure*, and the
   store goes there as typed;
-- a path that already is a store (R212) is adopted as it is: one carrying
+- a path that already is a store is adopted as it is: one carrying
   AerieOS's store marker (`.bb-store-id`), a toolchain share holding this
   node's own folder (`<path>/<node id>` with the marker; that folder typed
   itself sets the share around it, since the agent keeps each node's
@@ -1803,7 +1803,7 @@ that holds files asks first too, saying the share covers them until it is
 unmounted.
 
 **A store move waits for the node to be quiet and holds it without
-ending anything (R120 step 7).** An apply that repoints a store (anything but
+ending anything.** An apply that repoints a store (anything but
 `cache`) is queued as one that needs a quiet node, as an agent update is: the
 node is handed nothing new while it waits, and it starts once no job runs
 there and no session is mid-turn, or fails after thirty minutes naming what
@@ -1846,7 +1846,7 @@ the capability rule (§2) applied to the most privileged thing the agent
 does.
 
 *On the controller's own machine* (a controller installed bare metal that
-is a node of itself, R90, §18) the provisioner runs as it does anywhere,
+is a node of itself, §18) the provisioner runs as it does anywhere,
 bb-sandbox and its stamp included, with `--beside-controller`: the docker
 daemon is not labeled a sandbox and the job account is kept out of the
 docker group, so the row is offered builds, sessions and the
@@ -1882,11 +1882,11 @@ a change would go through. The store is shared and those libraries are
 not, so the census also reports `sysdeps`: for every recipe the store
 holds, the system packages this machine still lacks for its family. The
 Installed page shows them with one press, a toolchain job of action `sysdeps`,
-which installs the libraries and leaves the recipes alone (roadmap R51);
+which installs the libraries and leaves the recipes alone;
 a node the agent does not administer refuses it and names them for the
 owner, as an install there does.
 Another distribution is another backend in the agent, not another job
-spec. A fourth system job, `apply: root` (roadmap R38), runs ONE command as
+spec. A fourth system job, `apply: root`, runs ONE command as
 root that an administrator allowed: a session asks with `aerie root run --why
 "..." -- CMD`, and the request is routed by the SESSION that asked: to
 that session's own account when it is an administrator's, and to every
@@ -1973,7 +1973,7 @@ September respectively: a space picks a machine, and that machine does its
 containers, builds, tests, CI and emulation. A space that never opens the
 dialog has no node, and is told so where it matters.
 
-Since 25 Sep (R82) the one node is the **primary**, and the dialog can add
+Since 25 Sep the one node is the **primary**, and the dialog can add
 others the space also works on: a Linux node and a Windows one for a
 tree with both halves. Everything that reads one node keeps reading the
 primary. What the set changes: a container of the space may live on any
@@ -2255,9 +2255,9 @@ container's until the local emulator goes with phase 10.
 Job-scoped emulation first: instrumented-test jobs that boot an emulator on a
 GPU node for the life of the job and return results as artifacts: no network
 adb involved. The GPU display arrangement is `bb-sandbox gpu` on a node that
-has the card, pressed from its Nodes page (R20); the driver alone, for compute
+has the card, pressed from its Nodes page; the driver alone, for compute
 as well as the display, is `bb-sandbox gpu-driver install|remove`, pressed
-from the driver's card in the Library (R102) and its row on the Installed page, and the container toolkit
+from the driver's card in the Library and its row on the Installed page, and the container toolkit
 under it is `bb-sandbox gpu-container install|remove`, which adds or takes
 away NVIDIA's package source and has Docker reload its configuration. The interactive `device-host` service (a
 long-lived emulator a session reaches over network adb) is designed in §2 and
@@ -2407,7 +2407,7 @@ reaches them only through `aerie` verbs that submit jobs; the artifacts come
 back into `dist/`. A VM is therefore required for full function, and the
 sandbox VM the Docker manager already needs is the first node: `provision-linux.sh
 --controller URL --token bbe_…` enrolls it in the same run. Since 12 Oct
-(R199) a first run asks for it before anything else: after the owner
+ a first run asks for it before anything else: after the owner
 account, the setup page's first step is the node, and it opens nothing more
 until one is enrolled and answering, made with New VM or Enroll
 node in that step's card, and one that runs sessions rather than a
@@ -2451,7 +2451,7 @@ container, and everything CLAUDE.md says about CI sharing the box, goes with
 phase 7.
 
 **One install where the machine runs work: a controller installed bare
-metal (R90, the operator, 21 and 22 Oct 2026).** `nodes/install-controller.sh`
+metal (the operator, 21 and 22 Oct 2026).** `nodes/install-controller.sh`
 lays the controller out on a machine of its own, as the image does, and
 then provisions that machine as a node of itself with
 `provision-linux.sh` as it is (`--beside-controller`), enrolled as an
@@ -2545,11 +2545,11 @@ above, in order:
    mount; a session's tree is the mount, because it edits one tree for
    hours. Path parity does the rest: `/workspace/<project>` means the same
    directory on both sides, which is what lets aerie's relayed verbs run on the
-   controller in the tree the session is in. *Since replaced* (R162, R163,
-   9-10 Oct): the node holds a synced copy at `/workspace` and mounts
+   controller in the tree the session is in. *Since replaced*
+   (9-10 Oct): the node holds a synced copy at `/workspace` and mounts
    nothing there; path parity still holds, and relayed verbs wait for the
    two copies to agree (§6, the synced copy).
-2. **A space with no node has no Claude session (R47, 12 Sep).** The fork
+2. **A space with no node has no Claude session (12 Sep).** The fork
    below was settled the other way on 2 September and has been settled again:
    this container carries no Claude Code at all, so there is nothing here for
    a nodeless space to run. Its SHELL still opens here. Both paths exist, and
@@ -2594,7 +2594,7 @@ above, in order:
    name and whether it is the owner come from that answer, which also runs
    the controller's own checks (the space is the token's, the account may
    open it, a writable terminal is for an account with a shell). No answer,
-   no terminal (B166). The tmux server is the node's; a dropped browser
+   no terminal. The tmux server is the node's; a dropped browser
    detaches.
 5. **aerie's notebook verbs are relayed**: `POST /api/v1/bb` with the session's
    token carries the words (`roadmap add …`, `bug show 3`, `version --file`),
@@ -2626,10 +2626,10 @@ that came up under ten minutes ago whose network mount has not landed;
 the census carries the uptime (`session.up_s`) for that, the agent
 re-reports the moment `/workspace` appears rather than at the next
 ten-minute hello, and the provisioner's unit orders after `remote-fs.target`
-so the first census usually has the mount already. *Since replaced* (R163
-step 6, 10 Oct): the mount refusals are gone with the mount; the gate
+so the first census usually has the mount already. *Since replaced*
+(10 Oct): the mount refusals are gone with the mount; the gate
 waits for the space's synced copy instead ("being copied, N files to
-go"), and refuses a node taken off its copy (R164). A mount the server
+go"), and refuses a node taken off its copy. A mount the server
 refused is neither: the agent tries an unmounted fstab entry when it takes
 the census and reports what mount said (`mounts[].error`), the row and the
 button repeat it, and Apply network asks each NFS server's exports
@@ -2692,16 +2692,16 @@ and leaves the tmux alone. What must NOT outlive anything is the idle rule:
 Controller settings' Idle sessions, "end any agent's session after N idle minutes", rides the
 hello reply into node.json and the agent enforces it on its own tmux,
 controller up or down (idle.py).
-The account's CLAUDE LOGIN NEVER TRAVELS (R47). Each machine signs in for
+The account's CLAUDE LOGIN NEVER TRAVELS. Each machine signs in for
 itself and keeps the grant it alone refreshes, because a refresh rotates the
 refresh token and two machines holding copies of one grant sign each other
-out, which is what a day of node sessions produced twice (bug #64, B100).
+out, which is what a day of node sessions produced twice (bug #64).
 So a login is one account's on one node: signed in from its row on the Installed page,
 signed out there, and no business of any other node's. What crosses the
 wire is one sentence and no secret: "this account is signed in here as X",
 or that it is not. `aerie login --check` sends it on every connection, the
 agent sends the same answer for every account on the machine on its
-heartbeat so the record is true with no session running (B104), and the
+heartbeat so the record is true with no session running, and the
 controller holds what each node reported and no credential at all.
 A machine with no systemd runs its runner as run.sh in the foreground under
 the agent: supervised, taken down with it, reported by the same pgrep as a
@@ -2737,7 +2737,7 @@ space's SSH deploy key is one of these: made or pasted in the space's
 settings beside its git access token (the operator, 12 Oct), kept where its
 sessions push with it and never read it. The Claude login was
 handed to a node's account by `aerie login` with the session's token, as the
-one deliberate exception. *Since replaced* (R47, §19): the login never
+one deliberate exception. *Since replaced* (§19): the login never
 travels; each node signs an account in for itself from its row, and what
 crosses the wire is only whether it is signed in.
 

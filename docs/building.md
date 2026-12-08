@@ -11,7 +11,7 @@ are in [toolchains.md](toolchains.md).
 **Building there.** A space names its node in its settings (Nodes): one
 node for everything it does off this box: containers, builds, tests, CI and
 emulation, and gives its build and test commands and the output globs. It
-can add other nodes it also works on (R82): its containers may live on any
+can add other nodes it also works on: its containers may live on any
 of those and nowhere else, and a session start asks which node when there
 is more than one. A space with no node has no default to fall to and is
 told to set one.
@@ -61,7 +61,7 @@ workers** in the Sessions section of its page under Nodes, 0 for the
 machine's cores, handed to every test job there as `AERIE_TEST_WORKERS` for
 the space's own test command to read (`pytest -n`, `--test-concurrency`,
 `--max-workers`) and read by this harness as the most suites it runs at once
-(roadmap R81), which is never more than half the machine's cores: a suite
+, which is never more than half the machine's cores: a suite
 is a server, a browser and its node beside each other, and on sixteen cores
 a whole run at eight workers took 9 minutes with nothing failed, at ten 14
 with three suites run again, at sixteen 40 with ten. Nor is it more than
@@ -76,7 +76,7 @@ hold the next back), so a node busy with the emulator or a docker build
 runs fewer. A worker that has waited five minutes with no memory to start
 another suite stands down and leaves its suites to the others, the first
 never does; the run's last lines say what bounded it, a suite that was its
-floor, the machine, or its reruns (R130).
+floor, the machine, or its reruns.
 
 A test run, a build and a command run through `aerie run` start with the
 kernel's mark to be taken first if the machine runs out of memory (an OOM
@@ -225,7 +225,7 @@ hosted label rather than `self-hosted`, `aerie ci-log` asks the controller
 token or the shared PAT: `--list` is the newest runs, and a run (the newest
 finished one when none is named) is its jobs, the step that failed, and the
 last 400 lines of each failed job's log. The log answers with a redirect to
-GitHub's storage, and the token is not sent on to it. R115.
+GitHub's storage, and the token is not sent on to it.
 
 **CI watched without anybody asking.** A space's CI drifts on GitHub's
 schedule, not the space's: a runner label is repointed, an action's old
@@ -240,7 +240,7 @@ on it (its warnings about a retired Node or a label about to move). What it
 finds is kept under `ciwatch/` in the state, shown as the Git view's CI
 section (with Check now), printed by `aerie catchup`, and, while main is red,
 a bell row. It reads and never changes anything; nothing in a repository
-needs setting up, so every AerieOS and every space gets it. R117.
+needs setting up, so every AerieOS and every space gets it.
 
 ## Static analysis reports
 
@@ -525,7 +525,7 @@ such key, no such build, no node) is refused before anybody is asked.
 **A release from a session.** `aerie version release --why "..."` tags the
 commit and publishes the release the way **Release** on the Artifacts view
 does, on the controller and with the space's own credentials, which the
-session never holds (R138). It is its own dial, **Agents may: Tag and
+session never holds. It is its own dial, **Agents may: Tag and
 publish a release**, named apart from signing, which makes a build rather
 than a release: auto releases at once, **ask** (the default) puts the tag
 and the commit it would mark in front of the space's owner in their bell
@@ -541,7 +541,7 @@ only from a commit that is on the branch builds come from; a dev build is
 tagged on the branch it was built on. From a branch other than the one builds ship
 from, a session's release is the dev build's (`--dev`, a pre-release on
 the dev channel) unless `--stable` says otherwise, and its first line
-names the channel it lands on (R190).
+names the channel it lands on.
 
 **Rehearsing one.** `aerie version rehearse` first asks every question the
 release would ask of the tree and the git host (a Fixed line owed, the
@@ -609,7 +609,7 @@ on Gitea, Forgejo and Codeberg with the token the space's link stored,
 asked at the address that token was stored for, plain http on a port for a
 Gitea on a LAN; on GitLab the same, with each build put in the space's
 generic package registry under the version and linked from the release,
-since a GitLab release holds links rather than files (R124). A forge that
+since a GitLab release holds links rather than files. A forge that
 says no leaves the tag as the release and the Artifacts row says why, and a
 host with no release API (Bitbucket, plain git) says that instead.
 
@@ -623,7 +623,7 @@ address of the file of that name on the release, which is how a
 screenshot attached by the same edit is shown. It is under the release's
 own dial, and on ask every edit is its own ask: the space's owner reads
 the notes whole and each file by its name and size before Allow. Nothing
-here moves a tag (R139).
+here moves a tag.
 
 A file comes off a release with `aerie version release --remove NAME --why
 "..."` (once for each name), and only that way: its own ask under the same
@@ -637,7 +637,7 @@ the file itself stays in the package registry.
 A release made by mistake is taken back with `aerie version release --withdraw
 TAG --why "..."`: the forge's release and its tag deleted together, and the
 tag taken out of the controller's copy, so the number can be cut again from
-a fixed commit (R190). On GitHub the container image its build pushed goes
+a fixed commit. On GitHub the container image its build pushed goes
 too, the package version tagged with the release's version, unless it also
 carries a tag people follow (dev, latest), which is said and kept, as it is
 where the space's token lacks `delete:packages`; on GitLab

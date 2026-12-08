@@ -227,7 +227,7 @@ its reel is. So they are removed by age (the project's "captures kept" days,
 7 by default, swept on the read that draws the tab) or by somebody's hand
 (Remove on the fold, `bb capture prune NAME` from a session), never by a
 guess about need, and only the sheet and the record go to the share: the
-recording and the full-size frames stay on the node's own disk (27 Sep, R96).
+recording and the full-size frames stay on the node's own disk (27 Sep).
 
 ## Analysis
 
@@ -276,7 +276,7 @@ nothing on one machine can be a wall. What it buys is that reaching the phone
 is a deliberate act rather than an incidental one, and that every deliberate
 one leaves a question on the owner's screen.
 
-**A phone is the person's who connected it** (R120, 4 Oct). Only they lend
+**A phone is the person's who connected it** (4 Oct). Only they lend
 it to a project, from the project's row, and nobody else may, an
 administrator included: whose phone a session drives is not a role's to
 decide. A session never connects, lends or disconnects one. Lent, each
@@ -297,7 +297,7 @@ command so allowed is still an ask on the record, answered at once in the
 owner's name, and the companion app keeps a note in the shade for as long
 as a grant, or a lend, lasts; tapping it ends it.
 
-**An ask reaches the app in a second, by a held request** (R125, 4 Oct).
+**An ask reaches the app in a second, by a held request** (4 Oct).
 The app asked on Android's alarm, which an idle phone stretches to nine
 minutes or more against a fifteen-minute window to answer. A switch in the
 app (Hear asks at once) runs a foreground service holding GET
@@ -497,12 +497,12 @@ person's own machines.
 
 **One state version for /config, numbered migrations for the JSON stores,
 a snapshot per release booted by every later build, and lint over what has
-shipped (20 Oct 2026, R79).** The operator's ask, before the first release:
+shipped (20 Oct 2026).** The operator's ask, before the first release:
 keep older installs from being broken by newer versions, held where no
 contributor, pull request or session can miss it, rather than in a notebook
 rule that only a briefed session reads. The SQLite store already had its
 numbered migrations; the JSON stores beside it had one-off migrators run at
-every start (R135's "*", R152's roles, R155's project roles, a retired
+every start (the "*" grant, the roles, the project roles, a retired
 setting), each guarding itself with a flag of its own. They are migration
 0001 now, run once on a /config from before the stamp, and anything later
 is a new numbered file. A /config newer than the build is refused rather
@@ -594,7 +594,7 @@ setting `PATH` stopped the controller starting.
 ## A VM manager beside the Containers page
 
 **VMs are made the way containers are, by the node that runs them, from a
-fixed table, under a dial a project sets (21 Oct 2026, R91).** The operator
+fixed table, under a dial a project sets (21 Oct 2026).** The operator
 asked for VMs a project's session can make, looking and asking like the
 Containers page. libvirt over KVM on any node with VM host installed, rather
 than a hypervisor of AerieOS's own: it is what every Linux distribution
@@ -615,7 +615,7 @@ change on its host instead.
 
 **A controller may be installed on a machine of its own, without the
 container, and then use that machine as one of its nodes, behind the same
-wall a session meets on any node (the operator, 21 and 22 Oct 2026, R90).**
+wall a session meets on any node (the operator, 21 and 22 Oct 2026).**
 The container install stays exactly what it is: the image, compose or the
 Unraid template, a `local` row that runs nothing (§18 of
 [nodes.md](nodes.md)). A bare-metal install is the same controller, run
@@ -695,7 +695,7 @@ rule 2 and §18 for this install alone, and the provisioner's and
 ## Coding agents beside Claude
 
 **Codex CLI and Copilot CLI are agents of their own, held to everything a
-Claude session is, through one table (22 Oct 2026, R95).** The operator asked
+Claude session is, through one table (22 Oct 2026).** The operator asked
 for ChatGPT's and GitHub's coding agents usable the way Claude Code is, from
 the same buttons. Every place that said Claude asks `agents.py` which agent a
 session name, a terminal argument, a job or a census key is, so a second
@@ -766,8 +766,7 @@ what the root-owned copy was for.
 ## The repository laid out by part
 
 **The tree is laid out by what each part is, before the platforms and the
-installed edition land (the operator, 21 and 27 Oct 2026, R98 step 1 and
-R56 step 1).** `apps/` holds the companions a person installs (the phone
+installed edition land (the operator, 21 and 27 Oct 2026).** `apps/` holds the companions a person installs (the phone
 app, the editor extension, the Windows companion), each released by its
 own workflow and offered as a card in the Library; `platforms/` holds each place
 the container edition installs, its template and generated files (Unraid
@@ -780,7 +779,7 @@ node, `config/`, `docs/`, `lab/`, `test/`, `tools/`. Each file moved with
 in the same change, and `docs/layout.md` names the new rows, which
 `bb lint` holds to the tree. No copy was kept at an old path: nobody is
 known to install from the template's old URL, and the changelog says where
-it went. With the catalog (R169) the layout spans two repositories:
+it went. With the catalog the layout spans two repositories:
 aerieos keeps everything a release ships, aerieos-catalog what
 changes between releases (the index, its signing, the community packs and
 their vetting).
@@ -789,8 +788,7 @@ their vetting).
 
 **The installed edition stores data the way the kernel and its daemons
 already do, and AerieOS manages them from Python without ever being the
-data path (the operator, 18 to 27 Oct 2026, R56 steps 4 to 6, R115 and
-R162).** Two storage profiles are offered, each said for what it gives up:
+data path (the operator, 18 to 27 Oct 2026).** Two storage profiles are offered, each said for what it gives up:
 ZFS pools (mirrors or RAIDZ2, the default for matched disks) and an
 an array of mixed disks (a filesystem per disk under mergerfs with SnapRAID's
 periodic parity) for disks of mixed sizes; pools are by purpose, an SSD pool
@@ -808,7 +806,7 @@ whole.
 **The installed editions are made from one Debian image, pinned to a
 snapshot, with a read-only root in two slots and a named list of what
 persists (the operator, 22 Oct 2026: Debian stable and mkosi; the layout,
-28 Oct, R160 step 1).** Debian over Arch and Alpine because its ZFS is
+28 Oct).** Debian over Arch and Alpine because its ZFS is
 packaged with its kernel and built against it in the image, so the two never
 part; every package from one dated snapshot.debian.org archive, so a build
 is reproducible and a security rebuild is a change of one date. The root is
