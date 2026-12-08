@@ -377,6 +377,15 @@ class NeverBack(unittest.TestCase):
             self.t.catalog_write(self.d)
         self.assertIn(name, str(e.exception))
         self.assertIn("tools/pins.py move", str(e.exception))
+        # Named alone, another folder is written and the one ahead is left as it is.
+        other = next(x for x in self.t.catalog_dir_paths(self.d) if x[2] != name)
+        os.remove(other[0])
+        self.t.catalog_write(self.d, only=(other[2],))
+        self.assertTrue(os.path.isfile(other[0]))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["shipped"]["rev"], self.t._rev(mine) + 1)
+        with self.assertRaises(SystemExit):
+            self.t.catalog_write(self.d, only=(name,))
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), there, "nothing was written")
 

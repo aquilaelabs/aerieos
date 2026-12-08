@@ -14,6 +14,8 @@ the one reading of a pack's.
     tools/packs-export.py --write     write packs/official/* and packs/services/* bbtool.json
     tools/packs-export.py --check     fail when what is written is not what the tables say, or an agent's pack does not read
     tools/packs-export.py --catalog DIR          write the same folders under DIR/packs/ (the catalog's checkout)
+    tools/packs-export.py --catalog DIR --only NAME...
+                                                 write the folders named alone, the rest left as the catalog has them
     tools/packs-export.py --catalog DIR --index  rewrite DIR/index.json's official entries from DIR's HEAD commit
     tools/packs-export.py --catalog DIR --entry FOLDER... [--commit REF] [--tier TIER] [--topics T,T]
                                                  write the index entry of any folder under DIR/packs from its own
@@ -176,14 +178,19 @@ def catalog_ahead(root):
     return out
 
 
-def catalog_write(root):
-    ahead = catalog_ahead(root)
+def catalog_write(root, only=()):
+    """Write the official packs' folders under the catalog's packs/: all of
+    them, or the ones named (`only`), which leaves every other folder as the
+    catalog has it and asks only the named ones whether the catalog is ahead."""
+    ahead = [a for a in catalog_ahead(root) if not only or a[0] in only]
     if ahead:
         sys.exit("not written: the catalog holds a later recipe than this tree for "
                  + ", ".join(f"{name} ({a} there, {b} here)" for name, a, b in ahead)
                  + ". Move this tree's pin first (tools/pins.py move NAME), so the export does not take a newer recipe back.")
     n = 0
-    for path, m, _name in catalog_dir_paths(root):
+    for path, m, name in catalog_dir_paths(root):
+        if only and name not in only:
+            continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(text(m))
@@ -458,7 +465,12 @@ def main(argv):
         bad = sum(1 for _p, m in want if toolpacks.validate(m, shipped=(), official=True)[1])
         if bad:
             return 1
-        catalog_write(root)
+        only = _values(argv, "--only")
+        known = {name for _p, _m, name in catalog_dir_paths(root)}
+        if ("--only" in argv and not only) or set(only) - known:
+            print("  [FAIL] --only names official packs: " + (", ".join(sorted(set(only) - known)) or "none named") + " is not one")
+            return 1
+        catalog_write(root, tuple(only))
         return 0
     bad = 0
     # Official by these tables' word: each manifest is written from a row
