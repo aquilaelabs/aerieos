@@ -531,8 +531,9 @@ with whether the build signed it as `files_signed`, and `tools/sign-agent.py
 
 What a controller adds beside those files is still its word, and no
 release can sign it: the tool packs a person added and the ones made on
-that install (`config/toolpacks.json`, `config/toolpacks/NAME.bundle`), and
-the vetted catalog's newer rows for the shipped toolchains
+that install (`config/toolpacks.json`, `config/toolpacks/NAME.bundle`), the
+coding agents' rows as the controller made them from the packs it keeps
+(`config/agents.json`), and the vetted catalog's newer rows for the shipped toolchains
 (`config/toolchains.catalog.json`, which a node reads in the shipped
 catalog's place where the bundle carries it; the shipped file itself goes
 as the release signed it). So whoever holds a controller can still hand a
