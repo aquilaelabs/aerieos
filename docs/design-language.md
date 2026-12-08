@@ -1270,6 +1270,8 @@ As built (on claude/design-2-0, 14 Oct): Home opens the Spaces page until Home i
 
 **Color on the rail says where one is, and nothing else (the operator, 2 Dec: a different color should be significant of something).** Every picture is its item's own quiet voice, the label's; none is colored for its place in the list or for what its group holds. The group on show is filled as every chosen control is (`--accent-deep` with `--on-fill`, its picture too) with the lit glow under it, the accent's bar still at its left edge. On a phone the bottom bar's pictures are quiet the same way and the one on show is the accent with no fill. `test/lit.mjs` holds that the pictures not chosen are one color.
 
+At a desk the group on show is drawn as a chosen button whole (the operator, 8 Dec): the fill, the button's edge in `--accent-mid`, the same sheen over it and the lit glow, its padding a pixel less so the edge moves nothing. The Nostromo theme keeps its own rail.
+
 ##### the-dashboard/top-bar
 
 Applies to: scripts/dashboard/page-shell.js, scripts/dashboard/page-bell.js, scripts/dashboard/page-doctor.js, scripts/dashboard/index.html; top bar, header, search, doctor, gear, pop-out

@@ -47,7 +47,7 @@ html[data-theme="nostromo"]:not([data-mode="light"]) .rail{
   background:linear-gradient(90deg, #2a333c, #c9d5df 45%, #5f6d7a) right top / 3px 100% no-repeat,
     linear-gradient(90deg, rgba(0,0,0,.22), rgba(200,220,240,.05) 60%, rgba(0,0,0,.12)), var(--panel);
   padding-right:3px}
-html[data-theme="nostromo"]:not([data-mode="light"]) .rail .ritem{background-image:none;box-shadow:none}
+html[data-theme="nostromo"]:not([data-mode="light"]) .rail .ritem{background-image:none;box-shadow:none;border:0;padding:6px 2px}
 html[data-theme="nostromo"]:not([data-mode="light"]) .rail .ritem.on{
   background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 85%)}
 html[data-theme="nostromo"]:not([data-mode="light"]) .rail .ritem.on::before,
@@ -98,7 +98,7 @@ html[data-mode="light"][data-theme="nostromo"] .pane .bar.dockbar{
 html[data-mode="light"][data-theme="nostromo"] .rail{
   background:linear-gradient(90deg, rgba(255,255,255,.75), rgba(0,0,0,.03)), var(--panel);
   box-shadow:inset -1px 0 0 var(--line), inset -2px 0 0 rgba(255,255,255,.9)}
-html[data-mode="light"][data-theme="nostromo"] :is(.rail,.railbar) .ritem{background-image:none;box-shadow:none;border:0}
+html[data-mode="light"][data-theme="nostromo"] :is(.rail,.railbar) .ritem{background-image:none;box-shadow:none;border:0;padding:6px 2px}
 html[data-mode="light"][data-theme="nostromo"] .rail .ritem.on{background:color-mix(in srgb, var(--accent) 8%, transparent)}
 html[data-mode="light"][data-theme="nostromo"] .railbar .ritem.on{color:var(--accent);background:transparent}
 html[data-mode="light"][data-theme="nostromo"] .railbar{

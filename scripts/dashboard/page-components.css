@@ -1608,7 +1608,9 @@ details.guards>summary{font:var(--f-note);color:var(--note);cursor:pointer;width
    chosen control is. A picture colored for its place in the list said
    nothing, and a color that says nothing costs the ones that do. */
 .ritem.on{color:var(--on-fill);background:var(--accent-deep)}
-.rail .ritem.on{box-shadow:var(--lit-glow)}
+/* ...and at a desk it is a chosen button whole: the same edge and the same
+   sheen over the fill, its padding a pixel less so the edge moves nothing. */
+.rail .ritem.on{box-shadow:var(--lit-glow);border:1px solid var(--accent-mid);padding:5px 1px;--sheen:initial}
 .rail .ritem.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;
   border-radius:0 2px 2px 0;background:var(--accent)}
 .ritem:focus-visible{outline:2px solid var(--accent-mid);outline-offset:-2px}
