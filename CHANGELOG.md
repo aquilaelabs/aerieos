@@ -5,6 +5,7 @@
 ### Changed
 
 - OpenCode moves to its pinned version 2.4.6 (cca32c2)
+- The group you are in on the rail is drawn as the page's main buttons are: the same edge and sheen over the fill (1767509)
 
 ### Fixed
 
