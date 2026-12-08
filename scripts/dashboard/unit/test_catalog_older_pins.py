@@ -300,7 +300,8 @@ class Readers(At5):
         self.assertEqual(names(idx, at), [], "no pin of it is a pack: nothing is offered from one this build could not install")
         self.assertEqual(names(idx, at + 1), [])
         self.assertEqual(names(idx, at - 1), [("codex", at - 1, NEW)])
-        self.assertTrue(packformat.earlier_agent(packformat.pin_for(idx["packs"][0], at)))
+        self.assertIsNone(packformat.pin_for(idx["packs"][0], at), "this build reads no pin of it")
+        self.assertTrue(packformat.earlier_agent(packformat.pin_for(idx["packs"][0], at - 1)), "which a build from before reads as it always did")
         # Anybody's agent, and AerieOS's own toolchain, are entries at any format.
         for more in ({"tier": "vetted", "kind": "agent"}, {"tier": "official", "kind": "toolchain"}):
             idx = parsed(entry("kite", **more))

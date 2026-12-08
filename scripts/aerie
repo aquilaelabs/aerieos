@@ -1220,10 +1220,13 @@ cmd_login() {
         claude_login_check --loud "$ag" || true
         return 0
     fi
-    # With no flag this is the first agent's own sign-in, in this terminal:
-    # the command its row says signs it in, with the person answering it.
+    # With no flag this is a coding agent's own sign-in, in this terminal:
+    # the command its manifest says signs it in, with the person answering
+    # it. The one `--agent ID` names, else the one a session that names
+    # none is.
     local ag product
     ag="$(first_agent)"
+    [ "${1:-}" = --agent ] && ag="${2:-}"
     product="$(python3 "$AERIE_LIB/login-flow.py" product "$ag" 2>/dev/null)" || product="${ag:-a coding agent}"
     # On the controller there is nothing to run: an agent is installed
     # where sessions are, which is a node. Sign in on a node's row
@@ -1236,7 +1239,7 @@ cmd_login() {
         # Signed in already, by its row's own check: said to the
         # controller, so this node's row reads it, and nothing else to do.
         if python3 "$AERIE_SCRIPTS/dashboard/bb-agent-hook" --signed-in "$ag" 2>/dev/null; then
-            claude_login_check --loud || true
+            claude_login_check --loud "$ag" || true
             return 0
         fi
         log "sign in here: this machine keeps its own login, and no other machine's travels"
@@ -1247,7 +1250,7 @@ cmd_login() {
     # from a terminal left the row stale until a hook or the agent's own
     # clock caught up: minutes of a dashboard saying the opposite of the
     # machine. A no-op on a controller, where the check returns at once.
-    claude_login_check --loud || true
+    claude_login_check --loud "$ag" || true
 }
 
 

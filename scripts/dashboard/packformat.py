@@ -1371,21 +1371,50 @@ def older_refused(entry):
     return ""
 
 
+# The pack format from which one of AerieOS's own coding agents is a whole
+# pack, installed and said as anybody's is (FORMATS).
+AGENT_PACK_FORMAT = 7
+
+
+def earlier_agent(entry):
+    """Whether an index entry, at the pin it is read at, is one of AerieOS's
+    own coding agents as a release before AGENT_PACK_FORMAT was handed it:
+    a recipe and jobs of its own, which no later build installs."""
+    return isinstance(entry, dict) and entry.get("tier") == "official" and kind_of(entry) == "agent" and (of(entry) or 1) < AGENT_PACK_FORMAT
+
+
+def reads_pin(pin, reads=None):
+    """Whether a build that reads pack format `reads` (this build's, when
+    none is named) takes an entry at this pin, its format aside: every pin
+    but one of AerieOS's own coding agents from before it was a whole pack
+    (earlier_agent), which a build that installs every agent as a pack
+    passes over. What the catalog's own check asks of a release, so a pin
+    is held to the releases that take it and to no other."""
+    return not ((FORMAT if reads is None else reads) >= AGENT_PACK_FORMAT and earlier_agent(pin))
+
+
 def pin_for(entry, reads=None):
     """An index entry as a build that reads pack format `reads` (this
     build's, when none is named) takes it: its newest pin where the build
     reads that format, else the newest of its older pins the build reads,
     laid over the entry's own fields, with no `older` left on it; None
     where no pin of it is readable. An `older` that is not the format's
-    (older_refused) is read as none."""
+    (older_refused) is read as none.
+
+    One of AerieOS's own coding agents at a pin from before it was a whole
+    pack (earlier_agent) is no pin of a build that installs every agent as
+    a pack: such a build reads none of it, and goes on with the agent's
+    pack it carries until the entry has a pin written as one."""
     reads = FORMAT if reads is None else reads
     fmt = of(entry) if isinstance(entry, dict) else None
     if fmt is None:
         return None
     if fmt <= reads:
-        return {k: v for k, v in entry.items() if k != "older"} if "older" in entry else entry
-    pin = next((p for p in entry.get("older") or [] if p["format"] <= reads), None) if not older_refused(entry) else None
-    return _at(entry, pin) if pin else None
+        got = {k: v for k, v in entry.items() if k != "older"} if "older" in entry else entry
+    else:
+        pin = next((p for p in entry.get("older") or [] if p["format"] <= reads), None) if not older_refused(entry) else None
+        got = _at(entry, pin) if pin else None
+    return got if got is None or reads_pin(got, reads) else None
 
 
 def _at(entry, pin):
@@ -1406,28 +1435,15 @@ def taken(index, reads=None):
             continue
         got = pin_for(e, reads)
         if got is None:
+            # No pin written in a format past the build's: every pin of it
+            # is one the build does not read for another reason (pin_for),
+            # and the entry is none of this build's.
+            if (of(e) or 1) <= (FORMAT if reads is None else reads):
+                continue
             last = e["older"][-1] if e.get("older") and not older_refused(e) else None
             got = _at(e, last) if last else {k: v for k, v in e.items() if k != "older"} if "older" in e else e
-        # One of AerieOS's own coding agents at a pin from before it was a
-        # whole pack is no entry of a build that installs every agent as a
-        # pack: the agent's pack that build carries stands, and nothing is
-        # offered from a pin it could not install.
-        if (FORMAT if reads is None else reads) >= AGENT_PACK_FORMAT and earlier_agent(got):
-            continue
         out.append(got)
     return out
-
-
-# The pack format from which one of AerieOS's own coding agents is a whole
-# pack, installed and said as anybody's is (FORMATS).
-AGENT_PACK_FORMAT = 7
-
-
-def earlier_agent(entry):
-    """Whether an index entry, at the pin it is read at, is one of AerieOS's
-    own coding agents as a release before AGENT_PACK_FORMAT was handed it:
-    a recipe and jobs of its own, which no later build installs."""
-    return isinstance(entry, dict) and entry.get("tier") == "official" and kind_of(entry) == "agent" and (of(entry) or 1) < AGENT_PACK_FORMAT
 
 
 # What an entry says its downloads are held to, before anything of it is
