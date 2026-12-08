@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+### Added
+
+- A coding agent's manifest can say what a session's view keeps for it (pack format 7, agent.launch.view): a folder of its own under /tmp that a session started again finds where it was, and a folder under its own in the home that each session has for itself. (b92a1e5)
+- aerie login --agent NAME signs in to any coding agent in a terminal on a node, where it signed in to the first one alone. (7ade7e7)
+
 ### Changed
 
-- The toolchains and coding agents AerieOS installs move to newer pinned versions: JDK 21.0.13.1, uv 0.13.13, the Kotlin language server 271.3588, xcodes 2.2.1, Codex 0.174, Copilot CLI 1.0.121 and Grok 1.0.100, with newer Python and npm packages for audio, PyTorch, documents, diagrams and FTP; the model router's and nginx's images move to their tags' newest builds (44bf7d6)
+- Every coding agent is installed, updated, removed and signed in the same way, whether AerieOS carries it or somebody submitted it. Each is a card under Coding agents in the Library with its downloads declared and checked, installed into the node's toolchain store by one job; Software update and Remove are the same presses for all of them, the Installed page shows the same sections for each, and a space switches an agent under its Coding agents and nowhere else. A newer version of an agent arrives as the catalog's moved pin, where Check for updates used to ask each maker for its latest. Upgrading: nothing to do. Once a node's own agent has updated, the coding agents an earlier release installed there move to the store by themselves, in a few minutes and with no session ended, and each person's sign-ins and conversations stay where they are; a coding agent that came as a pack and was left off in a space's Toolchains list is on there now, and is switched under Coding agents. (28af9f9)
+- The phone app offers on Start the coding agents the node has installed and no other, and Restart for any agent with a conversation to go on with. (28af9f9)
+- The toolchains and coding agents AerieOS installs move to newer pinned versions: JDK 21.0.13.1, uv 0.13.13, the Kotlin language server 271.3588, xcodes 2.2.1, Claude Code 2.1.332, Codex 0.174, Copilot CLI 1.0.122 and Grok 1.0.106, with newer Python and npm packages for audio, PyTorch, documents, diagrams and FTP; the model router's and nginx's images move to their tags' newest builds (44bf7d6, 99f9cdb)
 
 ### Fixed
 
