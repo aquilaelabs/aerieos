@@ -5,6 +5,7 @@ party may say all of it but what names a part of AerieOS itself; a word a
 shell would act on, a status verb that runs another program and a key this
 build does not know are each refused by name; and a pack that says its
 launch is started by the same writer a shipped agent is."""
+import copy
 import importlib.machinery
 import importlib.util
 import json
@@ -107,6 +108,21 @@ class Refused(unittest.TestCase):
         self.assertEqual(len(said), 1)
         self.assertIn("agent.launch says later, which this AerieOS does not read", said[0])
         self.assertTrue(self.errors(resume={"args": ["--resume", "{id}"], "store": {"at": "s/{id}.jsonl", "later": 1}}))
+
+    def test_what_a_view_keeps_for_an_agent_is_plain_names_inside_its_own_folder(self):
+        # (pack format 7) A folder of its own under /tmp, and one under its
+        # own folder in the home: names, never a path out of either.
+        m = copy.deepcopy(DUNLIN)
+        m["agent"]["launch"]["view"] = {"tmp": "dunlin-{uid}", "own": ".dunlin/sessions"}
+        self.assertIn("pack format 7", " ".join(toolpacks.validate(m)[1]), "said in a manifest of an earlier format")
+        m.update(format=7, framework="7.5")
+        got, errors = toolpacks.validate(m)
+        self.assertEqual(errors, [])
+        self.assertEqual(got["pack_agent"]["launch"]["view"], {"tmp": "dunlin-{uid}", "own": ".dunlin/sessions"})
+        for bad in ({"tmp": "../etc"}, {"tmp": "a/b"}, {"tmp": "x-{uid}-{uid}"}, {"tmp": ".X11-unix"}, {"own": "sessions"},
+                    {"own": "../.ssh/x"}, {"own": ".ssh/keys"}, {"own": "/etc/x"}, {}, {"tmp": "ok", "elsewhere": "x"}):
+            m["agent"]["launch"]["view"] = bad
+            self.assertTrue(toolpacks.validate(m)[1], bad)
 
     def test_a_manifest_says_its_launch_or_the_older_words_never_both(self):
         m = json.loads(json.dumps(DUNLIN))

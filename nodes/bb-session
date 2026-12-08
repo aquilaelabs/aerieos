@@ -13,9 +13,10 @@ mount, PID and IPC namespace in which:
   * the account's home is the only home, and its AerieOS cache holds only
     this project's folder and the account's own;
   * /tmp, /var/tmp and /dev/shm are the session's own, made new with every
-    start, but for what Claude Code keeps there between the turns of one
-    conversation (/tmp/claude-<uid>), which is kept in the project's cache
-    folder and outlives a restart of the session; /run/user is an empty
+    start, but for what a coding agent keeps there between the turns of
+    one conversation (the folder its manifest names, launch.view.tmp),
+    which is kept in the project's cache folder and outlives a restart of
+    the session; /run/user is an empty
     folder, so no user manager's bus or socket of the host's is reached;
   * the agent's stores show only what a session reads: its own CI logs and
     artifacts, and the emulator's logs; jobs, compose files, the runner's
@@ -908,45 +909,41 @@ def plan(c, a, uid, wall=None):
                 steps.append(("hidefile", real))
     if x11:
         steps.append(("bind", f"{STAGE}/x11", "/tmp/.X11-unix"))
-    # What Claude Code keeps between the turns of one conversation (the
-    # files it was told to put in its scratchpad, what its background
-    # commands printed) is under /tmp/claude-<uid>, by the conversation's
-    # own id. A session is started again on the same conversation whenever
-    # the controller is updated, and each start made /tmp new: a session
-    # lost its scripts and measurements twice in a day, between two
-    # prompts of one conversation. The launcher makes the folder in
-    # the project's cache as the session account; only one that is a
-    # directory of that account's own is bound, and one that is not leaves
-    # /tmp as it was.
+    # What a coding agent keeps that its view has to give a place for, as
+    # its manifest says (launch.view, read from the bundle root keeps):
+    #   tmp  a folder of its own under /tmp, kept between the turns of one
+    #        conversation by the conversation's own id (the files it was
+    #        told to put in its scratchpad, what its background commands
+    #        printed). A session is started again on the same conversation
+    #        whenever the controller is updated, and each start made /tmp
+    #        new: a session lost its scripts and measurements twice in a
+    #        day, between two prompts of one conversation.
+    #   own  a folder under its own in the home whose files it names BY ITS
+    #        PID. Each view has its own pid namespace, so the program is the
+    #        same pid in every one, and an account's sessions on one node
+    #        all wrote one file: it held one session's id with another
+    #        project's folder and name.
+    # The launcher makes each folder in the project's cache as the session
+    # account, under the agent's id; only one that is a directory of that
+    # account's own is bound, and one that is not leaves the view as it was.
     try:
         whose = uid if uid is not None else pwd.getpwnam(c["SESSION_USER"]).pw_uid
     except KeyError:
         whose = None
-    for i, (cache, _keep) in enumerate(caches if whose is not None else []):
-        kept = f"u/{account}/project/{project}/scratch"
-        try:
-            st = os.lstat(f"{cache}/{kept}")
-        except OSError:
-            continue
-        if stat.S_ISDIR(st.st_mode) and st.st_uid == whose:
-            steps.append(("bind", f"{STAGE}/cache{i}/{kept}", f"/tmp/claude-{whose}"))
-            break
-    # ...and its register of running sessions, ~/.claude/sessions, one file
-    # per session NAMED BY ITS PID. Each view has its own pid namespace, so
-    # Claude Code is pid 9 in every one, and an account's sessions on one
-    # node all wrote 9.json and 9.<hash>.key: the file held one session's id
-    # with another project's folder and name, and Remote Control in the
-    # Claude app did not show them. A folder of the project's own,
-    # made by the launcher like the scratch one, is bound over it.
-    for i, (cache, _keep) in enumerate(caches if whose is not None else []):
-        kept = f"u/{account}/project/{project}/claude-sessions"
-        try:
-            st = os.lstat(f"{cache}/{kept}")
-        except OSError:
-            continue
-        if stat.S_ISDIR(st.st_mode) and st.st_uid == whose:
-            steps.append(("bind", f"{STAGE}/cache{i}/{kept}", f"{home}/.claude/sessions"))
-            break
+    for agent, view in agent_views(c) if whose is not None else ():
+        for part, target in (("tmp", f"/tmp/{view['tmp'].replace('{uid}', str(whose))}" if view.get("tmp") else ""),
+                             ("own", f"{home}/{view['own']}" if view.get("own") else "")):
+            if not target:
+                continue
+            for i, (cache, _keep) in enumerate(caches):
+                kept = f"u/{account}/project/{project}/view/{agent}/{part}"
+                try:
+                    st = os.lstat(f"{cache}/{kept}")
+                except OSError:
+                    continue
+                if stat.S_ISDIR(st.st_mode) and st.st_uid == whose:
+                    steps.append(("bind", f"{STAGE}/cache{i}/{kept}", target))
+                    break
     # A network of its own: the agent's resolver file over the node's,
     # which names a resolver on the node's loopback that the session's own
     # namespace cannot reach; then the agent's folder out of sight, since it
@@ -1605,6 +1602,35 @@ def agent_ids(c):
     t = _kept(c, "config", "agents.json")
     rows = t.get("agents") if isinstance(t, dict) else None
     return tuple(r["id"] for r in rows or [] if isinstance(r, dict) and PACK_AGENT.fullmatch(str(r.get("id") or "")))
+
+
+VIEW_TMP = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
+VIEW_OWN = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._-]{1,60}){1,5}")
+
+
+def agent_views(c):
+    """[(agent id, {tmp, own})] for the agents whose row says what a view
+    keeps for it (launch.view), each word held to a plain name here as it
+    was where its manifest was read: a folder's name under /tmp with at
+    most one {uid}, and a path of two or more parts under the home that
+    goes nowhere above it."""
+    t = _kept(c, "config", "agents.json")
+    out = []
+    for r in (t.get("agents") if isinstance(t, dict) else None) or []:
+        if not (isinstance(r, dict) and PACK_AGENT.fullmatch(str(r.get("id") or ""))):
+            continue
+        v = (r.get("launch") or {}).get("view") if isinstance(r.get("launch"), dict) else None
+        if not isinstance(v, dict):
+            continue
+        keep = {}
+        tmp, own = v.get("tmp"), v.get("own")
+        if isinstance(tmp, str) and tmp.count("{uid}") <= 1 and VIEW_TMP.fullmatch(tmp.replace("{uid}", "0")):
+            keep["tmp"] = tmp
+        if isinstance(own, str) and VIEW_OWN.fullmatch(own) and ".." not in own.split("/"):
+            keep["own"] = own
+        if keep:
+            out.append((r["id"], keep))
+    return out
 
 
 def unnamed_agent(c):

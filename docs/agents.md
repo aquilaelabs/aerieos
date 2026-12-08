@@ -55,7 +55,7 @@ name as its `id`:
 | `signin` | how it signs in: the words that start it (`login`) and how it goes (`flow`) |
 | `allow` | how it is told a command needs no asking |
 | `hooks` | how the guards reach it: its `events` by its own names for them, its `payload`'s shape (a name, or the paths written out), its hooks file (`shape`, `file`, under its own home: `home_env`, `home`), and where its conversation's `log` is |
-| `launch` | its launcher's lines: `base` (the words after its program), `model_args` and `effort_args`, `env`, `briefing` (how it is handed the briefing), `respawn` and `resume` (how a conversation goes on), `first_prompt`, `signed_in` (how it is known an account is signed in), `trust` (how its trust-this-folder question is answered), `more_dirs` |
+| `launch` | its launcher's lines: `base` (the words after its program), `model_args` and `effort_args`, `env`, `briefing` (how it is handed the briefing), `respawn` and `resume` (how a conversation goes on), `first_prompt`, `signed_in` (how it is known an account is signed in), `trust` (how its trust-this-folder question is answered), `more_dirs`, `view` (the folders a session's view keeps for it) |
 | `transcripts` | the folder its conversations are kept in, under the account's home |
 | `page` | what the page says of it in its own words: which `guards` hold for it and through what |
 | `mcp`, `plugins` | where it keeps the MCP servers and the plugins an account added |

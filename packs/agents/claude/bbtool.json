@@ -80,6 +80,10 @@
    },
    "trust": {
     "how": "own"
+   },
+   "view": {
+    "own": ".claude/sessions",
+    "tmp": "claude-{uid}"
    }
   },
   "log": "messages",

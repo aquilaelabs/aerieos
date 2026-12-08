@@ -20,7 +20,7 @@ copied to.
 
     launch     base, model_args, effort_args, env, env_from, own_server,
                hook_trust, briefing, respawn, first_prompt, signed_in,
-               resume, trust, more_dirs
+               resume, trust, more_dirs, view
     beside it  efforts, model_from, state_from, log, page, mcp, plugins
     its hooks  home_env, home, keep, log, matchers (hooks_place)
 
@@ -56,7 +56,9 @@ MODEL_FROM = ("list", "router", "space")
 STATE_FROM = ("hooks", "title")
 LOGS = ("messages", "rollout", "events", "acp", "export")
 LAUNCH_KEYS = ("base", "model_args", "effort_args", "env", "env_from", "own_server", "hook_trust", "briefing", "respawn",
-               "first_prompt", "signed_in", "resume", "trust", "more_dirs")
+               "first_prompt", "signed_in", "resume", "trust", "more_dirs", "view")
+# A folder's name under /tmp, {uid} where the account's number goes.
+VIEW_TMP = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 # What an env_from value may stand a part of this start in for.
 ENV_FROM = ("{router_key}", "{dir}", "{tdir}", "{id}")
 
@@ -296,6 +298,35 @@ def _hook_trust(t, errors):
     return {k: t[k] for k in ("script", "home_env", "home", "arg", "bypass")}
 
 
+def _view(v, errors):
+    """What an agent keeps that a session's view has to give it a place
+    for: `tmp`, a folder under /tmp it keeps between the turns of one
+    conversation, which a session started again has to find where it was;
+    and `own`, a folder under the account's home it names files in by its
+    process's number, which each view (a pid namespace of its own) has to
+    have for itself."""
+    what = "agent.launch.view"
+    if not _only(v, ("tmp", "own"), what, errors):
+        return None
+    out = {}
+    if v.get("tmp") is not None:
+        t = v["tmp"]
+        if not (isinstance(t, str) and t.count("{uid}") <= 1 and VIEW_TMP.fullmatch(t.replace("{uid}", "0"))):
+            errors.append(f"{what}.tmp is the name of a folder of its own under /tmp, {{uid}} where the account's number goes: tool-{{uid}}")
+            return None
+        out["tmp"] = t
+    if v.get("own") is not None:
+        o = v["own"]
+        if not (isinstance(o, str) and REL.fullmatch(o) and "/" in o):
+            errors.append(f"{what}.own is a folder inside the agent's own folder under the account's home, e.g. .tool/sessions")
+            return None
+        out["own"] = o
+    if not out:
+        errors.append(f"{what} says tmp, own or both")
+        return None
+    return out
+
+
 def launch_checked(raw, command, errors, official=False, model_from="list"):
     """An adapter's `launch` held to its shape and cut down to what the
     launcher's writer reads, or None with the reasons added to `errors`.
@@ -345,7 +376,7 @@ def launch_checked(raw, command, errors, official=False, model_from="list"):
             out["hook_trust"] = _hook_trust(raw["hook_trust"], errors)
     for k, fn in (("briefing", lambda v: _briefing(v, errors, official)), ("respawn", lambda v: _respawn(v, errors)),
                   ("signed_in", lambda v: _signed_in(v, command, errors)), ("resume", lambda v: _resume(v, errors, official)),
-                  ("trust", lambda v: _trust(v, errors, official))):
+                  ("trust", lambda v: _trust(v, errors, official)), ("view", lambda v: _view(v, errors))):
         if raw.get(k) is not None:
             out[k] = fn(raw[k])
     if raw.get("first_prompt") is not None:

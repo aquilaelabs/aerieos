@@ -510,6 +510,13 @@ def _pack_agent(name, a, errors, newer=False, official=False):
             out["launch"] = got
             if models and out.get("model_from", "list") == "list" and not got.get("model_args"):
                 errors.append('agent.launch.model_args is the words a model is picked with, {model} where it goes: ["--model", "{model}"]')
+            # A folder a view keeps for the agent is one of the agent's
+            # own: under the folder its hooks or its conversations are in,
+            # never another program's.
+            own = (got.get("view") or {}).get("own")
+            mine = {str(x).split("/")[0] for x in (out["transcripts"]["dir"], out["hooks"].get("home")) if x}
+            if own and own.split("/")[0] not in mine:
+                errors.append("agent.launch.view.own is inside the agent's own folder under the account's home: the one its hooks.home or its transcripts.dir is in")
     return out if len(errors) == bad else None
 
 
@@ -676,6 +683,9 @@ def _agent_format(a):
         or "start" in (h.get("events") or {}) or (a.get("briefing") or {}).get("how") == "hook" or (a.get("allow") or {}).get("how") == "hook"
     # ...and 6 when it says how it is launched, or anything else that
     # number brought (agentwords.says_more).
+    # ...and 7 when it says what a session's view keeps for it.
+    if (a.get("launch") or {}).get("view"):
+        return AGENT_PACK_FORMAT
     return LAUNCH_FORMAT if agentwords.says_more(a) else 2 if two else 1
 
 
@@ -815,7 +825,7 @@ def validate(m, shipped=(), official=False):
                 # one then knows the entry is past it without fetching it.
                 needs = _agent_format(a)
                 if needs > fmt:
-                    errors.append(f"what its agent says of {'how it is launched' if needs == LAUNCH_FORMAT else 'its own hooks'} is pack format {needs}'s: "
+                    errors.append(f"what its agent says of {'what a view keeps for it' if needs == AGENT_PACK_FORMAT else 'how it is launched' if needs == LAUNCH_FORMAT else 'its own hooks'} is pack format {needs}'s: "
                                   f"the manifest says \"format\": {needs}")
     # A deployed thing: the model router, deployed and configured
     # from its card; an official pack's alone, like an agent's adapter.

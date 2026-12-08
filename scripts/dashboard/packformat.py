@@ -111,7 +111,9 @@ FORMATS = {
     7: "one of AerieOS's own coding agents written as anybody's is: a whole pack, installed by its own declared downloads and "
        "steps into a node's toolchain store (install and layout at its top, where an earlier one carried a recipe of its own "
        "under agent.install and named the jobs that installed and signed it in), its agent said in the words every pack's is, "
-       "with the folder its conversations are kept in (transcripts.dir) standing alone where its log is found another way",
+       "with the folder its conversations are kept in (transcripts.dir) standing alone where its log is found another way; and, "
+       "for any coding agent, what a session's view keeps for it (agent.launch.view: a folder of its own under /tmp that a session "
+       "started again finds where it was, and a folder under its own that each view has for itself)",
 }
 
 

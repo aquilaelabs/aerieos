@@ -522,22 +522,38 @@ in_view() {
     # second's mv found the first had moved it already.
     ( umask 077; t="$(mktemp "$envf.XXXXXX")" && { env -0 > "$t" && mv -f "$t" "$envf" || { rm -f "$t"; false; }; } ) \
         || bad "Could not write this session's environment to $envf, so its view cannot start."
-    # Where what Claude Code keeps in /tmp between the turns of a
-    # conversation lives, so a session started again on the same
-    # conversation finds it: the view binds this over
-    # /tmp/claude-<uid>. Made here, as the session account. A conversation's
-    # folder nothing has written to in two weeks goes, so it does not grow
-    # for good; one still in use is written to on every turn.
-    local scratch
-    scratch="$(cache_project_dir "$proj")/scratch"
-    if ( umask 077; mkdir -p "$scratch" ) 2>/dev/null; then
-        find "$scratch" -mindepth 2 -maxdepth 2 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
+    # What this session's agent keeps that its view has to give a place
+    # for, as its manifest says (launch.view), each a folder of this
+    # project's cache made here, as the session account, under the agent's
+    # own name:
+    #   tmp  what it keeps under /tmp between the turns of a conversation,
+    #        so a session started again on the same conversation finds it:
+    #        the view binds this over the folder it names there. A
+    #        conversation's folder nothing has written to in two weeks goes,
+    #        so it does not grow for good; one still in use is written to on
+    #        every turn.
+    #   own  a folder under its own in the home whose files it names by its
+    #        process's number: every view is its own pid namespace, so every
+    #        session was pid 9 and an account's sessions on one node shared
+    #        one file. The view binds this over it, so each project keeps
+    #        its own.
+    # One made before these were an agent's own folder (scratch, and the
+    # sessions folder under its first agent's name) is moved to its place
+    # once, so nothing a conversation kept is lost by the move.
+    local views was
+    views="$(cache_project_dir "$proj")/view/${AGENT_ID:-shell}"
+    if [ -n "${AGENT_VIEW_TMP:-}" ]; then
+        was="$(cache_project_dir "$proj")/scratch"
+        if [ -d "$was" ] && [ ! -e "$views/tmp" ]; then ( umask 077; mkdir -p "$views" && mv "$was" "$views/tmp" ) 2>/dev/null || true; fi
+        if ( umask 077; mkdir -p "$views/tmp" ) 2>/dev/null; then
+            find "$views/tmp" -mindepth 2 -maxdepth 2 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
+        fi
     fi
-    # ...and Claude Code's register of running sessions, which it names by
-    # pid: every view is its own pid namespace, so every session was pid 9
-    # and an account's sessions on one node shared one file. The view
-    # binds this over ~/.claude/sessions, so each project keeps its own.
-    ( umask 077; mkdir -p "$(cache_project_dir "$proj")/claude-sessions" ) 2>/dev/null || true
+    if [ -n "${AGENT_VIEW_OWN:-}" ]; then
+        was="$(cache_project_dir "$proj")/${AGENT_ID}-sessions"
+        if [ -d "$was" ] && [ ! -e "$views/own" ]; then ( umask 077; mkdir -p "$views" && mv "$was" "$views/own" ) 2>/dev/null || true; fi
+        ( umask 077; mkdir -p "$views/own" ) 2>/dev/null || true
+    fi
     # The projects this one reads, one --reads each: the helper binds their
     # trees read-only, and repeated words keep the launcher line respawnable.
     local reads=() r

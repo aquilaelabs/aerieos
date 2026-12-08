@@ -54,6 +54,19 @@ class Agents(unittest.TestCase):
                                   ("release", "release/1", False), ("", "/pat", False)):
             self.assertEqual(self.s.agent_branch(self.c, agent, branch), ok, (agent, branch))
 
+    def test_what_a_view_keeps_for_an_agent_is_its_row_s_held_to_plain_names(self):
+        rows = [{"id": "claude", "launch": {"view": {"tmp": "claude-{uid}", "own": ".claude/sessions"}}},
+                {"id": "kite", "launch": {"view": {"tmp": "kite"}}},
+                {"id": "grok", "launch": {}},
+                # Each of these says something no view binds: a path out of
+                # /tmp, two {uid}, a path above the home, a single part.
+                {"id": "sly", "launch": {"view": {"tmp": "../etc", "own": "../../etc/shadow"}}},
+                {"id": "two", "launch": {"view": {"tmp": "a-{uid}-{uid}", "own": "sessions"}}},
+                {"id": "Bad-Name", "launch": {"view": {"tmp": "x"}}}, "odd"]
+        Path(self.d, "config", "agents.json").write_text(json.dumps({"agents": rows}))
+        self.assertEqual(self.s.agent_views(self.c), [("claude", {"tmp": "claude-{uid}", "own": ".claude/sessions"}), ("kite", {"tmp": "kite"})])
+        self.assertEqual(self.s.agent_views({"BUNDLE": ""}), [])
+
     def test_with_no_bundle_nothing_is_an_agent(self):
         # A worktree is made only where accounts are their own users, which
         # is where root keeps a bundle: with none there is no table to say.

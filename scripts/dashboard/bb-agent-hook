@@ -782,6 +782,11 @@ def agent_facts(agent):
         # Whether a conversation picked by its id is resumed from the
         # transcripts folder itself, which is then this agent's own.
         ("AGENT_RESUME_OWN", "1" if (resume.get("store") or {}).get("own") else ""),
+        # What a session's view keeps for it: a folder of its own under
+        # /tmp, and one under its own folder in the home, each said only
+        # where it is a plain name.
+        ("AGENT_VIEW_TMP", str(part("view").get("tmp") or "") if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._{}-]{0,45}", str(part("view").get("tmp") or "")) else ""),
+        ("AGENT_VIEW_OWN", str(part("view").get("own") or "") if re.fullmatch(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._-]{1,60}){1,5}", str(part("view").get("own") or "")) else ""),
         # How its first-run questions are answered: in its own record
         # (own), in a config its adapter names, or it asks none.
         ("AGENT_TRUST_HOW", str(part("trust").get("how") or "")),
