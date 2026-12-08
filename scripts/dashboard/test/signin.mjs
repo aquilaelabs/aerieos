@@ -9,7 +9,7 @@
 // the sign-in's job the way an agent would, posts the flow's output as that
 // job's log and reads the code coming back down. No job here ever runs on a
 // real agent, which would find the machine's real Claude Code.
-import { launch, newPage, ok, done, ready, until, refreshUntil, URL, DIR, OWNER as H, section } from './lib.mjs';
+import { launch, newPage, ok, done, ready, until, refreshUntil, URL, DIR, OWNER as H, section, holdsAgents } from './lib.mjs';
 import { readFileSync } from 'node:fs';
 
 const BASE = URL.replace(/\/$/, '');
@@ -23,11 +23,10 @@ const me = uidOf('test');
 
 // ---- a node of this file's own ----------------------------------------------
 const box = await call('/api/v1/nodes', { action: 'enroll', name: 'signbox' });
-// Codex CLI installed beside Claude Code, as its census says it.
-const SE = { up: true, term: true, user: 'bb', workspace: true, writable: true, boot: '4.4', up_s: 5000, claude: '1.0.0 (Claude Code)',
-             codex: 'codex-cli 0.163.0' };
+// Two coding agents installed there, as its census says what its store holds.
+const SE = { up: true, term: true, user: 'bb', workspace: true, writable: true, boot: '4.4', up_s: 5000 };
 const agent = await call('/api/v1/agent/enroll',
-  { user: 'bb', version: 'harness', census: { cpu: 2, mem_mb: 4096, arch: 'x86_64', system: 'linux', session: SE } },
+  { user: 'bb', version: 'harness', census: { cpu: 2, mem_mb: 4096, arch: 'x86_64', system: 'linux', session: SE, ...holdsAgents({ claude: '1.0.0', codex: '0.163.0' }) } },
   { Authorization: 'Bearer ' + box.token });
 const asNode = { Authorization: 'Bearer ' + agent.token };
 // The heartbeat, which is also how an agent takes its next job: what it says
@@ -36,6 +35,18 @@ const asNode = { Authorization: 'Bearer ' + agent.token };
 const beat = (sample = {}) => call('/api/v1/agent/work', { sample: { cpu_pct: 1, mem_mb: 4096, mem_used_mb: 512,
   sync: { alpha: { ready: true, rev: 1 }, beta: { ready: true, rev: 1 }, gamma: { ready: true, rev: 1 }, delta: { ready: true, rev: 1 } }, ...sample }, running: [], wait: 0 }, asNode);
 await beat({ sessions: [] });
+// The node's next job of one kind: what else it is handed meanwhile (a
+// check of its store, which a node that says it has one is asked for) is
+// taken and ended, as its agent would.
+const take = async type => {
+  for (let i = 0; i < 40; i++){
+    const j = await beat();
+    if (j?.type === type) return j;
+    if (j?.id) await call('/api/v1/agent/result', { job: j.id, state: 'succeeded', exit: 0 }, asNode);
+    else await new Promise(r => setTimeout(r, 250));
+  }
+  return {};
+};
 await call('/api/prefs', { project: 'beta', node: box.id });
 const sandbox = ((await call('/api/v1/nodes')).nodes || []).find(n => n.name === 'sandbox');
 
@@ -45,12 +56,12 @@ await page.goto(URL);
 await ready(page);
 // A node's sign-in lives on the Library, on the agent's card, opened by the door that names it.
 // It is on Claude Code's own page on that node.
-const block = () => page.$eval(`.thingtab [data-instnode="${box.id}"][data-thing="agent:claude-code"] [data-signin="${box.id}"][data-siagent="claude"]`, e => e.textContent.replace(/\s+/g, ' ').trim());
+const block = () => page.$eval(`.thingtab [data-instnode="${box.id}"][data-thing="agent:claude"] [data-signin="${box.id}"][data-siagent="claude"]`, e => e.textContent.replace(/\s+/g, ' ').trim());
 const redraw = () => page.evaluate(async () => { await refresh(); readMoved('nodes'); drawPanes(); });
 
 // ---- a Claude press on a node with no sign-in offers that node's sign-in ----
 await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'beta')?.session_node);
-ok(await page.evaluate(([a, b]) => !!claudeOn(a) && !claudeOn(b), [sandbox.id, box.id]),
+ok(await page.evaluate(([a, b]) => !!agentOn('claude', a) && !agentOn('claude', b), [sandbox.id, box.id]),
    'signed in on one node is not signed in on another: each is asked about by itself');
 // The project's Claude button is on its card on the Projects page.
 await page.evaluate(() => openProjectsTab());
@@ -86,10 +97,10 @@ ok(start.agents.includes('ChatGPT') && gpt.said === 'not signed in here' && gpt.
    `...and ChatGPT among the agents, Codex CLI being installed there, offering its own sign-in once picked (${JSON.stringify(gpt)})`);
 await page.selectOption('#resumemenu #rmAgentSel', { label: 'Claude' });
 await page.click('#resumemenu [data-asignin]');
-await page.waitForFunction(id => !!document.querySelector(`.thingtab [data-instnode="${id}"][data-thing="agent:claude-code"] [data-signin][data-siagent="claude"]`),
+await page.waitForFunction(id => !!document.querySelector(`.thingtab [data-instnode="${id}"][data-thing="agent:claude"] [data-signin][data-siagent="claude"]`),
   box.id, { timeout: 20000 });
 ok(await terms() === before && await page.$('#resumemenu') === null
-   && (await page.evaluate(() => location.hash)) === `#/machines/installed/${encodeURIComponent(box.id)}/${encodeURIComponent('agent:claude-code')}`,
+   && (await page.evaluate(() => location.hash)) === `#/machines/installed/${encodeURIComponent(box.id)}/${encodeURIComponent('agent:claude')}`,
    '...which opens Claude Code\'s own page on that node at its sign-in (R181 step 2), and starts no session');
 // On a phone one section stands open at a time, and the door's is the one:
 // the page was brought to its sign-in and left it folded.
@@ -104,22 +115,21 @@ await section("the door's section on a phone", async () => {
   ok(open, 'at a phone\'s width the door opens the page with its sign-in the one section open');
   await page.setViewportSize(was);
 });
-// The page holds the coding agents installed on the node, and Claude Code
-// whether or not it is, in the table's order, each saying where it stands:
-// here Claude Code and Codex CLI are installed, a row
+// The page holds the coding agents installed on the node, in the agents'
+// own order, each saying where it stands: here two are installed, a row
 // each on the Installed page.
 await page.evaluate(id => openInstalledOn(id), box.id);
 await page.waitForFunction(id => !!document.querySelector(`.installedtab [data-instnode="${id}"] .irow[data-irow^="agent:"]`), box.id, { timeout: 20000 });
 const secs = await page.evaluate(id => [...document.querySelectorAll(`.installedtab [data-instnode="${id}"] .irow[data-irow^="agent:"]`)].map(c => {
   const r = inst.rows.find(x => `${x.kind}:${x.name}` === c.dataset.irow);
-  return [r.agent, [...c.querySelectorAll('.name .pill')].map(p => p.textContent.trim()).join(', '), c.querySelector('.acts .state')?.textContent.trim() || ''];
+  return [r.name, [...c.querySelectorAll('.name .pill')].map(p => p.textContent.trim()).join(', '), c.querySelector('.acts .state')?.textContent.trim() || ''];
 }), box.id);
-await page.evaluate(id => openThing(id, 'agent:claude-code'), box.id);
-await page.waitForSelector(`.thingtab [data-thing="agent:claude-code"] [data-signin="${box.id}"]`, { timeout: 20000 });
-ok(secs.map(s => s[0]).join() === 'claude,codex'
-   && /\b1\.0\.0\b/.test(secs[0][1]) && /not signed in/.test(await block()) && /\b0\.163\.0\b/.test(secs[1][1])
+await page.evaluate(id => openThing(id, 'agent:claude'), box.id);
+await page.waitForSelector(`.thingtab [data-thing="agent:claude"] [data-signin="${box.id}"]`, { timeout: 20000 });
+ok(secs.map(s => s[0]).sort().join() === 'claude,codex'
+   && /\d+\.\d+/.test(secs[0][1]) && /not signed in/.test(await block()) && /\d+\.\d+/.test(secs[1][1])
    && /installed|update available/.test(secs[0][2]) && /installed/.test(secs[1][2]),
-   `the Installed page has a row per coding agent installed, Claude first, each with where it stands here (${JSON.stringify(secs)})`);
+   `the Installed page has a row per coding agent installed, each with where it stands here (${JSON.stringify(secs)})`);
 await page.evaluate(() => startAgent('', 'beta', null, ''));
 ok(/sign in to Claude on signbox first/.test(await page.$eval('#toast', e => e.textContent)) && await terms() === before,
    'anything else that would start a session there is sent to the same sign-in, with a line saying why');
@@ -130,9 +140,9 @@ ok(/You are not signed in to Claude on signbox: your Claude sessions will not st
 // ---- signing in, on this node ---------------------------------------------
 await page.click(`[data-signin="${box.id}"] [data-si="in"]`);
 await page.waitForFunction(id => state?.signin?.running && state.signin.node === id, box.id, { timeout: 20000 });
-const job = await beat();          // the agent takes it
-ok(job.type === 'claude-login' && job.spec?.uid === me && /^bbs_/.test(job.spec?.token || ''),
-   `Sign in queues a claude-login job on that node, for this account, with a token to report with (${job.type || job.error})`);
+const job = await take('agent-login');          // the agent takes it
+ok(job.type === 'agent-login' && job.spec?.agent === 'claude' && job.spec?.uid === me && /^bbs_/.test(job.spec?.token || ''),
+   `Sign in queues an agent-login job for it on that node, for this account, with a token to report with (${job.type || job.error})`);
 ok(/Starting the sign-in on signbox/.test(await block())
    && await page.$eval('#authCode', f => f.disabled),
    'until the flow has printed its link the row says it is starting, and the code field waits');
@@ -166,7 +176,7 @@ await page.waitForFunction(id => /You are signed in here as me@example\.invalid/
 ok(await page.$eval(`[data-signin="${box.id}"] [data-si="out"]`, b => !b.disabled)
    && !await page.$('#authCode'),
    'signed in, the row names the Anthropic account this node reported and offers Sign out');
-ok(await page.evaluate(([a, b]) => claudeOn(a)?.email === 'tester@example.com' && claudeOn(b)?.email === 'me@example.invalid', [sandbox.id, box.id]),
+ok(await page.evaluate(([a, b]) => agentOn('claude', a)?.email === 'tester@example.com' && agentOn('claude', b)?.email === 'me@example.invalid', [sandbox.id, box.id]),
    '...and another node\'s sign-in is its own: a different Anthropic account there is not this one\'s business');
 // The page is drawn while it is on show: brought to the front, it reads the
 // sign-in that just landed.
@@ -191,11 +201,11 @@ const nd = page.dialogs.length;
 await page.click(`[data-signin="${box.id}"] [data-si="out"]`);
 await page.waitForFunction(id => /You are not signed in to Claude on signbox/.test(
   document.querySelector(`[data-signin="${id}"]`)?.textContent || ''), box.id, { timeout: 20000 });
-const oj = await beat();
+const oj = await take('agent-logout');
 ok(page.dialogs.length === nd + 1 && /Sign out of Claude on signbox\?/.test(page.dialogs[nd]) && /any other node stays/.test(page.dialogs[nd])
-   && oj.type === 'claude-logout' && oj.spec?.uid === me,
-   `Sign out asks first, naming the node, and is a claude-logout job there for this account (${oj.type || oj.error})`);
-ok(await page.evaluate(([a, b]) => claudeOn(a)?.email === 'tester@example.com' && !claudeOn(b), [sandbox.id, box.id]),
+   && oj.type === 'agent-logout' && oj.spec?.agent === 'claude' && oj.spec?.uid === me,
+   `Sign out asks first, naming the node, and is an agent-logout job for it there for this account (${oj.type || oj.error})`);
+ok(await page.evaluate(([a, b]) => agentOn('claude', a)?.email === 'tester@example.com' && !agentOn('claude', b), [sandbox.id, box.id]),
    '...and the sign-in on the other node is untouched');
 await call('/api/v1/agent/result', { job: oj.id, state: 'succeeded', exit: 0 }, asNode);
 
@@ -223,16 +233,16 @@ await call('/api/v1/nodes', { action: 'online', id: box.id });
 // the one-time code the flow printed, for the person to enter on OpenAI's
 // page; nothing is pasted back. The node's report names the account.
 await section("another coding agent's sign-in, on this node", async () => {
-  const CX = `.thingtab [data-instnode="${box.id}"][data-thing="agent:codex-cli"] [data-signin="${box.id}"][data-siagent="codex"]`;
+  const CX = `.thingtab [data-instnode="${box.id}"][data-thing="agent:codex"] [data-signin="${box.id}"][data-siagent="codex"]`;
   await page.evaluate(id => openInstalledOn(id, 'codex'), box.id);
   await page.waitForSelector(`${CX} [data-si="in"]`, { timeout: 20000 });
   ok(/You are not signed in to ChatGPT on signbox/.test(await page.$eval(CX, e => e.textContent)),
      'the ChatGPT section holds its own sign-in, beside Claude\'s, saying this account has none here');
   await page.click(`${CX} [data-si="in"]`);
   await page.waitForFunction(id => state?.signin?.running && state.signin.node === id && state.signin.agent === 'codex', box.id, { timeout: 20000 });
-  const cj = await beat();
-  ok(cj.type === 'codex-login' && cj.spec?.uid === me && cj.spec?.agent === 'codex',
-     `Sign in queues a codex-login job on that node, for this account (${cj.type || cj.error})`);
+  const cj = await take('agent-login');
+  ok(cj.type === 'agent-login' && cj.spec?.uid === me && cj.spec?.agent === 'codex',
+     `Sign in queues the same agent-login job on that node, for this account, naming the agent (${cj.type || cj.error})`);
   await call('/api/v1/agent/log', { job: cj.id, chunks: [{ seq: 1, chunk:
     '[aerieos] open this link to sign in: https://auth.openai.com/codex/device\n[aerieos] then enter this code there: ABCD-1234\n' }] }, asNode);
   await page.waitForFunction(sel => document.querySelector(sel + ' .sicode')?.textContent === 'ABCD-1234', CX, { timeout: 20000 });
@@ -244,16 +254,16 @@ await section("another coding agent's sign-in, on this node", async () => {
   await redraw();
   await page.waitForFunction(sel => /You are signed in here as me@openai\.invalid · plus/.test(document.querySelector(sel)?.textContent || ''),
                              CX, { timeout: 20000 });
-  ok(await page.evaluate(id => agentOn('codex', id)?.email === 'me@openai.invalid' && !claudeOn(id), box.id),
+  ok(await page.evaluate(id => agentOn('codex', id)?.email === 'me@openai.invalid' && !agentOn('claude', id), box.id),
      '...and the node\'s report names the ChatGPT account, which is no Claude sign-in');
   const n0 = page.dialogs.length;
   await page.click(`${CX} [data-si="out"]`);
   // The press asks first and then queues the job: taken once it is there.
   let xo = {};
-  await until(async () => { xo = await beat(); return xo?.type; }, 15000, 250);
+  xo = await take('agent-logout');
   ok(page.dialogs.length === n0 + 1 && /Sign out of ChatGPT on signbox\?/.test(page.dialogs[n0])
-     && xo.type === 'codex-logout' && xo.spec?.uid === me,
-     `Sign out asks first and is a codex-logout job there for this account (${xo.type || xo.error})`);
+     && xo.type === 'agent-logout' && xo.spec?.agent === 'codex' && xo.spec?.uid === me,
+     `Sign out asks first and is the same agent-logout job there for this account (${xo.type || xo.error})`);
   await call('/api/v1/agent/result', { job: xo.id, state: 'succeeded', exit: 0 }, asNode);
 });
 
@@ -319,7 +329,7 @@ await section("the Claude Code versions it is sent are those nodes", async () =>
   await up.click('.pgrid .pcard[data-row="beta"] [data-c]');
   await up.click('#resumemenu [data-asignin]');
   // ...which lands on Claude Code's own page on that node.
-  const PG = `.thingtab [data-instnode="${box.id}"][data-thing="agent:claude-code"]`;
+  const PG = `.thingtab [data-instnode="${box.id}"][data-thing="agent:claude"]`;
   await up.waitForSelector(`${PG} [data-signin="${box.id}"][data-siagent="claude"]`, { timeout: 20000 });
   const seen = await up.evaluate(pg => {
     const card = document.querySelector(pg);
@@ -334,9 +344,9 @@ await section("the Claude Code versions it is sent are those nodes", async () =>
   await up.waitForSelector('.pane .bar #ndPick', { timeout: 20000 });
   Object.assign(seen, await up.evaluate(() => ({ picker: [...document.querySelectorAll('.pane .bar #ndPick option')].map(o => o.textContent.split(':')[0]),
                                                  pickerLive: !document.querySelector('.pane .bar #ndPick')?.disabled })));
-  const cc = await up.evaluate(async () => (await (await fetch('/api/status')).json()).claude_code || {});
-  ok(Object.keys(cc.nodes || {}).join() === box.id && 'latest' in cc,
-     `the Claude Code versions it is sent are those nodes' too, so the section reads what an administrator's does (${Object.keys(cc.nodes || {}).length} node)`);
+  const ar = await up.evaluate(async id => (await fetch('/api/agents?node=' + id)).json(), box.id);
+  ok((ar.rows || []).some(r => r.agent === 'claude' && r.here) && (ar.rows || []).some(r => r.agent === 'codex' && r.here),
+     `the coding agents on its own space's node are answered to it too, so its page reads what an administrator's does (${(ar.rows || []).map(r => r.agent).join()})`);
   ok(seen.picker.join() === 'signbox', `its node picker lists the nodes its own spaces are on, and no others (${seen.picker.join()})`);
   ok(seen.open && seen.live.includes('in') && seen.pickerLive,
      `its chooser's sign-in lands on Claude Code's page, where its own Sign in is live (${seen.live.join()})`);
@@ -344,12 +354,12 @@ await section("the Claude Code versions it is sent are those nodes", async () =>
      `it is offered no install, update or removal, and nothing says why (the operator, 21 Oct: a role somebody lacks is not advertised) (${seen.installs})`);
   // Its sign-in works: the job is for that account, on its project's node,
   // pressed on Claude Code's page again.
-  await up.evaluate(id => openThing(id, 'agent:claude-code'), box.id);
+  await up.evaluate(id => openThing(id, 'agent:claude'), box.id);
   await up.waitForSelector(`${PG} [data-signin="${box.id}"] [data-si="in"]:not([disabled])`, { timeout: 20000 });
   await up.click(`${PG} [data-signin="${box.id}"] [data-si="in"]`);
   await up.waitForFunction(id => state?.signin?.running && state.signin.node === id, box.id, { timeout: 20000 });
-  const uj = await beat();
-  ok(uj.type === 'claude-login' && uj.spec?.uid === uidOf('s.user'),
+  const uj = await take('agent-login');
+  ok(uj.type === 'agent-login' && uj.spec?.agent === 'claude' && uj.spec?.uid === uidOf('s.user'),
      `its Sign in starts the flow on that node for that account (${uj.type || uj.error})`);
   ok(await page.evaluate(async () => (await (await fetch('/api/status')).json()).signin?.running) === false,
      '...and the flow, with the link it will print, is not shown to anybody else');
@@ -389,8 +399,8 @@ await section("a person's agents' sign-ins on their Profile", async () => {
      `Profile lists each agent's sign-in on the nodes its spaces are on, and no other node (${rows.join()})`);
   await up.click(`${S} [data-pfagentrow="${box.id}:claude"] [data-pfagent="in"]`);
   await up.waitForFunction(id => state?.signin?.running && state.signin.node === id, box.id, { timeout: 20000 });
-  const uj = await beat();
-  ok(uj.type === 'claude-login' && uj.spec?.uid === uidOf('s.user'), `its Sign in starts the flow on that node for that account (${uj.type || uj.error})`);
+  const uj = await take('agent-login');
+  ok(uj.type === 'agent-login' && uj.spec?.agent === 'claude' && uj.spec?.uid === uidOf('s.user'), `its Sign in starts the flow on that node for that account (${uj.type || uj.error})`);
   await up.waitForSelector(`${S} .pfagentflow [data-signin="${box.id}"] [data-si="cancel"]`, { timeout: 20000 });
   const pressed = await up.$eval(`${S} [data-pfagentrow="${box.id}:claude"] button`, b => ({ dead: b.disabled, said: b.textContent.trim() }));
   ok(pressed.dead && pressed.said === 'Signing in', `...the flow under the table while it runs, its row saying so (${JSON.stringify(pressed)})`);

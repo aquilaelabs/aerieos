@@ -64,7 +64,8 @@ await toLibrary();
 const catalog = JSON.parse(
   readFileSync(`${import.meta.dirname}/../../../config/toolchains.json`, 'utf8'));
 let tc = await local();
-ok(catalog.toolchains.length === (tc.items || []).length
+// (beside the packs this install keeps: the coding agents the release carries)
+ok(catalog.toolchains.length === (tc.items || []).filter(i => !i.pack).length
    && catalog.toolchains.every(c => item(tc, c.name)),
    `the store offers the catalog from config/toolchains.json (${catalog.toolchains.length} entries)`);
 ok(tc.items.every(i => !i.installed && !i.size && !i.version),
@@ -392,6 +393,11 @@ m.configure(run=lambda *a, **k: {"code": 1, "out": ""},
 # As a start does: the rows this install took from the vetted catalog are
 # in the table before the stored check is held to it.
 m.catalogrows.configure(state="${DIR}/state", write_json=lambda p, d: None)
+# ...and so are the packs it keeps, the coding agents this release carries among them.
+sys.path.insert(0, "${REPO}/scripts/dashboard")
+import toolpacks
+toolpacks.configure(state="${DIR}/state", write_json=lambda p, d: None)
+m.packs_rows = toolpacks.recipes
 m.refresh_packs()
 m.reload_versions()
 ${extra}

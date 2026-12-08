@@ -23,7 +23,7 @@ const node = await page.evaluate(() => instNode);
 // are held and recorded, so nothing is installed anywhere.
 const A = 'a'.repeat(40), C = 'c'.repeat(40);
 const PLANS = {
-  'agent:codex-cli': { key: 'agent:codex-cli', kind: 'agent', label: 'Codex CLI', node: 'sandbox', from: '0.171.0', to: '0.173.0',
+  'agent:codex': { key: 'agent:codex', kind: 'agent', label: 'Codex CLI', node: 'sandbox', from: '0.171.0', to: '0.173.0',
     interrupts: { sessions: 2, projects: ['alpha', 'beta'], says: "Codex CLI's 2 sessions on sandbox end first, and start again from their spaces' rows." },
     changes: [{ on: '2026-12-02', version: '0.173.0', was: '0.172.0', notes: '## New\n\n- A thing <b>bold</b>\n- Another', url: 'https://example.org/notes/0.173.0' },
               { on: '2026-11-20', version: '0.172.0', says: 'A fix for sign-in.' }],
@@ -73,7 +73,8 @@ const plant = async rows => {
     && !!document.querySelector(`.doc .installedtab .irow[data-irow="${k}"] [data-instact="update"]`)), rows.map(r => `${r.kind}:${r.name}`), { timeout: 20000 });
 };
 const ROWS = [
-  { kind: 'agent', name: 'codex-cli', agent: 'codex', label: 'Codex CLI', installed: true, version: '0.171.0', latest: '0.173.0', update: true, tier: 'official', about: '' },
+  { kind: 'agent', name: 'codex', label: 'Codex CLI', installed: true, version: '0.171.0', latest: '0.173.0', update: true, tier: 'official', about: '',
+    pack: { url: 'bundled:codex', commit: A, path: '', tier: 'official', bundled: true, runs: {}, steps: [['sh', '{dir}/install.sh']], fetch: [] } },
   { kind: 'toolchain', name: 'flutter', label: 'Flutter', installed: true, version: '3.0', latest: '3.1', update: true, tier: 'official', about: '', platforms: [] },
   { kind: 'agent', name: 'kite', label: 'Kite', installed: true, version: '1.4.0', latest: 'newer', update: true, tier: 'vetted', about: '',
     pack: { url: 'https://example.org/cat', commit: A, path: 'packs/kite', tier: 'vetted', runs: {}, steps: [['sh', '{dir}/install.sh']], fetch: [] },
@@ -115,9 +116,9 @@ const put = async how => {
 await section('one press and one dialog, whatever the thing is', async () => {
   await plant(ROWS);
   const words = await page.evaluate(ks => ks.map(k => document.querySelector(`.doc .installedtab .irow[data-irow="${k}"] [data-instact="update"]`)?.textContent.trim()), Object.keys(PLANS));
-  ok(words.every(w => w === 'Software update'), `a shipped agent, a toolchain and a pack's agent each offer the same press (${words.join(', ')})`);
+  ok(words.every(w => w === 'Software update'), `an agent the release carries, a toolchain and an agent from the catalog each offer the same press (${words.join(', ')})`);
 
-  const early = await opened('agent:codex-cli');
+  const early = await opened('agent:codex');
   ok(early.title === 'Update Codex CLI on sandbox?' && early.waiting && early.dead,
      `the dialog is up on the press, saying what and where, its Update dead until the server has said what it is (${JSON.stringify(early)})`);
   const d = await read();
@@ -169,13 +170,13 @@ await section("a pack's coding agent is a coding agent, and a moved pin is kept 
      `Update keeps the catalog's newer pin, then runs the store's job for it (${JSON.stringify(sent.map(s => [s[0], s[1].action, s[1].commit?.slice(0, 6) || s[1].names]))})`);
 });
 
-await section("a shipped agent's update is its own job", async () => {
+await section("an agent the release carries is updated by the job every pack is", async () => {
   await plant(ROWS);
-  await opened('agent:codex-cli');
+  await opened('agent:codex');
   await put('go');
   const sent = await (async () => { for (let i = 0; i < 40 && !posts.length; i++) await page.waitForTimeout(100); return posts.splice(0); })();
-  ok(sent.length === 1 && sent[0][0] === '/api/agents' && sent[0][1].action === 'install' && sent[0][1].agent === 'codex' && sent[0][1].node === node,
-     `Update asks for the agent's own update on that node, which ends its sessions (${JSON.stringify(sent)})`);
+  ok(sent.length === 1 && sent[0][0] === '/api/toolchains' && sent[0][1].action === 'install' && sent[0][1].names.join() === 'codex' && sent[0][1].node === node,
+     `Update asks for its pack's install on that node, the same job a pack's agent takes, which ends its sessions (${JSON.stringify(sent)})`);
 });
 
 await section('the way out, and an answer that cannot be read', async () => {

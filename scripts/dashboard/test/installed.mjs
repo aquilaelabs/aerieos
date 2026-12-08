@@ -4,7 +4,7 @@
 // path and system packages, a service's Configure from its config block
 // (the model router's providers, endpoints, Ollama and projects, saved to
 // the router's own record), and Remove.
-import { launch, newPage, ok, done, ready, URL, DIR, section, until, libraryShow, refreshUntil } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, section, until, libraryShow, refreshUntil, ownNode, holdsAgents } from './lib.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const browser = await launch();
@@ -23,30 +23,52 @@ await page.waitForFunction(() => inst && !inst.nonode && Array.isArray(inst.rows
 ok(await page.waitForFunction(() => location.hash === '#/machines/installed/' + encodeURIComponent(instNode), null, { timeout: 10000 }).then(() => true, () => false),
    `the address names the page and its node (${await page.evaluate(() => location.hash)})`);
 const sects = await page.$$eval('.doc .installedtab details.sect', ds => ds.map(d => d.dataset.sect));
-ok(sects.includes('installed:agent') && sects.includes('installed:service') && !sects.includes('installed:app'),
+ok(sects.includes('installed:service') && !sects.includes('installed:app'),
    `a section per kind with anything on the node, never apps or companions (${sects.join(', ')})`);
-ok(await page.evaluate(() => inst.rows.filter(r => r.kind === 'agent' && !r.installed && r.agent !== 'claude').length > 0
-   && [...document.querySelectorAll('.doc .installedtab .irow[data-irow^="agent:"]')].every(e => { const r = inst.rows.find(x => `${x.kind}:${x.name}` === e.dataset.irow); return r.installed || r.agent === 'claude'; })),
-   'an agent not installed is not a row, but Claude Code is, so a sign-in has a place');
+ok(await page.evaluate(() => inst.rows.filter(r => r.kind === 'agent' && !r.installed).length > 0
+   && [...document.querySelectorAll('.doc .installedtab .irow[data-irow^="agent:"]')].every(e => { const r = inst.rows.find(x => `${x.kind}:${x.name}` === e.dataset.irow); return r.installed || r.unknown; })),
+   'a coding agent a node is known not to hold is not a row here, whichever it is: the Library installs it');
 ok(await page.$$eval('.doc .installedtab [data-instact="install"]', bs => bs.every(b => b.dataset.instkind === 'service')) && await page.$('.doc .installedtab [data-libact]') === null,
    'nothing installs from here but a configured service: the Library installs');
 
 // ---- an agent's page: its sign-in -------------------------
 await section("an agent's page", async () => {
-  const CL = '.doc .installedtab .irow[data-irow="agent:claude-code"]';
+  // A node of this file's own whose store holds two coding agents, picked
+  // for this part: the page's first node holds none.
+  const first = await page.evaluate(() => instNode);
+  const box = await ownNode('instbox', holdsAgents({ claude: '2.1.0', codex: '0.170.0' }));
+  // (enrolled since the page listed its nodes: the list is read until it
+  // holds the node, as it would be by the time a person could name it)
+  await page.waitForFunction(async id => { await loadNodes(); return (nodesList || []).some(n => n.id === id && n.live); }, box.id, { timeout: 20000, polling: 500 });
+  await page.evaluate(id => openInstalledOn(id), box.id);
+  await page.waitForFunction(id => instNode === id && inst && !inst.nonode
+    && !!document.querySelector('.doc .installedtab details.sect[data-sect="installed:agent"] .irow[data-irow="agent:claude"]'), box.id, { timeout: 20000 });
+  ok(await page.$$eval('.doc .installedtab details.sect[data-sect="installed:agent"] .irow', rs => rs.map(r => r.dataset.irow).sort().join()) === 'agent:claude,agent:codex',
+     'a node whose store holds coding agents lists each under Coding agents, and no agent it does not hold');
+  const CL = '.doc .installedtab .irow[data-irow="agent:claude"]';
   ok(await page.$eval(CL, r => !r.querySelector('.idetail') && r.querySelector('[data-instopen]')?.textContent.trim() === 'Open'),
      'a row is a row: Open beside its name, nothing opened in place');
   await page.click(`${CL} [data-instopen]`);
   await page.waitForSelector('.doc .thingtab [data-signin][data-siagent="claude"]', { timeout: 10000 });
-  const pg = await page.evaluate(() => ({ facts: /session account/.test(document.querySelector('.doc .thingtab').textContent),
-    hash: location.hash, want: '#/machines/installed/' + encodeURIComponent(instNode) + '/' + encodeURIComponent('agent:claude-code'),
+  const pg = await page.evaluate(() => ({ facts: /Claude Code, the program a Claude session runs/.test(document.querySelector('.doc .thingtab').textContent)
+      && /Comes with this AerieOS/.test(document.querySelector('.doc .thingtab').textContent),
+    hash: location.hash, want: '#/machines/installed/' + encodeURIComponent(instNode) + '/' + encodeURIComponent('agent:claude'),
     back: document.querySelector('.pane .bar .backhead [data-shellback]')?.textContent.trim() || '',
-    name: document.querySelector('.pane .bar .backhead .backof')?.textContent.trim() || '' }));
-  ok(pg.facts && pg.hash === pg.want && /Installed/.test(pg.back) && /Claude Code/.test(pg.name),
+    name: document.querySelector('.pane .bar .backhead .backof')?.textContent.trim() || '',
+    said: document.querySelector('.doc .thingtab').textContent.replace(/\s+/g, ' ').slice(0, 400) }));
+  ok(pg.facts && pg.hash === pg.want && /Installed/.test(pg.back) && /^Claude/.test(pg.name),
      `Open is Claude Code's own page: its address, the top header's Back to Installed, its facts and this person's sign-in (${JSON.stringify(pg)})`);
   await page.click('.pane .bar [data-shellback]');
   await page.waitForFunction(() => tabOf(panes[0])?.kind === 'installed', null, { timeout: 10000 });
   ok(true, '...and Back returns to the Installed page');
+  // Every agent's page has the same sections, whichever it is.
+  const sectsOf = async key => { await page.evaluate(([id, k]) => openThing(id, k), [box.id, key]);
+    await page.waitForSelector(`.doc .thingtab [data-thing="${key}"] details.sect`, { timeout: 10000 });
+    return page.$$eval(`.doc .thingtab [data-thing="${key}"] details.sect`, ds => ds.map(d => d.dataset.sect).join()); };
+  const a = await sectsOf('agent:claude'), b = await sectsOf('agent:codex');
+  ok(a === b && /thing:about/.test(a) && /thing:signin/.test(a), `each agent's page is the same sections (${a} / ${b})`);
+  await page.evaluate(id => openInstalledOn(id), first);
+  await page.waitForFunction(id => instNode === id && inst && !inst.nonode && Array.isArray(inst.rows), first, { timeout: 20000 });
 });
 
 // ---- the model router's page: Configure, saved to its own record ----------
@@ -147,26 +169,25 @@ await section("nginx and the Scanners are services", async () => {
 await section("a pack that brings a coding agent sits with the agents", async () => {
   await page.evaluate(() => openInstalledTab());
   await page.waitForFunction(() => inst && !inst.nonode && Array.isArray(inst.rows)
-    && !!document.querySelector('.doc.on .installedtab details.sect[data-sect="installed:agent"]'), null, { timeout: 20000 });
+    && !!document.querySelector('.doc.on .installedtab details.sect'), null, { timeout: 20000 });
   // Drawn and read in one turn of the page: its next read of the node would
   // take a row the fixture's node does not hold away again.
   const got = await page.evaluate(() => {
-    agentsAdopt({ ...state.agents_table, agents: [...state.agents_table.agents, { id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example', pack: true }] });
+    agentsAdopt({ ...state.agents_table, agents: [...state.agents_table.agents, { id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example' }] });
     // What it is is its kind, a coding agent; that it came as a pack is its pack.
     const row = { kind: 'agent', tier: 'vetted', name: 'kite', label: 'Kite', about: 'A coding agent from a pack.', installed: true,
                   version: '1.0', pack: { url: 'https://example.test/kite', commit: 'a'.repeat(40), tier: 'vetted' } };
     inst.rows.push(row);
     readMoved('installed'); drawPanes();
     const at = sel => !!document.querySelector(`.doc.on .installedtab details.sect[data-sect="${sel}"] .irow[data-irow="agent:kite"]`);
-    const signin = THING_SECTS.pack.find(s => s[0] === 'signin')[2];
+    const signin = THING_SECTS.agent.find(s => s[0] === 'signin')[2];
     const out = { agents: at('installed:agent'), packs: at('installed:pack'),
                   says: signin(row).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
-                  plain: signin({ ...row, kind: 'pack' }), away: signin({ ...row, installed: false }) };
-    // One whose pack says how it signs in is signed in here, as a shipped
-    // agent is: the card by what the flow says of itself, a
+                  plain: THING_SECTS.pack.some(s => s[0] === 'signin') ? 'a sign-in' : '', away: signin({ ...row, installed: false }) };
+    // One whose manifest says how it signs in is signed in here: the card by what the flow says of itself, a
     // field for a code pasted back, the code itself for one typed on the
     // provider's page.
-    agentsAdopt({ ...state.agents_table, agents: [...state.agents_table.agents, { id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example', pack: true, signin: true }] });
+    agentsAdopt({ ...state.agents_table, agents: [...state.agents_table.agents, { id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example', signin: true }] });
     const text = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const was = state.signin;
     out.here = signin(row);
@@ -202,7 +223,7 @@ await section("a pack that brings a coding agent sits with the agents", async ()
   ok(editOrder.join('; ') === 'read; open walk-pack on the rows',
      `Edit on a pack a person added reads the store's rows first, so its own dialog opens (${editOrder.join('; ')})`);
   ok(got.here.button && /You are not signed in to Kite on \S+: sign in here, or in the terminal of a Kite session there/.test(got.here.text),
-     `a pack agent whose pack says how it signs in has Sign in on its page, and the page says its terminal is the other way (${got.here.text.slice(0, 120)})`);
+     `an agent whose manifest says how it signs in has Sign in on its page, and one that starts signed out is told its terminal is the other way (${got.here.text.slice(0, 120)})`);
   ok(got.paste.field && got.paste.link && /sign in to Example, and paste the code it gives you/.test(got.paste.text),
      `its flow that takes a code back draws the link and the field for the code (${got.paste.text.slice(0, 120)})`);
   ok(got.device.code && !got.device.field && /enter this code there/.test(got.device.text),

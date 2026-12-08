@@ -7,7 +7,7 @@
 // exists to prove.
 import { URL, launch, newPage, ok, done, ready, sleep, refreshUntil, DIR,
          tmuxNew, tmuxKill, tmuxFmt, tmuxCapture, openSection, quiet as quietFor,
-         api, OWNER, asSession, section, REPO, jobEnd, usersPy, SAY, SLUG, earlierToo, found, EARLIER_SLUGS } from './lib.mjs';
+         api, OWNER, asSession, section, REPO, jobEnd, libraryShow, usersPy, SAY, SLUG, earlierToo, found, EARLIER_SLUGS } from './lib.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, statSync, lstatSync, readlinkSync, writeFileSync, mkdirSync, readdirSync, openSync, rmSync, appendFileSync, realpathSync, copyFileSync, cpSync, chmodSync, symlinkSync } from 'node:fs';
@@ -346,8 +346,8 @@ const termRun = async (arg, type, hdr, answer) => {
 const SHARE = `${DIR}/agentworkspace`;
 mkdirSync(SHARE, { recursive: true });
 // A home of its own: a non-root agent installs a coding agent into
-// its account's home, and with the runner's own the stub installers below
-// wrote ~/.local/bin/codex and claude into a real person's home.
+// its account's home, and with the runner's own a stand-in program
+// would be written into a real person's home.
 mkdirSync(`${DIR}/agenthome`, { recursive: true });
 const agentEnv = { ...process.env, HOME: `${DIR}/agenthome`, AERIE_NODE_JSON: NODE_JSON,
   AERIE_SHARE: SHARE,
@@ -361,12 +361,9 @@ const agentEnv = { ...process.env, HOME: `${DIR}/agenthome`, AERIE_NODE_JSON: NO
   PATH: `${DIR}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
   AERIE_DPKG_BIN: `${DIR}/bin/dpkg`, AERIE_APT_BIN: `${DIR}/bin/apt-get-never`,
   AERIE_IDLE_UNIT: '1',
-  // The Claude Code installer, stood in for: the real one fetches a binary.
-  AERIE_CLAUDE_INSTALLER: `${DIR}/bin/claude-installer`,
-  // ...and Codex CLI's, which leaves a stub codex in the
-  // account's ~/.local/bin that prints its version.
-  AERIE_CODEX_INSTALLER: `${DIR}/bin/codex-installer`,
-  AERIE_AGENTS_DIR: `${DIR}/agents-pinned`,
+  // What an earlier release's installs left on the machine the suite runs
+  // on is not the fixture node's: a folder of its own, holding none.
+  AERIE_LEGACY_AGENTS_ROOT: `${DIR}/no-legacy-agents`,
   AERIE_SESSION_RETRY_S: '2',   // the restart cooldown, which a test waits out
   AERIE_SYSTEMD: '1',      // this agent takes the service path whichever box runs the suite
   AERIE_TAILSCALE_BIN: `${DIR}/bin/tailscale`,
@@ -467,7 +464,7 @@ try {
   ok(typeof s.cpu_pct === 'number' && s.mem_mb > 0 && s.mem_used_mb > 0
      && s.stores && 'data' in s.stores && s.running === 0,
      `...with cpu, memory and per-store headroom riding the heartbeat (cpu ${s.cpu_pct}%, ${
-       s.mem_used_mb}/${s.mem_mb}MB, data free ${s.stores?.data}MB)`);
+       s.mem_used_mb}/${s.mem_mb}MB, data free ${s.stores?.data}MB, running ${s.running})`);
   ok(live?.agent?.addr === '127.0.0.1',
      'the address the node dialed in from is on the row');
 
@@ -766,7 +763,11 @@ m = agentpkg.load()
 # there is no toolchain directory at all.
 m.use_scope('/p', 'n_0000abcd')
 home = '/home/builder/users/u_0000abcd/.cache/aerieos/u/u_0000abcd/project'
-ok = lambda c: re.fullmatch(m.RESPAWNABLE, c) is not None
+# Which ids are agents is the bundle's to say: this release's rows, in a
+# bundle of the snippet's own.
+import rowsfile, tempfile
+m.ROOT_BUNDLE_DIR = rowsfile.bundle(tempfile.mkdtemp())
+ok = lambda c: m.respawnable(c)
 # A launcher line with the projects the session reads, one --reads each
 # (prefs.reads), is still a line a respawn may run again.
 assert ok('sudo -n /opt/fake/bb-session enter --project alpha --account u_0000abcd --home /home/x --cwd /w/alpha --reads beta --reads gamma --env /e -- ' + home + '/alpha/claude-run.sh'), 'reads'
@@ -1196,6 +1197,8 @@ print(json.dumps(sorted(os.listdir(d))))
     {
       const base = `${DIR}/flow-home`;
       mkdirSync(`${base}/.local/bin`, { recursive: true });
+      // The program is found on the PATH the flow is run with, as a job's
+      // carries the store's folders: a folder of this part's own stands in.
       // What it was run with goes into its home: its screen is the driver's
       // to read (scripts/lib/login-flow.py), never the log.
       writeFileSync(`${base}/.local/bin/claude`, '#!/bin/sh\necho "fake claude $*" > "$HOME/ran"\necho "its own screen"\n');
@@ -1204,8 +1207,7 @@ print(json.dumps(sorted(os.listdir(d))))
         return { code: 0, out: execFileSync('bash', [`${REPO}/scripts/aerie`, 'login', '--flow'],
           { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, AERIE_ROLE: 'node', BUILDER_HOME: base, HOME: base,
-                   AERIE_ACCOUNT_UID: uid, AERIE_TOKEN: '', PATH: '/usr/bin:/bin',
-                   AERIE_CLAUDE_PINNED: `${base}/no-pin` } }) };
+                   AERIE_ACCOUNT_UID: uid, AERIE_TOKEN: '', PATH: `${base}/.local/bin:/usr/bin:/bin` } }) };
       } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
       const second = run('u_0badf00d');
       const ran = existsSync(`${base}/users/u_0badf00d/ran`) ? readFileSync(`${base}/users/u_0badf00d/ran`, 'utf8') : '';
@@ -1222,8 +1224,7 @@ print(json.dumps(sorted(os.listdir(d))))
         return { code: 0, out: execFileSync('bash', [`${REPO}/scripts/aerie`, 'login', '--out'],
           { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, AERIE_ROLE: 'node', BUILDER_HOME: base, HOME: base,
-                   AERIE_ACCOUNT_UID: uid, AERIE_TOKEN: '', PATH: '/usr/bin:/bin',
-                   AERIE_CLAUDE_PINNED: `${base}/no-pin` } }) };
+                   AERIE_ACCOUNT_UID: uid, AERIE_TOKEN: '', PATH: `${base}/.local/bin:/usr/bin:/bin` } }) };
       } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
       writeFileSync(`${base}/.local/bin/claude`, '#!/bin/sh\necho "fake claude $* in $HOME"\n');
       chmodSync(`${base}/.local/bin/claude`, 0o755);
@@ -2106,9 +2107,21 @@ print(json.dumps(sorted(os.listdir(d))))
       const argHere = await page.evaluate(() => termArg('claude:beta'));
       ok(argHere.endsWith(`claude:beta:b:${(await api('/api/status')).boot}`),
          '...and this container\'s into everybody else\'s');
-      const c = await term('claude:alpha');
-      ok(c.status === 400 && OPENS.test(c.body),
-         `a Claude session on alpha opens there (${c.status}: ${c.body.slice(0, 200)})`);
+      // A session is of a coding agent the node's store holds: the one this
+      // release carries that the harness stands in for is installed for
+      // this check by the job every pack is, and taken away after it.
+      const none = await term('claude:alpha');
+      ok(none.status === 409 && /is not installed on agentbox: the Library installs it/.test(none.body),
+         `a session of an agent the node does not hold is refused, saying where it is installed (${none.status}: ${none.body.slice(0, 120)})`);
+      const put = await api('/api/agents', { action: 'install', node: minted.id, agent: 'grok' });
+      const putEnd = put.job ? await jobEnd(put.job, { ms: 180000, step: 300 }) : null;
+      await until(async () => (await nodeById(minted.id))?.reported?.toolchain_versions?.grok || null, 60000, 500);
+      const c = await term('grok:alpha');
+      ok(putEnd?.state === 'succeeded' && c.status === 400 && OPENS.test(c.body),
+         `a session of an agent its store holds opens there (install ${putEnd?.state || put.error}; ${c.status}: ${c.body.slice(0, 200)})`);
+      const took = await api('/api/agents', { action: 'remove', node: minted.id, agent: 'grok' });
+      if (took.job) await jobEnd(took.job, { ms: 120000, step: 300 });
+      await until(async () => !(await nodeById(minted.id))?.reported?.toolchain_versions?.grok, 60000, 500);
       // A project shell, opened on agentbox and typed into: bb-tty there has
       // the account, its name, that it is the owner and a session token, so
       // bb in that shell reaches the notebook with it, and the node's role
@@ -3167,62 +3180,193 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     ok(sysjob && sysjob.state === 'succeeded', `...as a system job on this node, finished (${sysjob?.state || 'no system job found'})`);
   }
 
-  // ---- Claude Code updated by the real agent (claudecode.py) ---------------
-  // The job runs the installer as the session account (the stub here writes
-  // nothing real), reads the version back and, not being root in this
-  // fixture, keeps the account's own copy; the log says each step.
+  // ---- a coding agent, whoever packed it, goes one way ----------------------
+  // Two agents through the same steps, by the same checks: one a developer
+  // packed (its files uploaded: an install step that copies a small script
+  // into {dir}/bin, a hooks block, a sign-in flow) and one this release
+  // carries (run.sh's stand-in for its download: nothing is fetched). Each
+  // is a card among the Library's coding agents; Install is the store's
+  // toolchain job, run by the real agent into its store; the node then says
+  // it holds it and a space there is offered it; its page on Installed has
+  // the sections every agent's has; a sign-in from that page is an
+  // agent-login job; Software update and Remove are the store's job again,
+  // and Remove ends that agent's sessions there and no other's.
   {
-    writeFileSync(`${DIR}/bin/claude-installer`, `#!/bin/sh
-echo "Installing Claude Code (stub) for $USER into $HOME"
-echo "stub-installed" >> "${DIR}/claude-installer.log"
+    const nid = minted.id;
+    const uid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
+    // The developer's own: a folder of files, as somebody would upload it.
+    const HERON = { name: 'heron', label: 'Heron', about: 'A coding agent somebody packed.', format: 5, framework: '5.5',
+      platforms: ['linux/amd64', 'linux/arm64'], terms: [],
+      install: { fetch: [], steps: [['sh', '{dir}/install.sh']] }, layout: { bin: ['bin'], tool: 'bin/heron' },
+      agent: { name: 'Heron', product: 'Heron CLI', provider: 'Heron Labs', command: 'heron',
+        briefing: { how: 'flag-text', flag: '--rules' },
+        hooks: { file: '.heron/hooks.json', shape: 'grouped', payload: 'camel',
+                 events: { pre: 'PreToolUse', prompt: 'UserPromptSubmit', stop: 'Stop' } },
+        signin: { login: ['heron', 'login'], flow: { url: 'https://accounts.heron.example/', prompt: 'Paste code', kept: '.heron/auth.json' } } } };
+    const src = `${DIR}/heronpack/heron`;
+    mkdirSync(src, { recursive: true });
+    writeFileSync(`${src}/bbtool.json`, JSON.stringify(HERON, null, 1));
+    writeFileSync(`${src}/heron.sh`, `#!/bin/sh
+case "\${1:-}" in
+    --version) echo "heron 3.2.1" ;;
+    login) echo "Open https://accounts.heron.example/device?stand-in=1"; echo "Paste code"; sleep 600 ;;
+    *) echo "heron $*"; sleep 600 ;;
+esac
 `, { mode: 0o755 });
-    // The record says the session half is up before Install is pressed: the
-    // store change above asked for a hello, whose census is taken beside the
-    // loop now rather than before the next job is taken, so for a few
-    // seconds the row is behind the machine.
-    await until(async () => (await nodeById(minted.id))?.reported?.session?.up ? true : null, 30000);
-    // From the Library, where Claude Code is a card.
-    const cu = await api('/api/agents', { action: 'install', node: minted.id, agent: 'claude' });
-    ok(cu.ok && /^j_/.test(cu.job), `Install on Claude Code's card in the Library queues the claude-update job on this node (${cu.job || cu.error})`);
-    const cfin = await jobEnd(cu.job, { ms: 60000, step: 200 });
-    ok(/Installing Claude Code \(stub\)/.test(cfin?.log || '') && existsSync(`${DIR}/claude-installer.log`),
-       `the agent runs the installer as the session account and streams its words (${cfin?.state})`);
-    ok(cfin?.state === 'failed' ? /does not run|no claude in|no claude to run/.test(cfin.log || '') : /is what a session here runs now/.test(cfin?.log || ''),
-       `...and says what runs afterwards, or why nothing does (${(cfin?.log || '').trim().split('\n').slice(-1)[0]?.slice(0, 90)})`);
-  }
+    writeFileSync(`${src}/install.sh`, `#!/bin/sh
+set -eu
+dir="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$dir/bin"
+cp "$dir/heron.sh" "$dir/bin/heron"
+chmod 0755 "$dir/bin/heron"
+echo "Heron CLI is at $dir/bin/heron"
+`, { mode: 0o755 });
+    execFileSync('tar', ['-czf', `${DIR}/heronpack.tgz`, '-C', `${DIR}/heronpack`, 'heron']);
+    const sent = await (await fetch(URL.replace(/\/$/, '') + '/api/upload-archive?name=heronpack.tgz', { method: 'POST',
+      headers: { ...OWNER, 'Content-Type': 'application/octet-stream' }, body: readFileSync(`${DIR}/heronpack.tgz`) })).json();
+    const seen = sent.id ? await api('/api/toolpacks', { action: 'preview', archive: sent.id }) : sent;
+    const kept = seen.staged ? await api('/api/toolpacks', { action: 'add', staged: seen.staged }) : seen;
+    ok(!kept.error && seen.manifest?.kind === 'agent',
+       `a developer's own pack with an agent block, uploaded with its files, is kept as a coding agent (${kept.error || seen.manifest?.kind})`);
+    // A pack added here is offered to sessions once the install says so.
+    await api('/api/settings', { set: { sideload_agents: true } });
+    await api('/api/prefs', { project: 'beta', node: nid });
+    const table = async () => (await api('/api/status')).agents_table?.agents || [];
+    await until(async () => (await table()).some(x => x.id === 'heron'), 20000, 500);
 
-  // ---- Codex CLI installed by the real agent (agentcode.py) ----
-  // The same row and the same shape of job as Claude Code's: the vendor's
-  // installer stood in for, the version asked for handed to it, and the
-  // binary it leaves read back, which the census then reports.
-  {
-    writeFileSync(`${DIR}/bin/codex-installer`, `#!/bin/sh
-echo "Installing Codex CLI (stub) $CODEX_RELEASE into $CODEX_INSTALL_DIR"
-mkdir -p "$CODEX_INSTALL_DIR"
-printf '#!/bin/sh\necho codex-cli 0.163.0\n' > "$CODEX_INSTALL_DIR/codex"
-chmod +x "$CODEX_INSTALL_DIR/codex"
-`, { mode: 0o755 });
-    const ag = await api(`/api/agents?node=${encodeURIComponent(minted.id)}`);
-    const row = (ag.rows || []).find(m => m.name === 'codex-cli');
-    ok(row && row.label === 'Codex CLI' && row.for === 'ChatGPT' && (ag.rows || [])[0]?.agent === 'claude',
-       `the node's coding agents have a Codex CLI row after Claude Code's (${row ? row.state : (ag.rows || []).map(m => m.name).join(', ')})`);
-    const tc = await api(`/api/toolchains?node=${encodeURIComponent(minted.id)}`);
-    ok(!(tc.machine || []).some(m => ['claude-code', 'codex-cli', 'copilot-cli'].includes(m.name)),
-       `...and its toolchain read carries no coding agent among the machine's rows (${(tc.machine || []).map(m => m.name).join(', ')})`);
-    const refused = await api('/api/toolchains', { action: 'install', node: minted.id, names: ['codex-cli'] });
-    ok(/in the Library/.test(refused.error || ''), `...nor installs one, naming the way there (${refused.error || 'queued'})`);
-    const cx = await api('/api/agents', { action: 'install', node: minted.id, agent: 'codex' });
-    ok(cx.ok && /^j_/.test(cx.job), `Install queues the codex-update job on this node (${cx.job || cx.error})`);
-    const xfin = await jobEnd(cx.job, { ms: 60000, step: 200 });
-    ok(xfin?.state === 'succeeded' && /Installing Codex CLI \(stub\)/.test(xfin.log || '')
-       && /Codex CLI 0\.163\.0 is what a session here runs now/.test(xfin.log || ''),
-       `the agent runs the installer as the session account and reads the version back (${xfin?.state}: ${(xfin?.log || '').trim().split('\n').slice(-1)[0]?.slice(0, 90)})`);
-    const after = await until(async () => {
-      const t = await api(`/api/agents?node=${encodeURIComponent(minted.id)}`);
-      const m = (t.rows || []).find(x => x.name === 'codex-cli');
-      return m?.installed === '0.163.0' ? m : null;
-    }, 30000);
-    ok(after, `...and the row says what is installed the moment the job ends (${after?.installed || 'not yet'})`);
+    const libRow = async id => ((await api(`/api/library?node=${encodeURIComponent(nid)}`)).rows || []).find(r => r.kind === 'agent' && r.name === id);
+    const agRow = async id => ((await api(`/api/agents?node=${encodeURIComponent(nid)}`)).rows || []).find(r => r.name === id);
+    const jobOf = async id => api(`/api/v1/jobs?id=${id}`);
+    // The newest toolchain job on the node naming this agent, after a press on the page.
+    const pressed = async (id, action, since) => until(async () => {
+      const js = (await api(`/api/v1/jobs?n=10&type=toolchain`)).jobs || [];
+      return js.find(j => j.node === nid && (j.queued || 0) > since && j.spec?.action === action && (j.spec?.names || []).join() === id) || null;
+    }, 30000, 300);
+    const LCARD = id => `.doc.on .librarytab [data-libnode="${nid}"] .lcard[data-lrow="agent:${id}"]`;
+    const IROW = id => `.doc.on .installedtab [data-instnode="${nid}"] .irow[data-irow="agent:${id}"]`;
+    const THING = id => `.thingtab [data-instnode="${nid}"][data-thing="agent:${id}"]`;
+
+    // One agent through every step. `carried` is the one thing the two
+    // differ in to a reader (which tier the card wears), and nothing below
+    // branches on it but that word.
+    const walk = async (id, { carried, version }) => {
+      const a = (await table()).find(x => x.id === id);
+      const said = `${a?.product || id}: `;
+      ok(!!a && !!a.product && !!a.command, `${said}it is one of the agents a session may start (${JSON.stringify(a && { id: a.id, command: a.command })})`);
+      // The Library: a card among the coding agents, offering Install.
+      let r = await libRow(id);
+      ok(!!r && !r.installed && !!r.pack && !!r.pack.bundled === carried
+         && r.tier === (carried ? 'official' : 'sideloaded'),
+         `${said}the Library lists it for the node as a coding agent, a pack, not installed (${JSON.stringify(r && { tier: r.tier, installed: r.installed, bundled: !!r.pack?.bundled })})`);
+      await page.evaluate(n => openLibraryOn(n), nid);
+      await page.waitForFunction(n => libNode === n && lib && Array.isArray(lib.rows), nid, { timeout: 20000 });
+      await libraryShow(page, { kind: 'agent' });
+      await page.waitForSelector(`${LCARD(id)} [data-libact="install"]`, { timeout: 20000 });
+      const card = await page.$eval(LCARD(id), c => ({ text: c.textContent.replace(/\s+/g, ' '),
+        acts: [...c.querySelectorAll('[data-libact]')].map(b => `${b.dataset.libact}:${b.textContent.trim()}`) }));
+      ok(card.acts.includes('install:Install') && !/toolchain/i.test(card.text),
+         `${said}its card is among the Coding agents with Install, and never calls it a toolchain (${card.acts.join(', ')})`);
+      // Install: the press queues the store's job, and the real agent runs it.
+      let t0 = Date.now() / 1000 - 1;
+      await page.click(`${LCARD(id)} [data-libact="install"]`);
+      const ij = await pressed(id, 'install', t0);
+      ok(!!ij && ij.type === 'toolchain', `${said}Install on its card queues a toolchain job on the node naming it (${ij?.id || 'none'})`);
+      const ifin = ij ? await jobEnd(ij.id, { ms: 180000, step: 300 }) : null;
+      ok(ifin?.state === 'succeeded' && existsSync(`${PK}/${id}/bin/${a.command}`),
+         `${said}the agent runs the install into its store, where its program then is (${ifin?.state}: ${(ifin?.log || '').trim().split('\n').slice(-2).join(' / ').slice(0, 200)})`);
+      // The node says so, and a space there is offered it.
+      const held = await until(async () => (await nodeById(nid))?.reported?.toolchain_versions?.[id] || null, 60000, 500);
+      const row = await until(async () => { const x = await agRow(id); return x?.here && !x.running ? x : null; }, 60000, 500);
+      ok(!!held && !!row && (!version || row.installed === version) && row.label === a.product && row.for === a.name && /\d/.test(row.installed || ''),
+         `${said}the node reports it among what its store holds, and its row says it is there (${held}; ${JSON.stringify(row && { installed: row.installed, state: row.state })})`);
+      const offered = await until(async () => {
+        const p = (await api('/api/status')).projects.find(x => x.name === 'beta');
+        return ((p?.session_nodes || []).find(n => n.id === nid)?.agents || []).includes(id) ? p : null; }, 30000, 500);
+      ok(!!offered && !/is not installed|No coding agent/.test(offered.held || ''),
+         `${said}a space on that node is offered it to start (${JSON.stringify((offered?.session_nodes || []).find(n => n.id === nid)?.agents || null)})`);
+      // Its page on Installed: the sections every agent's has.
+      await page.evaluate(([n, k]) => { nodesStale = true; openInstalledOn(n, '', k); }, [nid, `agent:${id}`]);
+      await page.waitForSelector(`${THING(id)} details.sect`, { timeout: 30000 });
+      // (the page's rows of the node are read again as its jobs end: the
+      // sections are an installed agent's once that read lands)
+      await page.waitForSelector(`${THING(id)} details.sect[data-sect="thing:signin"]`, { timeout: 30000 }).catch(() => {});
+      const sects = await page.$$eval(`${THING(id)} details.sect`, ds => ds.map(d => d.dataset.sect.replace(/^thing:/, '')));
+      const wanted = await page.evaluate(() => THING_SECTS.agent.map(x => x[0]));
+      const shown = wanted.filter(k => sects.includes(k));
+      ok(shown.includes('about') && shown.includes('signin') && sects.every(k => wanted.includes(k)),
+         `${said}its page has an agent's own sections and no others: What it is, Your sign-in, Configure where it has any (${sects.join(', ')})`);
+      // A sign-in from that page is an agent-login job for it.
+      const SI = `${THING(id)} [data-signin="${nid}"][data-siagent="${id}"]`;
+      await page.waitForSelector(`${SI} [data-si="in"]`, { timeout: 20000 });
+      await page.click(`${SI} [data-si="in"]`);
+      const lj = await until(async () => {
+        const js = (await api('/api/v1/jobs?n=10&type=agent-login')).jobs || [];
+        return js.find(j => j.node === nid && j.spec?.agent === id) || null; }, 30000, 300);
+      ok(!!lj && lj.type === 'agent-login' && lj.spec.uid === uid,
+         `${said}Sign in on its page queues an agent-login job on the node for it and this account (${lj?.id || 'none'})`);
+      const flow = await until(async () => { const st = (await api('/api/status')).signin || {}; return st.url ? st : null; }, 45000, 500);
+      ok(!!flow && /stand-in=1/.test(flow.url || ''),
+         `${said}the agent runs its own sign-in there and the page is handed the address it printed (${flow?.url || 'no address'})`);
+      await api('/api/signin', { action: 'cancel' });
+      if (lj) await jobEnd(lj.id, { ms: 30000, step: 300 });
+      // Software update: the one dialog every update is said in, then the store's job.
+      const plan = (await api(`/api/library?node=${encodeURIComponent(nid)}&key=${encodeURIComponent('agent:' + id)}&update=1`)).update || {};
+      ok(plan.kind === 'agent' && new RegExp(`${a.name} session`).test(plan.interrupts?.says || ''),
+         `${said}its update is said as a coding agent's: what happens to its sessions (${plan.interrupts?.says || JSON.stringify(plan).slice(0, 120)})`);
+      const up = await api('/api/agents', { action: 'update', node: nid, agent: id });
+      const uj = up.job ? await jobOf(up.job) : null;
+      ok(up.ok && uj?.type === 'toolchain' && uj.spec?.action === 'install' && (uj.spec?.names || []).join() === id,
+         `${said}Software update is the same toolchain job, naming it (${up.job || up.error})`);
+      const ufin = up.job ? await jobEnd(up.job, { ms: 180000, step: 300 }) : null;
+      ok(ufin?.state === 'succeeded' && existsSync(`${PK}/${id}/bin/${a.command}`),
+         `${said}...which the agent runs to its end, its program still there (${ufin?.state})`);
+      // Remove, from its row on Installed: its sessions there end, another agent's stay.
+      const mine = `${uid}~${id}-beta`, other = `${uid}~codex-beta`;
+      tmuxKill(mine); tmuxKill(other);
+      tmuxNew(mine, `${DIR}/ws/beta`, ['bash', '--norc', '--noprofile']);
+      tmuxNew(other, `${DIR}/ws/beta`, ['bash', '--norc', '--noprofile']);
+      const both = await until(async () => {
+        const ss = ((await api('/api/status')).sessions || []).filter(x => x.node === 'agentbox').map(x => x.name);
+        return ss.includes(`${id}-beta`) && ss.includes('codex-beta') ? ss : null; }, 60000, 500);
+      ok(!!both, `${said}a session of it and one of another agent are running on the node (${(both || []).join(', ')})`);
+      await page.evaluate(n => openInstalledOn(n), nid);
+      await page.waitForFunction(n => instNode === n && inst && Array.isArray(inst.rows), nid, { timeout: 20000 });
+      await page.evaluate(() => loadInstalled());
+      await page.waitForSelector(`${IROW(id)} [data-instact="remove"]`, { timeout: 30000 });
+      const acts = await page.$$eval(`${IROW(id)} [data-instact]`, bs => bs.map(b => b.dataset.instact));
+      page.dialogs.length = 0;
+      t0 = Date.now() / 1000 - 1;
+      await page.click(`${IROW(id)} [data-instact="remove"]`);
+      const rj = await pressed(id, 'remove', t0);
+      ok(!!rj && rj.type === 'toolchain' && new RegExp(`Remove ${r.label} from agentbox\\? Its sessions there end`).test(page.dialogs.join(' ')),
+         `${said}Remove on its row asks in an agent's words and queues the toolchain job that removes it (${rj?.id || 'none'}; row offers ${acts.join(', ')}; asked: ${(page.dialogs.at(-1) || '').slice(0, 90)})`);
+      const rfin = rj ? await jobEnd(rj.id, { ms: 120000, step: 300 }) : null;
+      const left = await until(async () => {
+        const ss = ((await api('/api/status')).sessions || []).filter(x => x.node === 'agentbox').map(x => x.name);
+        return !ss.includes(`${id}-beta`) ? ss : null; }, 30000, 500);
+      ok(rfin?.state === 'succeeded' && !existsSync(`${PK}/${id}/bin/${a.command}`) && !!left && left.includes('codex-beta'),
+         `${said}the agent takes it out of its store; its own session there is ended and the other agent's still runs (${rfin?.state}; left: ${(left || []).join(', ')})`);
+      tmuxKill(mine); tmuxKill(other);
+      r = await until(async () => { const x = await libRow(id); return x && !x.installed && !x.running ? x : null; }, 60000, 500);
+      const gone = await until(async () => !(await nodeById(nid))?.reported?.toolchain_versions?.[id], 60000, 500);
+      ok(!!r && !!gone, `${said}removed, the node no longer says it holds it and the Library offers Install again (${JSON.stringify(r && { installed: r.installed })})`);
+      return { sects: shown.join(), acts: acts.join() };
+    };
+    const carriedVersion = JSON.parse(readFileSync(`${REPO}/packs/agents/grok/bbtool.json`, 'utf8')).install.fetch.find(f => f.version)?.version || '';
+    // (a pack that declares no download names no version: its copy is said by the commit it was made from)
+    const own = await walk('heron', { carried: false, version: '' });
+    const rel = await walk('grok', { carried: true, version: carriedVersion });
+    ok(own.sects === rel.sects && own.acts.split(',').filter(x => x !== 'edit').join() === rel.acts,
+       `a developer's agent and one the release carries have the same sections and the same presses, but for Edit on the one made here (${own.sects} | ${rel.sects} | ${own.acts} | ${rel.acts})`);
+    // Nothing a pack does reaches the store's rows as a toolchain of the machine's.
+    const tc = await api(`/api/toolchains?node=${encodeURIComponent(nid)}`);
+    ok(!(tc.machine || []).some(m => ['heron', 'grok', 'claude', 'codex'].includes(m.name)),
+       `the node's toolchain read carries no coding agent among the machine's rows (${(tc.machine || []).map(m => m.name).join(', ')})`);
+    await api('/api/prefs', { project: 'beta', node: '' });
+    const off = await api('/api/toolpacks', { action: 'remove', name: 'heron' });
+    await api('/api/settings', { set: { sideload_agents: false } });
+    ok(!off.error && !(await table()).some(x => x.id === 'heron'),
+       `the developer's pack taken away, it is no agent a session may start (${off.error || 'removed'})`);
   }
 
   // ---- Send to Claude reaches a session on a node -------------------------

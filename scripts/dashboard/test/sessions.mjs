@@ -3,7 +3,7 @@
 // macros only on shell tabs, middle-click ends a session, findings tab
 // behavior, and the phone's bottom bar: flyout slides and swaps, the strip
 // arrows and reveal, and the remembered view.
-import { launch, newPage, ok, done, ready, until, tmuxNew, tmuxKill, tmuxFmt, layoutSettled, refreshUntil, URL, DIR, closePage, unfold, member, OWNER, section } from './lib.mjs';
+import { launch, newPage, ok, done, ready, until, tmuxNew, tmuxKill, tmuxFmt, layoutSettled, refreshUntil, URL, DIR, closePage, unfold, member, OWNER, section, holdsAgents } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -462,7 +462,7 @@ const deskbox = await bapi('/api/v1/nodes', { action: 'enroll', name: 'deskbox' 
 const deskAgent = await bapi('/api/v1/agent/enroll', { user: 'bb', version: 'harness', census: {
     cpu: 2, mem_mb: 4096, arch: 'x86_64', system: 'linux',
     session: { up: true, term: true, user: 'bb',
-               workspace: true, writable: true, boot: '9.9', up_s: 5000, claude: '1.0.0 (Claude Code)' } } },
+               workspace: true, writable: true, boot: '9.9', up_s: 5000 }, ...holdsAgents({ claude: '1.0.0' }) } },
   { Authorization: 'Bearer ' + deskbox.token });
 // ...with alpha's synced copy there, as its agent's heartbeat says;
 // its answer is a 204 when there is no job, so the body is not read.
@@ -486,7 +486,7 @@ await section("with the tester signed in to Claude there, as that node would hav
 // shorter waits rather than one long wait on a liveness that lapses.
 const deskboxCensus = { cpu: 2, mem_mb: 4096, arch: 'x86_64', system: 'linux',
   session: { up: true, term: true, user: 'bb',
-             workspace: true, writable: true, boot: '9.9', up_s: 5000, claude: '1.0.0 (Claude Code)' } };
+             workspace: true, writable: true, boot: '9.9', up_s: 5000 }, ...holdsAgents({ claude: '1.0.0' }) };
 for (let tries = 0; ; tries++){
   try {
     await refreshUntil(phone, () => (state?.projects || [])

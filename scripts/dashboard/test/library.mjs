@@ -335,10 +335,10 @@ await section("the whole description", async () => {
     ok(await page.$eval(`${ENTRY(tc)} .ldetail`, d => /aerie tool|Licensed|accept/.test(d.textContent)),
        `a toolchain's page says what it adds to a session and its terms (${tc})`);
   }
-  if (ALL.some(r => r.kind === 'agent' && r.name === 'claude-code')){
-    await toEntry('agent:claude-code');
-    ok(await page.$eval(`${ENTRY('agent:claude-code')} .ldetail`, d => /session account/.test(d.textContent) && /Installed page/.test(d.textContent) && !d.querySelector('[data-signin]')),
-       "Claude Code's page holds its facts, pointing at the Installed page for this person's sign-in (R172: the Library is the catalog)");
+  if (ALL.some(r => r.kind === 'agent' && r.name === 'claude')){
+    await toEntry('agent:claude');
+    ok(await page.$eval(`${ENTRY('agent:claude')} .ldetail`, d => /installed once per node for every session there/.test(d.textContent) && /signs in with an? .* account on the Installed page/.test(d.textContent) && !d.querySelector('[data-signin]')),
+       "Claude Code's page holds its facts, pointing at the Installed page for this person's sign-in");
   }
   await toLibrary();
 });

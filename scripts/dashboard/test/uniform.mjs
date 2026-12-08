@@ -74,7 +74,7 @@ const DRIVERS = {
       // more: the entry's page asks /api/library for its own row, and the
       // opening's count holds the page to one ask of it.
       const r = libKnown().find(x => x.kind === 'toolchain' && !x.wrong_platform);
-      openEntry(libNode, r ? `toolchain:${r.name}` : 'agent:claude-code');
+      openEntry(libNode, r ? `toolchain:${r.name}` : 'agent:claude');
     }),
     readyWhen: '.entrytab details.sect, .entrytab .notice',
   },
@@ -83,7 +83,7 @@ const DRIVERS = {
     open: () => page.evaluate(async () => {
       if (!inst || !inst.rows) await loadInstalled();
       const r = (inst?.rows || []).find(x => x.kind === 'agent');
-      openThing(instNode, r ? `agent:${r.name}` : 'agent:claude-code');
+      openThing(instNode, r ? `agent:${r.name}` : 'agent:claude');
     }),
     readyWhen: '.thingtab details.sect, .thingtab .notice',
   },

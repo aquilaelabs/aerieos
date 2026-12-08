@@ -45,7 +45,6 @@ const port = await freePort();
 const out = openSync(`${w}/server.log`, 'a');
 const proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', out, out], env: {
   ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`, TC_AUTOCHECK: '0', AERIE_NODE_POLL: '3',
-  AERIE_CLAUDE_LATEST_URL: 'file:///nonexistent', AERIE_CLAUDE_CHECK_DELAY: '3600',
   AERIE_NGINX_CHECK_DELAY: '3600', AERIE_APPS_RELEASES_URL: 'file:///nonexistent', AERIE_APPS_BOOT_DELAY: '3600',
   AERIE_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', AERIE_TOKEN: '', AERIE_COVERAGE_OUT: '' } });
 const base = `http://127.0.0.1:${port}`;

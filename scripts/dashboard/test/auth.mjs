@@ -5,7 +5,7 @@
 // would be (a refusal and why, or that a websocket is asked for), which is
 // how most checks here ask; the socket itself is covered by term.mjs.
 import { launch, newPage, ok, done, until, quiet, URL, DIR, takeOn, openSection, member, splitPick, projectKey,
-         asUser, OWNER, asSession, usersPy, mint, section, REPO, aerie, patience } from './lib.mjs';
+         asUser, OWNER, asSession, usersPy, mint, section, REPO, aerie, patience, holdsAgents } from './lib.mjs';
 import http from 'node:http';
 import { mkdirSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -395,12 +395,12 @@ await section("a strip each", async () => {
     const uidOf = n => JSON.parse(readFileSync(store, 'utf8')).users[n].uid;
     const box = await napi('/api/v1/nodes', { action: 'enroll', name: 'talkbox' });
     const SE = { up: true, term: true, user: 'bb',
-                 workspace: true, writable: true, boot: '3.3', up_s: 5000, claude: '1.0.0 (Claude Code)' };
+                 workspace: true, writable: true, boot: '3.3', up_s: 5000 };
     // Enrolling with the one-time token mints the node's own, which is what
     // every call after it carries.
     const agent = await napi('/api/v1/agent/enroll',
       { user: 'bb', version: 'harness', census: { cpu: 2, mem_mb: 4096,
-        arch: 'x86_64', system: 'linux', session: SE } },
+        arch: 'x86_64', system: 'linux', session: SE, ...holdsAgents({ claude: '1.0.0' }) } },
       { Authorization: 'Bearer ' + box.token });
     // The session list rides the HEARTBEAT, not the census (nodes.heartbeat
     // is where it is whitelisted), so this is the shape the agent's poll
@@ -461,9 +461,9 @@ await section("a strip each", async () => {
     const lj = theirs.job ? await napi(`/api/v1/jobs?id=${theirs.job}`) : {};
     // (The token the flow reports with is the node's alone: a reader of the
     // job is not handed it.)
-    ok(theirs.status === 200 && lj.type === 'claude-login' && lj.node === box.id && lj.spec?.uid === uidOf('sharer')
+    ok(theirs.status === 200 && lj.type === 'agent-login' && lj.spec?.agent === 'claude' && lj.node === box.id && lj.spec?.uid === uidOf('sharer')
        && !('token' in (lj.spec || {})),
-       `on its own space's node it starts one: a claude-login job there, for that account, its token not read with it (${theirs.error || lj.type})`);
+       `on its own space's node it starts one: an agent-login job there, for that account, its token not read with it (${theirs.error || lj.type})`);
     // The link a flow prints signs somebody in: it is shown to the person
     // the flow was started for and to nobody else, and only they type into it.
     ok((await as(other, '/api/status')).signin?.running === true && (await as(owner, '/api/status')).signin?.running === false,
@@ -485,8 +485,8 @@ await section("a strip each", async () => {
     await census([]);
     const out = await as(other, '/api/signout', { node: box.id });
     const oj = out.job ? await napi(`/api/v1/jobs?id=${out.job}`) : {};
-    ok(out.status === 200 && oj.type === 'claude-logout' && oj.node === box.id && oj.spec?.uid === uidOf('sharer'),
-       `...then it is a claude-logout job on that node, for that account (${out.error || oj.type})`);
+    ok(out.status === 200 && oj.type === 'agent-logout' && oj.spec?.agent === 'claude' && oj.node === box.id && oj.spec?.uid === uidOf('sharer'),
+       `...then it is an agent-logout job on that node, for that account (${out.error || oj.type})`);
     ok(!(box.id in await mine(other)) && (await mine(owner))[box.id]?.email === 'tester@example.com',
        '...and the other account\'s sign-in on the same node is untouched');
     ok((await as(other, '/api/signout', {})).status === 400, 'a sign-out names its node too');

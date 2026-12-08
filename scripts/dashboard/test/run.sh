@@ -317,6 +317,50 @@ if [ -z "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_INPLACE:-}" ]; then
     AERIE_TEST_COPY="$_dst" AERIE_TEST_ORIGIN="$_src" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
 fi
 DASH="$(dirname "$HERE")"
+# One coding agent the release carries, stood in for: its pack as the tree
+# has it but for the download of this machine's program, which no suite
+# fetches. In the run's copy alone its manifest declares the program for the
+# other platform only, so nothing is fetched here, and its install step
+# writes a program of the suite's own that answers what the real one is
+# asked (its version, a sign-in that prints an address and a code). Its
+# identity, hooks, sign-in and layout stay the release's, so a suite
+# installs, updates and removes a carried agent by the job every pack is.
+if [ -n "${AERIE_TEST_COPY:-}" ] && [ -f "$DASH/../../packs/agents/grok/bbtool.json" ]; then
+    python3 - "$DASH/../../packs/agents/grok" <<'PY'
+import json, os, platform, sys
+d = sys.argv[1]
+f = os.path.join(d, "bbtool.json")
+m = json.load(open(f, encoding="utf-8"))
+here = "linux/arm64" if platform.machine() in ("aarch64", "arm64") else "linux/amd64"
+fetch = [x for x in m["install"].get("fetch") or [] if x.get("platform") != here]
+if fetch != m["install"].get("fetch"):
+    m["install"]["fetch"] = fetch
+    with open(f, "w", encoding="utf-8") as out:
+        json.dump(m, out, indent=1)
+        out.write("\n")
+version = next((x["version"] for x in fetch if x.get("version")), "0.0.0")
+with open(os.path.join(d, "install.sh"), "w", encoding="utf-8") as out:
+    out.write(f"""#!/bin/sh
+# The suite's stand-in for the program this pack declares: nothing is fetched.
+set -eu
+dir="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$dir/bin"
+cat > "$dir/bin/grok" <<'EOF'
+#!/bin/sh
+case "${{1:-}}" in
+    --version) echo "grok {version}" ;;
+    login) echo "Open https://accounts.x.ai/device?stand-in=1"
+           echo "Confirm this code in your browser: STND-0001"
+           sleep "${{GROK_STANDIN_WAIT:-600}}" ;;
+    logout) rm -f "$HOME/.grok/auth.json" ;;
+    *) echo "grok (the suite's stand-in) $*"; sleep 600 ;;
+esac
+EOF
+chmod 0755 "$dir/bin/grok"
+echo "Grok Build (the suite's stand-in) is at $dir/bin/grok"
+""")
+PY
+fi
 # Function coverage, under `aerie tests coverage`: the page files
 # of THIS copy are rewritten to count every function body they enter (never
 # the tree: with no copy, AERIE_TEST_INPLACE, it is refused), the server
@@ -1894,8 +1938,6 @@ rm -rf "$S/agentsrc"; cp -r "$DASH/../agent" "$S/agentsrc"
     AERIE_COVERAGE_OUT="${AERIE_COVERAGE_DIR:+$AERIE_COVERAGE_DIR/server-$RANDOM.json}" \
     AERIE_COVERAGE_SUITE="${AERIE_COVERAGE_SUITE:-server}" \
     AERIE_ARCHIVE_SPOOL="$S/spool" \
-    AERIE_CLAUDE_LATEST_URL="file://$S/claude-latest" AERIE_CLAUDE_CHECK_DELAY=3600 \
-    AERIE_CODEX_LATEST_URL="file://$S/codex-latest.json" AERIE_COPILOT_LATEST_URL="file://$S/copilot-latest.json" \
     AERIE_SERVICE_IMAGES_FILE="$S/service-images.json" AERIE_NGINX_CHECK_DELAY=3600 \
     AERIE_APPS_RELEASES_URL="file://$S/releases.json" AERIE_APPS_BOOT_DELAY=3600 \
     AERIE_RELEASE_SIGNERS="$S/release-signers" \

@@ -2464,8 +2464,8 @@ await section("which asks, names the bin, and moves nothing when declined", asyn
 });
 await page.selectOption('#rnAsks', 'fewer');
 ok(!await page.$eval('#rnAsks', e => e.disabled) && !(await page.$('#rnModel')) && !(await page.$('#rnEffort'))
-   && /next time Claude starts/.test(await page.$eval('#rnPrefHint', e => e.textContent))
-   && /picked each time a session starts, in the Claude button's menu/.test(await page.$eval('#rnPrefHint', e => e.textContent)),
+   && /next time a session starts/.test(await page.$eval('#rnPrefHint', e => e.textContent))
+   && /picked each time a session starts, in Start agent's menu/.test(await page.$eval('#rnPrefHint', e => e.textContent)),
    'with no session running it simply applies at the next start; the model and effort are no longer the dialog\'s');
 // A change in a section wakes its own Save and no other, and Revert puts
 // it back without saving.
@@ -3096,13 +3096,13 @@ await section("a project on several nodes", async () => {
   // plant and the read put the server's rows back, which have one node.
   await holdPoll(page);
   const plant = (patch) => page.evaluate(p2 => {
-    state.claude_auth = { nodes: { n_ubu: { email: 'tester@example.com', plan: 'max' } } };
+    state.agent_auth = { ...(state.agent_auth || {}), claude: { nodes: { n_ubu: { email: 'tester@example.com', plan: 'max' } } } };
     Object.assign(state.projects.find(x => x.name === 'alpha'), p2); drawProjects(state.projects); }, patch);
   await plant({ locked: false, session_at: 'ubu', session_node: 'n_ubu', session_why: '', held: '',
     last_claude: { id: 'abc123', when: Math.floor(Date.now() / 1000) - 7200 },
     session_nodes: [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu',
-                      sample: { cpu_pct: 7, mem_mb: 8192, mem_used_mb: 2048 }, gpu: 'NVIDIA RTX A2000', tools: ['python'] },
-                    { id: 'n_new', name: 'fresh', where: 'node', why: '', boot: 'b-new', sample: {}, gpu: '', tools: [] },
+                      sample: { cpu_pct: 7, mem_mb: 8192, mem_used_mb: 2048 }, gpu: 'NVIDIA RTX A2000', tools: ['python'], agents: ['claude'] },
+                    { id: 'n_new', name: 'fresh', where: 'node', why: '', boot: 'b-new', sample: {}, gpu: '', tools: [], agents: ['claude'] },
                     { id: 'n_rh', name: 'rh', where: 'refused', boot: '',
                       why: 'rh is offline. Sessions run on a node and nowhere else' }] });
   // Through the function the button calls: by this point in the file the
@@ -3141,7 +3141,7 @@ await section("a project on several nodes", async () => {
   // not installed there is not in it.
   const pull = await page.evaluate(async () => {
     const p = state.projects.find(x => x.name === 'alpha'), n = p.session_nodes.find(x => x.id === 'n_ubu');
-    const was = n.agents; n.agents = agentsLive().filter(a => a.id !== 'claude').slice(0, 1).map(a => a.id);
+    const was = n.agents; n.agents = ['claude', ...agentsLive().filter(a => a.id !== 'claude').slice(0, 1).map(a => a.id)];
     placeResumeMenu(); await new Promise(r => setTimeout(r, 200));
     const sel = document.querySelector('#resumemenu #rmAgentSel');
     const out = { opts: [...(sel?.options || [])].map(o => o.value), lines: document.querySelectorAll('#resumemenu .rmgroup:has(#rmAgentSel) .rmline').length };
@@ -3220,7 +3220,7 @@ await section("a project on several nodes", async () => {
   const tab = await page.evaluate(() => {
     const t = tabs.find(t => t.kind === 'term' && String(t.arg) === 'claude:alpha:n:n_ubu');
     const p = state.projects.find(x => x.name === 'alpha');
-    p.session_nodes = [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu' }, { id: 'n_rh', name: 'rh', where: 'refused', boot: '' }];
+    p.session_nodes = [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu', agents: ['claude'] }, { id: 'n_rh', name: 'rh', where: 'refused', boot: '' }];
     return { label: t.label, url: termArg(t.arg) }; });
   ok(tab.label === 'Claude: alpha (ubu)' && /:b:b-ubu$/.test(tab.url),
      `...and a pick opens the terminal on that node, named on the tab and stamped with that node's boot (${tab.label}; ${tab.url})`);
@@ -3229,8 +3229,8 @@ await section("a project on several nodes", async () => {
   // for that node, and the other nodes still offered beside it.
   const live = JSON.parse(await (await page.waitForFunction(() => {
     state.projects.find(x => x.name === 'alpha').session_nodes = [
-      { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu' },
-      { id: 'n_new', name: 'fresh', where: 'node', why: '', boot: 'b-new' }];
+      { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu', agents: ['claude'] },
+      { id: 'n_new', name: 'fresh', where: 'node', why: '', boot: 'b-new', agents: ['claude'] }];
     state.sessions = [...(state.sessions || []).filter(s => s.name !== myAgentSession('', 'alpha')),
                       { name: myAgentSession('', 'alpha'), node_id: 'n_ubu', attached: false }];
     resumeFor = null; openClaude('alpha');
@@ -3283,7 +3283,7 @@ await section("a project on several nodes", async () => {
   {
     await page.waitForFunction(() => {
       state.projects.find(x => x.name === 'alpha').session_nodes = [
-        { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu' }];
+        { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu', agents: ['claude'] }];
       state.sessions = [...(state.sessions || []).filter(s => s.name !== myAgentSession('', 'alpha')),
                         { name: myAgentSession('', 'alpha'), node_id: 'n_ubu', attached: false }];
       resumeFor = null; resumePick = null; openClaude('alpha');
@@ -3359,7 +3359,7 @@ await section("a project on several nodes", async () => {
       m.className = 'box resumemenu'; m.id = 'resumemenu';
       slot.hidden = false;
       resumePicker(state.projects.find(x => x.name === 'alpha'), m, slot,
-                   [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '' }], false);
+                   [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', agents: ['claude'] }], false);
       const go = m.querySelector('[data-start]');
       const far = Math.max(...[...m.querySelectorAll('*')].map(e => e.getBoundingClientRect().right));
       const out = { slot: true, menu: Math.round(m.getBoundingClientRect().right), go: Math.round(go?.getBoundingClientRect().right || 0),
@@ -3391,7 +3391,7 @@ await section("a project on several nodes", async () => {
   const one = await page.evaluate(() => {
     const p = state.projects.find(x => x.name === 'alpha');
     Object.assign(p, { session_nodes: [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu',
-      sample: { cpu_pct: 7, mem_mb: 8192, mem_used_mb: 2048 }, gpu: 'NVIDIA RTX A2000', tools: [] }] });
+      sample: { cpu_pct: 7, mem_mb: 8192, mem_used_mb: 2048 }, gpu: 'NVIDIA RTX A2000', tools: [], agents: ['claude'] }] });
     resumeFor = 'alpha'; drawProjects(state.projects);
     return [...(document.getElementById('resumemenu')?.querySelectorAll('.rmhead') || [])].map(e =>
       `${e.querySelector('b')?.textContent.trim()} ${e.querySelector('.rmfacts')?.textContent.trim() || ''}`);
@@ -3431,7 +3431,7 @@ await section("a project on several nodes", async () => {
   const bands = await page.evaluate(() => {
     state.claude_where = {};
     // A project with no session of this account's, so its note is said.
-    const p = { ...state.projects.find(x => x.name === 'alpha'), name: 'bandtest', held: '', locked_me: false, claude_missing: '',
+    const p = { ...state.projects.find(x => x.name === 'alpha'), name: 'bandtest', held: '', locked_me: false, no_agent: '',
                 session_why: 'bb-sandbox-redhat was removed from the Nodes page. Pick another node in bandtest\'s settings, or enroll it again' };
     const has = h => /pband/.test(h) && /data-pnote-x/.test(h) && /was removed from the Nodes page/.test(h);
     pnoteOnShow('bandtest');

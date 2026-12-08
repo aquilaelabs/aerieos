@@ -1244,9 +1244,12 @@ function pnoteBand(p, text, tone = "warn"){
 // (the list Start's chooser offers from) and this account may install there
 // (the button opens the Library on that node).
 function agentInstall(p, ag){
+  if (p.locked_me || myLiveSession(p.name)) return "";
+  // A node with no coding agent at all holds every start there, so its row
+  // is no node to start on: the server names it (no_agent).
+  if (p.no_agent) return mayToolchains(p.no_agent) ? p.no_agent : "";
   const n = (p.session_nodes || []).find(x => x.id === p.session_node);
-  return !p.locked_me && !myLiveSession(p.name) && n && n.where === "node"
-    && !(n.agents || []).includes(ag.id) && mayToolchains(n.id) ? n.id : "";
+  return n && n.where === "node" && !(n.agents || []).includes(ag.id) && mayToolchains(n.id) ? n.id : "";
 }
 // The agent a project's Start agent opens first: this account's pick for it,
 // else Claude.

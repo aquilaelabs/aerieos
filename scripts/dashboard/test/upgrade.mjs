@@ -80,7 +80,7 @@ async function startOnce(w, dash, build){
     BUILDER_HOME: `${w}/home`, AERIE_VERSION: build, AERIE_BIN: `${DIR}/bin/aerie`,
     AERIE_DOCKER_BIN: `${DIR}/bin/docker`, AERIE_ADB_BIN: `${DIR}/bin/adb`, AERIE_WEBEXT_BIN: `${DIR}/bin/web-ext`,
     AERIE_DOCTOR_FIXTURE: `${DIR}/doctor.txt`, AERIE_DEV_DATA_DIR: `${w}/devdata`, AERIE_ARCHIVE_SPOOL: `${w}/spool`,
-    TC_AUTOCHECK: '0', AERIE_NODE_POLL: '3', AERIE_CLAUDE_LATEST_URL: 'file:///nonexistent', AERIE_CLAUDE_CHECK_DELAY: '3600',
+    TC_AUTOCHECK: '0', AERIE_NODE_POLL: '3',
     AERIE_NGINX_CHECK_DELAY: '3600',
     AERIE_APPS_RELEASES_URL: 'file:///nonexistent', AERIE_APPS_BOOT_DELAY: '3600',
     AERIE_IMAGE_DIGESTS_FILE: `${w}/image-digests.json`, AERIE_IMAGE_CHECK_DELAY: '3600',

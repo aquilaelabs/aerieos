@@ -16,6 +16,17 @@ import { execFileSync, spawn } from 'child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, existsSync, lstatSync, readlinkSync, rmSync, statSync, symlinkSync, realpathSync, readdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
+// The agents' rows as a node's bundle carries them, with the agents a
+// test's own packs bring beside the release's: the file a launcher reads
+// its agents from (AERIE_AGENTS_JSON), made by the one writer the
+// controller makes it with, from a file of {name, agent} as a test lists them.
+const rowsFor = packs => {
+  const rows = packs.replace(/\.json$/, '') + '-rows.json';
+  execFileSync('python3', ['-c', 'import sys, json; sys.path.insert(0, sys.argv[1]); import rowsfile; '
+    + 'd = json.load(open(sys.argv[2])); rowsfile.write_adapters(sys.argv[3], {r["name"]: r["agent"] for r in d["toolchains"]})',
+    join(REPO, 'scripts', 'dashboard', 'unit'), packs, rows]);
+  return rows;
+};
 
 // bb-tty leaves git's GIT_CONFIG_n to whoever set them, and a Claude session
 // running this suite has set its own: they are not this suite's to inherit
@@ -824,7 +835,7 @@ sleep 60
         mkdirSync(dirname(gmHooks), { recursive: true });
         writeFileSync(gmHooks, JSON.stringify({ mine: { Stop: [{ type: 'command', command: './bell.sh' }] } }));
         tmuxKill(`gemini-${proj}`);
-        const gmSaid = shell(`u:${ownerUid}:gemini:${proj}:b:${boot}`, { AERIE_TOOLPACKS_JSON: packs });
+        const gmSaid = shell(`u:${ownerUid}:gemini:${proj}:b:${boot}`, { AERIE_AGENTS_JSON: rowsFor(packs) });
         await until(() => wrote(`${gmArgv}.env`, runOf('gemini')));
         const gm = existsSync(gmArgv) ? readFileSync(gmArgv, 'utf8').split('\0').filter(Boolean) : [];
         const gmBrief = existsSync(`${gmArgv}.env`) ? readFileSync(`${gmArgv}.env`, 'utf8') : '';
@@ -847,7 +858,7 @@ sleep 60
           try {
             return JSON.parse(execFileSync(startHook[0], startHook.slice(1), {
               encoding: 'utf8', input: JSON.stringify({ conversationId: 'ec33ebf9-0cba-4100-8142-c61503f6c587' }),
-              env: { ...process.env, HOME: HOMEDIR, AERIE_TOOLPACKS_JSON: packs, AERIE_BRIEFING_FILE: gmBrief,
+              env: { ...process.env, HOME: HOMEDIR, AERIE_AGENTS_JSON: rowsFor(packs), AERIE_BRIEFING_FILE: gmBrief,
                      AERIE_PROJECT: proj, AERIE_AGENT_WHO: ownerUid } }) || '{}');
           } catch (e) { return { error: String(e.message).slice(0, 120) }; }
         };
@@ -871,10 +882,10 @@ sleep 60
           // them, outside the store this test names, and the session
           // started from there (the rehearsal of 14 Nov).
           const rest = (process.env.PATH || '').split(':').filter(d => d && !existsSync(join(d, 'agy'))).join(':');
-          const env = { AERIE_TOOLPACKS_JSON: packs, SDK_ROOT: sdk, PATH: `${bin}:${join(sdk, 'gemini', 'bin')}:${rest}` };
+          const env = { AERIE_AGENTS_JSON: rowsFor(packs), SDK_ROOT: sdk, PATH: `${bin}:${join(sdk, 'gemini', 'bin')}:${rest}` };
           const offSaid = shell(`u:${ownerUid}:gemini:${proj}:b:${boot}`, { ...env, FAKE_TC_OFF: 'gemini' });
-          ok(/Gemini is switched off for/.test(offSaid) && /settings, Toolchains/.test(offSaid) && !/not installed/.test(offSaid) && !alive(`gemini-${proj}`),
-             `a pack's agent whose pack is off for the space is refused in those words, never as not installed (${
+          ok(/Gemini is switched off for/.test(offSaid) && /settings, switch Gemini on/.test(offSaid) && !/not installed/.test(offSaid) && !alive(`gemini-${proj}`),
+             `an agent whose pack is off for the space is refused in those words, never as not installed (${
                (offSaid.trim().split('\n').find(l => /switched off|not installed/.test(l)) || offSaid.trim().split('\n').pop() || '').slice(0, 110)})`);
           shell(`u:${ownerUid}:gemini:${proj}:b:${boot}`, env);
           await until(() => alive(`gemini-${proj}`));
@@ -903,7 +914,7 @@ printf '%s\\0' "$@" > "${dnArgv}"
 printf '%s|%s' "\${DUNLIN_TELEMETRY:-}" "\${DUNLIN_STATE_DIR:-}" > "${dnArgv}.env"
 sleep 60
 `, { mode: 0o755 });
-        const env = { AERIE_TOOLPACKS_JSON: packs };
+        const env = { AERIE_AGENTS_JSON: rowsFor(packs) };
         const dnHome = join(HOMEDIR, '.dunlin');
         rmSync(dnHome, { recursive: true, force: true });
         tmuxKill(`dunlin-${proj}`);
@@ -1524,6 +1535,10 @@ print(uid)`);
       mkdirSync(digest, { recursive: true });
       execFileSync('cp', ['-r', join(import.meta.dirname, '..', '..'), join(digest, 'scripts')]);
       symlinkSync('0123456789abcdef', join(bundles, 'current'));
+      // ...with the agents' rows beside its scripts, as every bundle carries them.
+      mkdirSync(join(digest, 'config'), { recursive: true });
+      execFileSync('python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import rowsfile; rowsfile.write(sys.argv[2])',
+        join(REPO, 'scripts', 'dashboard', 'unit'), join(digest, 'config', 'agents.json')]);
       const scopeOf = () => JSON.stringify(JSON.parse(readFileSync(join(cacheU(join(HOMEDIR, 'users', ownerUid)),
         ownerUid, 'project', proj, 'claude-scope.json'), 'utf8')).hooks);
       const fromCheckout = join(realpathSync(join(import.meta.dirname, '..')), 'bb-gate');

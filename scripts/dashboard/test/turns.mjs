@@ -4,7 +4,7 @@
 // Nodes tab where an administrator sets the number. The node is one this file
 // enrolls, with the session half up and a heartbeat whose panes carry the
 // spinner a working Claude pane does; the per-file world takes it away after.
-import { URL, launch, newPage, ok, done, ready, sleep, until, DIR, openSection, member, OWNER as ADMIN, asUser, asSession as bearer, usersPy, section } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, sleep, until, DIR, openSection, member, OWNER as ADMIN, asUser, asSession as bearer, usersPy, section, holdsAgents } from './lib.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -85,7 +85,7 @@ const shipped = (await call('/api/v1/nodes')).agent || {};
 const minted = await call('/api/v1/nodes', { action: 'enroll', name: 'turnbox' });
 const CENSUS = { cpu: 4, mem_mb: 8192, arch: 'x86_64', system: 'linux',
                  session: { up: true, term: true, user: 'builder', workspace: true,
-                            writable: true, claude: '2.1.0', boot: 'b1' } };
+                            writable: true, boot: 'b1' }, ...holdsAgents({ claude: '2.1.0' }) };
 const en = await call('/api/v1/agent/enroll', { census: CENSUS, version: shipped.version,
   digest: shipped.digest, user: 'bb' }, bearer(minted.token));
 ok(en.ok && en.node_id === minted.id, 'a node that runs sessions enrolled');

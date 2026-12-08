@@ -265,16 +265,17 @@ await section("The tab at a glance", async () => {
 
   // A kind with no command of its own says what it did, where a storage
   // walk read as a bare "exec".
-  const titles = await page.evaluate(() => ['storage', 'claude-update', 'claude-login']
-    .map(type => jobTitle({ type, spec: { timeout: 900 } })));
+  const titles = await page.evaluate(() => ['storage', 'agent-login', 'agent-logout']
+    .map(type => jobTitle({ type, spec: { timeout: 900, agent: 'claude' } })));
   ok(titles.every(t => !/exec/.test(t)) && titles[0] === 'measure the disks',
      `a storage job's row is titled what it did, not "exec" (${titles.join(' | ')})`);
-  // ...and every agent's sign-in, sign-out and install in that agent's name
-  // (ChatGPT's and Copilot's read as a bare "exec").
-  const agj = await page.evaluate(() => [['codex-login', {}], ['copilot-logout', {}], ['codex-update', {}],
-    ['copilot-update', { action: 'remove' }], ['claude-login', {}]].map(([type, spec]) => jobTitle({ type, spec })));
-  ok(agj.join(' | ') === 'sign ChatGPT in | sign Copilot out | update Codex CLI | remove Copilot CLI | sign Claude in',
-     `each agent's jobs are named for it (${agj.join(' | ')})`);
+  // ...and every agent's sign-in and sign-out in that agent's name: one
+  // pair of jobs for all of them, the spec naming which. A job kept from
+  // before the pair, named for one agent, reads by the same words.
+  const agj = await page.evaluate(() => [['agent-login', { agent: 'codex' }], ['agent-logout', { agent: 'copilot' }], ['agent-login', { agent: 'claude' }],
+    ['codex-login', {}], ['copilot-update', { action: 'remove' }], ['claude-update', {}]].map(([type, spec]) => jobTitle({ type, spec })));
+  ok(agj.join(' | ') === 'sign ChatGPT in | sign Copilot out | sign Claude in | sign ChatGPT in | remove Copilot CLI | update Claude Code',
+     `each agent's jobs are named for it, a kept one from before included (${agj.join(' | ')})`);
   // A tell names the session by its project, not by its tmux name.
   const tell = await page.evaluate(() => [
     jobTitle({ type: 'tell', spec: { session: 'u_525cbd90~claude-hello', text: 'Polish the header' } }),

@@ -4,7 +4,7 @@
 // the DOCKER_HOST mirror are seeded, work stamps the node it belongs to,
 // every mutation grows an audit row, and the page the operator sees is
 // exactly the page it was.
-import { URL, launch, newPage, ok, done, ready, sleep, DIR, tmuxNew, animatedDuring, openFold, openArchived, closeFold, patience, saveDialog, sectSave, openSection, splitPick, refreshUntil, prefsOf, until, OWNER, api, usersPy, section, libraryShow, libraryFront, libraryRowsWrong, REPO } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, sleep, DIR, tmuxNew, animatedDuring, openFold, openArchived, closeFold, patience, saveDialog, sectSave, openSection, splitPick, refreshUntil, prefsOf, until, OWNER, api, usersPy, section, libraryShow, libraryFront, libraryRowsWrong, REPO , holdsAgents } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 
@@ -1658,7 +1658,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     // cards and the Installed page's rows).
     await page.waitForFunction(sel => !document.querySelector(sel + ' .ndagents'), ROW, { timeout: 10000 }).catch(() => {});
     const tcHost = await napi('/api/agents?node=' + minted.id);
-    ok(!(await page.$(`${ROW} .ndagents`)) && !(tcHost.rows || []).some(m => m.name === 'claude-code'),
+    ok(!(await page.$(`${ROW} .ndagents`)) && (tcHost.rows || []).length === 0,
        `a hosting-only node's row has no Claude Code section, and its coding agents no Claude Code row (${JSON.stringify((tcHost.rows || []).map(m => m.name))})`);
     // A root command on it, by name, for a project that hosts containers
     // there: refused for a project that does not,
@@ -4203,13 +4203,14 @@ await section("Uninstall from the row", async () => {
   await napi('/api/v1/nodes', { action: 'retire', id: plain.id });
 });
 
-// ---- Claude Code on a node: version, check, update (agentcode.py) -------
-// The node reports what its session account runs; the controller asks the
-// installer's `latest` (a file here) after it starts and on Check. Behind
-// is a bell row and a sentence on the section; Update ends the Claude
-// sessions there, queues the job, and holds the node's projects until it
-// ends. A session's token cannot ask for it, and nothing in bb can.
-await section("Claude Code on a node", async () => {
+// ---- a coding agent on a node: version, check, update, none --------------
+// A coding agent is a pack in the node's toolchain store: the node says the
+// version its store holds with its toolchains, and the node's own check
+// says when one is behind what the pack as kept installs. Behind is a bell
+// row of the coding agents' own and a sentence on its page; Update is the
+// toolchain job every pack is installed by, and ends that agent's sessions
+// there first. A session's token cannot ask for it, and nothing in aerie can.
+await section("a coding agent on a node", async () => {
   const base = URL.replace(/\/$/, '');
   const H = OWNER;
   const napi = async (path, body, hdrs) => (await fetch(base + path, {
@@ -4218,55 +4219,44 @@ await section("Claude Code on a node", async () => {
   const mint = await napi('/api/v1/nodes', { action: 'enroll', name: 'clbox' });
   const shipped = (await napi('/api/v1/nodes')).agent || {};
   const census = { cpu: 2, mem_mb: 4096, os: 'linux x86_64 Ubuntu', system: 'linux', arch: 'x86_64', sandbox: true,
-                   stores: { data: { path: '/var/lib/aerieos/data', free_mb: 5000, total_mb: 9000 } },
-                   session: { up: true, term: true, user: 'bb', workspace: true, writable: true,
-                              boot: '77.1', up_s: 900, claude: '1.0.0 (Claude Code)' } };
+                   ...holdsAgents({ claude: '1.0.0', go: '1.27.0' }),
+                   session: { up: true, term: true, user: 'bb', workspace: true, writable: true, boot: '77.1', up_s: 900 } };
+  census.stores.data = { path: '/var/lib/aerieos/data', free_mb: 5000, total_mb: 9000 };
   // The enrollment token enrolls and nothing else: the exchange hands the
   // agent its own, which every hello and heartbeat carries.
   const en = await napi('/api/v1/agent/enroll', { census, version: shipped.version, digest: shipped.digest, user: 'bb' },
                         { Authorization: 'Bearer ' + mint.token });
   en.id = en.node_id || mint.id;
-  const hello = async () => (await fetch(base + '/api/v1/agent/hello', { method: 'POST',
-    headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
+  const AH = { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' };
+  const hello = async () => (await fetch(base + '/api/v1/agent/hello', { method: 'POST', headers: AH,
     body: JSON.stringify({ census, version: shipped.version, digest: shipped.digest }) })).json();
   const hi = await hello();
-  writeFileSync(`${DIR}/claude-latest`, '1.2.0\n');
-  // What an update brings is the version the recipe pins, whatever its maker's
-  // newest is: the check still learns the newest, and the row is behind the pin.
-  const CLAUDE_PIN = JSON.parse(readFileSync(`${REPO}/scripts/dashboard/agent-recipes.json`, 'utf8')).recipes.claude.fetch[0].version;
-  const PIN_RE = CLAUDE_PIN.replace(/\./g, '\\.');
   const me = (await napi('/api/v1/nodes')).nodes.find(n => n.id === en.id);
-  ok(!!me?.live && me.reported?.session?.claude === '1.0.0 (Claude Code)',
-     `the node dials in reporting its Claude Code (hello: ${JSON.stringify(hi).slice(0, 80)}; row: live=${me?.live} session=${JSON.stringify(me?.reported?.session || null).slice(0, 120)})`);
-  // Claude Code is a coding agent of the node: the agents'
-  // check asks its latest; the toolchain check (the Library's Check for
-  // updates) asks the node's toolchains alone.
-  const ack = await napi('/api/agents', { action: 'check' });
-  ok(ack.claude?.version === '1.2.0', `Check for updates asks the installer's latest and gets it (${ack.claude?.version || ack.claude?.error || ack.error})`);
-  const chk = await napi('/api/toolchains', { action: 'check', node: en.id });
-  ok(!('claude' in chk), `...and the toolchain check, the Library's Check for updates, asks nothing of a coding agent (${Object.keys(chk).join(', ')})`);
-  // The node's own toolchain check it queued: the fake agent takes it and
-  // answers the way aerie toolchains versions does, Go behind, so the tab is
-  // not busy with it and the agent is handed the update next.
-  const tcRowOf = st => (st.attention || []).find(a => a.kind === 'toolchain' && a.id === en.id);
-  const agRowOf = st => (st.attention || []).find(a => a.kind === 'agents' && a.id === en.id);
-  const claudeIn = st => (agRowOf(st)?.tools || []).find(t => t.name === 'claude-code');
-  if (chk.job) {
-    const AH = { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' };
-    const w = await fetch(base + '/api/v1/agent/work', { method: 'POST', headers: AH,
-      body: JSON.stringify({ running: [], wait: 0 }) });
+  ok(!!me?.live && me.reported?.toolchain_versions?.claude === '1.0.0',
+     `the node dials in saying the coding agent its store holds, with its toolchains (hello: ${JSON.stringify(hi).slice(0, 80)}; row: live=${me?.live} holds=${JSON.stringify(me?.reported?.toolchain_versions || null)})`);
+  // The node's own check, which the Library's Check for updates queues: the
+  // fake agent takes it and answers the way aerie toolchains versions does,
+  // Go and the agent each behind.
+  const check = async lines => {
+    const chk = await napi('/api/toolchains', { action: 'check', node: en.id });
+    if (!chk.job) return chk;
+    const w = await fetch(base + '/api/v1/agent/work', { method: 'POST', headers: AH, body: JSON.stringify({ running: [], wait: 0 }) });
     const got = w.status === 200 ? await w.json() : {};
     if ((got.job?.id || got.id) === chk.job) {
-      await napi('/api/v1/agent/log', { job: chk.job, chunks: [
-        { seq: 1, chunk: 'go\t1.27.0\t1.28.0\tupdate\nnode\t22.1.0\t22.1.0\tcurrent\n' }] }, AH);
+      await napi('/api/v1/agent/log', { job: chk.job, chunks: [{ seq: 1, chunk: lines }] }, AH);
       await napi('/api/v1/agent/result', { job: chk.job, state: 'succeeded', exit: 0 }, AH);
     } else await napi('/api/v1/jobs', { action: 'cancel', id: chk.job });
-  }
+    return chk;
+  };
+  await check('go\t1.27.0\t1.28.0\tupdate\nnode\t22.1.0\t22.1.0\tcurrent\nclaude\t1.0.0\t2.0.0\tupdate\n');
+  const tcRowOf = st => (st.attention || []).find(a => a.kind === 'toolchain' && a.id === en.id);
+  const agRowOf = st => (st.attention || []).find(a => a.kind === 'agents' && a.id === en.id);
+  const claudeIn = st => (agRowOf(st)?.tools || []).find(t => t.name === 'claude');
   const st = await napi('/api/status');
   const row = tcRowOf(st), agRow = agRowOf(st);
   const cl = claudeIn(st), goRow = (row?.tools || []).find(t => t.name === 'go');
-  ok(cl?.from === '1.0.0' && cl.to === CLAUDE_PIN && cl.label === 'Claude Code',
-     `a node behind is a bell row naming both versions (${JSON.stringify(agRow || st.attention)})`);
+  ok(cl?.from === '1.0.0' && cl.to === '2.0.0' && !!cl.label,
+     `a node whose agent is behind is a bell row naming both versions (${JSON.stringify(agRow || st.attention)})`);
   ok(goRow?.from === '1.27.0' && goRow.to === '1.28.0' && row.tools.length === 1
      && (st.attention || []).filter(a => a.id === en.id && a.kind === 'toolchain').length === 1
      && (st.attention || []).filter(a => a.id === en.id && a.kind === 'agents').length === 1,
@@ -4281,13 +4271,14 @@ await section("Claude Code on a node", async () => {
   await page.waitForSelector(`#bellPanel [data-btc="${en.id}"]`, { timeout: 10000 });
   const agBell = await page.$eval(`#bellPanel [data-bag="${en.id}"]`, a => a.closest('.bnote').textContent.replace(/\s+/g, ' '));
   const tcBell = await page.$eval(`#bellPanel [data-btc="${en.id}"]`, a => a.closest('.bnote').textContent.replace(/\s+/g, ' '));
-  ok(/1 coding agent update on clbox/.test(agBell) && new RegExp(`Claude Code: 1\\.0\\.0 → ${PIN_RE}`).test(agBell) && /Library/.test(agBell)
-     && /1 toolchain update on clbox/.test(tcBell) && /Go: 1\.27\.0 → 1\.28\.0/.test(tcBell) && !/Claude Code/.test(tcBell),
+  const LBL = cl.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  ok(/1 coding agent update on clbox/.test(agBell) && new RegExp(`${LBL}: 1\\.0\\.0 → 2\\.0\\.0`).test(agBell) && /Library/.test(agBell)
+     && /1 toolchain update on clbox/.test(tcBell) && /Go: 1\.27\.0 → 1\.28\.0/.test(tcBell) && !new RegExp(`${LBL}: 1`).test(tcBell),
      `the bell says each in a line, the coding agents on their row and the toolchains on theirs, the versions under the fold (${agBell.slice(0, 100)} | ${tcBell.slice(0, 80)})`);
   // What the update ends is that agent's own sessions running there,
   // counted on its tool, not the projects bound to the node.
-  const tool = agRow.tools.find(t => t.name === 'claude-code') || {};
-  const ends = /Updating ends the sessions running there: Claude Code (\d+)/.exec(agBell);
+  const tool = agRow.tools.find(t => t.name === 'claude') || {};
+  const ends = new RegExp(`Updating ends the sessions running there: ${LBL} (\\d+)`).exec(agBell);
   ok(typeof tool.sessions === 'number' && Array.isArray(tool.projects)
      && (tool.sessions ? ends && +ends[1] === tool.sessions : !ends && !/ends the sessions/.test(agBell)),
      `...and its warning counts that agent's sessions running there (${tool.sessions}: ${ends?.[0] || 'none said'})`);
@@ -4335,31 +4326,31 @@ await section("Claude Code on a node", async () => {
     if (!went) break;
   }
   ok(!went, `the bell's link names the node and shuts the bell${went ? ` (${went})` : ''}`);
-  await page.waitForSelector(`.librarytab [data-libnode="${en.id}"] .lcard[data-lrow="agent:claude-code"]`, { timeout: 30000 });
-  ok(true, '...and its link opens the Library on that node, with Claude Code\'s card');
-  ok(st.claude_code?.nodes?.[en.id]?.behind === true && st.claude_code.latest === CLAUDE_PIN,
-     '...and the status payload says which node is behind');
+  await page.waitForSelector(`.librarytab [data-libnode="${en.id}"] .lcard[data-lrow="agent:claude"]`, { timeout: 30000 });
+  ok(true, '...and its link opens the Library on that node, with the agent\'s card');
   await page.evaluate(() => openNodesTab());
   await page.waitForSelector('.pane .bar #ndPick', { timeout: 15000 });
   await pickNode(page, en.id);
   const ROWC = `.nodestab .ndrow[data-node="${en.id}"]`;
   await page.waitForFunction(sel => /Coding agents\s*Claude Code 1\.0\.0/.test(document.querySelector(sel + ' [data-sect="nodes:sessions"] .ndsessfacts')?.textContent || '')
     && document.querySelector(sel + ' [data-sect="nodes:sessions"] .ndsessfacts .ndagents'), ROWC, { timeout: 15000 });
-  ok(!await page.$(`${ROWC} [data-nd="claude-update"]`) && !await page.$(`${ROWC} [data-ndag]`),
-     'the Nodes page says which coding agents are installed there and which you are signed in to, as facts, with no update of its own (R95) and no button to the coding agents\' page (the operator, 26 Oct)');
+  ok(!await page.$(`${ROWC} [data-ndag]`),
+     'the Nodes page says which coding agents the node\'s store holds and which you are signed in to, as facts, with no update of its own and no button to the coding agents\' page');
   await page.evaluate(id => openInstalledOn(id, 'claude'), en.id);
-  const AGC = `.thingtab [data-instnode="${en.id}"][data-thing="agent:claude-code"]`;
+  const AGC = `.thingtab [data-instnode="${en.id}"][data-thing="agent:claude"]`;
   await page.waitForFunction(sel => /update available/.test(document.querySelector(sel + ' .pghead .state')?.textContent || ''), AGC, { timeout: 15000 });
+  const out = await page.evaluate(() => inst.rows.find(r => r.kind === 'agent' && r.name === 'claude')?.latest || '');
+  const OUT_RE = out.replace(/\./g, '\\.');
   const tcRowText = await page.$eval(AGC, s => s.textContent.replace(/\s+/g, ' '));
-  ok(/Claude Code/.test(tcRowText) && /1\.0\.0/.test(tcRowText) && new RegExp(`${PIN_RE} is out`).test(tcRowText) && /update available/.test(tcRowText) && !/update available: /.test(tcRowText),
-     `the node's Installed page has a Claude Code row: its version, the update out, and where it stands (${tcRowText.slice(0, 120)})`);
-  // ...and Update is the Library's, on Claude Code's card.
+  ok(!!out && /1\.0\.0/.test(tcRowText) && new RegExp(`${OUT_RE} is out`).test(tcRowText) && /update available/.test(tcRowText) && !/update available: /.test(tcRowText),
+     `the node's Installed page has the agent's row: its version, the update out, and where it stands (${tcRowText.slice(0, 120)})`);
+  // ...and Update is the Library's, on the agent's card.
   await page.evaluate(id => openLibraryOn(id, 'claude'), en.id);
-  const AGL = `.librarytab [data-libnode="${en.id}"] .lcard[data-lrow="agent:claude-code"]`;
+  const AGL = `.librarytab [data-libnode="${en.id}"] .lcard[data-lrow="agent:claude"]`;
   await page.waitForSelector(`${AGL} [data-libact="update"]`, { timeout: 15000 });
   ok(await page.$eval(`${AGL} [data-libact="update"]`, b => !b.disabled && b.textContent.trim() === 'Software update')
-     && new RegExp(`${PIN_RE} is out`).test(await page.$eval(AGL, c => c.querySelector('.lcmeta').textContent)),
-     '...and the Library\'s Claude Code card says what is out and offers Update');
+     && new RegExp(`${OUT_RE} is out`).test(await page.$eval(AGL, c => c.querySelector('.lcmeta').textContent)),
+     '...and the Library\'s card for it says what is out and offers Update');
   await page.evaluate(() => openNodesTab());
   // A session's token gets nowhere near it.
   const tok = usersPy('u.mint_session("alpha")');
@@ -4367,115 +4358,70 @@ await section("Claude Code on a node", async () => {
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
     body: JSON.stringify({ action: 'install', node: en.id, agent: 'claude' }) });
   ok(asSession.status === 403, `a session's token cannot ask for the update (${asSession.status})`);
-  // The update: the node's project is bound, a Claude session is reported
-  // there, and the press ends it, queues the job and holds the row.
+  // The update: the node's project is bound, a session of that agent and
+  // one of another are reported there, and the press ends the agent's own,
+  // queues its pack's toolchain job and leaves the other running.
   await napi('/api/prefs', { project: 'beta', node: en.id });
-  await fetch(base + '/api/v1/agent/work', { method: 'POST',
-    headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
+  const uid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
+  await fetch(base + '/api/v1/agent/work', { method: 'POST', headers: AH,
     // Named the way bb-tty names it on a node: every account is prefixed
     // there, the owner included; an unprefixed name is nobody's and dropped.
     body: JSON.stringify({ sample: { cpu_pct: 1, mem_mb: 4096, mem_used_mb: 512,
-      sessions: [{ name: `${JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid}~claude-beta` }] }, running: [], wait: 0 }) });
+      sessions: [{ name: `${uid}~claude-beta` }, { name: `${uid}~codex-beta` }] }, running: [], wait: 0 }) });
   const up = await napi('/api/agents', { action: 'install', node: en.id, agent: 'claude' });
   const job = up.job ? await napi(`/api/v1/jobs?id=${up.job}`) : null;
-  ok(up.ok && job?.type === 'claude-update' && job.node === en.id && job.spec?.to === CLAUDE_PIN && (up.ended || []).length === 1,
-     `Update ends the Claude session there and queues the job naming the version (${up.job || up.error}; ended ${JSON.stringify(up.ended)})`);
-  const held = (await napi('/api/status')).projects.find(p => p.name === 'beta')?.held || '';
-  ok(/Claude Code is updating on clbox/.test(held), `...and the node's space is held with the reason while it runs (${held.slice(0, 60)})`);
-  // ...from the press, not from the job: ending the sessions comes first,
-  // a round trip each, and the hold used to read nothing until the job
-  // existed, so a Claude button pressed in those seconds started a
-  // session the update was about to end.
-  {
-    const said = execFileSync('python3', ['-c', `
-import sys, json
-sys.path.insert(0, ${JSON.stringify(REPO + '/scripts/dashboard')})
-import agentcode as m
-seen = []
-class N:
-    def node(self, i): return {"id": i, "name": "clbox", "kind": "agent", "live": True, "reported": {"session": {"up": True}}}
-    def jobs_for(self, *a, **k): return []
-    def session_kill(self, nid, name):
-        seen.append(m.updating(nid, "claude")); return {"ok": True}
-    def job_add(self, who, sel, typ, spec): return {"ok": True, "job": "j_1"}
-m.configure(nodes_module=N(), node_sessions=lambda: [{"node_id": "n1", "name": "u_1~claude-beta"}], tmux_base=lambda s: s.split("~")[-1])
-m._latest["claude"] = {"version": "1.2.0", "at": 0, "error": "", "checking": False}
-r = m.update("test", "n1", "claude")
-print(json.dumps({"held_while_ending": seen, "after": m.updating("n1", "claude"), "ok": r.get("ok")}))
-`], { encoding: 'utf8' }).trim();
-    const r = JSON.parse(said);
-    ok(r.ok && r.held_while_ending.length === 1 && r.held_while_ending[0] === true && r.after === false,
-       `the hold is up from the press, while the node's sessions are being ended, and is the job's alone once it is queued (${said})`);
-  }
+  ok(up.ok && job?.type === 'toolchain' && job.node === en.id && job.spec?.action === 'install' && (job.spec?.names || []).join() === 'claude'
+     && (up.ended || []).length === 1 && /claude-beta/.test(up.ended[0]),
+     `Update ends that agent's session there, no other agent's, and queues its pack's toolchain job (${up.job || up.error}; ended ${JSON.stringify(up.ended)})`);
   ok(!claudeIn(await napi('/api/status')),
-     '...and Claude Code leaves the bell row while the update is queued');
-  const again = await napi('/api/agents', { action: 'install', node: en.id, agent: 'claude' });
-  ok(again.ok && again.already && /^j_/.test(again.job || ''), `...and a second press while one is queued is that job, not another (${JSON.stringify(again)})`);
-  // The fake agent takes the job and finishes it the way the real one does,
-  // naming what it installed on its last line. The row and the bell read
-  // the new version from that line at once: the census only rides hello,
-  // every ten minutes, and the bell kept saying an update was out for that
-  // long after it had landed.
+     '...and the agent leaves the bell row while the update is queued');
+  // The fake agent takes the job and finishes it; the node's next hello and
+  // check say the version its store holds now.
   {
-    const AH = { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' };
-    const work = await fetch(base + '/api/v1/agent/work', { method: 'POST', headers: AH,
-      body: JSON.stringify({ running: [], wait: 0 }) });
+    const work = await fetch(base + '/api/v1/agent/work', { method: 'POST', headers: AH, body: JSON.stringify({ running: [], wait: 0 }) });
     const got = work.status === 200 ? await work.json() : {};
     ok((got.job?.id || got.id) === up.job, `the agent is handed the update job (${work.status})`);
-    await napi('/api/v1/agent/log', { job: up.job, chunks: [
-      { seq: 1, chunk: `installing Claude Code for bb (${CLAUDE_PIN} is the version its recipe pins)\n` },
-      { seq: 2, chunk: `Claude Code ${CLAUDE_PIN} is what a session here runs now\n` }] }, AH);
     await napi('/api/v1/agent/result', { job: up.job, state: 'succeeded', exit: 0 }, AH);
   }
-  await until(async () => { const st = await napi('/api/status'), cc = st.claude_code?.nodes?.[en.id] || {};
-    return !st.projects.find(p => p.name === 'beta')?.held && cc.installed === CLAUDE_PIN && cc.behind === false && !claudeIn(st); }, 10000, 100);
-  ok(!(await napi('/api/status')).projects.find(p => p.name === 'beta')?.held, 'the hold lifts when the job ends');
-  {
-    const cc = (await napi('/api/status')).claude_code?.nodes?.[en.id] || {};
-    ok(cc.installed === CLAUDE_PIN && cc.behind === false,
-       `...and the row says the version the job installed before the next hello (${cc.installed}, behind ${cc.behind})`);
-    ok(!claudeIn(await napi('/api/status')),
-       '...so the bell does not keep saying an update is out');
-  }
-  // Behind again, by the node's own word: a session asked for there starts
-  // on what it has, since nothing updates it but Update (the switch that
-  // updated it first went on 7 Oct, the operator's).
+  census.toolchain_versions.claude = '2.0.0';
   await hello();
+  await check('go\t1.28.0\t1.28.0\tcurrent\nclaude\t2.0.0\t2.0.0\tcurrent\n');
+  await until(async () => !claudeIn(await napi('/api/status')), 10000, 100);
+  ok(!claudeIn(await napi('/api/status')), 'a node on the version its pack installs is not behind, and the bell stops saying so');
   ok(!(await napi('/api/status')).settings?.settings?.claude_autoupdate,
-     'no setting updates Claude Code before a session starts');
-  // Up to date reads as such.
-  census.session.claude = `${CLAUDE_PIN} (Claude Code)`;
+     'no setting updates a coding agent before a session starts');
+  // None at all: a node's provisioner installs no agent, and a session
+  // needs one, so the node's spaces are held saying where one is installed.
+  census.toolchain_versions = {};
+  census.store_dirs = { top: [], android: [] };
   await hello();
-  ok((await napi('/api/status')).claude_code?.nodes?.[en.id]?.behind === false, 'a node on the latest is not behind');
-  // None at all: the provisioner no longer installs it, and a session needs
-  // it, so the node's projects are held saying where it is installed.
-  census.session.claude = '';
-  await hello();
+  // (and none of the sessions it reported is running there any more)
+  await fetch(base + '/api/v1/agent/work', { method: 'POST', headers: AH,
+    body: JSON.stringify({ sample: { cpu_pct: 1, mem_mb: 4096, mem_used_mb: 512, sessions: [] }, running: [], wait: 0 }) });
   const none = (await napi('/api/status')).projects.find(p => p.name === 'beta')?.held || '';
-  ok(/Claude Code is not installed on clbox: the Library installs it/.test(none),
-     `a node with no Claude Code holds its spaces' Claude button, saying where to install it (${none.slice(0, 80)})`);
-  // ...and the button is Install Claude, opening that node's Installed page
-  // on Claude Code's row, with no line under it.
-  ok((await napi('/api/status')).projects.find(p => p.name === 'beta')?.claude_missing === en.id,
-     'the row names the node with no Claude Code');
-  await page.waitForFunction(() => (state?.projects || []).find(p => p.name === 'beta')?.claude_missing, null, { timeout: 15000 });
+  ok(/No coding agent is installed on clbox: the Library installs one/.test(none),
+     `a node whose store holds no coding agent holds its spaces' Start, saying where to install one (${none.slice(0, 80)})`);
+  ok((await napi('/api/status')).projects.find(p => p.name === 'beta')?.no_agent === en.id,
+     'the row names the node with no coding agent');
+  await refreshUntil(page, () => !!(state?.projects || []).find(p => p.name === 'beta')?.no_agent && !myLiveSession('beta'), { timeout: 30000 });
+  // ...and the button is Install, for whichever agent the space starts
+  // first, opening the Library on that node at that agent's card.
   const inst = await page.evaluate(() => {
-    const p = state.projects.find(x => x.name === 'beta');
+    const p = { ...state.projects.find(x => x.name === 'beta'), held: '' };
     const box = document.createElement('div'); box.innerHTML = projectActions(p) + projectNote(p);
     document.body.append(box); wireProjectRows(box);
-    const b = box.querySelector('[data-tcinst]'), r = { label: b?.textContent.trim(), node: b?.dataset.tcinst,
+    const b = box.querySelector('[data-tcinst]'), r = { label: b?.textContent.trim(), node: b?.dataset.tcinst, agent: b?.dataset.agent,
       start: !!box.querySelector('[data-c]'), note: box.querySelector('.pnote')?.textContent || '' };
     b?.click(); box.remove(); return r;
   });
-  ok(inst.label === 'Install Claude' && inst.node === en.id && !inst.start && !inst.note,
-     `...its button is Install Claude in place of Start Claude, nothing under it (${JSON.stringify(inst)})`);
-  await page.waitForFunction(id => instNode === id && tabs.some(t => t.kind === 'thing')
-    && !!document.querySelector(`.thingtab [data-instnode="${id}"][data-thing="agent:claude-code"]`), en.id, { timeout: 15000 });
-  ok(true, '...and a press opens the Installed page on that node, Claude Code\'s row open (R95, R172)');
-  // ...and the same for whichever agent the project starts first:
-  // ChatGPT's Install where the node lists no Codex, Start where it does.
+  ok(/^Install /.test(inst.label || '') && inst.node === en.id && !inst.start && !inst.note,
+     `...its button is Install in place of Start, nothing under it (${JSON.stringify(inst)})`);
+  await page.waitForSelector(`.librarytab [data-libnode="${en.id}"] .lcard[data-lrow="agent:${inst.agent}"]`, { timeout: 30000 });
+  ok(true, '...and a press opens the Library on that node, where that agent\'s card installs it');
+  // The same for any agent a space starts first: Install where the node
+  // does not list it, Start where it does.
   const other = await page.evaluate(id => {
-    const p = { ...state.projects.find(x => x.name === 'beta'), claude_missing: '', session_node: id,
+    const p = { ...state.projects.find(x => x.name === 'beta'), held: '', no_agent: '', session_node: id,
                 prefs: { agent_default: 'codex' } };
     const draw = agents => { const box = document.createElement('div');
       box.innerHTML = projectActions({ ...p, session_nodes: [{ id, name: 'clbox', where: 'node', agents }] });
@@ -4485,7 +4431,7 @@ print(json.dumps({"held_while_ending": seen, "after": m.updating("n1", "claude")
   }, en.id);
   ok(other.missing.label === 'Install ChatGPT' && other.missing.agent === 'codex' && !other.missing.start
      && !other.there.label && other.there.start,
-     `...and a space whose agent is ChatGPT offers Install ChatGPT where Codex is missing, Start agent where it is there (${JSON.stringify(other)})`);
+     `...and a space whose agent is another offers Install for that one where it is missing, Start agent where it is there (${JSON.stringify(other)})`);
   await napi('/api/prefs', { project: 'beta', node: '' });
   await napi('/api/v1/nodes', { action: 'retire', id: en.id });
 });

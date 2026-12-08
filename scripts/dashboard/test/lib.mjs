@@ -1108,6 +1108,15 @@ export async function takeOn(...names) {
 // fixture's own owner. asSession(token): a session's.
 export const asUser = (u, pw) => ({ Authorization: 'Basic ' + Buffer.from(`${u}:${pw}`).toString('base64'),
                                     'Content-Type': 'application/json' });
+// What a node's census says of the coding agents its toolchain store holds,
+// for a suite's own node: each agent is its pack's folder at the store's
+// top, said with the version there ({id: version}), which is the one place
+// the controller reads which agents a node has. Spread into a census.
+export const holdsAgents = (held, also = []) => ({
+  stores: { toolchains: { path: '/var/lib/aerieos/toolchains', free_mb: 40000, total_mb: 90000 } },
+  toolchain_versions: { ...held },
+  store_dirs: { top: [...Object.keys(held), ...also], android: [] },
+});
 export const OWNER = asUser(CREDS.username, CREDS.password);
 export const asSession = token => ({ Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' });
 // call(path, body, headers): a GET when there is no body, else a POST of it
@@ -1123,6 +1132,21 @@ export const call = async (path, body, headers = OWNER) => {
   return { status: r.status, body: j };
 };
 export const api = async (path, body, headers = OWNER) => (await call(path, body, headers)).body;
+// ownNode(name, census): a node of a suite's own, enrolled and dialed in as
+// its agent would be: { id, asNode (what its agent speaks with), beat(sample)
+// (its heartbeat, which is also how it takes its next job) }. A session
+// account and nothing else unless the census says more (holdsAgents).
+export async function ownNode(name, census = {}){
+  const box = await api('/api/v1/nodes', { action: 'enroll', name });
+  const said = { cpu: 2, mem_mb: 4096, arch: 'x86_64', system: 'linux',
+                 session: { up: true, term: true, user: 'bb', workspace: true, writable: true, boot: '1.1', up_s: 5000 }, ...census };
+  const agent = await api('/api/v1/agent/enroll', { user: 'bb', version: 'harness', census: said },
+                          { Authorization: 'Bearer ' + box.token, 'Content-Type': 'application/json' });
+  const asNode = { Authorization: 'Bearer ' + agent.token, 'Content-Type': 'application/json' };
+  const beat = (sample = {}) => api('/api/v1/agent/work', { sample: { cpu_pct: 1, mem_mb: 4096, mem_used_mb: 512, ...sample }, running: [], wait: 0 }, asNode);
+  await beat({ sessions: [] });
+  return { id: box.id, asNode, beat };
+}
 // jobEnd(id, { ms, step, headers, base }): a job waited for from outside the
 // page, asked for by its id every `step` ms until it has succeeded, failed
 // or been canceled. Answers its row, or null when `ms` ran out first.
