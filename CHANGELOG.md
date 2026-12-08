@@ -6,6 +6,10 @@
 
 - OpenCode moves to its pinned version 2.4.6 (cca32c2)
 
+### Fixed
+
+- A node that checks releases against a pinned key refused the whole bundle on 0.9.0-dev.6975, so no coding agent could be installed or updated there; it takes the bundle again once its agent has updated itself (7edab29)
+
 ## 0.9.0-dev.6975: 2026-12-08
 
 ### Added
