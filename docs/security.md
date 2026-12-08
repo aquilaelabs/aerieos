@@ -592,7 +592,7 @@ machine lacks is fetched and held to its pin:
 So an image built again from one commit starts from the same base, holds
 the same tools and the same npm trees, and differs only in what apt
 installs: `tools/pins.py check` says what would move in the first three
-rows of the table (with the toolchains, the agents' recipes, the runners
+rows of the table (with the toolchains, the coding agents' packs, the runners
 and the services' images, one command), and `move` proposes it for a
 person to review. What this does not hold: a key says a package is its
 publisher's, not which version it is, so each apt package, from the

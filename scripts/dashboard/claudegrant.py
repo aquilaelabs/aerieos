@@ -166,24 +166,31 @@ def emails_of(home):
 
 
 def logins_of(rows):
-    """Which Anthropic accounts each AerieOS account is signed in as, on
-    any node, and whether two of them share one, for the Users page.
+    """Which accounts each AerieOS account is signed in to a coding agent
+    as, on any node, and whether two of them share one, for the Users page.
 
     From the record, not from a credential: no login lives on this container,
     and what it keeps instead is what each node reported.
 
-    Anthropic's consumer terms allow one person per Claude account, so two
-    AerieOS accounts on one login is said on the row rather than left for
-    somebody to work out.
+    A provider's terms commonly allow one person per account, so two
+    AerieOS accounts on one login of an agent is said on the row rather
+    than left for somebody to work out: `shared_with`, {agent: [names]}.
+    The agent a record that names none is for is also said in the two
+    fields a row had before every agent had a sign-in (claude,
+    claude_shared_with).
     """
     out = []
     for u in rows:
         home = home_for(u.get("uid", "")) or os.environ.get("BUILDER_HOME", str(Path.home()))
         emails = sorted({v["email"] for v in nodes_of(home).values()}, key=str.lower)
-        out.append(u | {"claude": ", ".join(emails), "agents": emails_of(home), "_emails": {e.lower() for e in emails}})
+        by = {a.id: {v["email"].lower() for v in nodes_of(home, a.id).values() if v.get("email")} for a in agents.rows()}
+        out.append(u | {"claude": ", ".join(emails), "agents": emails_of(home), "_emails": {e.lower() for e in emails}, "_by": by})
     for u in out:
         u["claude_shared_with"] = [o["name"] for o in out
                                    if o["name"] != u["name"] and o["_emails"] & u["_emails"]]
+        shared = {a: [o["name"] for o in out if o["name"] != u["name"] and o["_by"].get(a, set()) & mine]
+                  for a, mine in u["_by"].items() if mine}
+        u["shared_with"] = {a: names for a, names in shared.items() if names}
     for u in out:
-        del u["_emails"]
+        del u["_emails"], u["_by"]
     return out

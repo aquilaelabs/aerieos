@@ -1,12 +1,11 @@
 {
- "about": "Codex CLI, run by sessions as codex",
+ "about": "OpenAI's coding agent, Codex CLI, as a session's agent: handed the briefing and held by AerieOS's guards through its own hooks. It signs in with a ChatGPT account, from its page or in its own terminal, or runs on an OpenAI API key.",
  "agent": {
   "allow": {
    "file": ".codex/rules/aerieos.rules",
    "how": "rules-file",
    "rule": "prefix_rule(pattern={argv}, decision=\"allow\")"
   },
-  "briefing": "instructions-file",
   "command": "codex",
   "efforts": [
    "low",
@@ -15,7 +14,6 @@
    "xhigh",
    "max"
   ],
-  "guards": "hooks",
   "hooks": {
    "events": {
     "asking": "PermissionRequest",
@@ -34,43 +32,6 @@
    "payload": "snake",
    "shape": "grouped"
   },
-  "install": {
-   "also": [],
-   "bin": ".local/bin/codex",
-   "env": {
-    "CODEX_INSTALL_DIR": "{home}/.local/bin"
-   },
-   "fetch": [
-    {
-     "found": {
-      "from": "github-asset"
-     },
-     "sha256": "58a00f6540fe1abc76766e329ae799172836af75c1766e30e9dcc6c22f20ba99",
-     "to": "dl/install.sh",
-     "track": {
-      "repo": "openai/codex",
-      "resolver": "github-release",
-      "trim_prefix": "rust-v"
-     },
-     "url": "https://github.com/openai/codex/releases/download/rust-v{version}/install.sh",
-     "version": "0.174.0"
-    }
-   ],
-   "fresh": "",
-   "online": "Its installer downloads the Codex CLI package for this machine from releases.openai.com or github.com/openai/codex's releases, and checks it against the sha256 GitHub states for that release.",
-   "pin": [
-    "CODEX_RELEASE",
-    "{v}"
-   ],
-   "rev": 3,
-   "steps": [
-    [
-     "sh",
-     "{dir}/dl/install.sh"
-    ]
-   ]
-  },
-  "latest_url": "https://registry.npmjs.org/@openai/codex/latest",
   "launch": {
    "base": [
     "--no-alt-screen"
@@ -136,8 +97,6 @@
    }
   },
   "log": "rollout",
-  "login_job": "codex-login",
-  "logout_job": "codex-logout",
   "mcp": {
    "file": ".codex/config.toml",
    "table": "mcp_servers"
@@ -152,13 +111,12 @@
    "gpt-5.6-luna",
    "gpt-5.5"
   ],
+  "name": "ChatGPT",
   "page": {
    "guards": "the same guards through Codex's own hooks (before a tool, a prompt, the stop, its permission prompt and after a summary), but for the code map's hint before a search, which it has no tool for"
   },
   "product": "Codex CLI",
   "provider": "OpenAI",
-  "reported": "codex",
-  "rev": 1,
   "signin": {
    "flow": {
     "code_after": "Enter this one-time code",
@@ -193,14 +151,64 @@
     "--device-auth"
    ]
   },
-  "state": "hooks",
-  "tool": "codex-cli",
-  "transcripts": ".codex/sessions",
-  "update_job": "codex-update"
+  "transcripts": {
+   "dir": ".codex/sessions"
+  }
  },
- "format": 6,
- "framework": "6.5",
+ "format": 7,
+ "framework": "7.5",
+ "install": {
+  "fetch": [
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/amd64",
+    "sha256": "c354d08714521549f1b7f68de00c1eceab1672ef621f421e803ba056a7a51013",
+    "to": "dl/codex.tar.gz",
+    "track": {
+     "repo": "openai/codex",
+     "resolver": "github-release",
+     "trim_prefix": "rust-v"
+    },
+    "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-x86_64-unknown-linux-musl.tar.gz",
+    "version": "0.174.0"
+   },
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/arm64",
+    "sha256": "9f1bb312a958178ac3e08a1cadb39a9f1a7eaa8db49de69108e53c4500a5e90a",
+    "to": "dl/codex.tar.gz",
+    "track": {
+     "repo": "openai/codex",
+     "resolver": "github-release",
+     "trim_prefix": "rust-v"
+    },
+    "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-aarch64-unknown-linux-musl.tar.gz",
+    "version": "0.174.0"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
  "label": "ChatGPT",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/codex"
+ },
  "maker": "OpenAI",
  "name": "codex",
  "notes": {
@@ -208,7 +216,8 @@
   "url": "https://github.com/openai/codex/releases/tag/rust-v{version}"
  },
  "platforms": [
-  "linux/*"
+  "linux/amd64",
+  "linux/arm64"
  ],
  "terms": [],
  "tier": "official"

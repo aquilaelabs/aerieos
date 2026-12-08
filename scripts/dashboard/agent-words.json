@@ -1,0 +1,9 @@
+{
+ "//": [
+  "Two words a released install's records hold, which are no agent's own facts and so are in no agent's manifest.",
+  "session_word is what a record stores for a change a session made, whichever agent ran it: it is on disk in every notebook, so it never changes, and the agent that made a record is named beside it (agent).",
+  "unnamed is the agent a record, an argument or a job that names none is read as: every one of them from before a session could be another agent's."
+ ],
+ "session_word": "claude",
+ "unnamed": "claude"
+}

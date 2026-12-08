@@ -3,7 +3,7 @@
 has that file open.
 
 Runs before every file-writing tool in a Claude session, with the project and
-the account baked into its command line by bb-tty's claude_scope(). It does two
+the account baked into its command line by bb-tty's settings_scope(). It does two
 things and neither of them is a refusal:
 
   * writes the file (and a guess at the symbol) into overlap.py's notes, so

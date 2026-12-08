@@ -303,13 +303,6 @@ function packDeploy(b, node, r, act, after){
   return sayPost(b, off ? "Removing" : "Deploying", "/api/library", {action: act, node, pack: r.name},
     j => j.job ? `${off ? "removing" : "deploying"} ${r.label}: its row on the Containers page has the build` : "", after);
 }
-// Install a coding agent AerieOS ships on a node; one there already is
-// updated, through the dialog every update opens (updateRun), which says
-// that its sessions on the node end first.
-async function agentUpdate(b, node, r, after){
-  if (r.installed){ await updateRun(b, node, r, after); return; }
-  await sayPost(b, "Asking", "/api/agents", {action: "install", node, agent: r.agent || ""}, "", after);
-}
 // ---- tool packs -------------------------------------------------------
 // The one dialog the Library's Add tool pack and a pack's Edit open (tpDraw).
 // A pack is looked at before it is added: the dialog fetches its manifest at a
@@ -502,10 +495,13 @@ function tpModalHtml(){
     // A pack already kept takes a newer manifest here, never a program on
     // a node: the press says so, as the card's does.
     fresh ? "Add" : "Manifest update"}</button>` : "";
-  const rm = p ? `<button type="button" class="danger" data-tprm="${esc(p.name)}">Remove</button>` : "";
-  return `<div class="box wide"><h3>${fresh ? (f.catalog ? `Install ${esc(f.catalog.name)} from the catalog` : "Add your own") : `${esc(p.label)}, a tool pack`}</h3>
-    ${p ? `<div class="field"><div class="sub">${here ? "Made here" : `From <code>${esc(p.pack.url)}</code>`} at ${esc(p.pack.commit.slice(0, 12))}, added by ${
-          esc(p.pack.by || "an administrator")}${p.pack.at ? ` ${ago(p.pack.at)}` : ""}.${(p.pack.verbs || []).length ? ` Verbs: ${esc(p.pack.verbs.join(", "))}.` : ""}</div></div>` : ""}
+  // One this release carries is kept again at every start: not a person's to remove.
+  const rm = p && !p.pack.bundled ? `<button type="button" class="danger" data-tprm="${esc(p.name)}">Remove</button>` : "";
+  // What it is, in its own word: a coding agent is never called a pack.
+  const what = p?.pack.kind === "agent" ? "a coding agent" : p?.pack.kind === "toolchain" ? "a toolchain" : "a tool pack";
+  return `<div class="box wide"><h3>${fresh ? (f.catalog ? `Install ${esc(f.catalog.name)} from the catalog` : "Add your own") : `${esc(p.label)}, ${what}`}</h3>
+    ${p ? `<div class="field"><div class="sub">${p.pack.bundled ? "Comes with this AerieOS" : `${here ? "Made here" : `From <code>${esc(p.pack.url)}</code>`} at ${esc(p.pack.commit.slice(0, 12))}, added by ${
+          esc(p.pack.by || "an administrator")}${p.pack.at ? ` ${ago(p.pack.at)}` : ""}`}.${(p.pack.verbs || []).length ? ` Verbs: ${esc(p.pack.verbs.join(", "))}.` : ""}</div></div>` : ""}
     ${f.catalog && (fresh || here) ? tpCatalogLine(f) : ""}
     ${(fresh || here) && !f.catalog ? `<div class="field">${formBox({fields: [fresh ? tpWhatCell(f) : "", ...tpFromCells(f, here)]})}</div>` : ""}
     ${seen ? `<div class="field">${tpSeen(seen, p ? p.pack : null, offer)}</div>` : ""}

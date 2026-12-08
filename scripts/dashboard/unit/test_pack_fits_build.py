@@ -54,7 +54,7 @@ class TheLibrary(On):
          "pack": {"url": "https://example.com/kept", "commit": "b" * 40, "tier": "vetted", "disabled": "switched off: it works with AerieOS 0.8, and this is 0.9"}}]}
 
     def rows(self, *entries, formats=None):
-        return {r["name"]: r for r in library.rows(self.TC, [], [], {"packs": list(entries), "formats": formats or {}}, None)}
+        return {r["name"]: r for r in library.rows(self.TC, [], {"packs": list(entries), "formats": formats or {}}, None)}
 
     def test_an_entry_for_this_line_or_for_any_is_offered(self):
         by = self.rows(entry("here", works_with=["0.9"]), entry("any"))

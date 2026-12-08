@@ -1,8 +1,8 @@
 """The Library: everything an AerieOS installs or runs, as one
 list of one shape, for one node. The toolchains the catalog offers with
 what the node's store holds (toolchains.payload_for_node), the coding
-agents with their version against the latest (agentcode.rows), the tool
-packs a person added (among the toolchain rows, by their tier), the apps
+agents and the tool packs kept here (among the toolchain rows, each by its
+pack's own kind and tier), the apps
 kept here from the catalog or added by a person (nasapps.catalog; none is
 shipped), the vetted catalog's entries not yet added
 (catalogindex) and the companions a person downloads (apps.view), each a
@@ -26,25 +26,6 @@ KINDS = ("toolchain", "agent", "pack", "service", "app", "companion")
 # the maintainers reviewed is Vetted, and what a person added themselves is
 # Sideloaded. The row's `tier` is the first word of each.
 TIER_WORDS = {"official": "Packaged by Aerie", "verified": "Verified", "vetted": "Vetted", "url": "Sideloaded", "here": "Sideloaded", "sideloaded": "Sideloaded"}
-
-
-# Who a shipped coding agent is by where its row names no provider: OpenCode
-# runs any provider's model and is Anomaly's.
-AGENT_MAKERS = {"open": "Anomaly"}
-
-
-def _an(w):
-    """"a" or "an" before a word, by its sound (Any model, OpenCode, xAI)."""
-    return ("an " if w[:1].upper() in "AEIOU" or (w[:1] == "x" and w[1:2].isupper()) else "a ") + w
-
-
-def _agent_about(provider):
-    """What an agent's card says it is: a Claude session's, a ChatGPT
-    session's; Any model's is a session on any model, which "an Any model
-    session" did not say."""
-    if provider.lower().startswith("any "):
-        return f"What a session on {provider.lower()} runs on the node."
-    return f"What {_an(provider)} session runs on the node."
 
 
 def service_values(fields, status):
@@ -94,7 +75,7 @@ def _tier(t):
     return "official" if t in ("official", "aerie", "") else t if t in ("verified", "vetted") else "sideloaded"
 
 
-def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None):
+def rows(node_payload, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None):
     """The one list, in the page's order: agents, toolchains, packs, the
     services (a deployed thing of AerieOS's, its configuration on
     the card), apps, the catalog's offers, the companions. `services` is
@@ -130,16 +111,6 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
         if not busy_on and ahead:
             busy_on = ahead[0]
         waiting |= set(ahead) - {busy_on}
-    for r in agent_rows or []:
-        out.append({"kind": "agent", "tier": "official", "name": r["name"], "label": r.get("label") or r["name"], "agent": r.get("agent", ""),
-                    "maker": AGENT_MAKERS.get(r.get("agent", "")) or getattr(agents.get(r.get("agent", "")), "provider", "") or "",
-                    "about": _agent_about(r.get("for") or r.get("label") or ""), "platforms": [],
-                    "installed": bool(r.get("installed")), "version": r.get("installed") or "", "latest": r.get("latest") or "",
-                    "update": r.get("state") == "update", "running": bool(r.get("running")), "doing": r.get("action") or "",
-                    "error": r.get("error") or "",
-                    # Why it is told nothing about the aerie verbs, where its manifest says so.
-                    "asks": agents.allow_says(r.get("agent", "")),
-                    "verb": "update" if r.get("state") == "update" else ("" if r.get("installed") else "install")})
     # What is the machine's own rather than the store's: the
     # NVIDIA driver and the container toolkit where the node has the card,
     # as toolchain rows carrying their machine record for the card's lines
@@ -206,7 +177,9 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
                     "held": i.get("held"),
                     # ...and each download it declares, as a page reads one: {to, url, held, sha256, keys, sig, platform}.
                     "downloads": i.get("downloads") or [],
-                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "disabled", "runs", "steps", "fetch")} if pack else None,
+                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "disabled", "runs", "steps", "fetch")} if pack else None,
+                    # A coding agent that is told nothing about the aerie verbs, and why, where its manifest says so.
+                    **({"asks": agents.allow_says(i["name"])} if kind == "agent" and agents.allow_says(i["name"]) else {}),
                     # What it asks for per node, and what it has been given here.
                     "config": i.get("config") or [], "values": pack_values.get(i["name"]) if i.get("config") else None,
                     "mine": pack_mine.get(i["name"]),
@@ -247,9 +220,9 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
                     "held": a.get("held"),
                     "installed": False, "version": "", "latest": "", "update": False, "running": False, "verb": "install"})
     # The shipped rows by the names the catalog gives them (a toolchain's
-    # colon as a hyphen, an agent by its id): an official entry naming one is
-    # that row, listed once.
-    shipped = {i["name"].replace(":", "-") for i in tc.get("items") or []} | {r.get("agent", "") for r in agent_rows or []}
+    # colon as a hyphen): an official entry naming one is that row, listed
+    # once.
+    shipped = {i["name"].replace(":", "-") for i in tc.get("items") or []}
     app_ids = {a["id"] for a in apps or []}
     for e in entries:
         # One added already is among the items with its pack; one the catalog
@@ -296,8 +269,7 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
     # an offer's, by name.
     told = {e["name"]: e for e in entries}
     for r in out:
-        # (a shipped agent's row is named by its program, not its entry)
-        e = told.get(r["name"]) if "agent" not in r and r["kind"] != "companion" else None
+        e = told.get(r["name"]) if r["kind"] != "companion" else None
         if e and e.get("topics"):
             r["topics"] = list(e["topics"])
         if e and e.get("added"):

@@ -1,11 +1,10 @@
 {
- "about": "Copilot CLI, run by sessions as copilot",
+ "about": "GitHub's coding agent, Copilot CLI, as a session's agent: handed the briefing and held by AerieOS's guards through its own hooks. It signs in with a GitHub account, from its page or in its own terminal.",
  "agent": {
   "allow": {
    "how": "none",
    "says": "Copilot asks before each aerie command: its own rules can allow aerie only as a whole, which would let aerie run through unasked, so AerieOS hands it none. Its prompt offers Yes, and don't ask again for aerie in this repo, which is yours to choose for a space."
   },
-  "briefing": "instructions-file",
   "command": "copilot",
   "efforts": [
    "low",
@@ -14,7 +13,6 @@
    "xhigh",
    "max"
   ],
-  "guards": "hooks",
   "hooks": {
    "events": {
     "asking": "permissionRequest",
@@ -40,66 +38,6 @@
    },
    "shape": "flat"
   },
-  "install": {
-   "also": [],
-   "bin": ".local/bin/copilot",
-   "env": {},
-   "fetch": [
-    {
-     "found": {
-      "from": "github-asset"
-     },
-     "platform": "linux/amd64",
-     "sha256": "27a269d41bd5436a1cca1f8763cedc957c52e5cf185999374a9f679114a0f267",
-     "to": "dl/copilot.tar.gz",
-     "track": {
-      "repo": "github/copilot-cli",
-      "resolver": "github-release",
-      "trim_prefix": "v"
-     },
-     "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-x64.tar.gz",
-     "version": "1.0.121"
-    },
-    {
-     "found": {
-      "from": "github-asset"
-     },
-     "platform": "linux/arm64",
-     "sha256": "26644de7527063a2d422bd9aa32c6c48f9f5d2df27f1eac9921eab8929c7d383",
-     "to": "dl/copilot.tar.gz",
-     "track": {
-      "repo": "github/copilot-cli",
-      "resolver": "github-release",
-      "trim_prefix": "v"
-     },
-     "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-arm64.tar.gz",
-     "version": "1.0.121"
-    }
-   ],
-   "fresh": "",
-   "pin": null,
-   "rev": 3,
-   "steps": [
-    [
-     "mkdir",
-     "-p",
-     "{home}/.local/bin"
-    ],
-    [
-     "tar",
-     "-xzf",
-     "{dir}/dl/copilot.tar.gz",
-     "-C",
-     "{home}/.local/bin"
-    ],
-    [
-     "chmod",
-     "755",
-     "{home}/.local/bin/copilot"
-    ]
-   ]
-  },
-  "latest_url": "https://registry.npmjs.org/@github/copilot/latest",
   "launch": {
    "base": [
     "--no-auto-update"
@@ -113,6 +51,9 @@
     "--reasoning-effort",
     "{effort}"
    ],
+   "env": {
+    "COPILOT_AUTO_UPDATE": "false"
+   },
    "first_prompt": {
     "flag": "-i",
     "how": "flag"
@@ -162,8 +103,6 @@
    }
   },
   "log": "events",
-  "login_job": "copilot-login",
-  "logout_job": "copilot-logout",
   "mcp": {
    "file": ".copilot/mcp-config.json",
    "key": "mcpServers"
@@ -181,17 +120,13 @@
    "gemini-3.8-flash",
    "grok-4.7"
   ],
+  "name": "Copilot",
   "page": {
    "guards": "the same guards through Copilot's own hooks (before a tool, a prompt, the stop and its permission prompt), but for the house rules' recall after a summary, which it has no hook for, and the code map's hint"
   },
   "product": "Copilot CLI",
   "provider": "GitHub",
-  "reported": "copilot",
-  "rev": 1,
   "signin": {
-   "env": {
-    "COPILOT_AUTO_UPDATE": "false"
-   },
    "flow": {
     "answers": [
      {
@@ -223,14 +158,64 @@
     "--device-code"
    ]
   },
-  "state": "hooks",
-  "tool": "copilot-cli",
-  "transcripts": ".copilot/session-state",
-  "update_job": "copilot-update"
+  "transcripts": {
+   "dir": ".copilot/session-state"
+  }
  },
- "format": 6,
- "framework": "6.5",
+ "format": 7,
+ "framework": "7.5",
+ "install": {
+  "fetch": [
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/amd64",
+    "sha256": "27a269d41bd5436a1cca1f8763cedc957c52e5cf185999374a9f679114a0f267",
+    "to": "dl/copilot.tar.gz",
+    "track": {
+     "repo": "github/copilot-cli",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-x64.tar.gz",
+    "version": "1.0.121"
+   },
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/arm64",
+    "sha256": "26644de7527063a2d422bd9aa32c6c48f9f5d2df27f1eac9921eab8929c7d383",
+    "to": "dl/copilot.tar.gz",
+    "track": {
+     "repo": "github/copilot-cli",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-arm64.tar.gz",
+    "version": "1.0.121"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
  "label": "Copilot",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/copilot"
+ },
  "maker": "GitHub",
  "name": "copilot",
  "notes": {
@@ -238,7 +223,8 @@
   "url": "https://github.com/github/copilot-cli/releases/tag/v{version}"
  },
  "platforms": [
-  "linux/*"
+  "linux/amd64",
+  "linux/arm64"
  ],
  "terms": [],
  "tier": "official"

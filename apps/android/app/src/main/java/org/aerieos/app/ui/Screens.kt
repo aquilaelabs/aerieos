@@ -1161,10 +1161,9 @@ fun ToolsScreen(store: Store, mayTools: Boolean) {
             }
             Hairline()
         }
-        // The coding agents on the node: Claude Code left the
-        // toolchains for the Agents page and its own /api/agents, with
-        // Codex CLI and Copilot CLI beside it. Install, Update or Remove,
-        // under the same grant; a sign-in stays the dashboard's.
+        // The coding agents on the node, each a row of /api/agents: Install,
+        // Update or Remove, under the grant that installs a toolchain; a
+        // sign-in stays the dashboard's.
         item {
             SectionHead("Coding agents")
             if (ag.error != null) Problem(ag.error)

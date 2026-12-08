@@ -39,7 +39,7 @@ class SigninPasses(Gate):
     def test_a_sign_in_is_handed_out_past_a_full_slot_and_holds_none(self):
         nodes._exec("UPDATE nodes SET concurrency = 1 WHERE id = ?", (self.n,))
         self.job("b1", "build", state="running")
-        self.job("l1", "claude-login", spec='{"uid": "u_1", "timeout": 900}')
+        self.job("l1", "agent-login", spec='{"uid": "u_1", "timeout": 900, "agent": "codex"}')
         self.job("b2", "build")
         self.assertEqual(nodes.job_next(self.n, 0)["id"], "l1", "a person's sign-in does not wait for a build")
         nodes._exec("UPDATE jobs SET state = 'succeeded' WHERE id = 'b1'")

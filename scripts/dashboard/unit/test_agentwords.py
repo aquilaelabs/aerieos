@@ -21,8 +21,12 @@ import agentwords  # noqa: E402
 import packformat  # noqa: E402
 import toolpacks  # noqa: E402
 
-with open(os.path.join(HERE, "..", "agent-table.json"), encoding="utf-8") as _f:
-    ROWS = json.load(_f)["agents"]
+import agents  # noqa: E402
+sys.path.insert(0, HERE)
+import rowsfile  # noqa: E402
+
+# The agents this release carries, each as its manifest says its own.
+ROWS = [dict(agents.bundled_manifest(i)["agent"], id=i) for i in agents.bundled_ids()]
 with open(os.path.join(HERE, "packformat", "6", "dunlin.json"), encoding="utf-8") as _f:
     DUNLIN = json.load(_f)
 
@@ -118,9 +122,8 @@ class Launched(unittest.TestCase):
 
     def setUp(self):
         self.d = tempfile.mkdtemp()
-        with open(os.path.join(self.d, "toolpacks.json"), "w", encoding="utf-8") as f:
-            json.dump({"toolchains": [{"name": "dunlin", "agent": toolpacks.validate(DUNLIN)[0]["pack_agent"]}]}, f)
-        patch = mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_JSON": os.path.join(self.d, "toolpacks.json"), "HOME": self.d,
+        rowsfile.write_adapters(os.path.join(self.d, "agents.json"), {"dunlin": toolpacks.validate(DUNLIN)[0]["pack_agent"]})
+        patch = mock.patch.dict(os.environ, {"AERIE_AGENTS_JSON": os.path.join(self.d, "agents.json"), "HOME": self.d,
                                              "LAUNCH_MODEL": "dunlin-2", "LAUNCH_EFFORT": "high", "AERIE_AGENT_BRIEFING": os.path.join(self.d, "brief.txt")})
         patch.start()
         self.addCleanup(patch.stop)
@@ -139,7 +142,7 @@ class Launched(unittest.TestCase):
         self.assertEqual(out[:6], ["--model", "dunlin-2", "--set", 'effort="high"', "--set", 'instructions="the \\"briefing\\"\\n"'])
         self.assertIn(f"env off {self.d}/cache/dunlin", out)
         facts = self.h.agent_facts("dunlin")
-        for line in ("AGENT_SHIPPED=''", "AGENT_BRIEF_HOW=arg-json", "AGENT_RESUME_FLAG=--resume", "AGENT_TRUST_HOW=toml-table",
+        for line in ("AGENT_BRIEF_HOW=arg-json", "AGENT_RESUME_FLAG=--resume", "AGENT_TRUST_HOW=toml-table",
                      "AGENT_MORE_DIRS=--add-dir", "AGENT_FIRST_FLAG=-i", "AGENT_EFFORTS='low high'", "AGENT_BASE=(dunlin --no-update-check)"):
             self.assertIn(line + "\n", facts)
 

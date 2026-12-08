@@ -159,8 +159,8 @@ What each part means, and what an agent needs to be taken at all:
 
 - **The guards are not optional.** `hooks.events` must name the agent's own
   event before a tool (`pre`), on a prompt (`prompt`) and at the end of a
-  turn (`stop`). An agent with no hooks to hold it by is refused, as a
-  shipped one would be. An agent whose hooks are not one of the two named
+  turn (`stop`). An agent with no hooks to hold it by is refused, as one
+  of AerieOS's own would be. An agent whose hooks are not one of the two named
   shapes describes its own protocol as data
   ([A protocol of its own](tool-packs.md#a-protocol-of-its-own)).
 - **The sign-in is described, never scripted.** `signin.flow` says how the
@@ -171,7 +171,7 @@ What each part means, and what an agent needs to be taken at all:
   without it the agent signs in in its session's terminal. Every key is in
   [A sign-in from the page](tool-packs.md#a-sign-in-from-the-page).
 - **Its name is its sessions' name** (`kite-myspace`): 2 to 16 lowercase
-  letters and digits, never a shipped agent's.
+  letters and digits, never the name of an agent AerieOS carries.
 - `"framework"` says the newest thing the manifest uses
   ([The framework's version](tool-packs.md#the-frameworks-version)), and
   the check holds a manifest to the version it says: here 2.2, for a

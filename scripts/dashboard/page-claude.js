@@ -503,7 +503,7 @@ function resumePicker(p, m, dlg, ns, several){
 // What the last session here answered on, for Claude's default to name,
 // read once per space the chooser opens on, in whichever Model it shows.
 function rmLastSaid(a, model){
-  return `${a.name}'s default (last session: ${(MODELS.find(([x]) => x === model) || [])[1] || model})`;
+  return `${a.name}'s default (last session: ${(spaceOffers().models.find(([x]) => x === model) || [])[1] || model})`;
 }
 function rmLastModel(p){
   if (resumeModelNow.project === p.name) return;
@@ -528,7 +528,7 @@ function rmLastModel(p){
 // value or a [value, label] pair: its own list, the ones the space's router
 // offers, or the space's own dialog's.
 function agentOffers(a, p){
-  if (a.model_from === "space") return {models: MODELS.slice(1), efforts: EFFORTS.slice(1)};
+  if (a.model_from === "space") return spaceOffers();
   if (a.model_from === "router") return routerModels(p);
   return AGENT_MODELS[a.id] || {models: [], efforts: []};
 }
@@ -693,12 +693,11 @@ function placeResumeMenu(){
     return line_(a.name, slot > 1 ? `as ${agentSlotName(a, slot)}` : "",
       `<button data-anew="${esc(a.id)}" data-node="${esc(node)}" data-slot="${slot}" title="a new conversation${esc(as)}">New</button>`);
   };
-  // The agents Start offers on the node picked: the ones installed there,
-  // and the table's first whether it is or not, whose line then says what
-  // is missing; the space's default first.
+  // The agents Start offers on the node picked: the ones installed there
+  // that the space has not switched off, the space's default first.
   const here = () => {
     const first = p.prefs?.agent_default || agentFirst()?.id;
-    return agentsLive().filter(a => (a === agentFirst() || (n.agents || []).includes(a.id))
+    return agentsLive().filter(a => (n.agents || []).includes(a.id)
         && !(p.prefs?.agents_off || []).includes(a.id))
       .sort((x, y) => (y.id === first) - (x.id === first));
   };

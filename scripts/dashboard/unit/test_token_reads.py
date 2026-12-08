@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, ".."))
 import agentpkg  # noqa: E402
+import rowsfile  # noqa: E402
 import bellseen  # noqa: E402
 import nodes  # noqa: E402
 agent = agentpkg.load("token_reads")
@@ -49,6 +50,8 @@ class Judge(unittest.TestCase):
 
 class Tighten(unittest.TestCase):
     def test_a_token_file_open_to_others_goes_back_to_600(self):
+        # Which files are sign-ins is the rows' to say, as a node is handed them.
+        rowsfile.handed(self, agent)
         home = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, home, True)
         os.makedirs(os.path.join(home, ".copilot"))

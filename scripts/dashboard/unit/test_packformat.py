@@ -43,10 +43,13 @@ class Kept(unittest.TestCase):
             self.assertTrue(kept(n) or apps(n), n)
 
     # What a kept manifest says that no build takes any more, and the
-    # refusal it meets: a shipped agent's recipe that hands its vendor's
-    # installer to a shell as it arrives, which nothing held. An install
-    # that meets one keeps the recipe it shipped with.
-    REFUSED = {"1/grok.json": "agent.install.script is no recipe"}
+    # refusal it meets: one of AerieOS's own coding agents as a release
+    # before pack format 7 was handed it, with a recipe and install jobs of
+    # its own in the place of a pack's install. Every agent is installed as
+    # a pack now, so an install that meets one says so in a sentence and
+    # goes on with the agent's pack it carries.
+    EARLIER = "is one of AerieOS's own coding agents as an earlier release read it"
+    REFUSED = {"1/grok.json": f"grok {EARLIER}", "5/merlin.json": f"merlin {EARLIER}", "6/shrike.json": f"shrike {EARLIER}"}
 
     def test_a_manifest_valid_at_a_number_is_valid_at_every_later_one(self):
         for n in range(1, packformat.FORMAT + 1):
@@ -159,8 +162,10 @@ class Makers(unittest.TestCase):
             self.assertEqual(packformat.credits_of(r), r.get("credits") or [], r["name"])
             if r["maker"] == "AerieOS":
                 self.assertGreater(len(r.get("credits") or []), 1, f"{r['name']}: a toolchain AerieOS put together credits each maker's tool in it")
+        # A coding agent this release carries says who it is by in its
+        # pack's manifest, as any entry does.
         import agents
-        self.assertEqual([a.id for a in agents.TABLE if not (library.AGENT_MAKERS.get(a.id) or a.provider)], [])
+        self.assertEqual([i for i in agents.bundled_ids() if not packformat.maker_of(agents.bundled_manifest(i))], [])
 
 
 class Framework(unittest.TestCase):
@@ -250,8 +255,8 @@ class Framework(unittest.TestCase):
             if ((m.get("agent") or {}).get("allow") or {}).get("says"):
                 want = f"{packformat.of(m)}.4"
             # ...and one that says where its maker's notes for a version
-            # are says it in its notes, which is 5.5's.
-            if m.get("notes"):
+            # are, or what it is in the one word, says so, which is 5.5's.
+            if m.get("notes") or m.get("kind"):
                 want = f"{max(packformat.of(m), 5)}.5"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":
@@ -295,7 +300,7 @@ class Tiers(unittest.TestCase):
 
     def test_what_a_person_reads_for_each(self):
         self.assertEqual([packformat.TIER_WORDS[t] for t in packformat.TIERS], ["Packaged by Aerie", "Packaged by Aerie", "Verified", "Vetted"])
-        rows = library.rows({"items": []}, [], [], {"packs": [dict(ENTRY, name=f"p{i}", tier=t) for i, t in enumerate(("aerie", "verified", "vetted"))]}, {})
+        rows = library.rows({"items": []}, [], {"packs": [dict(ENTRY, name=f"p{i}", tier=t) for i, t in enumerate(("aerie", "verified", "vetted"))]}, {})
         self.assertEqual([(r["tier"], library.TIER_WORDS[r["tier"]]) for r in rows],
                          [("official", "Packaged by Aerie"), ("verified", "Verified"), ("vetted", "Vetted")])
 
@@ -444,7 +449,7 @@ class Index(unittest.TestCase):
         n = packformat.FORMAT + 1
         idx = self.index(dict(ENTRY, name="now"), dict(ENTRY, name="later", format=n), dict(ENTRY, name="laterapp", kind="app", format=n),
                          formats={str(n): "0.10.0"})
-        by = {r["name"]: r for r in library.rows({"items": []}, [], [], idx, {})}
+        by = {r["name"]: r for r in library.rows({"items": []}, [], idx, {})}
         self.assertEqual((by["now"]["verb"], by["now"].get("too_new")), ("add", None))
         for name in ("later", "laterapp"):
             self.assertEqual(by[name]["verb"], "", name)
@@ -453,7 +458,7 @@ class Index(unittest.TestCase):
     def test_a_kept_pack_is_not_offered_a_pin_past_this_build(self):
         n = packformat.FORMAT + 1
         node = {"items": [{"name": "otter", "label": "Otter", "installed": "1", "pack": {"tier": "vetted", "url": ENTRY["url"], "commit": "c" * 40}}]}
-        row = lambda idx: next(r for r in library.rows(node, [], [], idx, {}) if r["name"] == "otter")  # noqa: E731
+        row = lambda idx: next(r for r in library.rows(node, [], idx, {}) if r["name"] == "otter")  # noqa: E731
         self.assertTrue(row(self.index(dict(ENTRY, name="otter")))["repin"])
         self.assertIsNone(row(self.index(dict(ENTRY, name="otter", format=n)))["repin"])
 

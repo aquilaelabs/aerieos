@@ -1427,7 +1427,7 @@ function idleSection(){
   const m = state?.idle?.minutes;
   if (m === undefined) return `<div class="sub">the idle rule arrives with the first poll…</div>`;
   // What 0 means is in the label, where a phone reads it.
-  return `<h4>Claude sessions</h4>
+  return `<h4>Agent sessions</h4>
     <div class="logset">
       <div class="dim">A session idle this long is ended, on every node.</div>
       ${formBox({fields: [formField("idleMin", "Minutes idle before a session ends (0: never)", `<input id="idleMin" type="number" min="0" max="100000" step="1" value="${sdVal("idleMin", m)}" inputmode="numeric">`,

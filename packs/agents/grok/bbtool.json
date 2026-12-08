@@ -1,14 +1,12 @@
 {
- "about": "Grok Build, run by sessions as grok",
+ "about": "xAI's coding agent, Grok Build, as a session's agent: handed the briefing and held by AerieOS's guards through its own hooks. It signs in with an xAI account, from its page or in its own terminal, or runs on an xAI API key.",
  "agent": {
   "allow": {
    "flag": "--allow",
    "how": "flag",
    "rule": "Bash({cmd}:*)"
   },
-  "briefing": "system-prompt-file",
   "command": "grok",
-  "guards": "hooks",
   "hooks": {
    "events": {
     "pre": "PreToolUse",
@@ -27,62 +25,6 @@
    "payload": "camel",
    "shape": "grouped"
   },
-  "install": {
-   "also": [
-    ".grok/downloads/grok"
-   ],
-   "bin": ".local/bin/grok",
-   "env": {},
-   "fetch": [
-    {
-     "platform": "linux/amd64",
-     "sha256": "0d124621fd4e6fa9267fb9983779c037d9df0a4b47b0acc23724c9cae5924cba",
-     "to": "dl/grok",
-     "track": {
-      "resolver": "text",
-      "url": "https://x.ai/cli/stable"
-     },
-     "url": "https://x.ai/cli/grok-{version}-linux-x86_64",
-     "version": "1.0.100"
-    },
-    {
-     "platform": "linux/arm64",
-     "sha256": "a23eaf7042b7858cecd01435e08e8bf5ffcfffc2e05325e68e2c9bfa10a111bd",
-     "to": "dl/grok",
-     "track": {
-      "resolver": "text",
-      "url": "https://x.ai/cli/stable"
-     },
-     "url": "https://x.ai/cli/grok-{version}-linux-aarch64",
-     "version": "1.0.100"
-    }
-   ],
-   "fresh": "",
-   "pin": null,
-   "rev": 3,
-   "steps": [
-    [
-     "mkdir",
-     "-p",
-     "{home}/.grok/downloads",
-     "{home}/.local/bin"
-    ],
-    [
-     "install",
-     "-m",
-     "755",
-     "{dir}/dl/grok",
-     "{home}/.grok/downloads/grok"
-    ],
-    [
-     "ln",
-     "-sfn",
-     "{home}/.grok/downloads/grok",
-     "{home}/.local/bin/grok"
-    ]
-   ]
-  },
-  "latest_url": "https://x.ai/cli/stable",
   "launch": {
    "briefing": {
     "flag": "--rules",
@@ -121,19 +63,13 @@
    }
   },
   "log": "acp",
-  "login_job": "grok-login",
-  "logout_job": "grok-logout",
+  "name": "Grok",
   "page": {
    "guards": "the same guards through Grok's own hooks (before a tool, a prompt, the stop and after a summary), but for the asking mark, which it has no permission-prompt hook for, and a house rule's words on a prompt, which it does not pass on to the model"
   },
   "product": "Grok Build",
   "provider": "xAI",
-  "reported": "grok",
-  "rev": 1,
   "signin": {
-   "env": {
-    "GROK_DISABLE_AUTOUPDATER": "1"
-   },
    "flow": {
     "code_after": "Confirm this code in your browser",
     "ends": "exit",
@@ -158,18 +94,61 @@
     "--device-auth"
    ]
   },
-  "state": "hooks",
-  "tool": "grok-build",
-  "transcripts": ".grok/sessions",
-  "update_job": "grok-update"
+  "transcripts": {
+   "dir": ".grok/sessions"
+  }
  },
- "format": 6,
- "framework": "6.2",
+ "format": 7,
+ "framework": "7.5",
+ "install": {
+  "fetch": [
+   {
+    "platform": "linux/amd64",
+    "sha256": "0d124621fd4e6fa9267fb9983779c037d9df0a4b47b0acc23724c9cae5924cba",
+    "to": "dl/grok",
+    "track": {
+     "resolver": "text",
+     "url": "https://x.ai/cli/stable"
+    },
+    "url": "https://x.ai/cli/grok-{version}-linux-x86_64",
+    "version": "1.0.100"
+   },
+   {
+    "platform": "linux/arm64",
+    "sha256": "a23eaf7042b7858cecd01435e08e8bf5ffcfffc2e05325e68e2c9bfa10a111bd",
+    "to": "dl/grok",
+    "track": {
+     "resolver": "text",
+     "url": "https://x.ai/cli/stable"
+    },
+    "url": "https://x.ai/cli/grok-{version}-linux-aarch64",
+    "version": "1.0.100"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
  "label": "Grok",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/grok"
+ },
  "maker": "xAI",
  "name": "grok",
  "platforms": [
-  "linux/*"
+  "linux/amd64",
+  "linux/arm64"
  ],
  "terms": [],
  "tier": "official"

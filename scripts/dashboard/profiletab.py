@@ -57,7 +57,7 @@ def agent_signins(uid, scope):
         return []
     out = []
     for a in agent_rows():
-        if not a.login_job:
+        if not a.signs_in:
             continue
         signed = signed_on(uid, a.id) or {}
         for n in nodes:

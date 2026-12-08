@@ -142,32 +142,26 @@ class TheControllersBundle(unittest.TestCase):
         self.assertEqual(after["files"], before["files"], "and the list a release signs does not")
         self.assertNotIn(workspace.CATALOG_ROWS, self.members(before["body"]))
 
-    def test_a_coding_agent_s_newer_adapter_rides_in_the_same_member(self):
-        """The catalog's newer adapters, by the reader the server hands the
-        bundle (catalogagents.text), kept in a state of this test's own."""
-        import catalogagents                                    # noqa: PLC0415 (wired here as the server wires it)
-        state = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, state, True)
-        row = catalogagents.shipped()[0]
-        adapter = {**{k: row[k] for k in catalogagents.agentids.ADAPTER if row.get(k) is not None}, "models": ["model-next"], "rev": catalogagents.rev_of(row) + 1}
-        for p in (mock.patch.object(catalogagents, "FILE", os.path.join(state, "catalog-agents.json")),
-                  mock.patch.object(workspace, "agents_json", catalogagents.text)):
-            p.start()
-            self.addCleanup(p.stop)
+    def test_every_coding_agent_s_row_rides_in_a_member_of_its_own(self):
+        """The agents' rows as the controller made them from their packs,
+        by the writer the server hands the bundle (agents.rows_json): what
+        the launcher, the hook and the sign-in's readers on a node read."""
+        import agents                                           # noqa: PLC0415 (wired here as the server wires it)
         before = self.bundle()
-        self.assertNotIn(workspace.CATALOG_ROWS, self.members(before["body"]), "none kept: no member for it")
-        with open(catalogagents.FILE, "w", encoding="utf-8") as f:
-            json.dump({"agents": {row["id"]: {"rev": adapter["rev"], "commit": "a" * 40, "at": 1, "adapter": adapter}}}, f)
+        self.assertNotIn(workspace.AGENT_ROWS, self.members(before["body"]), "not wired: no member for it")
+        said = {"text": agents.rows_json()}
+        p = mock.patch.object(workspace, "agents_json", lambda: said["text"])
+        p.start()
+        self.addCleanup(p.stop)
         after = self.bundle()
-        doc = json.loads(self.members(after["body"])[workspace.CATALOG_ROWS])
-        self.assertEqual(doc["agents"], {row["id"]: adapter}, "the adapter, under the agent's id")
-        self.assertEqual(doc["toolchains"], json.loads(SHIPPED)["toolchains"], "beside the shipped rows where the catalog holds no newer one")
-        self.assertNotEqual(after["digest"], before["digest"], "so every node fetches the bundle again")
+        doc = json.loads(self.members(after["body"])[workspace.AGENT_ROWS])
+        self.assertEqual([r["id"] for r in doc["agents"]], [a.id for a in agents.computed()])
+        self.assertTrue(all(r.get("launch") is not None and r.get("hooks") for r in doc["agents"]))
+        self.assertNotEqual(after["digest"], before["digest"], "so every node fetches the bundle with them")
         self.assertEqual(after["files"], before["files"], "and the list a release signs does not move")
-        # ...and beside the catalog's newer rows where it holds those too.
-        self.newer = '{"toolchains": [{"name": "zig", "rev": 2}]}\n'
-        doc = json.loads(self.members(self.bundle()["body"])[workspace.CATALOG_ROWS])
-        self.assertEqual((doc["toolchains"], sorted(doc["agents"])), ([{"name": "zig", "rev": 2}], [row["id"]]))
+        # A pack added or moved is a new row, and the bundle moves with it.
+        said["text"] = said["text"].replace('"agents": [', '"agents": [{"id": "kite"}, ', 1)
+        self.assertNotEqual(self.bundle()["digest"], after["digest"])
 
     def test_the_signature_rides_only_with_a_signed_build_and_is_passed_on_as_it_is(self):
         listed = self.bundle()["files"]

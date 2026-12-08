@@ -57,7 +57,7 @@ import os
 import re
 
 # The number this build reads, and every one before it.
-FORMAT = 6
+FORMAT = 7
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
 MINOR = 5
@@ -108,6 +108,10 @@ FORMATS = {
        "question is answered), with what stands beside that (efforts, model_from, state_from, log, page, mcp, plugins) and "
        "where its hooks file lives (hooks.home_env, home, keep, log), its name carrying the product's word as {slug}; and a toolchain somebody packs (kind toolchain) that "
        "names no verb, its programs on a session's PATH being all it adds",
+    7: "one of AerieOS's own coding agents written as anybody's is: a whole pack, installed by its own declared downloads and "
+       "steps into a node's toolchain store (install and layout at its top, where an earlier one carried a recipe of its own "
+       "under agent.install and named the jobs that installed and signed it in), its agent said in the words every pack's is, "
+       "with the folder its conversations are kept in (transcripts.dir) standing alone where its log is found another way",
 }
 
 
@@ -1045,9 +1049,14 @@ def _entry_source(doc):
     if isinstance(sh, dict) and isinstance(sh.get("source"), dict):
         return sh["source"], False
     if doc.get("agent") is not None and doc.get("tier") == "official":
-        # A shipped coding agent: its recipe (agent.install) is its install.
+        # One of AerieOS's own agents as an entry from before pack format
+        # 7 carried it: its recipe (agent.install) is its install. One
+        # written as a pack says its install at its top, read below.
         inst = doc["agent"].get("install") if isinstance(doc["agent"], dict) else None
-        return (agent_source(inst), True) if isinstance(inst, dict) else None
+        if isinstance(inst, dict):
+            return agent_source(inst), True
+        if not isinstance(doc.get("install"), dict):
+            return None
     if doc.get("service") is not None:
         return None
     raw = isinstance(doc.get("install"), dict)
@@ -1062,11 +1071,12 @@ def _entry_source(doc):
             "verify": inst.get("verify")}, True
 
 
-# A coding agent's install recipe (agent.install, agents.install_checked)
-# is an install like any entry's, read as one: what it declares (fetch,
-# keyring, online) and the steps that run from it. One that says no steps
-# (a vendor's installer fetched and handed to a shell, which no recipe may
-# be: install_checked refuses it) declares nothing and is read as that,
+# A coding agent's install recipe as one of AerieOS's own carried it before
+# pack format 7 (agent.install, in the place of a pack's install): read as
+# an install like any entry's, for what an entry of that format says its
+# downloads are held to. What it declares (fetch, keyring, online) and the
+# steps that run from it; one that says no steps (a vendor's installer
+# fetched and handed to a shell) declares nothing and is read as that,
 # under a kind of its own.
 PIPED = "piped"
 PIPED_SAID = ("its vendor's installer is fetched and handed to a shell as it arrives, and it downloads the rest: "
@@ -1083,12 +1093,6 @@ def agent_source(inst):
     return {"kind": "command", "fetch": inst.get("fetch") if isinstance(inst.get("fetch"), list) else [],
             "keyring": inst.get("keyring") if isinstance(inst.get("keyring"), dict) else {},
             "online": online, "offline": not online.strip(), "run": inst["steps"]}
-
-
-def agent_held(inst):
-    """held_of for a coding agent's install recipe alone, as the controller
-    holds one (its table's, or the catalog's newer one)."""
-    return held_of({"tier": "official", "agent": {"install": inst}})
 
 
 def declares_none(doc):
@@ -1404,8 +1408,26 @@ def taken(index, reads=None):
         if got is None:
             last = e["older"][-1] if e.get("older") and not older_refused(e) else None
             got = _at(e, last) if last else {k: v for k, v in e.items() if k != "older"} if "older" in e else e
+        # One of AerieOS's own coding agents at a pin from before it was a
+        # whole pack is no entry of a build that installs every agent as a
+        # pack: the agent's pack that build carries stands, and nothing is
+        # offered from a pin it could not install.
+        if (FORMAT if reads is None else reads) >= AGENT_PACK_FORMAT and earlier_agent(got):
+            continue
         out.append(got)
     return out
+
+
+# The pack format from which one of AerieOS's own coding agents is a whole
+# pack, installed and said as anybody's is (FORMATS).
+AGENT_PACK_FORMAT = 7
+
+
+def earlier_agent(entry):
+    """Whether an index entry, at the pin it is read at, is one of AerieOS's
+    own coding agents as a release before AGENT_PACK_FORMAT was handed it:
+    a recipe and jobs of its own, which no later build installs."""
+    return isinstance(entry, dict) and entry.get("tier") == "official" and kind_of(entry) == "agent" and (of(entry) or 1) < AGENT_PACK_FORMAT
 
 
 # What an entry says its downloads are held to, before anything of it is

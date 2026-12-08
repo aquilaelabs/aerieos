@@ -317,6 +317,10 @@ COPY config/templates/ /opt/aerieos/templates/
 # here as it is in a checkout, which is what lets `aerie dashboard dev` and the
 # tests read it.
 COPY config/toolchains.json /opt/aerieos/config/toolchains.json
+# ...and the coding agents this release carries, a pack's folder each: the
+# same manifests the catalog serves, kept as packs when the controller
+# starts, so an install with no network has them to install.
+COPY packs/agents/ /opt/aerieos/packs/agents/
 # ...and the publishers' release keys a download is checked against (R137).
 COPY config/release-keys/ /opt/aerieos/config/release-keys/
 # ...and the vetted catalog maintainers' key its signed index is checked against (R169).

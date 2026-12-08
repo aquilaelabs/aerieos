@@ -22,7 +22,7 @@ def entry(commit, **kw):
 
 
 def row(it, *entries):
-    rows = library.rows({"items": [it], "platform": "linux/amd64"}, [], [], {"packs": list(entries)}, {})
+    rows = library.rows({"items": [it], "platform": "linux/amd64"}, [], {"packs": list(entries)}, {})
     return [r for r in rows if r["name"] == "hexkit"]
 
 

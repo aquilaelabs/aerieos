@@ -1177,15 +1177,15 @@ function nodeHostUpdates(n){
   return `<div class="sub ndhost${s || hu.reboot ? " warn" : ""}">${esc(said)}${hu.reboot ? "; a restart runs the new kernel or libraries" : ""} <span class="dim">(checked ${esc(ago(hu.checked))})</span></div>`;
 }
 
-// The coding agents installed on this node, each with its version as the
-// census says it, in the table's order.
+// The coding agents installed on this node, each with the version its
+// store holds, in the agents' own order: every agent is a pack, and the
+// node says what its store holds of each with its toolchains.
 function nodeAgentsHere(n){
-  // Each under the key its row says the census reports it by.
-  const se = n.reported?.session || {};
-  return AGENTS.filter(a => !!se?.[a.reported])
+  const held = n.reported?.toolchain_versions || {};
+  return AGENTS.filter(a => !!held[a.id])
     .map(a => {
-      // The number alone: what a CLI's --version prints may repeat its name.
-      const raw = String(se[a.reported] || "").replace(/ \(.*$/, "");
+      // The number alone, where what it reports carries more.
+      const raw = String(held[a.id] || "");
       return {...a, version: raw.match(/\d+(?:\.\d+)+/)?.[0] || raw};
     });
 }
@@ -1337,7 +1337,7 @@ function nodeAdvancedSection(n, stale, inflight){
   // down of its own is the one system job that does not.
   const applying = (n.jobs || []).find(j => j.type === "system" && !["reboot", "poweroff"].includes(j.apply));
   const installing = inflight("toolchain") ? "a toolchain install or removal"
-    : inflight("image") ? "a system image install" : inflight("claude-update") ? "a Claude Code update"
+    : inflight("image") ? "a system image install"
     : applying ? `a change to this node (${applying.apply || "a system job"})` : "";
   // What keeps it from being disabled or un-enrolled (nodes.node_in_use):
   // the sessions and the containers running there, ended first.

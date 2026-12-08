@@ -1057,7 +1057,7 @@ function pDrawForm(){
       formField("pVersion", "Starting version", `<input id="pVersion" value="0.1.0" maxlength="40" autocomplete="off" spellcheck="false" placeholder="0.1.0" inputmode="decimal">`,
         {attrs: `id="pVersionField"`, hint: "Committed as the space's first version. Leave it blank to commit nothing yet."})}</div></div>`,
     `<div class="fcell fwide"><div class="fgrid pair">${
-      formField("pNode", "Node", `<select id="pNode"></select>`, {hidden: true, attrs: `id="pNodeField"`, hint: "Builds, tests, CI and Claude sessions run there."})}${
+      formField("pNode", "Node", `<select id="pNode"></select>`, {hidden: true, attrs: `id="pNodeField"`, hint: "Builds, tests, CI and agent sessions run there."})}${
       formField("pArchive", "Start from an archive", `<input id="pArchive" type="file" hidden accept=".zip,.tar,.tgz,.tar.gz,.tbz2,.tar.bz2,.txz,.tar.xz,application/zip,application/gzip,application/x-tar">
         <div class="filepick ctlline"><button type="button" id="pArchivePick">Choose an archive</button><span class="dim" id="pArchiveName">none picked</span></div>`,
         {help: "optional: zip or tar, unpacked into the new repository; a single top-level folder is dropped", attrs: `id="pArchiveField"`,
@@ -1080,7 +1080,7 @@ function pDrawForm(){
       <div id="pPubWrap" hidden><div id="pPub" tabindex="0" aria-label="the deploy key's public half"></div><button id="pCopy" type="button">Copy public key</button></div>`,
       {wide: true, hidden: true, attrs: `id="pKeyField"`}),
     formField("pAbout", "Brief", `<textarea id="pAbout" spellcheck="false" placeholder="What you want built, and anything the first session should know."></textarea>`,
-      {wide: true, attrs: `id="pAboutField"`, hint: "The first Claude session starts on this, and you can change it then."})]});
+      {wide: true, attrs: `id="pAboutField"`, hint: "The first session starts on this, and you can change it then."})]});
 }
 
 // What a new space starts on. Auto where what a

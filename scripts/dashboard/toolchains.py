@@ -46,7 +46,8 @@ run = None
 write_json = None
 STATE = None
 nodes = None          # the node store, once the server has opened it (phase 6)
-agentcode = None      # agentcode.py, set by the server: the coding agents' rows, Claude Code's first
+packs_changed = None        # set by the server: what follows a pack added, updated or removed (prefs.retable)
+end_agent_sessions = None   # nodeagents.end_sessions, set by the server: an agent's sessions on a node ended before its pack moves
 
 
 def configure(*, run, write_json, state, project_nodes=None, workspace=None):
@@ -251,6 +252,10 @@ def refresh_packs():
     so a remembered check of the old catalog is not taken for the new one."""
     TOOLCHAINS[:] = load_toolchains(packs_rows() if packs_rows else ())
     globals()["CATALOG_DIGEST"] = _digest()
+    # ...and whoever keeps something read off the packs (a coding agent's
+    # models, which its pack says) reads it again.
+    if packs_changed:
+        packs_changed()
 
 def reload_versions():
     """The stored check read again, against the catalog as it stands whole.
@@ -1105,23 +1110,15 @@ def agent_attention(project_nodes):
     """Bell rows, one per live agent node with a coding agent behind what is
     out (agents have rows of their own), kind
     agents, in the toolchain rows' shape so the bell keys and dismisses
-    them alike, with Open on the Library for that node. A coding agent a
-    pack brings is among them. Each tool says the sessions its update ends
-    there (`sessions`, with their `projects`): that agent's own that run
-    now, whatever brought it (verb, below, ends a pack agent's as
-    agentcode.update ends a shipped one's)."""
+    them alike, with Open on the Library for that node. Each tool says the
+    sessions its update ends there (`sessions`, with their `projects`):
+    that agent's own that run now (verb, below, ends them)."""
     out = []
     packed = pack_agents()
     for n in nodes.node_list() if nodes else []:
         if n.get("kind") != "agent" or not n.get("live"):
             continue
         tools = []
-        for a in agentcode.tracked() if agentcode else ():
-            if agentcode.behind(n, a.id) and not agentcode.updating(n["id"], a.id):
-                ends = agent_running(n["id"], project_nodes, a.id)
-                tools.append({"name": a.tool, "label": a.product,
-                              "from": agentcode.installed(n, a.id), "to": agentcode.offered(a.id),
-                              "sessions": len(ends), "projects": sorted(set(ends))})
         if packed:
             running = set()
             for j in nodes.jobs_for(node_id=n["id"], type="toolchain", active=True, n=20):
@@ -1619,9 +1616,6 @@ def payload_for_node(nid):
         # The agent's hello at the end of a job lands a moment before the
         # job's result does, so a census from the job's last seconds counts.
         m["settling"] = bool(ended) and int(rep.get("at") or 0) < ended - 5 and time.time() - ended < 120
-    # The coding agents are not here: they are
-    # installed and updated in the Library and removed on the Installed page
-    # (agentcode.rows).
     return {"node": nid, "name": n["name"], "live": bool(n.get("live")),
             # What is this machine's rather than the store's: the NVIDIA
             # driver and the container toolkit, where the node has the card.
@@ -2415,6 +2409,43 @@ def auto_sysdeps(nid):
     return r
 
 
+_auto_agents = {}
+
+
+def auto_agents(nid):
+    """Move a node's coding agents from the way an earlier release
+    installed them to their packs, by itself: the node says which it still
+    runs from an older copy (its census's agents_legacy), and each one's
+    pack is installed into its store by the job every pack is, after which
+    the node takes its older copy away. No session is ended for it: the
+    ones running go on with the program they started, and the next start
+    runs the store's.
+
+    Called on every hello; a no-op unless a node says it holds one. Not
+    while the node's system changes are locked to its console. The queued
+    job, or None."""
+    if not nodes:
+        return None
+    n = nodes.node(nid)
+    if not n or n["kind"] != "agent" or n.get("state") != "online" or nodes.node_locked(n):
+        return None
+    rep = n.get("reported") or {}
+    held = rep.get("toolchain_versions") if isinstance(rep.get("toolchain_versions"), dict) else {}
+    packed = pack_agents()
+    want = sorted(a for a in rep.get("agents_legacy") or [] if a in packed and not held.get(a))
+    if not want or not store_known(n):
+        return None
+    sig = json.dumps(want)
+    if _auto_agents.get(nid) == sig:
+        return None
+    r = node_job("system", nid, "install", want)
+    # Only a job actually queued counts as tried: one refused because
+    # another toolchain job holds the store is tried again on a later hello.
+    if r.get("ok"):
+        _auto_agents[nid] = sig
+    return r
+
+
 # What a person pressed for this container's own store while it was busy,
 # each started once it is free (_tc_waiter): (action, names).
 _tc_next = []
@@ -2609,15 +2640,6 @@ def node_checks_due(now=None):
         if r.get("ok") or r.get("job"):
             queued.append(n["id"])
             getattr(nodes, "checks_wanted", set()).discard(n["id"])
-    # The coding agents on the same clock, Claude Code first:
-    # each asked once for every node, since what is out is one answer,
-    # when any node was due or a week has passed.
-    import checks
-    agents_every = checks.every("catalog") or TC_CHECK_EVERY
-    for a in agentcode.tracked() if agentcode else ():
-        if queued or now - int(agentcode.latest(a.id).get("at") or 0) >= agents_every:
-            with contextlib.suppress(Exception):
-                agentcode.check(a.id)
     return queued
 
 
@@ -2666,12 +2688,6 @@ def verb(action, req, principal):
             known = known | {DRIVER, TOOLKIT}
         # ...and to remove one left for a card that has gone.
         known |= {r["name"] for r in (driver_row(node), container_row(node)) if r and r["state"] == "nocard"}
-        want = [str(x) for x in (req.get("names") or [])]
-        # A coding agent is its own verb's:
-        # named here, it is refused with the way there.
-        if any(agents.by_tool(x) for x in want):
-            return {"error": "a coding agent is installed and updated in the Library and removed on the Installed page, "
-                             "not here: POST /api/agents"}, 400
         if action == "check":
             # Every row, or the ones named: the question a check answers
             # is "is any of this out of date", and an uninstalled row's
@@ -2692,15 +2708,14 @@ def verb(action, req, principal):
             names = [n for n in (req.get("names") or []) if n in known]
             if not names:
                 return {"error": "nothing selected"}, 400
-        # A coding agent a pack brings is a coding agent: its sessions on the
-        # node end before its program is replaced or taken away, as a shipped
-        # agent's do, and are said on the answer.
+        # A coding agent's sessions on the node end before its program is
+        # replaced or taken away, and are said on the answer.
         ended = []
-        if action in ("install", "remove") and agentcode:
+        if action in ("install", "remove") and end_agent_sessions:
             for name in names:
                 a = agents.get(name) if name in pack_agents() else None
                 if a:
-                    ended += agentcode.end_sessions(nid, a)
+                    ended += end_agent_sessions(nid, a)
         r = node_job(principal, nid, action, names, driver=field(req, "driver"))
         if ended and not r.get("error"):
             r = {**r, "ended": ended}

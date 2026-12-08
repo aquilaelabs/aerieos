@@ -51,9 +51,10 @@ PARTS = ("scripts/aerie", "scripts/lib", "config/toolchains.json",
          # agent approved by its hook): without it no session on a
          # node was handed them.
          "scripts/dashboard/agents.py",
-         # ...and its rows, the shipped agents as data: without them a
-         # node's hook and its sign-in reader know no shipped agent.
-         "scripts/dashboard/agent-table.json",
+         # ...and the two stored words that are no agent's own facts
+         # (lib/agentids.py): the agents' rows themselves are the
+         # controller's to add, as config/agents.json.
+         "scripts/dashboard/agent-words.json",
          # ...and what trusts Codex's for a launch.
          "scripts/dashboard/bb-codex-trust",
          # The gate, which refuses every tool call while the

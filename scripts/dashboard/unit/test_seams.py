@@ -36,7 +36,7 @@ def harness_env():
 
 class Seams(unittest.TestCase):
     def env(self, **more):
-        clean = {k: v for k, v in os.environ.items() if k not in seams.SEAMS and not seams.LATEST.fullmatch(k)}
+        clean = {k: v for k, v in os.environ.items() if k not in seams.SEAMS}
         return mock.patch.dict(os.environ, {**clean, **more}, clear=True)
 
     def test_the_source_tree_is_told_by_where_the_file_is(self):
@@ -81,10 +81,6 @@ class Seams(unittest.TestCase):
                 self.assertEqual(seams.get(name, "shipped"), "/tmp/planted", name)
                 with mock.patch.object(seams, "IN_TREE", False):
                     self.assertEqual(seams.get(name, "shipped"), "shipped", name)
-        with self.env(AERIE_CLAUDE_LATEST_URL="file:///tmp/x", AERIE_COPILOT_CLI_LATEST_URL="file:///tmp/y"):
-            self.assertEqual((seams.latest_url("claude"), seams.latest_url("copilot-cli")), ("file:///tmp/x", "file:///tmp/y"))
-            with mock.patch.object(seams, "IN_TREE", False):
-                self.assertEqual(seams.latest_url("claude"), "")
         # What is not a seam is not read through here at all.
         self.assertRaises(KeyError, seams.get, "INSTALL_KEY")
         self.assertRaises(KeyError, seams.get, "AERIE_SEAMS")
@@ -94,10 +90,8 @@ class Seams(unittest.TestCase):
     def test_the_harness_block_pasted_into_an_install_swaps_no_trust_root(self):
         env = harness_env()
         for name in ("AERIE_RELEASE_SIGNERS", "AERIE_APPS_RELEASES_URL", "AERIE_IMAGE_DIGESTS_FILE", "AERIE_DOCKER_BIN", "AERIE_CLOUDFLARED",
-                     "AERIE_SERVICE_IMAGES_FILE", "AERIE_TOOLPACKS_FILE_URLS", "AERIE_CLAUDE_LATEST_URL", "AERIE_BIN", "AERIE_TUNNEL_ROUTE_BASE"):
+                     "AERIE_SERVICE_IMAGES_FILE", "AERIE_TOOLPACKS_FILE_URLS", "AERIE_BIN", "AERIE_TUNNEL_ROUTE_BASE"):
             self.assertIn(name, env, f"the harness sets {name}")
-        import agentcode
-        import agents
         import apps
         import imagecheck
         import nginxproxy
@@ -117,8 +111,6 @@ class Seams(unittest.TestCase):
                 self.assertEqual(os.path.basename(services.IMAGES_FILE), "service-images.json")
                 self.assertEqual(os.path.dirname(os.path.abspath(services.IMAGES_FILE)), os.path.abspath(DASH))
                 self.assertEqual((tunnel.BIN, tunnel.ROUTE_BASE), ("cloudflared", ""))
-                claude = agents.get("claude")
-                self.assertEqual(agentcode.latest_url(claude), claude.latest_url or claude.latest_file)
                 commit, sha = "a" * 40, "b" * 64
                 self.assertEqual(toolpacks.fetch("file:///tmp/no-such-pack", commit).get("error"),
                                  "a pack is a git repository's address: https://host/owner/repo")
@@ -147,7 +139,6 @@ class Seams(unittest.TestCase):
                     code = "\n".join(ln for ln in f.read().splitlines() if not ln.lstrip().startswith("#"))
                 for seam in seams.SEAMS:
                     self.assertNotRegex(code, rf"(environ|getenv)[^\n]*\b{seam}\b", f"{name} reads {seam} past seams.py")
-                self.assertNotRegex(code, r"(environ|getenv)[^\n]*_LATEST_URL", f"{name} reads an agent's stand-in past seams.py")
                 self.assertNotIn("AERIE_SEAMS", code, name)
         for path in (os.path.join(DASH, "test", "run.sh"), os.path.join(REPO, "tools", "packs-export.py")):
             with open(path, encoding="utf-8") as f:

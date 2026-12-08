@@ -89,15 +89,14 @@ function jobTitle(j){
   // The kinds with no command of their own, each in the words of what it
   // did: a storage walk read as a bare "exec".
   if (j.type === "storage") return "measure the disks";
-  // Each coding agent's sign-in, sign-out and install by its own name, every
-  // agent's job named <id>-login, -logout and -update.
-  // A pack's agent's sign-in and sign-out are one pair of jobs for all of
-  // them, the spec naming which.
+  // A coding agent's sign-in and sign-out are one pair of jobs for every
+  // agent, the spec naming which. A job kept from before they were, and an
+  // install from before every agent was a pack, is named ID-login, -logout
+  // or -update: read by the same words.
   const pk = (j.type === "agent-login" || j.type === "agent-logout") && AGENTS.find(a => a.id === s.agent);
   if (pk) return `sign ${esc(pk.name)} ${j.type === "agent-login" ? "in" : "out"}`;
   const ag = (j.type || "").match(/^([a-z]+)-(login|logout|update)$/);
-  // By its id or by its program: OpenCode's jobs are named after the
-  // program (opencode-update) and its id is open, so its row read "exec".
+  // By its id or by its program, since such a job was named after either.
   const who = ag && AGENTS.find(a => a.id === ag[1] || a.command === ag[1]);
   if (who) return ag[2] === "login" ? `sign ${esc(who.name)} in` : ag[2] === "logout" ? `sign ${esc(who.name)} out`
     : `${s.action === "remove" ? "remove" : "update"} ${esc(who.product)}`;

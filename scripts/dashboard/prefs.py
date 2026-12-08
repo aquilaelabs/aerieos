@@ -428,8 +428,8 @@ USER_CHOICES = _user_choices()
 
 
 def retable():
-    """The lists read off the agents' table, read again: the table took the
-    vetted catalog's newer adapter for an agent, whose models may differ."""
+    """The lists read off the coding agents' rows, read again: a pack was
+    added, updated or removed, and an agent's models are its pack's to say."""
     global MODELS, EFFORTS
     MODELS, EFFORTS = tuple(agents.SPACE_MODELS), tuple(agents.SPACE_EFFORTS)
     USER_CHOICES.clear()
@@ -841,7 +841,7 @@ def _agent_default(rec):
     of the table's it leaves on."""
     a = agents.get(rec.get("agent_default"))
     off = _agents_off(rec)
-    if a and a.live and a.id not in off:
+    if a and a.id not in off:
         return a.id
     return next((x.id for x in agents.live() if x.id not in off), agents.default().id)
 
@@ -1174,7 +1174,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             cur["agents_off"] = _agents_off({"agents_off": got})
         if agent_default is not None:
             a = agents.get(str(agent_default or agents.default().id))
-            if not a or not a.live:
+            if not a:
                 return {"error": f"agent_default is one of {', '.join(x.id for x in agents.live())}, not {agent_default}"}
             if a.id in cur["agents_off"]:
                 return {"error": f"{a.name} is switched off for {project}: allow it before making it the one Start opens"}

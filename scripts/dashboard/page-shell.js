@@ -1239,17 +1239,11 @@ function pnoteBand(p, text, tone = "warn"){
   if (pnotePutAway(p.name) === text) return "";
   return `<div class="pnote ${tone === "bad" ? "bad" : "warn"} pband" data-pnote="${esc(p.name)}"><span class="grow">${esc(text)}</span><button type="button" class="ic" data-pnote-x aria-label="put this away">×</button></div>`;
 }
-// The node to install Claude Code on in place of starting a session, or "":
-// the project's node has none and this account may install toolchains there
-// (the button opens that node's Toolchains).
-const claudeInstall = p => !p.locked_me && !myLiveSession(p.name) && p.claude_missing
-  && mayToolchains(p.claude_missing) ? p.claude_missing : "";
-// ...and the same for any agent: another agent is missing where
-// the project's node does not list it among the agents installed there, the
-// list Start's chooser offers from.
+// The node to install a coding agent on in place of starting a session, or
+// "": the space's node does not list it among the agents installed there
+// (the list Start's chooser offers from) and this account may install there
+// (the button opens the Library on that node).
 function agentInstall(p, ag){
-  // The table's first by the server's own read of the space's node.
-  if (ag === agentFirst()) return claudeInstall(p);
   const n = (p.session_nodes || []).find(x => x.id === p.session_node);
   return !p.locked_me && !myLiveSession(p.name) && n && n.where === "node"
     && !(n.agents || []).includes(ag.id) && mayToolchains(n.id) ? n.id : "";

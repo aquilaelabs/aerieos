@@ -20,8 +20,6 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import agentcode  # noqa: E402
-import agents  # noqa: E402
 import catalogindex  # noqa: E402
 import catalogmirror  # noqa: E402
 import catalogrows  # noqa: E402
@@ -178,7 +176,7 @@ class Readers(At5):
     def test_the_library_offers_the_older_pin_and_says_nothing_of_the_newer(self):
         idx = parsed(entry(), entry("whoami", kind="app"), formats={"6": "0.11.0"})
         with mock.patch.object(library, "fits", lambda m: m.get("works_with") != ["0.11"]):
-            rows = {r["name"]: r for r in library.rows(self.tc(), [], [], idx, {})}
+            rows = {r["name"]: r for r in library.rows(self.tc(), [], idx, {})}
         pack, app = rows["hexkit"], rows["whoami"]
         self.assertEqual(pack["catalog"], {"url": URL, "commit": OLD, "sha256": "b" * 64, "path": "packs/hexkit"})
         self.assertEqual((pack["verb"], pack["label"], pack["framework"], pack["platforms"], pack["latest"]),
@@ -191,7 +189,7 @@ class Readers(At5):
 
     def test_the_card_of_an_entry_with_no_readable_pin_is_too_new(self):
         idx = parsed(entry(older=None), entry("later", format=7, older=[{"format": 6, "commit": OLD, "sha256": "b" * 64}]), formats={"6": "0.11.0", "7": "0.12.0"})
-        rows = {r["name"]: r for r in library.rows(self.tc(), [], [], idx, {})}
+        rows = {r["name"]: r for r in library.rows(self.tc(), [], idx, {})}
         for name in ("hexkit", "later"):
             self.assertEqual(rows[name]["too_new"], "needs AerieOS 0.11.0 or newer (it is written in pack format 6, and this AerieOS reads up to 5)", name)
             self.assertEqual(rows[name]["verb"], "")
@@ -203,7 +201,7 @@ class Readers(At5):
         idx = parsed(entry())
 
         def repin(commit):
-            return next(r for r in library.rows(self.tc(kept(commit)), [], [], idx, {}) if r["name"] == "hexkit")["repin"]
+            return next(r for r in library.rows(self.tc(kept(commit)), [], idx, {}) if r["name"] == "hexkit")["repin"]
         self.assertIsNone(repin(OLD), "kept at the pin this build takes: nothing newer for it")
         self.assertEqual(repin(OLDEST)["commit"], OLD, "kept from before it: the pin offered is the one this build reads")
         with mock.patch.object(packformat, "FORMAT", 6):
@@ -281,36 +279,32 @@ class Readers(At5):
         self.assertEqual(catalogrows.refresh(parsed(late), fetch, shipped, toolpacks.validate), [])
         self.assertEqual(asked, [OLD])
 
-    def test_a_shipped_agent_s_newer_recipe_is_the_older_pin_s(self):
-        was = (agentcode.catalog_entry, agentcode.fetch_pack, dict(agentcode._recipes))
-        self.addCleanup(lambda: (setattr(agentcode, "catalog_entry", was[0]), setattr(agentcode, "fetch_pack", was[1]),
-                                 agentcode._recipes.clear(), agentcode._recipes.update(was[2])))
-        agentcode._recipes.clear()
-        own = agents.get("codex").install
-        asked = []
-
-        def fetch(url, commit, shipped, sha256, path, official=False):
-            asked.append(commit)
-            return {"manifest": {"agent": {"install": {**own, "rev": own["rev"] + 1}}}}
-        agentcode.fetch_pack = fetch
+    def test_one_of_aerieos_s_own_agents_is_read_only_at_a_pin_written_as_a_pack(self):
+        # From pack format 7 one of AerieOS's own coding agents is a whole
+        # pack. A build that installs every agent as a pack takes that pin
+        # and passes over an entry whose pin for it is an earlier one, which
+        # carried a recipe and jobs of its own: the pack it carries stands.
+        # A build from before takes the earlier pin, as it always did.
+        at = packformat.AGENT_PACK_FORMAT
 
         def codex(newest, older):
-            e = entry("codex", tier="official", install_rev=newest)
-            e["older"][0].update({"install_rev": older} if older else {})
+            e = entry("codex", tier="official", kind="agent", format=newest, framework=f"{newest}.5")
+            e["older"][0].update({"format": older, "framework": f"{older}.5", "install_rev": 4})
             return parsed(e)
-        idx = codex(own["rev"] + 5, own["rev"])
-        agentcode.catalog_entry = lambda name: catalogindex.official(idx, name)
-        self.assertEqual(agentcode.recipe("codex"), (own, "release"), "the pin this build takes is no newer than its own")
-        self.assertEqual(asked, [])
-        idx = codex(own["rev"] + 5, own["rev"] + 1)
-        got, where = agentcode.recipe("codex")
-        self.assertEqual((got["rev"], where, asked), (own["rev"] + 1, "catalog", [OLD]))
-        # No pin this build reads: the entry names no recipe it could run.
-        idx = parsed(entry("codex", tier="official", install_rev=own["rev"] + 9, older=None))
-        agentcode._recipes.clear()
-        self.assertIsNone(catalogindex.official(idx, "codex"))
-        self.assertEqual(agentcode.recipe("codex"), (own, "release"))
-        self.assertEqual(asked, [OLD])
+        names = lambda idx, reads: [(e["name"], e["format"], e["commit"]) for e in packformat.taken(idx, reads)]  # noqa: E731
+        idx = codex(at, at - 1)
+        self.assertEqual(names(idx, at), [("codex", at, NEW)])
+        self.assertEqual(names(idx, at - 1), [("codex", at - 1, OLD)])
+        self.assertFalse(packformat.earlier_agent(packformat.pin_for(idx["packs"][0], at)))
+        idx = codex(at - 1, at - 2)
+        self.assertEqual(names(idx, at), [], "no pin of it is a pack: nothing is offered from one this build could not install")
+        self.assertEqual(names(idx, at + 1), [])
+        self.assertEqual(names(idx, at - 1), [("codex", at - 1, NEW)])
+        self.assertTrue(packformat.earlier_agent(packformat.pin_for(idx["packs"][0], at)))
+        # Anybody's agent, and AerieOS's own toolchain, are entries at any format.
+        for more in ({"tier": "vetted", "kind": "agent"}, {"tier": "official", "kind": "toolchain"}):
+            idx = parsed(entry("kite", **more))
+            self.assertEqual(names(idx, at), [("kite", 6, NEW)], more)
 
     def test_a_mirror_is_held_to_the_pin_this_build_would_fetch(self):
         state = tempfile.mkdtemp()

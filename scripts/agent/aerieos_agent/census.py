@@ -13,13 +13,9 @@ import socket
 import subprocess
 import time
 import urllib.request
-from . import names
+from . import legacy, names
 from .base import (
-    AGENT_INSTALLS,
-    AGENTS_DIR,
     BREW_BIN,
-    CLAUDE_DIR,
-    CLAUDE_INSTALL,
     OS_RELEASE,
     SANDBOX_BIN,
     REFUSED,
@@ -29,8 +25,6 @@ from .base import (
     SHARE,
     TAILSCALE_BIN,
     _mem,
-    _probe,
-    _probe_died,
     _run,
     fs_said,
     read_json,
@@ -507,6 +501,11 @@ def census(state):
         "services": services_now(),
         # The session half (roadmap #24), as this process is holding it.
         "session": session_now(state),
+        # The coding agents an earlier release installed here in its own
+        # way, whose copies are still on a session's PATH: each moves to
+        # its pack in the store by itself, and is then gone from this list
+        # (legacy.py).
+        "agents_legacy": legacy.held(),
         # The file explorer's requests, on the screen relay's port.
         "files": {"port": SCREEN_PORT},
         # ...and how that port is spoken to: its certificate's sha256
@@ -519,27 +518,11 @@ def census(state):
     }
 
 
-def _agent_version(spec, home):
-    """What `<command> --version` says, the first line, as the session
-    account would find it: "" when it is nowhere or does not start."""
-    cmd = spec["command"]
-    dirs = [os.path.join(AGENTS_DIR, spec["id"])] + ([os.path.join(home, ".local", "bin"), os.path.join(home, ".npm-global", "bin")] if home else [])
-    for d in dirs + ["/usr/local/bin", "/usr/bin"]:
-        exe = os.path.join(d, cmd)
-        if os.access(exe, os.X_OK):
-            out_, dead = _probe([exe, "--version"], timeout=15)
-            if dead:
-                _probe_died(cmd, exe, out_, dead)
-                return ""
-            return out_.split("\n")[0][:40] or "installed"
-    return ""
-
-
 def session_now(state):
     """Whether this node runs sessions, and what a proxy needs to reach
-    them: the ports, the account, whether /workspace is there (the node's
-    synced copy of its projects), and which
-    Claude the session account has. Empty until the agent has tried once,
+    them: the ports, the account and whether /workspace is there (the
+    node's synced copy of its projects). Which coding agents it holds is
+    the store's to say, with every pack (toolchain_versions). Empty until the agent has tried once,
     so an old census never claims a node it has not measured."""
     if not SESSION:
         return {}
@@ -547,33 +530,8 @@ def session_now(state):
     # The node's own directory, which holds its synced copy.
     out["workspace"] = os.path.isdir(SHARE)
     out["writable"] = out["workspace"] and os.access(SHARE, os.W_OK)
-    home = out.pop("home", "")
+    out.pop("home", None)
     out.pop("bind", None)
-    # Claude Code as the session account has it: its own ~/.local/bin (the
-    # native installer's home) or ~/.npm-global/bin first, the system after.
-    # The pinned copy first (claude_update): it is what a session runs.
-    dirs = [CLAUDE_DIR] + ([os.path.join(home, ".local", "bin"), os.path.join(home, ".npm-global", "bin")] if home else [])
-    claude, first = "", CLAUDE_INSTALL
-    for d in dirs + ["/usr/local/bin", "/usr/bin"]:
-        exe = os.path.join(d, first.get("command") or "")
-        if os.access(exe, os.X_OK):
-            # Through the probe, for the same reason the toolchains go through
-            # it: a binary that is there and cannot START used to hand its own
-            # crash text back as the version, forty characters of it, on the
-            # doctor card. A claude that cannot run is a node that cannot hold
-            # a session, so it reports as none and says why in the log.
-            out_, dead = _probe([exe, "--version"], timeout=15)
-            if dead:
-                _probe_died(first.get("command") or "", exe, out_, dead)
-            else:
-                claude = out_.split("\n")[0][:40] or "installed"
-            break
-    out[first.get("reported") or ""] = claude
-    # The other coding agents the same way: the pinned copy
-    # first, then the account's own, each under the census key the
-    # controller's agent table names (codex, copilot).
-    for spec in AGENT_INSTALLS.values():
-        out[spec["reported"]] = _agent_version(spec, home)
     # This machine's boot, in the form bb-tty's boot_id() computes: a
     # terminal's URL carries the boot it was opened in, and bb-tty refuses
     # to START a session from a tab older than the machine's current run.

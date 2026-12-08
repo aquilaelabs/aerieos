@@ -19,9 +19,13 @@ TC = {"name": "box", "live": True, "root": "/mnt/SDK", "free_mb": 2048, "platfor
           {"name": "ghidra", "label": "Ghidra", "about": "a decompiler", "installed": True, "version": "11", "state": "current",
            "pack": {"url": "https://example.com/g", "commit": "a" * 40, "tier": "vetted", "by": "ann"}},
           {"name": "mine", "label": "Mine", "about": "my own", "installed": False, "pack": {"url": "", "commit": "b" * 40, "tier": "url", "here": True}},
+          # A coding agent is a pack like any other, of kind agent: one this
+          # release carries, and one somebody packed.
+          {"name": "claude", "label": "Claude", "about": "a coding agent", "installed": True, "version": "2.1", "state": "update", "maker": "Anthropic",
+           "pack": {"url": "bundled:claude", "commit": "c" * 40, "tier": "official", "kind": "agent", "agent": True, "version": "2.2"}},
+          {"name": "kite", "label": "Kite", "about": "another", "installed": False, "state": "", "maker": "Kite Labs",
+           "pack": {"url": "https://example.com/k", "commit": "d" * 40, "tier": "vetted", "kind": "agent", "agent": True, "version": "0.9"}},
       ]}
-AGENTS = [{"name": "claude-code", "agent": "claude", "label": "Claude Code", "for": "Claude", "installed": "2.1", "latest": "2.2", "state": "update", "running": False},
-          {"name": "codex-cli", "agent": "codex", "label": "Codex CLI", "for": "Codex", "installed": "", "latest": "0.9", "state": "absent"}]
 APPS = [{"id": "jellyfin", "name": "Jellyfin", "what": "media", "port": 8096, "media": True, "secrets": [],
          "compose": "services:\n  jellyfin:\n    image: jellyfin/jellyfin:10.9\n    ports: ['${PORT}:8096']\n    volumes: ['${DATA}:/config', '${MEDIA}:/media']\n"}]
 INDEX = {"packs": [{"name": "ghidra", "url": "https://example.com/g", "commit": "a" * 40, "sha256": "c" * 64, "tier": "vetted", "about": "a decompiler"},
@@ -40,25 +44,25 @@ class RunningJob(unittest.TestCase):
     the Jobs page said it ran)."""
     def test_its_names_are_running_and_queued_before_the_agent_says(self):
         tc = dict(TC, job={"running": True, "action": "install", "current": "", "queue": ["node", "jdk"]})
-        by = {r["name"]: r for r in library.rows(tc, [], [], {}, {"apps": []})}
+        by = {r["name"]: r for r in library.rows(tc, [], {}, {"apps": []})}
         self.assertEqual((by["node"]["running"], by["node"]["queued"]), (True, False))
         self.assertEqual((by["jdk"]["running"], by["jdk"]["queued"]), (False, True))
         self.assertEqual(by["node"]["doing"], "install")
 
     def test_once_it_says_its_word_holds(self):
         tc = dict(TC, job={"running": True, "action": "install", "current": "jdk", "queue": ["node"]})
-        by = {r["name"]: r for r in library.rows(tc, [], [], {}, {"apps": []})}
+        by = {r["name"]: r for r in library.rows(tc, [], {}, {"apps": []})}
         self.assertEqual((by["jdk"]["running"], by["node"]["running"], by["node"]["queued"]), (True, False, True))
 
     def test_a_check_marks_nothing(self):
         tc = dict(TC, job={"running": True, "action": "check", "current": "", "queue": ["node"]})
-        by = {r["name"]: r for r in library.rows(tc, [], [], {}, {"apps": []})}
+        by = {r["name"]: r for r in library.rows(tc, [], {}, {"apps": []})}
         self.assertEqual((by["node"]["running"], by["node"]["queued"]), (False, False))
 
 
 class Rows(unittest.TestCase):
     def setUp(self):
-        self.rows = library.rows(TC, AGENTS, APPS, INDEX, COMP)
+        self.rows = library.rows(TC, APPS, INDEX, COMP)
         self.by = {(r["kind"], r["name"]): r for r in self.rows}
 
     def test_a_card_names_who_the_tool_is_by_and_never_on_a_sideloaded_packs_own_word(self):
@@ -74,7 +78,7 @@ class Rows(unittest.TestCase):
                            {"name": "radare", "url": "https://example.com/r", "commit": "d" * 40, "sha256": "e" * 64, "tier": "vetted", "maker": "the radare project"},
                            {"name": "whoami", "kind": "app", "url": "https://example.com/w", "commit": "d" * 40, "sha256": "e" * 64, "tier": "aerie", "maker": "Traefik Labs"}]}
         apps = [dict(APPS[0], maker="Jellyfin", tier="official"), {"id": "ownapp", "name": "Own", "what": "mine", "tier": "sideloaded", "maker": "Somebody", "compose": ""}]
-        by = {r["name"]: r for r in library.rows(tc, AGENTS + [{"name": "opencode", "agent": "open", "label": "OpenCode", "for": "Any model"}], apps, index, COMP,
+        by = {r["name"]: r for r in library.rows({**tc, "items": tc["items"] + TC["items"][-2:]}, apps, index, COMP,
                                                  services=[{"manifest": {"name": "model-router", "label": "Model router", "maker": "AerieOS",
                                                                          "credits": [{"name": "LiteLLM", "maker": "BerriAI"}]}, "status": {}}])}
         self.assertEqual((by["jdk"]["maker"], by["jdk"]["credits"]), ("Eclipse Adoptium", []))
@@ -83,13 +87,13 @@ class Rows(unittest.TestCase):
         self.assertEqual((by["mine"]["maker"], by["mine"]["credits"]), ("", []), "what nobody vetted does not say whose it is")
         self.assertEqual(by["radare"]["maker"], "the radare project", "an entry not yet added names its maker before it is fetched")
         self.assertEqual((by["whoami"]["maker"], by["jellyfin"]["maker"], by["ownapp"]["maker"]), ("Traefik Labs", "Jellyfin", ""))
-        self.assertEqual((by["claude-code"]["maker"], by["codex-cli"]["maker"], by["opencode"]["maker"]), ("Anthropic", "OpenAI", "Anomaly"))
+        self.assertEqual((by["claude"]["maker"], by["kite"]["maker"]), ("Anthropic", "Kite Labs"), "a coding agent's, as its pack's row says")
         self.assertEqual((by["model-router"]["maker"], by["model-router"]["credits"]), ("AerieOS", [{"name": "LiteLLM", "maker": "BerriAI"}]))
         self.assertEqual(by["android"]["maker"], "AerieOS")
 
     def test_one_shape_in_the_pages_order(self):
         kinds = [r["kind"] for r in self.rows]
-        self.assertEqual(kinds, ["agent", "agent", "toolchain", "toolchain", "pack", "pack", "app", "pack", "companion", "companion"])
+        self.assertEqual(kinds, ["toolchain", "toolchain", "pack", "pack", "agent", "agent", "app", "pack", "companion", "companion"])
         self.assertIn("service", library.KINDS)
         for r in self.rows:
             for k in ("kind", "tier", "name", "label", "about", "platforms", "installed", "version", "latest", "update", "running", "verb"):
@@ -98,9 +102,13 @@ class Rows(unittest.TestCase):
             self.assertIn(r["tier"], ("official", "vetted", "sideloaded"))
 
     def test_agents(self):
-        c, x = self.by[("agent", "claude-code")], self.by[("agent", "codex-cli")]
+        # One this release carries and one somebody packed, by the same
+        # reading: each its pack's row, with no row of another kind beside it.
+        c, x = self.by[("agent", "claude")], self.by[("agent", "kite")]
         self.assertEqual((c["installed"], c["version"], c["latest"], c["update"], c["verb"]), (True, "2.1", "2.2", True, "update"))
-        self.assertEqual((x["installed"], x["verb"], x["agent"]), (False, "install", "codex"))
+        self.assertEqual((x["installed"], x["verb"], x["tier"]), (False, "install", "vetted"))
+        self.assertEqual((c["tier"], c["pack"]["url"], bool(x["pack"])), ("official", "bundled:claude", True))
+        self.assertFalse(any("agent" in r for r in self.rows), "no row says it is an agent any way but its kind")
 
     def test_toolchains_carry_the_job_in_flight(self):
         jdk, node = self.by[("toolchain", "jdk")], self.by[("toolchain", "node")]
@@ -122,7 +130,7 @@ class Rows(unittest.TestCase):
         url, a, b = "https://example.com/kit", "a" * 40, "b" * 40
         pack = {"url": url, "commit": a, "path": "", "tier": "vetted", "kind": "pack", "version": "1.4.0"}
         index = {"packs": [{"name": "kit", "url": url, "commit": a, "sha256": "c" * 64, "tier": "vetted"}]}
-        row = lambda item, idx=index: next(r for r in library.rows({"items": [item]}, [], [], idx, {}) if r["name"] == "kit")   # noqa: E731
+        row = lambda item, idx=index: next(r for r in library.rows({"items": [item]}, [], idx, {}) if r["name"] == "kit")   # noqa: E731
         # Its copy on the node is the pack as kept: the tool's version, not the commit.
         r = row({"name": "kit", "installed": True, "version": "aaaaaaaa", "latest": "aaaaaaaa", "state": "current", "pack": pack})
         self.assertEqual((r["version"], r["update"], r["repin"], r["verb"]), ("1.4.0", False, None, ""))
@@ -163,7 +171,7 @@ class Rows(unittest.TestCase):
         status = {"deployed": True, "url": "http://10.0.0.5:4000", "providers": {"anthropic": True, "openai": False},
                   "custom": [{"name": "groq", "base": "https://api.groq.com/v1", "key": True}], "ollama": {"on": True, "models": ["qwen"]},
                   "projects": ["web"], "models": [{"id": "x"}], "models_at": 5, "spend": {"web": 1.5}}
-        rows = library.rows(TC, [], [], None, None, services=[{"manifest": {"name": "model-router", "label": "Model router", "about": "r", "platforms": ["linux/*"],
+        rows = library.rows(TC, [], None, None, services=[{"manifest": {"name": "model-router", "label": "Model router", "about": "r", "platforms": ["linux/*"],
                                                                             "service": {"kind": "router"}, "config": fields}, "status": status, "ready": "", "all_projects": ["web", "app"]}])
         r = next(x for x in rows if x["kind"] == "service")
         self.assertEqual((r["name"], r["installed"], r["verb"], r["service"], r["all_projects"]), ("model-router", True, "", "router", ["web", "app"]))
@@ -171,13 +179,13 @@ class Rows(unittest.TestCase):
         self.assertEqual((r["status"]["url"], r["status"]["spend"]), ("http://10.0.0.5:4000", {"web": 1.5}))
         # ...and a pack's answers ride its row, only where it asks for any.
         tc = {**TC, "items": [{**TC["items"][0], "config": [{"name": "k", "kind": "secret", "label": "K"}]}, TC["items"][1]]}
-        rows = library.rows(tc, [], [], None, None, pack_values={"jdk": {"k": True}})
+        rows = library.rows(tc, [], None, None, pack_values={"jdk": {"k": True}})
         self.assertEqual(next(x for x in rows if x["name"] == "jdk")["values"], {"k": True})
         self.assertIsNone(next(x for x in rows if x["name"] == "node")["values"])
 
     def test_nothing_read_is_nothing_listed(self):
-        self.assertEqual(library.rows(None, None, None, None, None), [])
-        self.assertEqual(library.rows({"nonode": True}, [], [], {"packs": []}, {"apps": []}), [])
+        self.assertEqual(library.rows(None, None, None, None), [])
+        self.assertEqual(library.rows({"nonode": True}, [], {"packs": []}, {"apps": []}), [])
 
 
 
@@ -189,13 +197,13 @@ class Rows(unittest.TestCase):
                             "platforms": ["linux/arm64"]},
                            {"name": "anylinux", "url": "https://example.com/b", "commit": "c" * 40, "sha256": "d" * 64, "tier": "vetted", "about": "any",
                             "platforms": ["linux/*"]}]}
-        by = {r["name"]: r for r in library.rows(tc, [], [], index, None)}
+        by = {r["name"]: r for r in library.rows(tc, [], index, None)}
         # The toolchain's own verdict stands, said as every other card's is
         # now a card for another system can be shown.
         self.assertEqual(by["xcode"]["wrong_platform"], "not for this node (linux/amd64): needs darwin/arm64", "the toolchain's own verdict stands")
         self.assertIn("not for this node (linux/amd64)", by["armonly"]["wrong_platform"])
         self.assertEqual((by["anylinux"]["wrong_platform"], by["jdk"]["wrong_platform"]), ("", ""))
-        by = {r["name"]: r for r in library.rows({**tc, "platform": ""}, [], [], index, None)}
+        by = {r["name"]: r for r in library.rows({**tc, "platform": ""}, [], index, None)}
         self.assertEqual((by["armonly"]["wrong_platform"], by["xcode"]["wrong_platform"]), ("", "not for this node: needs darwin/arm64"),
                          "a node that has not said its platform is not judged")
 
@@ -208,7 +216,7 @@ class NoShippedApps(unittest.TestCase):
             "held": {"word": "pinned", "why": "every image it runs is named by the digest its entry carries"}}
 
     def apps(self, apps, index):
-        return [r for r in library.rows({"items": []}, [], apps, index, {}) if r["kind"] == "app"]
+        return [r for r in library.rows({"items": []}, apps, index, {}) if r["kind"] == "app"]
 
     def test_the_apps_are_the_index_s_and_the_kept_ones(self):
         got = self.apps([], self.INDEX)

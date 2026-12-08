@@ -1,153 +1,132 @@
-"""The coding agents that ship with AerieOS, by id, and the tool packs a
-bundle carries, for the programs that have to tell the one from the other.
+"""The coding agents this place runs, as rows, for the programs that cannot
+import the dashboard.
 
-    SHIPPED            the shipped agents' ids
+    rows()             every agent's row, in the one order
+    row(agent)         one of them, {} for no such agent
+    ids()              their ids
+    first()            the one a record or an argument that names none is
+    commands()         the programs they run as, by the name a process list shows
     SESSION_WORD       what a record stores for a session's change
-    commands(here)     the programs agents run as, shipped and packs'
-    packs_file(here)   the bundle's config/toolpacks.json
-    pack_rows(here)    its rows
 
-A pack that brings a coding agent never takes a shipped agent's name, so
-whoever reads a pack's agent passes over these five first: login-list.py
-(how a pack's agent signs in), bb-agent-hook (how one is held to its hooks)
-and bb-tty, whose case of the targets that are no pack's names the same five
-beside its own shell and ctr. The dashboard's table of the agents is
-agents.py, whose rows are agent-table.json beside it: this list is read from
-that file, and unit/test_agentids.py holds it and bb-tty's to the table.
+An agent is a pack, and its row is its manifest's `agent` as the controller
+checked it (scripts/dashboard/agents.py row_of): the ones a release carries
+and the ones a person added, alike. The controller writes the rows into the
+bundle every node takes (config/agents.json), and that file is what is read
+here: bb-agent-hook (how an agent is held to its hooks and launched),
+login-list.py and login-flow.py (how one signs in and who is signed in) and
+tidy.py read no other. Where there is no such file (the controller's own
+tree, a test) the rows are asked of agents.py beside this folder.
+
 Here, standard library only, because a node carries this folder and its root
 reads a sign-in with nothing else on its path (python3 -I login-list.py).
 """
 import json
 import os
 
-
-# What of a shipped agent's row the vetted catalog's copy of its adapter
-# takes the place of, when the catalog's rev is past the row's: how its
-# guards reach it, how it is launched, what Start offers, how it signs in
-# and how it is told a command needs no asking. Who it is (its id, its
-# program, its jobs) is the release's alone.
-ADAPTER = ("models", "efforts", "model_from", "state_from", "log", "page", "mcp", "plugins", "hooks", "launch", "allow", "signin")
-# The bundle's file of the catalog's newer rows, beside its catalog of
-# toolchains: its `agents` are these adapters, by id.
-NEWER = os.path.join("config", "toolchains.catalog.json")
+_HERE = os.path.dirname(os.path.realpath(__file__))
+# The rows as a bundle carries them, beside its catalog of toolchains.
+ROWS = os.path.join("config", "agents.json")
 
 
-def _rev(row):
-    v = row.get("rev", 1) if isinstance(row, dict) else 1
-    return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 9999 else 1
-
-
-def merged(rows, newer):
-    """The table's rows with the catalog's newer adapter in each one's
-    place: `newer` is {id: adapter with its rev}, taken for a row only
-    where its rev is past the row's own. The adapter's keys take the row's
-    whole (one it does not say is one the agent no longer has), the rest
-    of the row stays the release's, and the row says where it came from."""
-    if not isinstance(newer, dict) or not newer:
-        return rows
-    out = []
-    for r in rows:
-        c = newer.get(r.get("id")) if isinstance(r, dict) else None
-        if not (isinstance(c, dict) and _rev(c) > _rev(r)):
-            out.append(r)
-            continue
-        row = {k: v for k, v in r.items() if k not in ADAPTER}
-        row.update({k: c[k] for k in ADAPTER if c.get(k) is not None}, rev=_rev(c), adapter_from="catalog")
-        out.append(row)
-    return out
-
-
-def _newer(here):
-    """The catalog's newer adapters this bundle carries, {} where it
-    carries none."""
+def _json(path):
     try:
-        with open(os.path.join(here, "..", "..", NEWER), encoding="utf-8") as f:
-            got = json.load(f).get("agents")
-    except (OSError, ValueError, AttributeError):
-        return {}
-    return got if isinstance(got, dict) else {}
-
-
-def _table():
-    """The agents' table as its file has it (scripts/dashboard/
-    agent-table.json, which a bundle carries beside this folder), by this
-    file's own path with its links followed, with the catalog's newer
-    adapters the bundle carries in their rows' places; {} where it does
-    not read."""
-    here = os.path.dirname(os.path.realpath(__file__))
-    try:
-        with open(os.path.join(here, "..", "dashboard", "agent-table.json"), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             got = json.load(f)
     except (OSError, ValueError):
-        return {}
-    if not isinstance(got, dict):
-        return {}
-    if isinstance(got.get("agents"), list):
-        got["agents"] = merged(got["agents"], _newer(here))
-    return got
+        return None
+    return got if isinstance(got, dict) else None
 
 
-def rows():
-    """The shipped agents' rows, each as this bundle would run it: the
-    table's, with the catalog's newer adapter where the bundle carries one."""
-    got = _table().get("agents")
-    return [r for r in got if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]] if isinstance(got, list) else []
-
-
-_rows = rows
-
-
-def row(agent):
-    """A shipped agent's row as the table's file has it, {} for no such
-    agent."""
-    return next((r for r in _rows() if r["id"] == agent), {})
-
-
-# The shipped agents' ids in their table's order.
-SHIPPED = tuple(r["id"] for r in _rows())
+# The two words a released install's records hold that are no agent's own
+# facts (scripts/dashboard/agent-words.json, which a bundle carries).
+_WORDS = _json(os.path.join(_HERE, "..", "dashboard", "agent-words.json")) or {}
 # What a record stores for a change a session made, whichever agent ran it.
-SESSION_WORD = str(_table().get("session_word") or "")
+SESSION_WORD = str(_WORDS.get("session_word") or "")
 # ...and what one AerieOS ships carries as its author, beside the operator's
 # and a session's.
 SHIPPED_WORD = "shipped"
+# The agent a record, an argument or a job that names none is read as.
+UNNAMED = str(_WORDS.get("unnamed") or "")
 
 
-def commands(here=None):
-    """The programs a session's agent runs as, by the name a process list
-    shows: each shipped agent's command, and each pack agent's where
-    `here` (the caller's folder, as packs_file takes it) leads to a bundle's
-    packs."""
-    out = [str(r.get("command") or r["id"]) for r in _rows()]
-    for r in pack_rows(here) if here else []:
-        a = r.get("agent") if isinstance(r, dict) else None
-        if isinstance(a, dict) and isinstance(a.get("command"), str) and a["command"]:
-            out.append(a["command"])
-    return tuple(dict.fromkeys(out))
+def rows_file():
+    """Where this place's rows are: the file AERIE_AGENTS_JSON names (a
+    test's), else the bundle's, two folders above this one by this file's
+    own path with its links followed, since a hook may be reached through a
+    link and the bundle is where the link leads."""
+    return os.environ.get("AERIE_AGENTS_JSON") or os.path.join(_HERE, "..", "..", ROWS)
 
 
-def packs_file(here):
-    """The tool packs this bundle carries, beside its catalog, or the file
-    AERIE_TOOLPACKS_JSON names. `here` is the caller's own folder, two below
-    the bundle's root, as the caller reads its own path: login-list.py as it
-    was started, bb-agent-hook with its links followed, since a hook may be
-    reached through one and the bundle is where the link leads."""
-    return os.environ.get("AERIE_TOOLPACKS_JSON") or os.path.join(here, "..", "..", "config", "toolpacks.json")
+def file_rows():
+    """The rows that file holds, None where there is no such file: a place
+    that is handed none asks agents.py (rows, below)."""
+    doc = _json(rows_file())
+    got = doc.get("agents") if doc is not None else None
+    if not isinstance(got, list):
+        return None
+    return [r for r in got if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]]
 
 
-def pack_rows(here):
-    """That file's rows as it has them, [] when it cannot be read or holds
-    no list of them. A row is checked by its reader: not every one is a
-    dict, and few bring an agent."""
+_kept = {"stamp": None, "rows": []}
+
+
+def rows():
+    """Every agent's row, in the one order: the file's, read again when it
+    changes, or agents.py's where this place has no file."""
+    path = rows_file()
     try:
-        with open(packs_file(here), encoding="utf-8") as f:
-            rows = json.load(f).get("toolchains") or []
-    except (OSError, ValueError, AttributeError):
+        st = os.stat(path)
+        stamp = (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        stamp = (path, None, None)
+    if stamp != _kept["stamp"]:
+        got = file_rows()
+        if got is None:
+            got = _asked()
+        _kept.update(stamp=stamp, rows=got)
+    return list(_kept["rows"])
+
+
+def _asked():
+    """The rows as agents.py beside this folder makes them, [] where it is
+    not there or cannot (a node, which has the file)."""
+    import sys
+    there = os.path.join(_HERE, "..", "dashboard")
+    if there not in sys.path:
+        sys.path.insert(0, there)
+    try:
+        import agents  # noqa: PLC0415
+        return [dict(a.row) for a in agents.computed()]
+    except Exception:  # noqa: BLE001 (a reader with no dashboard beside it has no rows to ask for)
         return []
-    return rows if isinstance(rows, list) else []
+
+
+def row(agent):
+    """An agent's row, {} for no such agent."""
+    return next((r for r in rows() if r["id"] == str(agent or "")), {})
+
+
+def ids():
+    """The agents' ids, in the one order."""
+    return tuple(r["id"] for r in rows())
+
+
+def first():
+    """The agent a record or an argument that names none is read as: the
+    one the stored word names, the first of them where it is not here, ""
+    with none."""
+    got = ids()
+    return UNNAMED if UNNAMED in got else (got[0] if got else "")
+
+
+def commands():
+    """The programs a session's agent runs as, by the name a process list
+    shows."""
+    return tuple(dict.fromkeys(str(r.get("command") or r["id"]) for r in rows()))
 
 
 if __name__ == "__main__":
     import sys
     if sys.argv[1:] == ["--first"]:
         # The agent a session that names none is, for the shell library.
-        print(SHIPPED[0] if SHIPPED else "")
+        print(first())

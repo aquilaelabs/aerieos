@@ -55,7 +55,7 @@ def flow_of(agent):
     """How an agent's flow reads in its job's log, or None for one that
     signs in nowhere the page can run."""
     a = agents.get(agent)
-    return FLOW if a is not None and a.login_job and agents.flow_of(agent) else None
+    return FLOW if a is not None and a.signs_in else None
 
 
 def pastes(agent):
@@ -203,7 +203,7 @@ def start_on_node(nodes, node_id, uid, name="", token="", agent=""):
     # ended and nobody was told, and the next check signed the node out
     # again as stale (16 Sep).
     a = agents.get(agent) or agents.default()
-    r = nodes.job_add("user:signin", {"node": node_id}, a.login_job,
+    r = nodes.job_add("user:signin", {"node": node_id}, agents.LOGIN_JOB,
                       {"uid": str(uid), "timeout": 900, "token": str(token or ""), "agent": a.id})
     if r.get("error"):
         return r
@@ -317,7 +317,7 @@ def sign_out(node_id, uid, agent=""):
     if why:
         return {"error": why}, 400
     a = agents.get(agent) or agents.default()
-    r = nodes.job_add("user:signin", {"node": n["id"]}, a.logout_job,
+    r = nodes.job_add("user:signin", {"node": n["id"]}, agents.LOGOUT_JOB,
                       {"uid": str(uid), "timeout": 120, "agent": a.id})
     if r.get("error"):
         return r, 400

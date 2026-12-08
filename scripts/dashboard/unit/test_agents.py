@@ -1,13 +1,14 @@
-"""agents.py: the table of coding agents, whose rows are data
-(agent-table.json). Every name and argument reads as it did before the
-table; the page is sent the rows and keeps none, and the node agent's
-prefixes are held to the table here."""
-import dataclasses
+"""agents.py: the coding agents as rows, each made from its pack's manifest
+(packs/agents). Every name and argument reads as it did when the rows were
+a table; the page is sent the rows and keeps none, and the node agent's
+prefixes are held to them here."""
 import glob
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 import unittest.mock
 
@@ -17,43 +18,42 @@ import agents  # noqa: E402
 import idle  # noqa: E402
 import names  # noqa: E402
 import projsessions  # noqa: E402
+import toolpacks  # noqa: E402
 sys.path.insert(0, HERE)
 import agentpkg  # noqa: E402
+import rowsfile  # noqa: E402
 
 node = agentpkg.load("aerieos_agent")
 
 
 class Table(unittest.TestCase):
     def test_five_agents_with_claude_first_and_every_one_live(self):
-        self.assertEqual([a.id for a in agents.TABLE], ["claude", "codex", "copilot", "grok", "open"])
+        self.assertEqual([a.id for a in agents.rows()], ["claude", "codex", "copilot", "grok", "open"])
         self.assertEqual([a.id for a in agents.live()], ["claude", "codex", "copilot", "grok", "open"])
-        self.assertEqual((agents.get("open").provider, agents.get("open").guards, agents.get("open").state), ("", "plugin", "plugin"))
+        self.assertEqual((agents.get("open").provider, agents.get("open").hooks["shape"]), ("", "plugin"))
         self.assertIs(agents.default(), agents.get("claude"))
 
     def test_every_row_is_well_formed(self):
         ids = set()
-        for a in agents.TABLE:
+        for a in agents.rows():
             self.assertRegex(a.id, r"^[a-z]+$")
             self.assertNotIn(a.id, ids)
             ids.add(a.id)
-            self.assertIn(a.briefing, agents.BRIEFING)
-            self.assertIn(a.guards, agents.GUARDS)
-            self.assertIn(a.state, agents.STATES)
-            self.assertTrue(a.name and a.product and a.command and a.update_job)
+            self.assertEqual(a.row["id"], a.id)
+            self.assertTrue(a.hooks.get("events") and a.launch, a.id)
+            self.assertTrue(a.name and a.product and a.command)
             # No session prefix is another's prefix, so no name reads as two.
-            for b in agents.TABLE:
+            for b in agents.rows():
                 if b is not a:
                     self.assertFalse(b.session.startswith(a.session))
-            # A sign-in is both halves or neither.
-            self.assertEqual(bool(a.login_job), bool(a.logout_job))
-            self.assertEqual(bool(a.login_job), bool(a.provider))
+            # One that says how its sign-in goes names whose account it is.
+            self.assertEqual(a.signs_in, bool(a.provider))
 
     def test_claude_is_named_as_it_always_was(self):
         c = agents.get("claude")
-        self.assertEqual((c.arg, c.session, c.command, c.reported),
-                         ("claude:", "claude-", "claude", "claude"))
-        self.assertEqual((c.update_job, c.login_job, c.logout_job),
-                         ("claude-update", "claude-login", "claude-logout"))
+        self.assertEqual((c.arg, c.session, c.command), ("claude:", "claude-", "claude"))
+        # Every agent signs in and out by the one pair of jobs.
+        self.assertEqual((agents.LOGIN_JOB, agents.LOGOUT_JOB), ("agent-login", "agent-logout"))
         self.assertEqual(c.transcripts, ".claude/projects")
 
 
@@ -362,7 +362,7 @@ class Copies(unittest.TestCase):
         with open(os.path.join(HERE, "..", "page-agents.js")) as f:
             src = f.read()
         self.assertIn("const AGENTS = [], AGENT_MODELS = {}, AGENT_GUARDS = {};", src)
-        for a in agents.TABLE:
+        for a in agents.rows():
             self.assertNotIn(f'"{a.id}"', src, a.id)
             self.assertNotIn(f'"{a.name}"', src, a.name)
             self.assertNotIn(a.product, src, a.product)
@@ -374,31 +374,35 @@ class Copies(unittest.TestCase):
         table = agents.page_table()
         self.assertEqual(table["session_word"], agents.SESSION_WORD)
         rows = table["agents"]
-        self.assertEqual([(r["id"], r["name"], r["product"], r["command"], r["provider"], r["live"], r["pack"]) for r in rows],
-                         [(a.id, a.name, a.product, a.command, a.provider, True, False) for a in agents.TABLE if a.live])
+        self.assertEqual([(r["id"], r["name"], r["product"], r["command"], r["provider"], r["live"]) for r in rows],
+                         [(a.id, a.name, a.product, a.command, a.provider, True) for a in agents.rows()])
+        # A row says nothing of how its agent was delivered: every one is a pack's.
+        self.assertFalse(any(k in r for r in rows for k in ("pack", "reported", "adapter", "rev")))
         by = {r["id"]: r for r in rows}
         for ag, xs in agents.MODELS.items():
             self.assertEqual(tuple(by[ag]["models"]), xs, ag)
             self.assertEqual(tuple(by[ag]["efforts"]), agents.EFFORTS[ag], ag)
         # Each says which guards hold for it and through what, and whether
         # the page signs it in: by a job of its own, where it has one.
-        for a in agents.TABLE:
+        for a in agents.rows():
             self.assertTrue(by[a.id]["guards"], a.id)
-            self.assertEqual(by[a.id]["signin"], bool(a.login_job), a.id)
+            self.assertEqual(by[a.id]["signin"], a.signs_in, a.id)
 
     def test_the_rows_are_data_and_the_module_names_no_agent(self):
         with open(os.path.join(HERE, "..", "agents.py")) as f:
             src = f.read()
-        for a in agents.TABLE:
+        for a in agents.rows():
             self.assertNotIn(f'"{a.id}"', src, a.id)
-        with open(os.path.join(HERE, "..", "agent-table.json")) as f:
+        # Each is a folder of packs/agents, its manifest read by the one
+        # reading of a pack's: none is left out for not checking.
+        self.assertEqual(sorted(agents.bundled_ids()), sorted(agents.IDS))
+        for i in agents.bundled_ids():
+            clean, errors = toolpacks.validate(agents.bundled_manifest(i), official=True)
+            self.assertEqual(errors, [], i)
+            self.assertEqual(agents.get(i).row, agents.row_of(i, clean["pack_agent"]), i)
+        with open(os.path.join(HERE, "..", "agent-words.json")) as f:
             doc = json.load(f)
-        self.assertEqual([r["id"] for r in doc["agents"]], list(agents.IDS))
-        self.assertEqual(doc["session_word"], agents.SESSION_WORD)
-        # A key the adapter has no field for is passed over, and a note is nobody's.
-        known = {f.name for f in dataclasses.fields(agents.Agent)}
-        for r in doc["agents"]:
-            self.assertEqual(set(r) - known, {"//"}, r["id"])
+        self.assertEqual((doc["session_word"], doc["unnamed"]), (agents.SESSION_WORD, agents.default().id))
 
     def test_bb_tty_is_handed_each_agent_s_models_from_its_row(self):
         # The launcher keeps no list: bb-agent-hook --agent-facts says an
@@ -410,11 +414,11 @@ class Copies(unittest.TestCase):
         spec = importlib.util.spec_from_loader("bb_agent_hook_facts", importlib.machinery.SourceFileLoader("bb_agent_hook_facts", path))
         hook = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hook)
-        for a in agents.TABLE:
+        for a in agents.rows():
             got = dict(line.split("=", 1) for line in hook.agent_facts(a.id).splitlines())
             said = {k: shlex.split(v)[0] if shlex.split(v) else "" for k, v in got.items()}
-            self.assertEqual((said["AGENT_ID"], said["AGENT_SHIPPED"], said["AGENT_NAME"], said["AGENT_PRODUCT"]), (a.id, "1", a.name, a.product))
-            self.assertEqual(said["AGENT_CMD"], a.command if a.command != a.id else "", a.id)
+            self.assertEqual((said["AGENT_ID"], said["AGENT_NAME"], said["AGENT_PRODUCT"]), (a.id, a.name, a.product))
+            self.assertEqual(said["AGENT_CMD"], a.command, a.id)
             self.assertEqual(tuple(said["AGENT_MODELS"].split()), a.models, a.id)
             self.assertEqual(tuple(said["AGENT_EFFORTS"].split()), a.efforts, a.id)
         self.assertEqual(hook.agent_facts("nosuch"), "")
@@ -462,14 +466,28 @@ class Copies(unittest.TestCase):
         rows = re.findall(r"\{ id: '(\w+)', name: '([^']+)', product: '([^']+)' \}", body)
         self.assertEqual(rows, [(a.id, a.name, a.product) for a in agents.live()])
 
-    def test_the_node_agent_s_prefixes_are_the_live_rows(self):
-        self.assertEqual(tuple(node.AGENT_PREFIXES), agents.prefixes())
+    def a_node(self):
+        """A node handed this controller's rows in its bundle."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        was = node.ROOT_BUNDLE_DIR
+        self.addCleanup(lambda: setattr(node, "ROOT_BUNDLE_DIR", was))
+        node.ROOT_BUNDLE_DIR = rowsfile.bundle(d)
 
-    def test_each_live_agent_s_launcher_may_be_respawned(self):
-        for a in agents.live():
-            line = f"/home/x/.cache/aerieos/u/u_0000abcd/project/p/{a.id}-run.sh"
-            self.assertIsNotNone(re.fullmatch(node.RESPAWNABLE, line), a.id)
-        self.assertIsNone(re.fullmatch(node.RESPAWNABLE, "/home/x/.cache/aerieos/project/p/sh-run.sh"))
+    def test_the_node_agent_s_prefixes_are_the_rows_it_was_handed(self):
+        self.assertEqual(node.agent_prefixes(), (), "no bundle kept: it knows none")
+        self.a_node()
+        self.assertEqual(node.agent_prefixes(), agents.prefixes())
+        self.assertEqual(node.agent_ids(), tuple(a.id for a in agents.rows()))
+        self.assertEqual(node.unnamed_agent(), agents.default().id)
+        self.assertEqual(node.agent_commands(), {a.id: a.command for a in agents.rows()})
+
+    def test_each_agent_s_launcher_may_be_respawned(self):
+        self.a_node()
+        for a in agents.rows():
+            self.assertTrue(node.respawnable(f"/home/x/.cache/aerieos/u/u_0000abcd/project/p/{a.id}-run.sh"), a.id)
+            self.assertTrue(node.respawnable(f"/home/x/.cache/aerieos/u/u_0000abcd/project/p/{a.id}-2-run.sh"), a.id)
+        self.assertFalse(node.respawnable("/home/x/.cache/aerieos/project/p/sh-run.sh"))
 
     def test_an_agent_s_own_worktree_syncs_as_its_account_s(self):
         import wssync

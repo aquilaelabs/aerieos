@@ -102,14 +102,15 @@ class Worktree(unittest.TestCase):
                   f" && printf '#!/bin/sh\\ntouch {self.hooked}\\n' > .git/hooks/post-checkout && chmod +x .git/hooks/post-checkout")
         r = world.as_account(WHO, ["sh", "-c", script], cwd=self.src, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        # The agents a node's bundle ships, as its table says: a bundle
-        # under a scratch folder is never root's alone, so bb-session would
-        # rightly read none from it.
-        with open(os.path.join(world.ROOT, "scripts", "dashboard", "agent-table.json"), encoding="utf-8") as f:
-            shipped = tuple(r["id"] for r in json.load(f)["agents"])
-        p = mock.patch.object(session, "shipped_agents", lambda c: shipped)
-        p.start()
-        self.addCleanup(p.stop)
+        # The agents a node's bundle lists, and the one whose tree goes by
+        # no agent's name: a bundle under a scratch folder is never root's
+        # alone, so bb-session would rightly read none from it.
+        with open(os.path.join(world.ROOT, "scripts", "dashboard", "agent-words.json"), encoding="utf-8") as f:
+            unnamed = json.load(f)["unnamed"]
+        for name, said in (("agent_ids", lambda c: (unnamed, "kite")), ("unnamed_agent", lambda c: unnamed)):
+            p = mock.patch.object(session, name, said)
+            p.start()
+            self.addCleanup(p.stop)
 
     def test_root_makes_it_with_no_files_and_nothing_of_the_repositorys_runs(self):
         user = collections.namedtuple("P", "pw_name")(session.ACCOUNT_USER + ME[2:])

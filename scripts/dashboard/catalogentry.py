@@ -100,14 +100,8 @@ def said_at(url, commit, sha256, folder, kind="pack", official=False):
         # its card with the agents before it is added.
         if m.get("pack_agent"):
             own["agent"] = True
-        # A shipped coding agent's recipe's rev, and a shipped toolchain's
-        # past the first, so an install fetches the pack only for a newer one.
-        rev = ((m.get("agent") or {}).get("install") or {}).get("rev")
-        if rev:
-            pin["install_rev"] = rev
-        # ...and its adapter's, where its pack says one (pack format 6).
-        if (m.get("agent") or {}).get("launch") and (m.get("agent") or {}).get("rev"):
-            pin["adapter_rev"] = m["agent"]["rev"]
+        # A shipped toolchain's recipe's rev past the first, so an install
+        # fetches the pack only for a newer one.
         if catalogrows.rev_of(m.get("shipped")) > 1:
             pin["shipped_rev"] = catalogrows.rev_of(m["shipped"])
     # What it is in the one word of five (packformat.kind_of), beside the

@@ -56,7 +56,7 @@ def interrupts(row, node_id, node_name):
     the NVIDIA driver takes the card at the next restart."""
     where = node_name or "this machine"
     if row.get("kind") == "agent":
-        live = list(running(node_id, row.get("agent") or row["name"])) if running else []
+        live = list(running(node_id, row["name"])) if running else []
         n = len(live)
         return {"sessions": n, "projects": sorted(set(live)),
                 "says": (f"{row['label']}'s 1 session on {where} ends first, and starts again from its space's row." if n == 1
@@ -109,7 +109,7 @@ def plan(row, node_id, node_name="", may_look=False):
                         "seen": {k: v for k, v in seen.items() if k != "icon_bytes"} if may_look and not seen.get("error") else None})
         else:
             # The node's copy is behind the pack as kept here.
-            e = entry_of(row["name"], False) if entry_of else None
+            e = entry_of(row["name"], pack.get("tier") == "official") if entry_of else None
             hist = _history(e) if e and e["commit"] == pack.get("commit") else []
             on_node = str(row.get("version") or "")
             full = next((x["after"] for x in hist if _COMMIT.fullmatch(on_node) and str(x.get("after") or "").startswith(on_node)), "")
@@ -121,7 +121,7 @@ def plan(row, node_id, node_name="", may_look=False):
         # One AerieOS ships: its history is its official entry's, shown only
         # down from the version served here, which may be the release's own
         # pin where the catalog is ahead of what this build takes.
-        name = row.get("agent") or row["name"].replace(":", "-")
+        name = row["name"].replace(":", "-")
         served, have_v = str(row.get("latest") or ""), str(row.get("version") or "")
         e = entry_of(name, True) if entry_of and not row.get("machine") else None
         rows = packformat.history_between(_history(e), served=served, installed=have_v) if served and served != "newer" else []

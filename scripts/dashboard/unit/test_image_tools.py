@@ -186,7 +186,7 @@ class ShippedTable(unittest.TestCase):
             self.assertEqual(packformat.found_refused(ck["found"]), "", name)
 
     def test_the_tool_reads_it_with_the_other_tables(self):
-        self.assertIn((SHIPPED, ""), [(os.path.normpath(t), a) for t, a in pins.SHIPPED], "check with nothing named asks it too")
+        self.assertIn(SHIPPED, [os.path.normpath(t) for t in pins.SHIPPED], "check with nothing named asks it too")
         self.assertIn("tools", pins.LISTS)
         with mock.patch.dict(pins.VERBS, {"check": lambda doc, names, opts, out: out(",".join(r["name"] for r in pins.chosen(doc, names))) or 0}):
             said = []

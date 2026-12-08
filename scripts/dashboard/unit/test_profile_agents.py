@@ -11,9 +11,9 @@ from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import profiletab  # noqa: E402
 
-AGENTS = [NS(id="claude", name="Claude", provider="Anthropic", login_job="claude-login"),
-          NS(id="codex", name="ChatGPT", provider="OpenAI", login_job="codex-login"),
-          NS(id="open", name="Any model", provider="", login_job="")]
+AGENTS = [NS(id="claude", name="Claude", provider="Anthropic", signs_in=True),
+          NS(id="codex", name="ChatGPT", provider="OpenAI", signs_in=True),
+          NS(id="open", name="Any model", provider="", signs_in=False)]
 
 
 def node(nid, name, versions, state="online", kind="agent", **config):

@@ -1,8 +1,9 @@
-"""The official packs: every shipped toolchain and every
-agent as a pack in bbtool.json's format, validated as such (a shipped
-recipe or an agent's adapter standing in for steps and verbs, a shipped
-name allowed), an agent that cannot take the guards refused, and the
-export's check holding packs/ to the tables."""
+"""The official packs: every shipped toolchain as a pack in bbtool.json's
+format, validated as such (a shipped recipe standing in for steps and
+verbs, a shipped name allowed), every coding agent this release carries a
+whole pack read by the one reading of a pack's agent, an agent that cannot
+take the guards refused, the shape an earlier release carried one in
+refused in a sentence, and the export's check holding packs/ to the tables."""
 import json
 import os
 import subprocess
@@ -13,6 +14,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import toolpacks  # noqa: E402
+
+
+def carried(name):
+    """One of the coding agents this release carries, as its pack's manifest has it."""
+    with open(os.path.join(ROOT, "packs", "agents", name, "bbtool.json"), encoding="utf-8") as f:
+        return json.load(f)
 
 
 class Official(unittest.TestCase):
@@ -66,16 +73,15 @@ class Official(unittest.TestCase):
         self.assertEqual(toolpacks.validate(plain, official=False)[1], [said])
         self.assertEqual(toolpacks.validate(dict(plain, tier="url"))[1], [])
         import router
-        a = {"product": "Claude Code", "command": "claude", "provider": "Anthropic", "reported": "claude", "update_job": "claude-update",
-             "login_job": "claude-login", "logout_job": "claude-logout", "briefing": "system-prompt-file", "guards": "hooks", "state": "hooks",
-             "transcripts": ".claude/projects", "latest_url": "", "tool": "claude-code"}
+        claude = carried("claude")
         for grab, refused in (
                 ({"name": "jdk", "shipped": {"source": {"kind": "tarball"}}}, ("jdk is a toolchain AerieOS ships", "shipped (a toolchain's recipe) is an official pack's alone")),
                 ({"name": "android:emulator", "verbs": verbs}, ("name is 2 to 40",)),
                 ({"name": "graphics", "verbs": verbs}, ("graphics is one of aerie tool's own words",)),
                 ({"name": "hexkit", "verbs": verbs, "layout": {"bin": ["root:android/bin"], "tool": "root:android/tool"}}, ("layout.bin lists directories inside the pack", "layout.tool is a file inside the pack")),
                 ({k: v for k, v in router.pack().items() if k not in ("tier", "platforms", "terms", "label")}, ("service (a deployed thing of AerieOS's) is an official pack's alone",)),
-                ({"name": "claude", "agent": a}, ("a coding agent AerieOS ships",))):
+                ({k: v for k, v in claude.items() if k not in ("tier", "platforms", "terms", "label")},
+                 ("a coding agent AerieOS ships", "agent.hooks.shape is one of", "agent.launch.trust says how"))):
             m = {"label": "X", "tier": "official", "platforms": ["linux/amd64"], "terms": [], **grab}
             errors = toolpacks.validate(m, shipped=("jdk",))[1]
             self.assertIn(said, errors, grab["name"])
@@ -110,26 +116,51 @@ class Official(unittest.TestCase):
             self.assertEqual(toolpacks.validate(m, shipped={r["name"] for r in toolchains.load_toolchains()}, official=True)[1], [], m["name"])
 
     def test_an_agent_pack_is_checked_and_one_without_guards_is_refused(self):
+        m = carried("claude")
+        clean, errors = toolpacks.validate(m, official=True)
+        self.assertEqual(errors, [])
+        # A pack like any other: its agent read by the one reading, its
+        # install its own declared downloads and steps, its program where
+        # its layout says.
+        self.assertEqual((clean["pack_agent"]["command"], clean["kind"], clean["layout"]["tool"]), ("claude", "agent", "bin/claude"))
+        self.assertNotIn("agent", clean)
+        self.assertTrue(clean["fetch"] and clean["steps"] and clean["verify"])
+        gone = json.loads(json.dumps(m))
+        del gone["agent"]["hooks"]["events"]["pre"]
+        clean, errors = toolpacks.validate(gone, official=True)
+        self.assertTrue(any("cannot take AerieOS's guards" in e for e in errors), errors)
+        # Another pack's agent never takes the name of one AerieOS carries.
+        clean, errors = toolpacks.validate({**m, "tier": "url"})
+        self.assertTrue(any("a coding agent AerieOS ships" in e for e in errors), errors)
+
+    def test_one_as_an_earlier_release_carried_it_is_refused_in_one_sentence(self):
+        # A recipe and jobs of its own in the place of a pack's install:
+        # no pack, so it is not judged by a pack's rules.
         a = {"product": "Claude Code", "command": "claude", "provider": "Anthropic", "reported": "claude", "update_job": "claude-update",
              "login_job": "claude-login", "logout_job": "claude-logout", "briefing": "system-prompt-file", "guards": "hooks", "state": "hooks",
              "transcripts": ".claude/projects", "latest_url": "", "tool": "claude-code"}
         m = {"name": "claude", "label": "Claude", "tier": "official", "platforms": ["linux/*"], "terms": [], "agent": a}
-        clean, errors = toolpacks.validate(m, official=True)
-        self.assertEqual(errors, [])
-        self.assertEqual(clean["agent"]["command"], "claude")
-        clean, errors = toolpacks.validate({**m, "agent": {**a, "guards": "none"}}, official=True)
-        self.assertTrue(any("cannot take AerieOS's guards" in e for e in errors))
-        # Another pack's agent block is a pack agent's adapter,
-        # which never takes a shipped agent's name or its table's fields.
-        clean, errors = toolpacks.validate({**m, "tier": "url"})
-        self.assertTrue(any("a coding agent AerieOS ships" in e for e in errors), errors)
+        said = "claude is one of AerieOS's own coding agents as an earlier release read it"
+        for earlier in (m, {**m, "format": 7}, {**carried("claude"), "format": 6}):
+            clean, errors = toolpacks.validate(earlier, official=True)
+            self.assertEqual((clean, len(errors), errors[0][:len(said)]), (None, 1, said))
+        # Without the caller's word it is a person's pack that says tier official, refused as that.
+        self.assertTrue(any("tier official is said by AerieOS" in e for e in toolpacks.validate(m)[1]))
 
     def test_the_packs_written_match_the_tables(self):
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "packs-export.py"), "--check"], capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(os.path.join(ROOT, "packs", "agents", "claude", "bbtool.json"), encoding="utf-8") as f:
             m = json.load(f)
-        self.assertEqual((m["tier"], m["agent"]["guards"]), ("official", "hooks"))
+        self.assertEqual((m["tier"], m["format"], sorted(m["install"])), ("official", 7, ["fetch", "steps", "verify"]))
+        # An agent's pack is kept by hand and never written by the export: one not laid out as a manifest is kept is said.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("packs_export_official", os.path.join(ROOT, "tools", "packs-export.py"))
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        self.assertEqual([os.path.relpath(p, ROOT) for p, _m in tool.agent_packs()],
+                         [f"packs/agents/{n}/bbtool.json" for n in sorted(os.listdir(os.path.join(ROOT, "packs", "agents")))])
+        self.assertEqual(tool.agent_files(os.path.join(ROOT, "packs", "agents", "claude")), ["bbtool.json", "install.sh", "verify.sh"])
         with open(os.path.join(ROOT, "packs", "official", "jdk", "bbtool.json"), encoding="utf-8") as f:
             m = json.load(f)
         self.assertEqual(m["shipped"]["source"]["kind"], "tarball")

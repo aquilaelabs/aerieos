@@ -31,8 +31,8 @@ from say import SAY
 
 loud = len(sys.argv) > 1 and sys.argv[1] == "--loud"
 # The agent a call that names none is about, and the one the controller
-# reads a report that names none as: the table's first.
-FIRST = agentids.SHIPPED[0] if agentids.SHIPPED else ""
+# reads a report that names none as (agentids.first).
+FIRST = agentids.first()
 FOR = (sys.argv[2] if len(sys.argv) > 2 else "") or FIRST
 NODE = os.environ.get("AERIE_NODE", "this node")
 # Which machine this is, by id: a project may work on several nodes, and the

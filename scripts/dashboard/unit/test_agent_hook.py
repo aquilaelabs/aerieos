@@ -219,7 +219,7 @@ class OneList(unittest.TestCase):
     def claude_runs(self, event, tool=None):
         """The commands Claude Code runs for an event and a tool, by its
         settings' own matchers (a regex on the tool name, or the event's)."""
-        hooks = self.h.shipped_adapter("claude")["hooks"]
+        hooks = self.h.adapter("claude")["hooks"]
         name, matcher = hooks["events"][event], hooks.get("matchers", {}).get(event)
         out = []
         for group in self.settings.get(name, []):
@@ -272,7 +272,7 @@ class OneList(unittest.TestCase):
         # Each agent's events are its row's to name (agent-table.json), and
         # its hooks file calls this script for every one it names.
         for agent in ("codex", "copilot", "grok", "open"):
-            named = self.h.shipped_adapter(agent)["hooks"]["events"]
+            named = self.h.adapter(agent)["hooks"]["events"]
             got = self.h.agent_events(agent)
             self.assertEqual({ev for _n, ev, _t in got}, set(named) & set(self.h.HOOKS), agent)
             self.assertEqual({n for n, _ev, _t in got}, set(named.values()), agent)

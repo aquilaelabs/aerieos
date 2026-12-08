@@ -54,7 +54,7 @@ class Index(unittest.TestCase):
 class Browse(unittest.TestCase):
     def setUp(self):
         idx, _ = catalogindex.parse(json.dumps({"version": 1, "packs": catalog(3000)}).encode())
-        self.rows = library.rows({"items": [], "platform": "linux/amd64"}, [], [], idx, {})
+        self.rows = library.rows({"items": [], "platform": "linux/amd64"}, [], idx, {})
 
     def look(self, **k):
         return library.browse(self.rows, kinds=KINDS, **k)

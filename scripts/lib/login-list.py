@@ -117,21 +117,17 @@ def _jwt_email(d, depth=0):
     return ""
 
 
-def pack_flows():
-    """{agent: its adapter} for the packs' coding agents that describe a
-    sign-in's flow: the link, what its screens ask, and the
-    file under the home its sign-in is kept in. A shipped agent's name is
-    never a pack's, and a kept file that is not a plain path under the home
-    is no row. The packs are the bundle's (agentids.pack_rows), where a pack
-    that brings a coding agent says how it signs in."""
+def signins():
+    """{agent: its row} for every coding agent here that describes a
+    sign-in's flow (lib/agentids.py: each agent's pack as the controller
+    read it): the link, what its screens ask, and the file under the home
+    its sign-in is kept in. What `aerie login` runs and what each row's reader
+    reads. A kept file that is not a plain path under the home is no row."""
     out = {}
-    for r in agentids.pack_rows(HERE):
-        a = r.get("agent") if isinstance(r, dict) else None
-        name = str(r.get("name") or "") if isinstance(r, dict) else ""
-        si = a.get("signin") if isinstance(a, dict) else None
+    for r in agentids.rows():
+        si = r.get("signin")
         flow = si.get("flow") if isinstance(si, dict) else None
-        if not (isinstance(flow, dict) and re.fullmatch(r"[a-z][a-z0-9]{1,15}", name)
-                and name not in agentids.SHIPPED):
+        if not (isinstance(flow, dict) and re.fullmatch(r"[a-z][a-z0-9]{1,15}", r["id"])):
             continue
         kept, url = flow.get("kept"), flow.get("url")
         if not (isinstance(kept, str) and re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", kept) and not kept.startswith("/")
@@ -139,7 +135,7 @@ def pack_flows():
                 # How its link starts, one way or a few: each a web address.
                 and (urls := url if isinstance(url, list) else [url]) and all(isinstance(u, str) and u.startswith("https://") for u in urls)):
             continue
-        out[name] = a
+        out[r["id"]] = r
     return out
 
 
@@ -249,26 +245,6 @@ def forget(home, flow):
     return 0
 
 
-def shipped():
-    """{agent: its adapter} for the shipped agents that say how they sign
-    in: the controller's own table (agents.py), which rides in this bundle
-    beside the hook. {} where the bundle carries none."""
-    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dashboard")
-    if here not in sys.path:
-        sys.path.insert(0, here)
-    try:
-        import agents                                           # noqa: PLC0415 (the bundle's, beside the dashboard)
-        return agents.signs_in()
-    except (ImportError, AttributeError):
-        return {}
-
-
-def signins():
-    """Every coding agent that describes its sign-in, the shipped and the
-    packs': what `aerie login` runs and what each row's reader reads."""
-    return {**pack_flows(), **shipped()}
-
-
 def mcp_of(home):
     """The MCP servers each coding agent of this account's is set up with
     here, by name only: a server's settings can carry its own keys, and
@@ -277,7 +253,7 @@ def mcp_of(home):
     table they are tables of. {agent: [names]}, an agent with none left
     out."""
     out = {}
-    for agent in agentids.SHIPPED:
+    for agent in agentids.ids():
         m = agentids.row(agent).get("mcp")
         if not (isinstance(m, dict) and m.get("file")):
             continue
@@ -351,12 +327,16 @@ def main():
             continue
         home = os.path.join(root, name)
         got = {k: who_of(home, k, a) for k, a in all_.items()}
-        # The first agent's is the row's own address and plugins, as they
-        # were before the others had a sign-in; the rest are under `agents`.
-        first = agentids.SHIPPED[0] if agentids.SHIPPED else ""
+        # The agent a report that names none is for has the row's own
+        # address, as it had before any other signed in; the rest are
+        # under `agents`. The plugins an account installed are each
+        # agent's own, by its id, for every agent whose row says where it
+        # keeps them.
+        first = agentids.first()
         email = str((got.pop(first, None) or {}).get("email") or "")
         agents = {k: v for k, v in got.items() if v}
-        out.append({"uid": name, "email": email, "plugins": plugins_of(home, first), "agents": agents, "mcp": mcp_of(home)})
+        plugs = {a: p for a in agentids.ids() if (p := plugins_of(home, a))}
+        out.append({"uid": name, "email": email, "plugins": plugs, "agents": agents, "mcp": mcp_of(home)})
     print(json.dumps(out))
 
 

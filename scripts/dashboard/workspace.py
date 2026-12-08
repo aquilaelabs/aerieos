@@ -66,9 +66,10 @@ packs_json = None
 # its place (catalogrows.text), "" when there is none: the
 # bundle carries it beside config/toolchains.json, as CATALOG_ROWS.
 toolchains_json = None
-# ...and the same file with the catalog's newer coding agent adapters added
-# as its `agents` (catalogagents.text): (the shipped catalog's text, the
-# text so far) -> the text the bundle carries, "" for none.
+# ...and every coding agent's row as this controller made it from its
+# pack's manifest (agents.rows_json): the bundle carries it as AGENT_ROWS,
+# which is where the launcher, the hook and the sign-in's readers on a node
+# read an agent from (lib/agentids.py).
 agents_json = None
 # ...and the packs made on the controller, each a git bundle carried as
 # config/toolpacks/NAME.bundle (toolpacks.hosted_files): [(arcname, path)].
@@ -418,6 +419,7 @@ BUNDLE_SIG = "nodes/bundle.sig"
 # readers on a node take this one where it is beside it (sdk.sh, sdkmeta.py,
 # the agent's toolchains.read_catalog).
 CATALOG_ROWS = "config/toolchains.catalog.json"
+AGENT_ROWS = "config/agents.json"
 
 
 def _signed(part):
@@ -466,14 +468,13 @@ def bundle():
     stamp.extend(int(p.stat().st_mtime_ns) for _, p in hosted)
     shipped = REPO / "config" / "toolchains.json"
     newer = toolchains_json(shipped.read_text()) if toolchains_json and shipped.is_file() else ""
-    if agents_json and shipped.is_file():
-        newer = agents_json(shipped.read_text(), newer)
+    rows = agents_json() if agents_json else ""
     # The release's signatures over the tools root installs from this bundle
     # and over the list of every file it ships,
     # where the build made them: beside the agent's, in the file
     # tools/sign-agent.py writes, and each carried as a member of its own.
     bundle_sig = _bundle_sig()
-    key = hash((tuple(stamp), packs, newer, bundle_sig))
+    key = hash((tuple(stamp), packs, newer, rows, bundle_sig))
     if _bundle.get("key") != key:
         import io
         for part in bundleparts.missing(REPO, BUNDLE_PARTS):
@@ -506,7 +507,7 @@ def bundle():
             for name, data in ((BUNDLE_LIST, text), (BUNDLE_SIG, bundle_sig),
                                # The catalog's newer rows, beside the shipped
                                # file and never in its place.
-                               (CATALOG_ROWS, newer), ("config/toolpacks.json", packs)):
+                               (CATALOG_ROWS, newer), ("config/toolpacks.json", packs), (AGENT_ROWS, rows)):
                 if data:
                     data = data.encode("utf-8")
                     ti = tarfile.TarInfo(name)

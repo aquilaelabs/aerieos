@@ -1735,6 +1735,14 @@ def _c_toolchain_versions(c, out):
     out["toolchain_versions"] = {str(k)[:40]: str(v)[:40] for k, v in list(pv.items())[:40]}
 
 
+def _c_agents_legacy(c, out):
+    # The coding agents an earlier release installed on the node its own
+    # way, whose copies a session there still runs: ids alone. Each moves
+    # to its pack in the node's store by itself (toolchains.auto_agents).
+    got = c.get("agents_legacy") if isinstance(c.get("agents_legacy"), list) else []
+    out["agents_legacy"] = [a for a in got[:16] if isinstance(a, str) and re.fullmatch(r"[a-z][a-z0-9]{1,15}", a)]
+
+
 def _c_tokseal(c, out):
     # The coding agents' sign-ins sealed there: the agent's public
     # half for this boot and each seal's R with what its login said of
@@ -1745,10 +1753,9 @@ def _c_tokseal(c, out):
         for acct, seals in list((tk.get("sealed") or {}).items())[:500] if isinstance(tk.get("sealed"), dict) else []:
             if not re.fullmatch(r"u_[0-9a-f]{8}", str(acct)) or not isinstance(seals, dict):
                 continue
-            # Every agent the node seals a sign-in for: the four shipped
-            # (base.SIGNINS) and a pack's, named as a pack's agent may be
-            # (base.pack_signins). Kept to claude and codex, Grok's and
-            # Copilot's seals never reached a terminal's open.
+            # Every agent the node seals a sign-in for, named as an agent
+            # may be (the node's base.agent_signins): kept to a list of
+            # some, the others' seals never reached a terminal's open.
             for ag, v in list(seals.items())[:24]:
                 if re.fullmatch(r"[a-z][a-z0-9]{1,15}", str(ag)) and isinstance(v, dict) and re.fullmatch(r"[0-9a-f]{1,520}", str(v.get("R") or "")):
                     sealed.setdefault(acct, {})[ag] = {"R": v["R"], "K": re.sub(r"[^0-9a-f]", "", str(v.get("K") or ""))[:24],
@@ -2602,9 +2609,6 @@ def _c_session(c, out):
             # closed. Said in aerie diag; no gate reads it since the synced
             # copy is the node's own directory.
             "writable": None if "writable" not in se else bool(se.get("writable")),
-            # Each coding agent's version as it printed it, under the agent
-            # table's census key.
-            **{a.reported: str(se.get(a.reported) or "")[:40] for a in agents.installable()},
             "bundle": str(se.get("bundle") or "")[:80],
             # The agent's own sentence for a half that is down (no session
             # account, no bb-tty in the bundle), which the row's dead button
@@ -2665,6 +2669,7 @@ CENSUS = (
     (("stores",), _c_stores),
     (("tunnel",), _c_tunnel),
     (("toolchain_versions",), _c_toolchain_versions),
+    (("agents_legacy",), _c_agents_legacy),
     (("tokseal",), _c_tokseal),
     (("toolchain_verified",), _c_toolchain_verified),
     (("toolchain_receipts",), _c_toolchain_receipts),
@@ -5738,8 +5743,7 @@ def node_gpu_compute(principal, node_id, on):
 
 
 # The jobs a Reboot or a Shut down waits for, and how the refusal names each.
-POWER_WAITS = {"toolchain": "a toolchain install or removal", "image": "a system image install",
-               **{a.update_job: f"a {a.product} update" for a in agents.installable()}}
+POWER_WAITS = {"toolchain": "a toolchain install or removal", "image": "a system image install"}
 
 
 def node_power(principal, node_id, what):
@@ -6013,26 +6017,6 @@ ftp_for = lambda nid: []  # noqa: E731
 # its own controller. Injected, because minting is users.py's and the
 # project list is the server's, and neither is the node store's business.
 session_tokens_for = lambda nid, sessions: []   # noqa: E731
-
-
-def reported_set(nid, key, sub, value):
-    """One field of a node's census, set by this side between hellos: what a
-    finished job measured (agentcode.update_done). The next hello
-    replaces the whole record, which is right: the node's word is the
-    census, and this is only how the minutes before it are not wrong."""
-    # Read and written under the store's lock, the row read afresh:
-    # a hello, a heartbeat or a session report landing between this
-    # read and its write was written over, the census with it.
-    with _lock:
-        n = _node(nid)
-        if not n:
-            return
-        rep = n.get("reported") or {}
-        inner = rep.get(key) if isinstance(rep.get(key), dict) else {}
-        inner[sub] = value
-        rep[key] = inner
-        _exec("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), nid))
-    _bump()
 
 
 # Called with the node id when an agent dials in after being unheard: the
@@ -6418,12 +6402,12 @@ def heartbeat(nid, sample, addr, running=0):
                 clean["gpu_procs"] = max(0, min(9999, int(s.get("gpu_procs") or 0)))
         if isinstance(s.get("kinds"), dict):
             clean["kinds"] = {k: max(0, min(9999, int(v))) for k, v in list(s["kinds"].items())[:16]
-                              if k in PROC_KINDS and isinstance(v, (int, float))}
+                              if proc_kind(k) and isinstance(v, (int, float))}
         # ...and the card's memory by what holds it, in MB, the same kinds and
         # "other": what filled the card is a kind, never a name.
         if isinstance(s.get("gpu_mem_kinds"), dict):
             clean["gpu_mem_kinds"] = {k: max(0, min(10**7, int(v))) for k, v in list(s["gpu_mem_kinds"].items())[:16]
-                                      if (k in PROC_KINDS or k == "other") and isinstance(v, (int, float))}
+                                      if (proc_kind(k) or k == "other") and isinstance(v, (int, float))}
         clean["running"] = int(running or 0)
         # The counters and the temperature the reporting takes its points from:
         # two non-negative integers each, a whole degree.
@@ -6706,24 +6690,16 @@ JOB_TYPES = ("exec", "self-update", "compose", "system", "toolchain", "cache-cle
              # An Android system image onto a node's toolchain store, or off
              # it: there without being a toolchain (emulator.py).
              "image",
-             # The sign-in flow, on the machine Claude is installed on: a job
-             # of its own because it opens a PTY and drops to the SESSION
-             # account, not the job one. Both matter: the flow prints a
-             # prompt with no newline after it, and the grant has to land in
-             # the home a session will read it from.
-             # Each live coding agent's sign-in, sign-out and install, named
-             # by the agent table (agents.py): Claude's are claude-login,
-             # claude-logout (`claude auth logout` there, in one account's
-             # home, since the login is that machine's to let go) and
-             # claude-update (the installer run there, then the binary pinned
-             # where the account cannot write it, agentcode.py). An install
-             # is queued by an administrator's press and nothing else; the
-             # agent's sessions on the node are ended first.
-             *(j for a in agents.TABLE for j in (a.login_job, a.logout_job) if j),
-             # ...and a pack's agent's: one pair for all of
-             # them, the spec naming which.
-             agents.PACK_LOGIN, agents.PACK_LOGOUT,
-             *(a.update_job for a in agents.installable()),
+             # A coding agent's sign-in flow, on the machine its program is
+             # installed on, and its sign-out (its own verb run there, in
+             # one account's home, since the sign-in is that machine's to
+             # let go): one pair of jobs for every agent, the spec naming
+             # which. A job of its own because it opens a PTY and drops to
+             # the SESSION account, not the job one. Both matter: the flow
+             # prints a prompt with no newline after it, and the grant has
+             # to land in the home a session will read it from. An agent
+             # itself is installed by its pack's toolchain job.
+             agents.LOGIN_JOB, agents.LOGOUT_JOB,
              # A line typed into a Claude session on the node, Enter pressed
              # only once the pane echoes it (notify.py's rule, run where the
              # pane is): the roadmap's and the tracker's Send to Claude.
@@ -6749,9 +6725,15 @@ _probe_ids = set()
 def _quiet(job_id):
     return job_id in _probe_ids
 JOB_ACTIVE = ("queued", "assigned", "running")
-# The kinds an agent counts in its heartbeat (aerieos_agent/gpu.py PROC_KINDS).
-PROC_KINDS = ("emulator", "gradle", "java", "compile", "browser", "media", "docker build", "claude",
-              "python", "display")
+# The kinds an agent counts in its heartbeat (aerieos_agent/gpu.py
+# proc_kinds), beside each coding agent's own program (proc_kind).
+PROC_KINDS = ("emulator", "gradle", "java", "compile", "browser", "media", "docker build", "python", "display")
+
+
+def proc_kind(k):
+    """Whether a heartbeat's kind is one a node counts: one of the kinds
+    above, or a coding agent's program."""
+    return k in PROC_KINDS or k in {a.command for a in agents.rows()}
 # A driver package apt may be asked for (the agent holds the same rule).
 DRIVER_PKG = re.compile(r"nvidia-driver(-\d{3})?(-open)?")
 # What a selector may name (door 9: os and arch are placement dimensions).
@@ -7247,7 +7229,7 @@ def job_running(node_id):
 # code, the machine idle meanwhile. Neither waits for the node's slot nor
 # holds it, so a sign-in is not held behind a build, nor a build behind a
 # sign-in left open for its quarter of an hour.
-SIGNIN_JOBS = frozenset(j for a in agents.TABLE for j in (a.login_job, a.logout_job) if j) | {agents.PACK_LOGIN, agents.PACK_LOGOUT}
+SIGNIN_JOBS = frozenset((agents.LOGIN_JOB, agents.LOGOUT_JOB))
 
 
 # Nodes whose census a refusal has just called into question. Set by the

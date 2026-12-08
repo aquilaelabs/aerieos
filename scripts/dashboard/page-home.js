@@ -172,7 +172,7 @@ let homeStartHidden = (() => { try{ return localStorage.getItem("bb.gsHidden") =
 // was no node and no Claude Code until a reload (19 Oct).
 function homeStartReadsNodes(){
   return !homeStartHidden && !setupNeeded() && !!state?.admin && railAllows("nodes")
-    && !(nodesList && homeStartSteps().claude);
+    && !(nodesList && homeStartSteps().agent);
 }
 // The card's reading of the node steps: the setup page's, with one more
 // node counted. First run waits for the first node to dial in, so its
@@ -187,7 +187,7 @@ function homeStartSteps(){
   const own = setupOwn();
   const known = (nodesList || []).find(n => n.kind === "agent" && n.state !== "retired" && !n.config?.host_only
                                            && (n.agent?.last_seen || n.reported?.at) && (!own || n === own)) || null;
-  return known ? {...s, node: known, claude: known.reported?.session?.claude || ""} : s;
+  return known ? {...s, node: known, agent: setupAgentOn(known)} : s;
 }
 function homeStartHtml(){
   // First run's continuation, so the owner's and an administrator's: a
@@ -200,7 +200,7 @@ function homeStartHtml(){
   const steps = [
     canNodes ? ["Your first node", !!s.node, `<button type="button" data-hstart="node">Nodes page</button>`] : null,
     ["Your name and email", s.git, `<button type="button" data-hstart="git">Profile</button>`],
-    canNodes ? [`${agentFirst()?.product || "A coding agent"} on your node`, !!s.claude, `<button type="button" data-hstart="agent"${s.node ? "" : " disabled"}>Library</button>`] : null,
+    canNodes ? ["A coding agent on your node", !!s.agent, `<button type="button" data-hstart="agent"${s.node ? "" : " disabled"}>Library</button>`] : null,
     ["A first space", s.project, `<button type="button" data-hstart="project">New space</button>`],
     // What a move from an old system leaves for after it lands.
     state?.held?.held ? ["Start this machine: nothing runs until then", false, `<button type="button" data-hstart="machine">This controller</button>`] : null,

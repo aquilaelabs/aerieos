@@ -32,10 +32,9 @@ class PackAgent(unittest.TestCase):
         self.addCleanup(lambda: [setattr(transcripts, k, v) for k, v in saved.items()])
         transcripts.configure(workspace=ws, root_for=lambda uid: home, state=st, write_json=lambda p, d: Path(p).write_text(json.dumps(d)))
         was = agents.pack_source
-        self.addCleanup(lambda: (setattr(agents, "pack_source", was), agents.retable()))
+        self.addCleanup(lambda: setattr(agents, "pack_source", was))
         self.packs = []
         agents.pack_source = lambda: tuple(self.packs)
-        agents.retable()
         # Its Stop hook's copy: under the worktree its sessions work in, in a folder by its id.
         tree = transcripts.WORKTREES / "web" / "u_00000001-dunlin"
         d = home / transcripts._slug(tree) / "dunlin"
@@ -50,10 +49,8 @@ class PackAgent(unittest.TestCase):
         self.assertEqual(transcripts.mine("u_00000001", ["web"]), [], "no such agent here: its folder is nobody's")
         # A pack written before a pack could say its log's shape: passed over, as it was.
         self.packs.append(("dunlin", "Dunlin", {k: v for k, v in DUNLIN.items() if k != "log"}))
-        agents.retable()
         self.assertEqual(transcripts.mine("u_00000001", ["web"]), [])
         self.packs[:] = [("dunlin", "Dunlin", DUNLIN)]
-        agents.retable()
         self.assertIn("dunlin", transcripts.others())
         rows = transcripts.mine("u_00000001", ["web"])
         self.assertEqual([(r["id"], r["agent"], r["agent_name"]) for r in rows], [("conv-1", "dunlin", "Dunlin")])

@@ -9,13 +9,10 @@ the tests run it, reads the caller's PATH: it is told apart by where the
 file is (the tree's Dockerfile and unit tests beside it), which nothing in
 an environment says.
 
-The same rule holds what a test stands in for a check with: the file the
-"is the network really cut" check reads, the helper that cuts it, another
-catalog, a download from a file on disk, a script in place of an agent's
-recipe. Each is a variable a test sets, and each is read only by the
-source tree's copy. An installed copy reads none of them, whoever set
-them, and is handed the one row held-run.sh runs as words, not as a
-variable."""
+The same rule holds what a test stands in for a check with: the helper
+that cuts the network, another catalog, a download from a file on disk.
+Each is a variable a test sets, and each is read only by the source tree's
+copy. An installed copy reads none of them, whoever set them."""
 import json
 import hashlib
 import os
@@ -153,7 +150,7 @@ class Installed(unittest.TestCase):
         # A pack's env or bash in front of a later pack's step could drop the
         # cut: what stands there is found in the system's own folders.
         bin_, ran = self.planted("env", "bash")
-        rc, out, err = self.run_planted(bin_, f'SDK_CUT_MADE=""; sdk_net_cut thing "{self.d}"; printf "%s\\n" "${{SDK_CUT[@]:-none}}"; '
+        rc, out, err = self.run_planted(bin_, f'sdk_net_cut thing "{self.d}"; printf "%s\\n" "${{SDK_CUT[@]:-none}}"; '
                                               'sdk_step A=1 true; echo stepped')
         self.assertEqual(rc, 0, err)
         self.assertIn("stepped", out)
@@ -196,7 +193,7 @@ class Installed(unittest.TestCase):
 
 
 class Seams(Installed):
-    ENV = {"AERIE_NET_DEV": "/tmp/planted-net-dev", "AERIE_NETCUT_BIN": "/tmp/planted-netcut", "AERIE_SDK_RUN_DIR": "/tmp/planted-run",
+    ENV = {"AERIE_NETCUT_BIN": "/tmp/planted-netcut", "AERIE_SDK_RUN_DIR": "/tmp/planted-run",
            "AERIE_TOOLCHAINS_JSON": "/tmp/planted-catalog.json", "AERIE_TOOLPACKS_FILE_URLS": "1"}
 
     def sh(self, lib, script):
@@ -206,8 +203,8 @@ class Seams(Installed):
         return p.returncode, p.stdout, p.stderr
 
     def test_an_install_s_copy_reads_none_of_them(self):
-        rc, out, err = self.sh(self.lib, 'echo "$SDK_NET_DEV $SDK_NETCUT_BIN $SDK_RUN_DIR [$SDK_CATALOG]"')
-        self.assertEqual((rc, out.split()), (0, ["/proc/self/net/dev", "/usr/local/sbin/bb-netcut", "/run", "[]"]), err)
+        rc, out, err = self.sh(self.lib, 'echo "$SDK_NETCUT_BIN $SDK_RUN_DIR"')
+        self.assertEqual((rc, out.split()), (0, ["/usr/local/sbin/bb-netcut", "/run"]), err)
         rc, out, err = self.sh(self.lib, 'sdk_https_only thing file:///etc/passwd; echo taken')
         self.assertNotEqual(rc, 0)
         self.assertIn("a declared download is fetched over https", err)
@@ -234,31 +231,11 @@ class Seams(Installed):
         self.assertEqual((rc, out.split()), (0, ["tree=[1]", "/tmp/planted-netcut"]), err)
 
     def test_the_source_tree_s_copy_reads_them(self):
-        rc, out, err = self.sh(LIB, 'echo "$SDK_NET_DEV $SDK_NETCUT_BIN"; sdk_https_only thing file:///etc/passwd; echo taken')
-        self.assertEqual((rc, out.split()), (0, ["/tmp/planted-net-dev", "/tmp/planted-netcut", "taken"]), err)
+        rc, out, err = self.sh(LIB, 'echo "$SDK_NETCUT_BIN"; sdk_https_only thing file:///etc/passwd; echo taken')
+        self.assertEqual((rc, out.split()), (0, ["/tmp/planted-netcut", "taken"]), err)
         p = subprocess.run([sys.executable, "-c", "import sdkmeta; print(sdkmeta.CATALOG)"], capture_output=True, text=True, check=False,
                            cwd=LIB, env={"PATH": "/usr/bin:/bin", "PYTHONPATH": LIB, **self.ENV})
         self.assertEqual(p.stdout.strip(), "/tmp/planted-catalog.json")
-
-    def test_a_row_reaches_an_install_s_copy_as_words(self):
-        """held-run.sh in an installed copy: the row on its standard input
-        is the catalog its run reads, whatever AERIE_TOOLCHAINS_JSON says."""
-        row = {"toolchains": [{"name": "kit", "source": {"kind": "command", "offline": True,
-                                                          "fetch": [{"url": "https://127.0.0.1:1/kit.tgz", "sha256": "ab" * 32, "to": "dl/kit.tgz"}],
-                                                          "steps": [["tar", "-xzf", "{dir}/dl/kit.tgz"]]}}]}
-        catalog = os.path.join(self.d, "one-row.json")
-        with open(catalog, "w") as f:
-            json.dump(row, f)
-        rc, out, err = self.sh(self.lib, f'SDK_CATALOG="{catalog}"; sdk_meta field kit source.kind')
-        self.assertEqual((rc, out.strip()), (0, "command"), err)
-        home = os.path.join(self.d, "home")
-        os.makedirs(home)
-        p = subprocess.run(["bash", os.path.join(self.lib, "held-run.sh"), "kit", f"home={home}"], input=json.dumps(row), capture_output=True,
-                           text=True, check=False, timeout=120, env={"PATH": "/usr/bin:/bin", "HOME": home, **self.ENV})
-        said = p.stdout + p.stderr
-        self.assertEqual(p.returncode, 65, said)
-        self.assertIn("fetching dl/kit.tgz from https://127.0.0.1:1/kit.tgz", said)
-        self.assertIn("could not be fetched", said)
 
     def test_the_agent_reads_its_own_environment_wherever_it_runs(self):
         # The agent's environment is its unit's, root's alone: read the same
@@ -266,9 +243,9 @@ class Seams(Installed):
         pkg = os.path.join(REPO, "scripts", "agent")
         away = os.path.join(self.d, "node", "agent")
         shutil.copytree(os.path.join(pkg, "aerieos_agent"), os.path.join(away, "aerieos_agent"), ignore=shutil.ignore_patterns("__pycache__"))
-        ask = "from aerieos_agent import base; print(base.NETCUT_BIN, base.installer_stub('codex') or '-')"
-        env = {"PATH": "/usr/bin:/bin", "AERIE_NETCUT_BIN": "/tmp/planted-netcut", "AERIE_CODEX_INSTALLER": "/tmp/planted.sh"}
-        for where, want in ((away, "/tmp/planted-netcut /tmp/planted.sh"), (pkg, "/tmp/planted-netcut /tmp/planted.sh")):
+        ask = "from aerieos_agent import base; print(base.NETCUT_BIN)"
+        env = {"PATH": "/usr/bin:/bin", "AERIE_NETCUT_BIN": "/tmp/planted-netcut"}
+        for where, want in ((away, "/tmp/planted-netcut"), (pkg, "/tmp/planted-netcut")):
             p = subprocess.run([sys.executable, "-c", ask], capture_output=True, text=True, check=False, cwd=where,
                                env=dict(env, PYTHONPATH=where))
             self.assertEqual(p.stdout.strip(), want, p.stderr)

@@ -132,7 +132,7 @@ class OnANode(unittest.TestCase):
                   "status": {"deployed": False}, "ready": "", "removes": K3S_REMOVES, "cluster": ""}])
 
     def drawn(self, rows):
-        return json.dumps(library.rows({"items": []}, [], [], None, None, services=rows), sort_keys=False)
+        return json.dumps(library.rows({"items": []}, [], None, None, services=rows), sort_keys=False)
 
     def test_the_library_s_rows_are_the_rows_it_drew_before(self):
         for step in ("nothing set", "a key and the scanners"):

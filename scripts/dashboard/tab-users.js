@@ -122,8 +122,8 @@ function usersDetail(u){
        <div class="setrow col ctlrow">${lbl("", "Spaces", "a role on a space puts the account on it; taken off, it is not on it")}<div class="loading">${skRows(2)}</div></div>`
     : rolesAccessFields(u.name);
   return `<div class="rhead" data-uback><span class="shback" role="img" aria-label="Back to People">\u2039</span><b>${esc(u.name)}</b> <span class="dim">${facts.join(" · ")}</span></div>
-    ${u.claude_shared_with?.length ? `<div class="sub warn">the same Claude account as ${u.claude_shared_with.map(esc).join(", ")
-      }, allowed only while one person is behind both</div>` : ""}
+    ${Object.entries(u.shared_with || {}).map(([agent, names]) => `<div class="sub warn">the same ${esc(agentById(agent)?.name || agent)} account as ${names.map(esc).join(", ")
+      }: a provider's account is commonly one person's alone</div>`).join("")}
     ${formBox({groups: [{fields: [
         isMe ? f("ueName", "name", "Account name", "text", "disabled", "your own account name changes on your Profile, which keeps this browser signed in")
              : f("ueName", "name", "Account name", "text", "", "what they sign in with. Changing it signs their browsers out"),

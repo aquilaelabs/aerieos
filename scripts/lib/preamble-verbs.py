@@ -58,14 +58,15 @@ preamble.version_policy = _version_policy
 
 
 def _packs():
-    """The tool packs added here, from the controller's own file."""
+    """The tool packs added here, from the controller's own file: never a
+    coding agent's pack, which is its agent."""
     try:
         with open(os.path.join(state, "toolpacks.json")) as f:
             packs = json.load(f).get("packs") or {}
     except (OSError, ValueError, AttributeError):
         return {}
     return {n: {"label": (r.get("manifest") or {}).get("label") or n, "guidance": r.get("guidance") or ""}
-            for n, r in packs.items() if isinstance(r, dict)}
+            for n, r in packs.items() if isinstance(r, dict) and not (r.get("manifest") or {}).get("pack_agent")}
 
 
 preamble.packs_of = _packs

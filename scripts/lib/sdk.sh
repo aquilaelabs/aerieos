@@ -1276,11 +1276,6 @@ sdk_install_cleanup() {
 # the image pointed at a new directory, and sdkmanager, which resolves its own
 # package ids. A table that could express all five would be a language.
 SDK_META="${AERIE_SCRIPTS:-$(dirname "$(readlink -f "$0")")}/lib/sdkmeta.py"
-# SDK_CATALOG: the one catalog this run reads in place of the installed
-# one, where whoever sourced this file names it afterwards (held-run.sh,
-# for the row it was handed): a variable of this shell's, which no
-# environment sets, handed to sdkmeta.py as its first words.
-SDK_CATALOG=""
 # sdk_step [NAME=VALUE...] CMD [ARG...]: a recipe's step, started by the
 # system's own env with none of the caller's environment but what a check
 # keeps (SDK_SYS_KEEP), the PATH it is handed (the store's toolchains on
@@ -1354,7 +1349,7 @@ sdk_said_by() {
         [ -z "$ln" ] || log "${1}: ${ln#"${1}": }"
     done <<< "$2"
 }
-sdk_meta() { sdk_sys python3 "$SDK_META" ${SDK_CATALOG:+--catalog "$SDK_CATALOG"} "$@"; }
+sdk_meta() { sdk_sys python3 "$SDK_META" "$@"; }
 
 # Read a NUL-separated list from the catalog into an array named by $1.
 sdk_meta_into() {
@@ -1803,16 +1798,7 @@ sdk_install_git() {
 # The entry is asked once (sdkmeta.py declared): nothing for one that
 # declares nothing, else a line for what its steps run with and a line a
 # download, this machine's and the ones left out for another's.
-#
-# One install may be two runs of this (held-run.sh, for a caller that is
-# root and makes the cut itself): SDK_PHASE fetch fetches and holds what
-# the entry declares and decides nothing about the network, since nothing
-# runs in that run; SDK_PHASE run finds the downloads where the first run
-# held them, fetches nothing, and decides the network as ever. Empty, which
-# is every install but that one, it is both. A variable of this shell's,
-# set here: nothing in an install's environment names a phase.
 SDK_DECLARED=""
-SDK_PHASE=""
 sdk_declared() {
     local what="$1" d="$2" plan tag net online wrote
     SDK_CUT=()
@@ -1825,8 +1811,7 @@ sdk_declared() {
     plan="$(sdk_meta declared "$what")"
     [ -n "$plan" ] || return 0
     SDK_DECLARED=1
-    [ "$SDK_PHASE" = run ] || sdk_fetch_declared "$what" "$d" "$plan"
-    [ "$SDK_PHASE" != fetch ] || return 0
+    sdk_fetch_declared "$what" "$d" "$plan"
     IFS=$'\037' read -r tag net online <<< "${plan%%$'\n'*}"
     if [ "$tag" = net ] && [ "$net" = online ]; then
         log "${what} keeps the network for its steps, as its entry says: ${online}"
@@ -1877,10 +1862,6 @@ sdk_https_only() {
 # One that answers anything else installs nothing: the directory is the
 # partial install the caller takes off again. PLAN is what the entry
 # declares as sdk_declared read it; left out, the entry is asked here.
-# SDK_NOT_HELD is the file that answered other bytes than its entry holds,
-# for a caller that says so in its own words on the way out (held-run.sh,
-# which sources this file: nothing here reads it).
-SDK_NOT_HELD=""
 sdk_fetch_declared() {
     local what="$1" d="$2" plan tag url want to tmp got sig keys sigf keyring signer kd
     if [ "$#" -ge 3 ]; then plan="$3"; else plan="$(sdk_meta declared "$what")"; fi
@@ -1909,8 +1890,6 @@ sdk_fetch_declared() {
             got="${got%% *}"
             if [ "$got" != "$want" ]; then
                 rm -f "$tmp"
-                # shellcheck disable=SC2034  # held-run.sh reads it on the way out
-                SDK_NOT_HELD="$to"
                 log "sha256 of what ${url} answered: ${got}"
                 log "sha256 expected: ${want}"
                 die "${what}: ${to} is not the file its entry pins: nothing is installed"
@@ -1936,8 +1915,6 @@ sdk_fetch_declared() {
                 || { rm -rf "$tmp" "$kd"; die "${what}: no keys named ${keys} to check ${to} with: nothing is installed"; }
             if ! signer="$(sdk_sys gpgv --keyring "$keyring" "$sigf" "$tmp" 2>&1)"; then
                 rm -rf "$tmp" "$kd"
-                # shellcheck disable=SC2034  # held-run.sh reads it on the way out
-                SDK_NOT_HELD="$to"
                 sdk_said_by gpgv "$signer"
                 die "${what}: ${to} does not carry its publisher's signature under ${keys}: nothing is installed"
             fi
@@ -1996,30 +1973,7 @@ sdk_inside() {
 # in a network namespace of its own and the receipt says it had the
 # network; where a group of the account's reaches a daemon's socket
 # (sdk_groups_reach), the helper goes before such a namespace.
-#
-# A caller that is root may have made the cut already and started this
-# inside it, as the account, with no way back to root (a node's agent
-# installing a coding agent for the session account, which has no rule for
-# the helper and is given none: held-run.sh --run). It says so with
-# SDK_CUT_MADE, a variable of this shell's that no environment sets, and is
-# believed only where this process can see it for itself: its network
-# namespace holds a loopback and nothing else (sdk_net_none). Then nothing
-# is put in front of a step, since every step already runs there. Said and
-# not so, nothing runs. So the word can take the network away from a run or
-# stop it, and gives it nothing.
 SDK_CUT=()
-SDK_CUT_MADE=""
-# The file the kernel lists this process's network in: a job's seam, a
-# test's stand-in read only in the source tree.
-SDK_NET_DEV=/proc/self/net/dev
-[ -z "$SDK_IN_TREE" ] || SDK_NET_DEV="${AERIE_NET_DEV:-$SDK_NET_DEV}"
-# sdk_net_none: whether this process has no network: the interfaces of its
-# own network namespace, as the kernel lists them, are a loopback alone.
-sdk_net_none() {
-    local ifaces
-    ifaces="$(sdk_sys awk -F: 'NR > 2 { gsub(/[ \t]/, "", $1); print $1 }' "$SDK_NET_DEV" 2>/dev/null | sdk_sys sort -u | sdk_sys tr '\n' ' ')" || return 1
-    [ "$ifaces" = "lo " ]
-}
 # The node's helper that cuts for this account: a job's seam, a test's
 # stand-in read only in the source tree.
 SDK_NETCUT_BIN=/usr/local/sbin/bb-netcut
@@ -2098,12 +2052,6 @@ sdk_net_cut() {
     SDK_CUT=()
     local reach=""
     if sdk_groups_reach; then reach=1; fi
-    if [ -n "$SDK_CUT_MADE" ]; then
-        sdk_net_none \
-            || die "${what}: it was started as if the network had been cut for it, and this process still has one: nothing is run"
-        sdk_net_said "$said" "$d" "$reach"
-        return 0
-    fi
     # The system's own unshare, sudo, id, bash, env and mount, by where they
     # are (sdk_sys_path): what stands in front of a step is never a name a
     # pack's bin folder on PATH could answer to.
@@ -2182,9 +2130,6 @@ exit "$rc"'
 sdk_wall() {
     local what="$1" d="$2" su sh real keep="" h
     [ -n "$(sdk_meta field "$what" pack.url 2>/dev/null)" ] || return 0
-    # Started inside a cut somebody else made (the root agent's own run of
-    # a held recipe): that run is not a pack's.
-    [ -z "$SDK_CUT_MADE" ] || return 0
     su="$(sdk_sys_path sudo)" || su=""
     sh="$(sdk_sys_path bash)" || sh=""
     real="$(sdk_sys realpath -e -- "$d" 2>/dev/null)" || real=""

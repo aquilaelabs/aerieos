@@ -154,281 +154,6 @@ ROOT_TOOLS = ("nodes/provision-linux.sh", "nodes/bb-session", "nodes/bb-netcut")
 BUNDLE_LIST = "nodes/bundle.list"
 BUNDLE_SIG = "nodes/bundle.sig"
 LIST_MOST = 1 << 20
-# Where an updated Claude Code is pinned, root-owned, for the sessions (claude_update).
-CLAUDE_DIR = f"{LIB_DIR}/claude"
-# ...and the other coding agents, each in a folder of its own
-# under this one: AGENTS_DIR/codex/codex, AGENTS_DIR/copilot/copilot.
-AGENTS_DIR = os.environ.get("AERIE_AGENTS_DIR") or os.path.join(LIB_DIR, "agents")
-# Which coding agent a job installs, by the job the controller's agent
-# table names for it (scripts/dashboard/agents.py update_job): its id, its
-# command, the name a person reads, its census key, and where its program
-# is under the session account's home (`bin`, and the older places a
-# removal clears in `also`), which the census, a session's PATH and a
-# removal read. How it is installed is not here: that is the recipe the
-# controller hands over with the job (its table's, or its signed catalog's
-# where that is newer), held to one shape by recipe_checked
-# below. Every controller that ships this agent sends one, so these rows
-# carry no installer of their own to fall back on: an install asked for
-# with no recipe is refused, never run from a copy here that nothing
-# holds. A test stands its own script in with AERIE_<ID>_INSTALLER,
-# read from this agent's own environment, which on a node is the service
-# unit root writes and nothing a job or a pack sets.
-# Each coding agent's sign-in and sign-out jobs, by the controller's agent
-# table (agents.py login_job, logout_job), to the agent `aerie login --flow` and
-# `aerie login --out` are run for. Claude's are the claude-login and
-# claude-logout of old, which name no agent.
-# How each shipped agent's sign-in is kept and whom it names, as the
-# controller's table says it (agents.py signin.flow: kept, who), read from
-# the rows this agent carries as data (agents.json, below);
-# unit/test_shipped_signin.py holds the two to each other. A pack's agent's
-# comes from its manifest the same way (pack_signins below), so the seal,
-# the watch and a seal's header read every agent's from data.
-def _shipped_rows():
-    """The coding agents this agent's release ships, as agents.json beside
-    this module has them: written from the controller's tables
-    (tools/packs-export.py), since the agent carries no dashboard module,
-    and held to them by aerie lint. Read from the zip the agent runs as,
-    or from the folder beside this file. [] where it does not read, which
-    is an agent that knows the packs' agents alone."""
-    import pkgutil
-    try:
-        rows = json.loads(pkgutil.get_data(__package__, "agents.json") or b"{}").get("agents")
-    except (OSError, ValueError, AttributeError):
-        rows = None
-    return [r for r in rows if isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]] if isinstance(rows, list) else []
-
-
-SHIPPED_AGENTS = _shipped_rows()
-# The one a job or a report that names no agent is for: the table's first.
-FIRST_AGENT = SHIPPED_AGENTS[0]["id"] if SHIPPED_AGENTS else ""
-SIGNINS = {r["id"]: r["signin"] for r in SHIPPED_AGENTS if isinstance(r.get("signin"), dict)}
-# The first's jobs are named in the job table itself (jobs.py), as they were
-# before any other agent had one.
-AGENT_LOGINS = {r["login_job"]: r["id"] for r in SHIPPED_AGENTS[1:] if r.get("login_job")}
-AGENT_LOGOUTS = {r["logout_job"]: r["id"] for r in SHIPPED_AGENTS[1:] if r.get("logout_job")}
-
-
-def _install_row(r):
-    return {"id": r["id"], "command": r.get("command") or r["id"], "product": r.get("product") or r["id"], "reported": r.get("reported") or r["id"],
-            "bin": r.get("bin") or "", **({"also": tuple(r["also"])} if r.get("also") else {})}
-
-
-AGENT_INSTALLS = {r["update_job"]: _install_row(r) for r in SHIPPED_AGENTS[1:] if r.get("update_job")}
-# The first agent's row in the same shape, for its own update job: kept out
-# of AGENT_INSTALLS, which the census and the session PATH read for the
-# agents beside it. Its copy is pinned in CLAUDE_DIR, and a removal takes
-# its versions folder too.
-CLAUDE_INSTALL = {**_install_row(SHIPPED_AGENTS[0]), "pin_dir": CLAUDE_DIR} if SHIPPED_AGENTS else {}
-# The recipe the controller hands over with an install, an update or a
-# removal (its agent table's `install`, or its catalog's where that is
-# newer), held to the shape the controller holds a manifest's to (agents.py
-# install_checked).
-#
-# A held recipe (pack format 5): what it fetches is declared (`fetch`: each
-# download's https address, the file it is kept as, and its sha256 or its
-# publisher's signature under a key in `keyring`), and `steps` run from
-# what was fetched, each a list of plain words: a file the recipe fetched,
-# sh or bash on one, or a tool that only puts files in place. With `online`
-# the steps keep the network and the job says the recipe's sentence;
-# without it they run with none. The fetching, the holding and the cut are
-# sdk.sh's own, the one mechanism every entry's install goes through, run
-# from this node's bundle (scripts/lib/held-run.sh): nothing here checks a
-# digest or a signature a second way.
-#
-# A vendor's installer piped to a shell (`script`, the form before it) is
-# no recipe: nothing held what it fetched, and it is refused.
-#
-# Beside those: an environment that names neither PATH nor the account, and
-# paths of two or more parts under the account's home.
-_RECIPE_URL = re.compile(r"https://[A-Za-z0-9.-]{1,253}(:\d{1,5})?/[\x21-\x7e]{0,1900}")
-_RECIPE_REL = re.compile(r"(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9._/-]{1,200}")
-_RECIPE_SHA = re.compile(r"[0-9a-f]{64}")
-_RECIPE_PLATFORM = re.compile(r"(linux|linux-musl|darwin)/(amd64|arm64|\*)")
-_RECIPE_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
-_RECIPE_KEY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
-_RECIPE_WORD = re.compile(r"[A-Za-z0-9_@%+=:,./{}-]{1,200}")
-RECIPE_HOLES = ("{dir}", "{home}", "{version}")
-RECIPE_TOOLS = ("mkdir", "tar", "unzip", "install", "ln", "chmod")
-RECIPE_SHELLS = ("sh", "bash")
-RECIPE_ARMOR = ("-----BEGIN PGP PUBLIC KEY BLOCK-----", "-----END PGP PUBLIC KEY BLOCK-----")
-# What held-run.sh exits with when nothing of a recipe ran: a declared
-# download that answered other bytes than the recipe holds, and one that
-# could not be fetched at all.
-HELD_CHANGED, HELD_UNFETCHED = 66, 65
-# The names a recipe may set: the controller's one rule for every place an
-# entry sets one (packformat.env_name_ok: ENV_NAME, ENV_KEPT,
-# ENV_KEPT_PREFIXES), copied since the agent carries no dashboard module and
-# held to it by unit/test_agentcode.py. Never a name a loader, a shell, an
-# interpreter, git, ssh, the tools a download is checked with or AerieOS
-# reads at its start.
-_RECIPE_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,40}")
-_RECIPE_ENV_KEPT = frozenset((
-    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "IFS", "ENV", "BASH_ENV", "PROMPT_COMMAND", "SHELLOPTS", "BASHOPTS", "PS4",
-    "PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE", "PYTHONPLATLIBDIR", "PERL5OPT", "PERL5LIB", "PERLLIB",
-    "RUBYOPT", "RUBYLIB", "NODE_OPTIONS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS",
-    "GCONV_PATH", "LOCPATH", "OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES",
-    "GIT_EXEC_PATH", "GIT_TEMPLATE_DIR", "GIT_ASKPASS", "GIT_PROXY_COMMAND", "GIT_EXTERNAL_DIFF", "GIT_EDITOR", "GIT_PAGER",
-    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "TAR_OPTIONS", "CURL_HOME", "WGETRC", "GNUPGHOME", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
-    "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"))
-_RECIPE_ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_",
-                             *(p + "_" for p in names.EARLIER_PREFIXES), names.PREFIX + "_")
-_RECIPE_VALUE = re.compile(r"[A-Za-z0-9._/{}:=-]{0,200}")
-_RECIPE_PATH = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._{}-]{1,60}){1,5}")
-
-
-def _recipe_path(v, braces=""):
-    if not (isinstance(v, str) and _RECIPE_PATH.fullmatch(v)) or ".." in v.split("/"):
-        return False
-    rest = v.replace(braces, "") if braces else v
-    return "{" not in rest and "}" not in rest
-
-
-def _recipe_name(k):
-    return isinstance(k, str) and bool(_RECIPE_NAME.fullmatch(k)) and k not in _RECIPE_ENV_KEPT \
-        and not k.startswith(_RECIPE_ENV_KEPT_PREFIXES)
-
-
-def _recipe_fetch(rows):
-    """A held recipe's declared downloads as held-run.sh is handed them, or
-    None where one is not a download: {url, to} with exactly one of sha256
-    and signed ({sig, keys}), and the platform and the version it names
-    where it names them. How a newer one is found is the pin tool's to
-    read, and is left behind."""
-    if not (isinstance(rows, list) and 1 <= len(rows) <= 256):
-        return None
-    out = []
-    for f in rows:
-        if not isinstance(f, dict):
-            return None
-        url, to, sha, signed, plat, version = (f.get(k) for k in ("url", "to", "sha256", "signed", "platform", "version"))
-        sha = sha or None
-        ok = isinstance(url, str) and _RECIPE_URL.fullmatch(url) and isinstance(to, str) and _RECIPE_REL.fullmatch(to)
-        ok = ok and (sha is None) != (signed is None)
-        ok = ok and (sha is None or (isinstance(sha, str) and _RECIPE_SHA.fullmatch(sha)))
-        ok = ok and (signed is None or (isinstance(signed, dict) and set(signed) == {"sig", "keys"}
-                                        and isinstance(signed["sig"], str) and _RECIPE_URL.fullmatch(signed["sig"])
-                                        and isinstance(signed["keys"], str) and _RECIPE_KEY.fullmatch(signed["keys"])))
-        ok = ok and (plat is None or (isinstance(plat, str) and _RECIPE_PLATFORM.fullmatch(plat)))
-        ok = ok and (version is None or (isinstance(version, str) and _RECIPE_VERSION.fullmatch(version)))
-        ok = ok and (version is not None or "{version}" not in url + str((signed or {}).get("sig") or ""))
-        if not ok:
-            return None
-        out.append({"url": url, "sha256": sha or "", "to": to, **({"platform": plat} if plat else {}),
-                    **({"signed": dict(signed)} if signed else {}), **({"version": version} if version else {})})
-    return out
-
-
-def recipe_version(r):
-    """The one version a held recipe's downloads say they are, or ""."""
-    said = {f["version"] for f in (r or {}).get("fetch") or () if f.get("version")}
-    return said.pop() if len(said) == 1 else ""
-
-
-def recipe_pins(r):
-    """The version an install of this recipe brings whatever is asked for,
-    or "": the one its downloads declare, where its steps run with no
-    network, and where an installer that keeps the network is handed that
-    version by the recipe's own steps with no variable through which
-    another could be asked for. The controller reads it the same way
-    (agents.install_pins)."""
-    r = r or {}
-    if r.get("online") and (r.get("pin") or not any("{version}" in str(w) for step in r.get("steps") or () for w in step)):
-        return ""
-    return recipe_version(r)
-
-
-def _recipe_steps(steps, fetch):
-    """Whether a held recipe's steps are ones: each a few plain words, run
-    as they stand and never read by a shell, whose program is a file the
-    recipe fetched, sh or bash on one, or a tool that puts files in place."""
-    if not (isinstance(steps, list) and 1 <= len(steps) <= 8):
-        return False
-    kept = {"{dir}/" + f["to"] for f in fetch}
-    for step in steps:
-        if not (isinstance(step, list) and 1 <= len(step) <= 16
-                and all(isinstance(w, str) and _RECIPE_WORD.fullmatch(w) and ".." not in w.split("/") for w in step)):
-            return False
-        for w in step:
-            rest = w
-            for hole in RECIPE_HOLES:
-                rest = rest.replace(hole, "")
-            if "{" in rest or "}" in rest or (w.startswith("{dir}/") and w not in kept):
-                return False
-        run = step[1] if step[0] in RECIPE_SHELLS and len(step) > 1 else step[0]
-        if step[0] in RECIPE_SHELLS and not run.startswith("{dir}/"):
-            return False
-        if not (run.startswith("{dir}/") or step[0] in RECIPE_TOOLS):
-            return False
-    return not any("{version}" in w for step in steps for w in step) or bool(recipe_version({"fetch": fetch}))
-
-
-def recipe_checked(r):
-    """(recipe, why): an install recipe as agent_install reads it, or why
-    what was sent is not one: fetch, keyring, online and steps, with pin,
-    env, bin, also, fresh and rev. One that says `script` is refused."""
-    if not isinstance(r, dict):
-        return None, "it is not an object"
-    if r.get("script") is not None:
-        return None, "it is a vendor's script piped to a shell, which is no longer run"
-    how = {"fetch": [], "keyring": {}, "online": "", "steps": []}
-    fetch = _recipe_fetch(r.get("fetch"))
-    if fetch is None:
-        return None, "its fetch is not a list of downloads, each an https address, the file it is kept as, and its sha256 or its publisher's signature"
-    keyring = r.get("keyring") or {}
-    if not (isinstance(keyring, dict) and len(keyring) <= 4 and all(
-            isinstance(k, str) and _RECIPE_KEY.fullmatch(k) and isinstance(v, str) and len(v) <= 32 * 1024 and v.isascii()
-            and v.strip().startswith(RECIPE_ARMOR[0]) and v.strip().endswith(RECIPE_ARMOR[1]) for k, v in keyring.items())):
-        return None, "its keyring is not a few armored public keys under plain names"
-    if any(f.get("signed") and f["signed"]["keys"] not in keyring for f in fetch):
-        return None, "it names a signature under keys its keyring does not carry"
-    online = r.get("online") or ""
-    if not (isinstance(online, str) and len(online) <= 300 and online.isprintable() and not any(c in online for c in "<>{}\\")
-            and (not online or len(online.strip()) >= 8)):
-        return None, "its online is not one plain sentence"
-    if not _recipe_steps(r.get("steps"), fetch):
-        return None, "its steps are not plain commands run from what it fetched"
-    how.update(fetch=fetch, keyring=dict(keyring), online=" ".join(online.split()), steps=[list(s) for s in r["steps"]])
-    pin = r.get("pin")
-    if pin is not None and not (isinstance(pin, (list, tuple)) and len(pin) == 2 and _recipe_name(pin[0]) and isinstance(pin[1], str)
-                                and re.fullmatch(r"[A-Za-z0-9._-]{0,12}\{v\}[A-Za-z0-9._-]{0,12}", pin[1])):
-        return None, "its pin is not a variable and how a version is written"
-    env = r.get("env") or {}
-    if not (isinstance(env, dict) and len(env) <= 8 and all(
-            _recipe_name(k) and isinstance(v, str) and _RECIPE_VALUE.fullmatch(v) and ".." not in v
-            and "{" not in v.replace("{home}", "") and "}" not in v.replace("{home}", "") for k, v in env.items())):
-        return None, "its env names something an installer is not handed"
-    if not _recipe_path(r.get("bin")):
-        return None, "its bin is not a path under the account's home"
-    also = r.get("also") or []
-    if not (isinstance(also, (list, tuple)) and len(also) <= 6 and all(_recipe_path(x) for x in also)):
-        return None, "its also is not paths under the account's home"
-    fresh = r.get("fresh") or ""
-    if fresh and not (_recipe_path(fresh, "{v}") and "{v}" in fresh):
-        return None, "its fresh is not a versions folder under the account's home"
-    rev = r.get("rev")
-    return {**how, "pin": tuple(pin) if pin is not None else None, "env": dict(env), "bin": r["bin"],
-            "also": tuple(also), "fresh": fresh,
-            "rev": rev if isinstance(rev, int) and not isinstance(rev, bool) else 0}, ""
-
-
-# Two kinds of seam, one rule each. The agent's own: a test's stand-in in
-# the agent's environment (AERIE_*, AERIE_OS_*), which is its service
-# unit's, root's alone, so it is read wherever the agent runs. A job's: what
-# the installer the agent starts as a job's account reads (scripts/lib/
-# sdk.sh, sdkmeta.py, held-run.sh), which a job's environment reaches, so a
-# stand-in there is read only in AerieOS's own source tree, told by where
-# the file is (its SDK_IN_TREE, IN_TREE).
-
-
-def installer_stub(agent_id):
-    """The script a test stands in for an agent's install recipe
-    (AERIE_<ID>_INSTALLER), or "": from this agent's own environment,
-    which a job never sets. The browser suite runs the agent as a node
-    keeps it, a zip, and stands its installers in this way."""
-    return os.environ.get(f"AERIE_{str(agent_id).upper()}_INSTALLER") or ""
-
-
 SESSION_CONF = os.environ.get("AERIE_SESSION_CONF", "/etc/bb-session.conf")
 SESSION_SUDOERS = os.environ.get("AERIE_SESSION_SUDOERS") or names.found("/etc/sudoers.d", "{slug}-session")
 # The root helper that cuts the network for a declared pack's install steps
@@ -473,21 +198,11 @@ SESSNET_LOCAL = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169
 # session works in. The seam is for the suite: it runs its agent as a session account, and inside a
 # session's view /workspace is the view's own read-only root.
 SHARE = os.environ.get("AERIE_SHARE", "/workspace")
-# The live coding agents, each its id, its command and its session's
-# prefix at once: the live rows of the controller's agent table
-# (scripts/dashboard/agents.py), from the rows this agent carries as data
-# (agents.json); unit/test_agents.py holds the two to each
-# other. The session prefixes, the launchers a respawn may run and the
-# process kinds a busy machine is read by are all made from it.
-AGENT_IDS = tuple(r["id"] for r in SHIPPED_AGENTS)
 # The pane a respawn may run again: bb-tty's launcher of a coding agent
-# (claude-run.sh, codex-run.sh, copilot-run.sh, grok-run.sh; a second slot's
-# claude-2-run.sh), in the project's cache
-# folder and started inside the project's view when the node builds one.
+# (ID-run.sh; a second slot's ID-2-run.sh), in the project's cache folder
+# and started inside the project's view when the node builds one. Which ids
+# are agents is the bundle's to say (agent_ids, below).
 _PATHCH = r"[A-Za-z0-9._/@+-]"
-RESPAWNABLE = (rf"(?:sudo -n {re.escape(SESSION_BIN)} enter(?: --[a-z]+ {_PATHCH}+)* -- )?"
-               rf"{_PATHCH}*/(?:{'|'.join(map(re.escape, names.slugs()))})/(?:u/u_[0-9a-f]{{8}}/)?"
-               rf"project/[A-Za-z0-9._-]+/(?:{'|'.join(AGENT_IDS)})(?:-[2-9])?-run\.sh")
 NETPLAN_DIR = os.environ.get("AERIE_NETPLAN_DIR", "/etc/netplan")
 NETPLAN_BIN = os.environ.get("AERIE_NETPLAN_BIN", "netplan")
 NETPLAN_FILE = os.path.basename(names.found(NETPLAN_DIR, "90-{slug}.yaml"))
@@ -502,35 +217,66 @@ RUNNER_DIR = os.environ.get("AERIE_RUNNER_DIR", VAR + "/runner")
 APT_BIN = os.environ.get("AERIE_APT_BIN", "apt-get")
 # Seconds per "minute" of the idle rule; the suite sets 1.
 IDLE_UNIT = float(os.environ.get("AERIE_IDLE_UNIT", "60"))
-# The session names a coding agent runs under (claude-<project>).
-AGENT_PREFIXES = tuple(f"{a}-" for a in AGENT_IDS)
-_pack_ids = {"stamp": None, "ids": ()}
+# The coding agents this node knows are the controller's to say: each is a
+# pack, and its row (its manifest's `agent` as the controller read it) rides
+# in the bundle every node takes, with every other agent's
+# (config/agents.json). Read from the bundle root keeps where this agent is
+# root, else from the one a job fetched to the store, which the agent names
+# once it knows its store (store_bundle).
+store_bundle = lambda: ""    # noqa: E731
+_rows_kept = {"stamp": None, "rows": ()}
+_AGENT_ID = re.compile(r"[a-z][a-z0-9]{1,15}")
 
 
-def pack_agent_ids():
-    """The coding agents vetted packs bring, by the rows of
-    the root bundle's config/toolpacks.json that carry an adapter: read
-    again only when the file changes. Never a shipped agent's id."""
-    path = os.path.join(ROOT_BUNDLE_DIR, "current", "config", "toolpacks.json")
-    try:
-        st = os.stat(path)
-        stamp = (st.st_mtime_ns, st.st_size)
-    except OSError:
-        return ()
-    if stamp != _pack_ids["stamp"]:
-        ids = ()
+def _bundles(bundle=""):
+    return [bundle] if bundle else [d for d in (os.path.join(ROOT_BUNDLE_DIR, "current"), store_bundle()) if d]
+
+
+def agent_rows(bundle=""):
+    """The coding agents' rows this node was handed, from the bundle named
+    (a job that runs from one it just fetched) or this node's own: read
+    again only when the file changes, () where no bundle is kept yet."""
+    for d in _bundles(bundle):
+        path = os.path.join(d, "config", "agents.json")
         try:
-            with open(path, encoding="utf-8") as f:
-                rows = json.load(f).get("toolchains") or []
-            ids = tuple(sorted(r["name"] for r in rows if isinstance(r, dict) and isinstance(r.get("agent"), dict)
-                               and re.fullmatch(r"[a-z][a-z0-9]{1,15}", str(r.get("name") or "")) and r["name"] not in AGENT_IDS))
-        except (OSError, ValueError, AttributeError, TypeError):
-            pass
-        _pack_ids.update(stamp=stamp, ids=ids)
-    return _pack_ids["ids"]
+            st = os.stat(path)
+        except OSError:
+            continue
+        stamp = (path, st.st_mtime_ns, st.st_size)
+        if stamp != _rows_kept["stamp"]:
+            rows = ()
+            try:
+                with open(path, encoding="utf-8") as f:
+                    got = json.load(f).get("agents") or []
+                rows = tuple(r for r in got if isinstance(r, dict) and _AGENT_ID.fullmatch(str(r.get("id") or "")))
+            except (OSError, ValueError, AttributeError, TypeError):
+                pass
+            _rows_kept.update(stamp=stamp, rows=rows)
+        return _rows_kept["rows"]
+    return ()
 
 
-_pack_kept = {"stamp": None, "rows": {}}
+def agent_ids(bundle=""):
+    """The agents' ids, in the order the controller lists them."""
+    return tuple(r["id"] for r in agent_rows(bundle))
+
+
+def agent_commands():
+    """{id: the program its sessions run} for each agent."""
+    return {r["id"]: str(r.get("command") or r["id"]) for r in agent_rows()}
+
+
+def unnamed_agent(bundle=""):
+    """The agent a job or a report that names none is for: the bundle's
+    stored word for it (scripts/dashboard/agent-words.json), "" where no
+    bundle is kept."""
+    for d in _bundles(bundle):
+        try:
+            with open(os.path.join(d, "scripts", "dashboard", "agent-words.json"), encoding="utf-8") as f:
+                return str(json.load(f).get("unnamed") or "")
+        except (OSError, ValueError, AttributeError):
+            continue
+    return ""
 
 
 def _who(w):
@@ -554,56 +300,40 @@ def _who(w):
     return out or None
 
 
-def pack_signins(bundle=""):
-    """{agent: {"kept": file under the home, "provider": whose account}} for
-    the packs' coding agents whose pack describes a sign-in's flow:
-    the file each keeps its sign-in in, which is sealed and watched
-    as a shipped agent's is. From the root bundle's config/toolpacks.json
-    (or the bundle named, for a job that runs from one on the store), read
-    again only when the file changes; a path that is not a plain one under
-    the home is no row."""
-    path = os.path.join(bundle or os.path.join(ROOT_BUNDLE_DIR, "current"), "config", "toolpacks.json")
-    try:
-        st = os.stat(path)
-        stamp = (path, st.st_mtime_ns, st.st_size)
-    except OSError:
-        return {}
-    if stamp != _pack_kept["stamp"]:
-        got = {}
-        try:
-            with open(path, encoding="utf-8") as f:
-                rows = json.load(f).get("toolchains") or []
-            for r in rows if isinstance(rows, list) else []:
-                a = r.get("agent") if isinstance(r, dict) else None
-                name = str(r.get("name") or "") if isinstance(r, dict) else ""
-                flow = ((a.get("signin") or {}).get("flow") or {}) if isinstance(a, dict) and isinstance(a.get("signin"), dict) else {}
-                kept = flow.get("kept") if isinstance(flow, dict) else None
-                if not (re.fullmatch(r"[a-z][a-z0-9]{1,15}", name) and name not in AGENT_IDS and isinstance(kept, str)
-                        and re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", kept) and not kept.startswith("/")
-                        and not any(p in ("", ".", "..") for p in kept.split("/"))):
-                    continue
-                got[name] = {"kept": kept, "provider": str(a.get("provider") or "")[:60]}
-                who = _who(flow.get("who"))
-                if who:
-                    got[name]["who"] = who
-        except (OSError, ValueError, AttributeError, TypeError):
-            got = {}
-        _pack_kept.update(stamp=stamp, rows=got)
-    return dict(_pack_kept["rows"])
+def agent_signins(bundle=""):
+    """{agent: {"kept": file under the home, "provider": whose account,
+    "who": where who is signed in is read}} for the agents whose manifest
+    describes a sign-in's flow: the file each keeps its sign-in in, which
+    is sealed and watched. A path that is not a plain one under the home is
+    no row."""
+    got = {}
+    for r in agent_rows(bundle):
+        si = r.get("signin") if isinstance(r.get("signin"), dict) else {}
+        flow = si.get("flow") if isinstance(si.get("flow"), dict) else {}
+        kept = flow.get("kept")
+        if not (isinstance(kept, str) and re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", kept) and not kept.startswith("/")
+                and not any(p in ("", ".", "..") for p in kept.split("/"))):
+            continue
+        got[r["id"]] = {"kept": kept, "provider": str(r.get("provider") or "")[:60]}
+        who = _who(flow.get("who"))
+        if who:
+            got[r["id"]]["who"] = who
+    return got
 
 
 def agent_prefixes():
-    """Every coding agent's session prefix, the shipped and the packs'."""
-    return AGENT_PREFIXES + tuple(f"{a}-" for a in pack_agent_ids())
+    """Every coding agent's session prefix (ID-)."""
+    return tuple(f"{a}-" for a in agent_ids())
 
 
 def respawnable(cmd):
     """Whether a pane's start command is a coding agent's launcher bb-tty
-    wrote, the shipped agents' or a pack's."""
-    if re.fullmatch(RESPAWNABLE, cmd):
-        return True
-    ids = pack_agent_ids()
-    return bool(ids) and bool(re.fullmatch(RESPAWNABLE.replace("|".join(AGENT_IDS), "|".join(AGENT_IDS + ids)), cmd))
+    wrote."""
+    ids = agent_ids()
+    return bool(ids) and bool(re.fullmatch(
+        rf"(?:sudo -n {re.escape(SESSION_BIN)} enter(?: --[a-z]+ {_PATHCH}+)* -- )?"
+        rf"{_PATHCH}*/(?:{'|'.join(map(re.escape, names.slugs()))})/(?:u/u_[0-9a-f]{{8}}/)?"
+        rf"project/[A-Za-z0-9._-]+/(?:{'|'.join(ids)})(?:-[2-9])?-run\.sh", cmd))
 
 
 def harden():

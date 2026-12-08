@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import threading
 import time
-from .base import AGENT_IDS, GPU_DISPLAY_STATE, SYS_ROOT, TOOLKIT, _run
+from .base import agent_commands, GPU_DISPLAY_STATE, SYS_ROOT, TOOLKIT, _run
 
 
 def _gpu_card():
@@ -116,13 +116,14 @@ def _gpu_sample():
 # processes, so this is the one place the rest is visible; counted, never
 # named, so no other project's work is told to a session that is not on it.
 def _is_agent(ag, comm, args):
-    """Whether a process is coding agent `ag`'s: its name, or the base of its
-    command's first word, is the agent's own or one of its helpers'."""
+    """Whether a process is the coding agent's whose program is `ag`: its
+    name, or the base of its command's first word, is that program or one
+    of its helpers'."""
     first = (args.split(" ", 1)[0] if args else "").rsplit("/", 1)[-1]
     return any(n == ag or n.startswith(ag + "-") for n in (comm, first))
 
 
-PROC_KINDS = (
+_KINDS_BEFORE = (
     ("emulator", lambda c, a: c.startswith("qemu-system")),
     ("gradle", lambda c, a: c == "java" and ("GradleDaemon" in a or "gradle" in a.lower())),
     ("java", lambda c, a: c == "java"),
@@ -130,22 +131,28 @@ PROC_KINDS = (
     ("browser", lambda c, a: c in ("chrome", "chromium", "headless_shell", "firefox")),
     ("media", lambda c, a: c in ("ffmpeg", "ffprobe")),
     ("docker build", lambda c, a: c in ("buildkitd", "buildctl") or (c == "docker" and " build" in a)),
-    # Each coding agent by its own command, which the controller leaves out
-    # of what a busy machine is running: a session is not load (busy.py).
-    # By the name or the command's first word, and a helper of its own
-    # (codex-code-mode-host): Copilot's process is named MainThread, and
-    # ChatGPT's work runs in its helper, so the name alone counted neither.
-    *((ag, lambda c, a, ag=ag: _is_agent(ag, c, a)) for ag in AGENT_IDS),
+)
+_KINDS_AFTER = (
     ("python", lambda c, a: c.startswith("python")),
     ("display", lambda c, a: c in ("Xorg", "X", "Xvfb", "gnome-shell")),
 )
+
+
+def proc_kinds():
+    """Every kind a process is counted under, in the order they are tried.
+    Among them each coding agent by its own program, which the controller
+    leaves out of what a busy machine is running: a session is not load
+    (busy.py). By the name or the command's first word, and a helper of
+    its own (PROGRAM-...): one agent's process is named for a thread and
+    another's work runs in its helper, so the name alone counted neither."""
+    return (*_KINDS_BEFORE, *((cmd, lambda c, a, cmd=cmd: _is_agent(cmd, c, a)) for cmd in dict.fromkeys(agent_commands().values())), *_KINDS_AFTER)
 
 
 def _proc_kinds(proc_root="/proc"):
     """{kind: count} of what runs here, read from /proc: one pass, the
     command name and the first part of its arguments, the first kind that
     matches. A Gradle daemon is a java process, counted once as gradle."""
-    out = {}
+    out, kinds = {}, proc_kinds()
     try:
         pids = [p for p in os.listdir(proc_root) if p.isdigit()]
     except OSError:
@@ -158,7 +165,7 @@ def _proc_kinds(proc_root="/proc"):
                 args = f.read(4096).replace(b"\0", b" ").decode("utf-8", "replace")
         except OSError:
             continue
-        for kind, test in PROC_KINDS:
+        for kind, test in kinds:
             if test(comm, args):
                 out[kind] = out.get(kind, 0) + 1
                 break
@@ -178,7 +185,7 @@ def _gpu_mem_kinds(proc_root="/proc", smi=None):
             smi = subprocess.run(["nvidia-smi"], capture_output=True, text=True, timeout=3, check=False).stdout or ""
         except (OSError, subprocess.SubprocessError):
             return {}
-    out = {}
+    out, kinds = {}, proc_kinds()
     for m in re.finditer(r"\s(\d+)\s+(?:C|G|C\+G)\s+\S.*?\s(\d+)MiB\s*\|", smi):
         pid, mb = m.group(1), int(m.group(2))
         kind = "other"
@@ -187,7 +194,7 @@ def _gpu_mem_kinds(proc_root="/proc", smi=None):
                 comm = f.read().strip()
             with open(os.path.join(proc_root, pid, "cmdline"), "rb") as f:
                 args = f.read(4096).replace(b"\0", b" ").decode("utf-8", "replace")
-            kind = next((k for k, test in PROC_KINDS if test(comm, args)), "other")
+            kind = next((k for k, test in kinds if test(comm, args)), "other")
         except OSError:
             pass
         out[kind] = out.get(kind, 0) + mb

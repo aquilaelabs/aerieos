@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 import traceback
-from . import AGENT_VERSION, files
+from . import AGENT_VERSION, base, files, legacy
 from .coverage import _COV_OUT, _cov_write
 from .base import BEAT_S, CHANNEL, REFUSED, RUNNER_DIAG_KEEP, SESSION_WALL, TRIAL_S
 from .base import FS_REFUSED, NotHeld, cap_file, fs_holds, log, log_once, own_digest, own_path, prune_dir
@@ -233,6 +233,10 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         # before anything reads where its toolchains are.
         use_scope((state.get("stores") or {}).get("toolchains") or "", state.get("node_id"))
         self.own_toolchains()
+        # Where a job's bundle is on this node's store, for the readers of
+        # the coding agents' rows on a node whose root keeps none.
+        base.store_bundle = lambda: os.path.join(tc_root(self.state), ".bb", "current") if tc_root(self.state) else ""
+        self.legacy_sweep()
         self.ctl = Controller(state["controller"], state["token"], state.get("pin", ""))
         self.quiet = 0                    # hellos in a row the controller did not answer (a move's knock)
         self.jobs = {}
@@ -283,6 +287,21 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         # run.sh in the foreground, supervised here.
         self.runner_procs = {}            # runner directory -> its process
         self.runner_tried = {}            # runner directory -> when it was last started
+
+    def legacy_sweep(self):
+        """The copies of a coding agent an earlier release installed here
+        its own way, taken away once the store holds that agent's pack
+        (legacy.py). At a start and after a toolchain job; never the
+        reason either fails."""
+        try:
+            home = str(base.SESSION.get("home") or "")
+            if not home and self.session_account():
+                import pwd
+                home = pwd.getpwnam(self.session_account()).pw_dir
+            if legacy.sweep(tc_root(self.state), home) and getattr(self, "session_up", False):
+                self.session_renew()
+        except Exception as e:            # noqa: BLE001  (a leftover copy is not worth the agent)
+            log(f"coding agents: the copies an earlier release left here were not looked at ({e})")
 
     # -- privilege ---------------------------------------------------------
     def own_toolchains(self):

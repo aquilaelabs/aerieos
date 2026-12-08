@@ -1,69 +1,48 @@
-"""The coding agents a session may run, as one table.
+"""The coding agents a session may run, each a row made from its pack.
 
-A session used to be Claude's by construction: bb-tty's `claude:` argument,
-the `claude-` session name, the `claude` census key, the claude-login job,
-the ~/.claude/projects transcripts. Each of those is a fact about one agent,
-and this table is where each agent's facts are written, so a place that
-used to say claude asks here which agent a name or an argument is, and
-what that agent's command, job, sign-in or transcript folder is called.
+A coding agent is a pack: a manifest that says how its program is installed
+into a node's toolchain store and, under `agent`, how it is launched, signed
+in, handed the briefing, held by the guards and read back (docs/tool-packs.md).
+The ones a release carries are folders of packs/agents, the same manifests the
+catalog serves; one somebody adds is a pack of theirs. Either way its
+manifest is checked by one reading (toolpacks.validate) and turned into a row
+by one function (row_of), and every place that used to say an agent's name
+asks here what that agent's command, sign-in or transcript folder is. This
+module names no agent.
 
-Each row is an adapter: how the agent installs and reports its version
-(`command`, `reported`, `version`, `update_job`, and where its newest is
-asked, `latest_url` or `latest_file`), signs in and out
-(`provider`, `login_job`, `logout_job`), is launched (`arg`, `session`),
-takes the briefing (`briefing`), is guarded (`guards`), reports its state
-(`state`) and keeps its transcripts (`transcripts`). A row with `live`
-False is planned and not wired: nothing parses a session name or an
-argument as one of its, and no Start offers it, so the table can carry
-the agents a later step wires without anything behaving differently now.
-
-The rows themselves are data, agent-table.json beside this file, so this
-module names no agent. No imports from the rest of the dashboard, like
-names.py, so bb-tty, the node's bundle and the doctor can read it
-standalone. The page holds no copy: it is sent page_rows() with the page
-and with each status read (page-agents.js); the node agent's prefixes
-(aerieos_agent/sessions.py AGENT_PREFIXES) are held to this table by
-unit/test_agents.py.
+No row is kept here: rows() reads the manifests this place has, and the page
+is sent page_rows() with the page and with each status read (page-agents.js).
+A node is handed the rows in its bundle (config/agents.json), which
+lib/agentids.py reads for the programs there.
 """
 import json
 import os
 import re
 import sys
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field
 
-# lib/agentids.py, which a bundle carries beside this folder: the one rule
-# for the catalog's newer adapter taking a row's place.
+# lib/agentids.py, which a bundle carries beside this folder.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 import agentids  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# The agents this release carries, a pack's folder each.
+BUNDLED = os.path.normpath(os.path.join(HERE, "..", "..", "packs", "agents"))
+MANIFEST = "bbtool.json"
 
 
 @dataclass(frozen=True)
 class Agent:
-    id: str                 # the table's key, and the stem of its names
+    id: str                 # its pack's name, and the stem of its sessions' names
     name: str               # what a person reads: on Start, the dock, a section
     product: str            # the program, as its makers call it
-    command: str            # the binary a session runs, on the session account's PATH
+    command: str            # the binary a session runs, which its pack's layout puts on PATH
     provider: str           # whose account signs it in, "" when it has none of its own
-    reported: str           # the census key a node reports its version under
-    update_job: str         # the node job that installs, updates or removes it
-    login_job: str          # the node job that signs an account in, "" for none
-    logout_job: str         # ...and out
-    briefing: str           # how it is handed the briefing (BRIEFING below)
-    guards: str             # what holds its guards (GUARDS below)
-    state: str              # where working, waiting and asking are read from
-    transcripts: str        # its conversations, under the account's home
-    live: bool = False      # wired end to end: parsed, offered, started
-    tool: str = ""          # its row's name in the Library and on the Installed page, "" when it has none yet
-    latest_url: str = ""    # where the newest release is asked (an npm registry `latest`, or a plain version)
-    latest_file: str = ""   # ...or, for a row with no registry, the installer's own `latest` file on its maker's download service; no pack's field
-    census_suffix: str = ""  # what its --version prints after the number, kept on the census value a finished job writes
-    says: dict = field(default=None, compare=False, hash=False)  # its own wording of a sentence agentcode.py says of every agent (agentcode.SAYS, by key), None for none
-    pack: dict = field(default=None, compare=False, hash=False)  # a pack agent's adapter, None for the shipped
+    transcripts: str        # the folder its conversations are kept in, under the account's home
+    row: dict = field(default=None, compare=False, hash=False)  # its row whole (row_of), as a node is handed it
     allow: dict = field(default=None, compare=False, hash=False)  # how it is told a command needs no asking (ALLOW_HOW), None for no way
-    install: dict = field(default=None, compare=False, hash=False)  # its install recipe (install_checked), None for one a pack installs
-    signin: dict = field(default=None, compare=False, hash=False)  # how it signs in, as a pack's manifest says its own (agent.signin), None for none
-    notes: dict = field(default=None, compare=False, hash=False)  # where its maker's notes for a version are (packformat.notes_refused), None for none
-    hooks: dict = field(default=None, compare=False, hash=False)  # how AerieOS's guards reach it, in the words a pack's agent says its own (bb-agent-hook reads them from the table's file): its events' names, its payload's shape, its hooks file's shape, and where its conversation's log is
+    signin: dict = field(default=None, compare=False, hash=False)  # how it signs in: the words that start it (login) and how it goes (flow)
+    hooks: dict = field(default=None, compare=False, hash=False)  # how AerieOS's guards reach it: its events' names, its payload's shape, its hooks file's shape, and where its conversation's log is
     launch: dict = field(default=None, compare=False, hash=False)  # how its launcher's lines are written (bb-agent-hook --launch-lines): model_args and effort_args, env, pass_env, steps, briefing, respawn, first_prompt
     models: tuple = ()      # the models Start offers for it, () where they are read elsewhere (the space's router, the space's own dialog)
     efforts: tuple = ()     # ...and the reasoning efforts
@@ -71,10 +50,15 @@ class Agent:
     log: str = "events"     # the shape of the conversation log its program writes (transcripts.py reads by it): messages, rollout, events, acp, export
     state_from: str = "hooks"  # where working and waiting are read: what its hooks last said (hooks), or the title its program sets on its pane (title)
     page: dict = field(default=None, compare=False, hash=False)  # what the page says of it in its own words: `guards`, which of AerieOS's guards hold for it and through what; `plugins`, that it has plugins of its own an account adds, listed with its MCP servers; `extras`, how those are changed
-    adapter_from: str = ""  # "catalog" where its adapter is the vetted catalog's newer copy and not this release's row
-    rev: int = 1            # its adapter's revision: the catalog's copy of a shipped agent's adapter takes this row's place when its own is higher (catalogagents.py)
     mcp: dict = field(default=None, compare=False, hash=False)  # where it keeps the MCP servers an account set it up with (scripts/lib/login-list.py reads their names): a JSON file and key, or a TOML file and table
     plugins: dict = field(default=None, compare=False, hash=False)  # where it keeps the plugins an account installed, and the setting that says which are on (login-list.py)
+
+    @property
+    def signs_in(self):
+        """Whether the page signs an account in to it: its manifest says how
+        its sign-in goes (signin.flow). One that says none signs in in its
+        own session's terminal."""
+        return bool(self.signin.get("flow"))
 
     @property
     def arg(self):
@@ -87,105 +71,131 @@ class Agent:
         return self.id + "-"
 
 
-# What each was first checked against: Codex CLI 0.163.0,
-# Copilot CLI 1.0.102 and OpenCode 1.19.4, their help and docs read. Codex
-# and Copilot both carry hooks now (Codex's SessionStart, PreToolUse,
-# PermissionRequest, UserPromptSubmit and Stop; Copilot's sessionStart,
-# preToolUse, permissionRequest, userPromptSubmitted and agentStop), so
-# their guards and their state are hooks as Claude's are; OpenCode's are a
-# plugin's.
-#
-# How each takes the briefing: a system prompt file on its command line
-# (Claude's --append-system-prompt-file), or an instructions file in the
-# session's view that the agent reads the way it reads a project's own.
-BRIEFING = {"system-prompt-file", "instructions-file"}
-
-
-def _recipes():
-    """Each shipped agent's install recipe (install_checked, below), by its
-    id: kept as data beside this file (agent-recipes.json), since a recipe
-    carries pins that move. The tool that proposes a newer pin
-    (tools/pins.py) writes it there, the packs are written from it
-    (tools/packs-export.py), and nothing holds a second copy. A reader
-    with no such file beside it (the node's bundle carries this table
-    alone, and is handed each recipe with its job) has none."""
-    return _recipes_file("recipes")
-
-
-def _recipes_file(key):
-    """One of the maps agent-recipes.json holds by an agent's id: its
-    `recipes`, and beside them `notes`, where each one's maker says what a
-    version changed (packformat.notes_refused), which the pin tool reads
-    when it moves a recipe's pin."""
+def _json(path):
+    """A JSON object a file holds, {} where it does not read as one."""
     try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent-recipes.json"), encoding="utf-8") as f:
-            got = json.load(f).get(key)
-    except (OSError, ValueError, AttributeError):
-        return {}
-    return got if isinstance(got, dict) else {}
-
-
-RECIPES = _recipes()
-NOTES = _recipes_file("notes")
-# What holds the guards: the agent's own hooks (Claude's seven), or its
-# approval policy and sandbox with the bb-session view and the bb wrapper
-# holding what it has no hook for.
-GUARDS = {"hooks", "plugin", "approval"}
-STATES = {"hooks", "plugin", "session-log"}
-
-def _table_file():
-    """agent-table.json beside this file as it reads, {} where it does not."""
-    try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent-table.json"), encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             got = json.load(f)
     except (OSError, ValueError):
         return {}
     return got if isinstance(got, dict) else {}
 
 
-# The catalog's newer adapters as the controller keeps them, {id: adapter
-# with its rev} (catalogagents.py hands them over through retable).
-_newer: dict = {}
+# Two words a released install's records hold, which are no agent's own
+# facts (agent-words.json beside this file): what a record stores for a
+# change a session made, whichever agent ran it, which is on disk in every
+# notebook and so is the file's to say and never a module's to spell; and
+# the agent a record, an argument or a job that names none is read as.
+_WORDS = _json(os.path.join(HERE, "agent-words.json"))
+SESSION_WORD = str(_WORDS.get("session_word") or "")
+UNNAMED = str(_WORDS.get("unnamed") or "")
 
 
-def _table():
-    """The shipped agents' rows, read from agent-table.json beside this
-    file: each in the words a pack's manifest says its own agent, so the
-    table names nobody and a shipped agent is added, or one of its flags
-    corrected, in data. A row's install recipe and its maker's notes are
-    agent-recipes.json's, by its id. A key that starts with // is a note
-    for the file's reader; one the adapter has no field for is passed
-    over, so a file a later build wrote still reads. A reader with no such
-    file beside it has no shipped agent, and says nothing: bb-tty and the
-    hook then know the packs' alone."""
-    rows = _table_file().get("agents")
-    if isinstance(rows, list):
-        # The catalog's newer adapter in a row's place: the ones this
-        # bundle carries (a node), then the ones the controller keeps and
-        # hands this module (retable).
-        rows = agentids.merged(agentids.merged(rows, agentids._newer(os.path.dirname(os.path.realpath(agentids.__file__)))), _newer)
-    known, out = {f.name for f in fields(Agent)} - {"install", "notes", "pack"}, []
-    for r in rows if isinstance(rows, list) else ():
-        if not (isinstance(r, dict) and isinstance(r.get("id"), str) and r["id"]):
-            continue
-        row = {k: (tuple(v) if k in ("models", "efforts") else v) for k, v in r.items() if k in known}
+def row_of(name, adapter):
+    """A coding agent's row from its pack's name and its manifest's `agent`
+    as toolpacks.validate keeps it: the one shape every reader takes, here
+    and on a node. A manifest from before one could say `launch` says less,
+    in words beside it (env, briefing, model_flag, respawn, first_prompt,
+    and a variable or a file beside its sign-in): those are the launch words
+    they always were, and are written as them here, once, so nothing that
+    reads a row knows which way its manifest said it."""
+    a = adapter if isinstance(adapter, dict) else {}
+    si = a.get("signin") if isinstance(a.get("signin"), dict) else {}
+    if isinstance(a.get("launch"), dict):
+        launch = dict(a["launch"])
+    else:
+        launch = {"env": dict(a.get("env") or {}), "briefing": dict(a.get("briefing") or {"how": "none"}),
+                  "respawn": list(a.get("respawn") or []), "first_prompt": dict(a.get("first_prompt") or {"how": "none"})}
+        if a.get("models") and a.get("model_flag"):
+            launch["model_args"] = [a["model_flag"], "{model}"]
+    if "signed_in" not in launch and (si.get("env") or si.get("file")):
+        launch["signed_in"] = {**({"env": [si["env"]]} if si.get("env") else {}), **({"file": si["file"]} if si.get("file") else {})}
+    tr = a.get("transcripts") if isinstance(a.get("transcripts"), dict) else {}
+    row = {"id": str(name), "name": str(a.get("name") or name), "product": str(a.get("product") or name),
+           "command": str(a.get("command") or name), "provider": str(a.get("provider") or ""),
+           "hooks": a.get("hooks") if isinstance(a.get("hooks"), dict) else {}, "launch": launch,
+           "signin": {"login": list(a.get("login") or []), **({"flow": si["flow"]} if isinstance(si.get("flow"), dict) and si["flow"] else {})},
+           "transcripts": {k: str(tr.get(k) or "") for k in ("dir", "file", "session_key")},
+           "models": list(a.get("models") or [])}
+    for k in ("allow", "efforts", "model_from", "state_from", "log", "page", "mcp", "plugins"):
+        if a.get(k) not in (None, "", [], {}):
+            row[k] = a[k]
+    return row
+
+
+def agent_of(row, **more):
+    """The row as this module's readers hold it."""
+    return Agent(id=row["id"], name=row["name"], product=row["product"], command=row["command"], provider=row["provider"],
+                 transcripts=row["transcripts"]["dir"], row=row, allow=allow_checked(row.get("allow"))[0], signin=row["signin"],
+                 hooks=row["hooks"], launch=row["launch"], models=tuple(row["models"]), efforts=tuple(row.get("efforts") or ()),
+                 model_from=row.get("model_from") or "list", log=row.get("log") or "events", state_from=row.get("state_from") or "hooks",
+                 page=row.get("page"), mcp=row.get("mcp"), plugins=row.get("plugins"), **more)
+
+
+def ordered(agents):
+    """Agents in the order every list of them is in: the one an unnamed
+    record is read as first, then by id."""
+    return tuple(sorted(agents, key=lambda a: (a.id != UNNAMED, a.id)))
+
+
+_ids = None
+
+
+def bundled_ids():
+    """The ids of the agents this release carries: the folders of
+    packs/agents that hold a manifest. () for a reader with no such folder
+    beside it (a node, which is handed its rows)."""
+    global _ids
+    if _ids is None:
         try:
-            out.append(Agent(**row, install=RECIPES.get(r["id"]), notes=NOTES.get(r["id"])))
-        except TypeError:
-            continue
-    return tuple(out)
+            _ids = tuple(sorted(d for d in os.listdir(BUNDLED) if os.path.isfile(os.path.join(BUNDLED, d, MANIFEST))))
+        except OSError:
+            _ids = ()
+    return _ids
 
 
-TABLE = _table()
-# What a record stores for a change a session made, whichever agent ran it:
-# the word is on disk in every notebook, so it is the file's to say and
-# never a module's to spell, and the agent is named beside it (asker).
-SESSION_WORD = str(_table_file().get("session_word") or "")
-_BY_ID = {a.id: a for a in TABLE}
-# The shipped agents' ids in the table's order, for a module that must name
-# them. A program that cannot import this one reads lib/agentids.py or
-# carries its own copy, each held to this by unit/test_agentids.py.
-IDS = tuple(_BY_ID)
+def bundled_manifest(agent_id):
+    """One of those manifests as its file has it, {} for none."""
+    return _json(os.path.join(BUNDLED, str(agent_id), MANIFEST)) if agent_id in bundled_ids() else {}
+
+
+_bundled_kept = None
+
+
+def _bundled():
+    """The agents this release carries, each from its manifest in the tree
+    by the one reading of a pack's (toolpacks.validate, asked for here and
+    not at the top since that module reads this one). What a reader with
+    no kept packs has of them (a tool, a test, the doctor), and what stands
+    in on the controller for one whose pack is not kept yet. One that does
+    not check is left out: unit/test_agents.py holds every folder to the
+    reading."""
+    global _bundled_kept
+    if _bundled_kept is None:
+        import toolpacks  # noqa: PLC0415
+        out = []
+        for i in bundled_ids():
+            clean, _errors = toolpacks.validate(bundled_manifest(i), official=True)
+            if clean and clean.get("pack_agent"):
+                out.append(agent_of(row_of(i, clean["pack_agent"])))
+        _bundled_kept = tuple(out)
+    return _bundled_kept
+
+
+def __getattr__(name):
+    """The lists other modules read as this module's own, each worked out
+    from the rows when it is asked for: the ids, the models and efforts
+    Start offers by an agent's id (the rows that list any of their own),
+    and the ones the space's own dialog offers (the agent's whose pick is
+    the space's, kept under the bare keys)."""
+    if name == "IDS":
+        return tuple(a.id for a in rows())
+    if name in ("MODELS", "EFFORTS"):
+        return {a.id: getattr(a, name.lower()) for a in rows() if getattr(a, name.lower()) and a.model_from == "list"}
+    if name in ("SPACE_MODELS", "SPACE_EFFORTS"):
+        return next((getattr(a, name[6:].lower()) for a in rows() if a.model_from == "space"), ())
+    raise AttributeError(name)
+
 
 # ---- what an agent need not ask about ----------------------------------
 # Every coding agent has a permission check of its own (Claude Code's rules
@@ -227,10 +237,9 @@ OWN_NAMES = ("aerie",)
 
 def allow_says(agent_id):
     """Why this agent is told nothing about the aerie verbs, in its
-    manifest's own sentence, or "": a shipped agent's from its row, a pack
-    agent's from its adapter."""
+    manifest's own sentence, or ""."""
     a = get(agent_id)
-    spec, _why = allow_checked((a.allow if a else None) or ((a.pack or {}).get("allow") if a else None))
+    spec = a.allow if a else None
     return (spec or {}).get("says", "") if (spec or {}).get("how") == "none" else ""
 
 
@@ -305,7 +314,7 @@ def allow_plan(agent_id, spec=None):
     nothing toward. `spec` is a pack agent's own, where the caller holds its
     adapter (a node's bb-tty, which has no table of packs)."""
     a = get(agent_id)
-    spec, _why = allow_checked(spec or (a.allow if a else None) or ((a.pack or {}).get("allow") if a else None))
+    spec, _why = allow_checked(spec or (a.allow if a else None))
     plan = {"settings": [], "args": [], "file": None}
     if not spec or spec["how"] in ("hook", "none"):
         return plan
@@ -319,283 +328,100 @@ def allow_plan(agent_id, spec=None):
         plan["file"] = {"path": spec["file"], "text": head + "\n".join(rules) + "\n"}
     return plan
 
-# ---- how an agent is installed ---------------------------------
-# A shipped agent's install recipe is its row's `install`, which its pack's
-# manifest in the catalog carries as agent.install. The controller hands the
-# recipe to the node with each install, update and removal, the catalog's
-# where the signed index pins a pack whose `rev` is higher than this table's
-# (agentcode.recipe), so a pin that moves is answered by a catalog commit and
-# a maintainer's signature, with no release of AerieOS. `rev` moves by one
-# with any change to a recipe here, or a catalog still holding the old one
-# wins.
-#
-# A recipe is held like any entry's install (pack format 5): what it fetches
-# is declared (`fetch`, each download with its sha256 or its publisher's
-# signature under a key in `keyring`), the node fetches and holds each before
-# anything runs, and `steps` then run from what was fetched, each a list of
-# words and never a line a shell reads. Without `online` the steps run with
-# no network; with it the recipe says in one sentence what its pinned
-# installer downloads by itself. Beside them, what is the agent's own: the
-# variable a version is handed to an installer through (`pin`), the
-# installer's environment (`env`), where the program lands under the
-# account's home (`bin`), older places a removal clears (`also`), and the
-# folder a named version is read from (`fresh`).
-#
-# A vendor's installer fetched over https and handed to a shell as it
-# arrives (`script`, in the place of fetch and steps) is no recipe: nothing
-# in it holds what arrives, so it is refused as a shape, whoever signed the
-# index that names it.
-_INSTALL_NAME = re.compile(r"[A-Z][A-Z0-9_]{1,40}")
-_INSTALL_VALUE = re.compile(r"[A-Za-z0-9._/{}:=-]{0,200}")
-_INSTALL_PATH = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._{}-]{1,60}){1,5}")
-# What an installer's environment never sets is the format's one rule for
-# a variable an entry may set (packformat.env_name_ok).
-# A step of a held recipe: a few plain words. What it runs is a file the
-# recipe fetched ({dir}/...), sh or bash on one, or one of the tools that
-# only put files in place; so a step is never a line of shell, and nothing
-# reaches a shell from the network but a file held to its entry.
-INSTALL_STEPS_MOST, INSTALL_WORDS_MOST = 8, 16
-INSTALL_HOLES = ("{dir}", "{home}", "{version}")
-INSTALL_TOOLS = ("mkdir", "tar", "unzip", "install", "ln", "chmod")
-INSTALL_SHELLS = ("sh", "bash")
-_INSTALL_WORD = re.compile(r"[A-Za-z0-9_@%+=:,./{}-]{1,200}")
-INSTALL_KEYS = frozenset(("rev", "fetch", "keyring", "online", "steps", "pin", "env", "bin", "also", "fresh"))
-
-
-def _install_path(v, braces=""):
-    """Whether `v` is a path of two or more parts under the account's home,
-    with no braces but `braces` ({v} for the versions folder)."""
-    if not (isinstance(v, str) and _INSTALL_PATH.fullmatch(v)) or ".." in v.split("/"):
-        return False
-    rest = v.replace(braces, "") if braces else v
-    return "{" not in rest and "}" not in rest
-
-
-def install_version(spec):
-    """The version a held recipe's downloads say they are, or "": the one
-    version every download that says one says. It fills {version} in the
-    recipe's steps, and is what an install brings where the program itself
-    is among the downloads and the steps run with no network."""
-    fetch = spec.get("fetch") if isinstance(spec, dict) else None
-    said = {f.get("version") for f in fetch if isinstance(f, dict) and f.get("version")} if isinstance(fetch, list) else set()
-    return said.pop() if len(said) == 1 else ""
-
-
-def install_pins(spec):
-    """The version an install of this recipe brings whatever its vendor's
-    newest is, or "": the one its downloads declare (install_version), where
-    the steps run with no network, and where an installer that keeps the
-    network is handed that version by the recipe's own steps ({version}
-    among their words) with no variable through which another could be
-    asked for. An installer asked through its variable brings whichever
-    version it is asked for. The node's agent reads it the same way
-    (base.recipe_pins)."""
-    if not isinstance(spec, dict) or not spec.get("steps"):
-        return ""
-    if spec.get("online") and (spec.get("pin") or not any(
-            "{version}" in str(w) for step in spec["steps"] if isinstance(step, (list, tuple)) for w in step)):
-        return ""
-    return install_version(spec)
-
-
-def _install_steps(steps, fetch):
-    """Why a held recipe's steps are not ones, or ""."""
-    said = (f"agent.install.steps lists up to {INSTALL_STEPS_MOST} commands, each a list of plain words: a file the recipe fetched "
-            f"({{dir}}/...), sh or bash on one, or one of {', '.join(INSTALL_TOOLS)}, with {', '.join(INSTALL_HOLES)} where a path goes")
-    if not (isinstance(steps, list) and 1 <= len(steps) <= INSTALL_STEPS_MOST):
-        return said
-    kept = {"{dir}/" + f["to"] for f in fetch}
-    for step in steps:
-        if not (isinstance(step, list) and 1 <= len(step) <= INSTALL_WORDS_MOST
-                and all(isinstance(w, str) and _INSTALL_WORD.fullmatch(w) and ".." not in w.split("/") for w in step)):
-            return said
-        for w in step:
-            rest = w
-            for hole in INSTALL_HOLES:
-                rest = rest.replace(hole, "")
-            if "{" in rest or "}" in rest:
-                return said
-            # A fetched file is named as its download is kept.
-            if w.startswith("{dir}/") and w not in kept:
-                return (f"agent.install.steps names {w}, which is no download agent.install.fetch keeps: "
-                        "a step runs and reads what the recipe declares")
-        run = step[1] if step[0] in INSTALL_SHELLS and len(step) > 1 else step[0]
-        if step[0] in INSTALL_SHELLS and not run.startswith("{dir}/"):
-            return said
-        if not (run.startswith("{dir}/") or step[0] in INSTALL_TOOLS):
-            return said
-    if any("{version}" in w for step in steps for w in step) and not install_version({"fetch": fetch}):
-        return "agent.install.steps names {version}, and its downloads do not say one version to fill it with"
-    return ""
-
-
-def install_checked(spec):
-    """(spec, why): an agent's install recipe as it is kept, or why it is
-    refused. The node's agent holds the same shape to what it is handed
-    (aerieos_agent/base.py recipe_checked; unit/test_agentcode.py holds the two
-    to each other). A held recipe's downloads, keys and sentence are the
-    format's own shapes (packformat), read here only where a recipe says
-    them: a standalone reader of this table checks no recipe."""
-    if spec in (None, "", {}):
-        return None, ""
-    if not isinstance(spec, dict):
-        return None, "agent.install is an object: rev, fetch and steps, pin, env, bin, also, fresh"
-    rev = spec.get("rev")
-    if not (isinstance(rev, int) and not isinstance(rev, bool) and 1 <= rev <= 9999):
-        return None, "agent.install.rev is a whole number from 1, one more with each change to the recipe"
-    import packformat  # noqa: PLC0415 (the format's shapes, where a recipe is checked)
-    if "script" in spec:
-        return None, "agent.install.script is no recipe: an installer is a download the recipe declares and holds, run from the file (fetch and steps)"
-    # A key the form does not have is said, not dropped: a recipe that
-    # says `run` for steps would otherwise install nothing in silence.
-    if set(spec) - INSTALL_KEYS:
-        return None, (f"agent.install names {', '.join(sorted(str(k) for k in set(spec) - INSTALL_KEYS))}: "
-                      "it is rev, fetch, keyring, online, steps, pin, env, bin, also and fresh")
-    fetch, errors, _new = packformat.fetch_checked(spec.get("fetch"), "agent.install.fetch")
-    if not errors and not fetch:
-        errors = ["agent.install.fetch lists what its steps install from: a recipe declares at least one download"]
-    keyring, online = {}, ""
-    if not errors and spec.get("keyring") is not None:
-        keyring, errors = packformat.keyring_checked(spec["keyring"], "agent.install.keyring")
-    if not errors and spec.get("online") is not None:
-        online, errors = packformat.online_checked(spec["online"], "agent.install.online")
-    if not errors:
-        errors = [f"agent.install.fetch's {f['to']} is signed under {f['signed']['keys']}, which agent.install.keyring does not carry"
-                  for f in fetch if f.get("signed") and f["signed"]["keys"] not in keyring][:1]
-    if errors:
-        return None, errors[0]
-    why = _install_steps(spec.get("steps"), fetch)
-    if why:
-        return None, why
-    how = {"fetch": fetch, **({"keyring": keyring} if keyring else {}), **({"online": online} if online else {}),
-           "steps": [list(s) for s in spec["steps"]]}
-    pin = spec.get("pin")
-    if pin is not None:
-        if not (isinstance(pin, (list, tuple)) and len(pin) == 2 and all(isinstance(x, str) for x in pin)
-                and _INSTALL_NAME.fullmatch(pin[0]) and packformat.env_name_ok(pin[0])
-                and re.fullmatch(r"[A-Za-z0-9._-]{0,12}\{v\}[A-Za-z0-9._-]{0,12}", pin[1])):
-            return None, "agent.install.pin is the variable a version is handed through and how it is written, e.g. [\"VERSION\", \"v{v}\"], or null"
-        pin = [pin[0], pin[1]]
-    env = spec.get("env") or {}
-    if not (isinstance(env, dict) and len(env) <= 8 and all(
-            isinstance(k, str) and _INSTALL_NAME.fullmatch(k) and packformat.env_name_ok(k)
-            and isinstance(v, str) and _INSTALL_VALUE.fullmatch(v) and ".." not in v
-            and "{" not in v.replace("{home}", "") and "}" not in v.replace("{home}", "") for k, v in env.items())):
-        return None, "agent.install.env is the installer's own variables, each a plain value with {home} for the account's home"
-    if not _install_path(spec.get("bin")):
-        return None, "agent.install.bin is where the installer leaves the program, under the account's home, e.g. .local/bin/codex"
-    also = spec.get("also") or []
-    if not (isinstance(also, (list, tuple)) and len(also) <= 6 and all(_install_path(x) for x in also)):
-        return None, "agent.install.also is the older places a removal clears, each under the account's home"
-    fresh = spec.get("fresh") or ""
-    if fresh and not (_install_path(fresh, "{v}") and "{v}" in fresh):
-        return None, "agent.install.fresh is the folder a named version is read from, with {v} for the version"
-    return {"rev": rev, **how, "pin": pin, "env": dict(sorted(env.items())), "bin": spec["bin"],
-            "also": list(also), "fresh": fresh}, ""
-
-
-# The coding agents installed packs bring: the server sets this
-# to toolpacks.offered_agents, [(name, label, adapter)]; a standalone reader
-# (bb-tty, the doctor) has none. Each is an ordinary row, live, installed and
-# updated as its pack is, so it has no update or sign-in job of its own.
+# The coding agents this install's kept packs offer: the server sets this
+# to toolpacks.offered_agents, [(name, label, adapter)], which on a
+# controller is every agent (the ones a release carries are kept as packs at
+# its start); a standalone reader (a tool, the doctor) has none kept.
 pack_source = lambda: ()    # noqa: E731
-# The node jobs that sign an account in to a pack's agent and out of it: one
-# pair for all of them, the job's spec naming which (the agent's jobs.py).
-PACK_LOGIN, PACK_LOGOUT = "agent-login", "agent-logout"
+# The node jobs that sign an account in to a coding agent and out of it:
+# one pair for every agent, the job's spec naming which (the node agent's
+# jobs.py).
+LOGIN_JOB, LOGOUT_JOB = "agent-login", "agent-logout"
 _packs = {"key": None, "rows": ()}
 
 
+def on_node(reported, agent):
+    """Whether a node has this agent to run, from what it reported: its pack
+    among what the node's toolchain store holds, which is where a node says
+    a pack is there. Until a node set up by an earlier release has moved,
+    also the copy that release installed there its own way: said by its id
+    (agents_legacy) once the node's agent is this release's, and before
+    that, while the node's agent is still the earlier one and takes its
+    sessions on, by its program's name among the session facts it reports."""
+    rep = reported or {}
+    held = rep.get("toolchain_versions") if isinstance(rep.get("toolchain_versions"), dict) else {}
+    if held.get(agent.id) or agent.id in (rep.get("agents_legacy") or ()):
+        return True
+    se = rep.get("session") if isinstance(rep.get("session"), dict) else {}
+    return bool(se.get(agent.command)) and isinstance(se.get(agent.command), str)
+
 
 def installed_on(reported):
-    """The ids of the coding agents a node has, from what it reported: a
-    shipped one by the version its session facts carry, a pack's by its
-    pack among what the node's toolchain store holds, which is where a node
-    says a pack is there."""
-    se, held = (reported or {}).get("session") or {}, (reported or {}).get("toolchain_versions")
-    held = held if isinstance(held, dict) else {}
-    return [a.id for a in live() if (held.get(a.id) if a.pack else se.get(a.reported))]
+    """The ids of the coding agents a node has (on_node), in the one order."""
+    return [a.id for a in rows() if on_node(reported, a)]
 
 
 def _pack_rows():
     got = tuple(pack_source() or ())
     if got != _packs["key"]:
-        rows = []
-        for name, _label, a in got:
-            if name in _BY_ID:
-                continue
-            signs_in = bool((a.get("signin") or {}).get("flow"))
-            rows.append(Agent(id=name, name=a.get("name") or name, product=a.get("product") or name, command=a.get("command") or name,
-                              provider=a.get("provider") or "", reported=name, update_job="",
-                              # One that describes its sign-in's flow is signed in
-                              # from the page as a shipped one is,
-                              # by one job for every pack's agent, told which.
-                              login_job=PACK_LOGIN if signs_in else "", logout_job=PACK_LOGOUT if signs_in else "",
-                              briefing="instructions-file" if (a.get("briefing") or {}).get("how") == "env-file" else "system-prompt-file",
-                              guards="hooks", state="hooks", transcripts=(a.get("transcripts") or {}).get("dir") or "",
-                              live=True, tool=name, pack=a, allow=allow_checked(a.get("allow"))[0],
-                              # What a pack's manifest may say as a shipped
-                              # row does (pack format 6, agentwords.py).
-                              models=tuple(a.get("models") or ()), efforts=tuple(a.get("efforts") or ()),
-                              model_from=a.get("model_from") or "list", state_from=a.get("state_from") or "hooks",
-                              log=a.get("log") or "events", hooks=a.get("hooks"), launch=a.get("launch"),
-                              page=a.get("page"), mcp=a.get("mcp"), plugins=a.get("plugins")))
-        _packs.update(key=got, rows=tuple(rows))
+        _packs.update(key=got, rows=tuple(agent_of(row_of(name, a)) for name, _label, a in got))
     return _packs["rows"]
 
 
-def signs_in():
-    """{id: adapter} for the shipped agents that say how they sign in, each
-    in the shape a pack agent's cleaned adapter has (name, product, command,
-    provider, env, login, signin.flow), so one driver on the node runs
-    every agent's sign-in and one reader says who is signed in
-    (scripts/lib/login-flow.py, login-list.py)."""
-    out = {}
-    for a in TABLE:
-        if a.signin and a.signin.get("flow"):
-            out[a.id] = {"name": a.name, "product": a.product, "command": a.command, "provider": a.provider,
-                         "env": dict(a.signin.get("env") or {}), "login": list(a.signin.get("login") or []),
-                         "signin": {"flow": dict(a.signin["flow"])}}
-    return out
-
-
 def flow_of(agent_id):
-    """How this agent's sign-in goes, as its row or its pack's manifest
-    says (signin.flow), or None for one that describes none."""
+    """How this agent's sign-in goes, as its manifest says (signin.flow),
+    or None for one that describes none."""
     a = get(agent_id)
-    if a is None:
-        return None
-    return ((a.signin or {}).get("flow") if not a.pack else ((a.pack.get("signin") or {}).get("flow"))) or None
+    return (a.signin.get("flow") or None) if a else None
+
+
+def computed():
+    """Every agent, made here from the manifests this place holds: the
+    ones its kept packs offer, and the ones this release carries where no
+    pack of that name is kept (a place with no kept packs; a controller
+    before its start has kept them)."""
+    kept = _pack_rows()
+    mine = {a.id for a in kept}
+    return ordered(kept + tuple(a for a in _bundled() if a.id not in mine))
 
 
 def rows():
-    """Every agent: the table's, then the ones installed packs bring."""
-    return TABLE + _pack_rows()
+    """Every agent, in the one order (ordered). A place that is handed its
+    rows (a node, in its bundle: agentids.rows_file) reads those; the
+    controller makes them from the manifests it holds."""
+    filed = agentids.file_rows() if os.path.isfile(agentids.rows_file()) else None
+    return ordered(agent_of(r) for r in filed) if filed is not None else computed()
+
+
+def rows_json():
+    """What the bundle carries as config/agents.json, for the nodes: every
+    agent's row as this controller made it."""
+    return json.dumps({"agents": [a.row for a in computed()]}, indent=1, sort_keys=True)
 
 
 def page_rows():
     """Every agent a session may run, as the page's table holds one
-    (page-agents.js AGENTS): the shipped in the table's order, then the
-    ones installed packs bring, each with the models and efforts Start
+    (page-agents.js AGENTS), in the one order (ordered), each with the models and efforts Start
     offers and what holds its guards. The page keeps no row of its own: it
     is sent these with the page and again with each status read."""
     out = []
     for a in live():
-        row = {"id": a.id, "name": a.name, "product": a.product, "command": a.command, "provider": a.provider, "live": True, "pack": bool(a.pack),
-               # Signed in from the page where its row or its pack says how; else in its session's terminal.
-               "signin": bool(a.login_job),
-               # The census key a node reports its version under.
-               "reported": a.reported,
+        row = {"id": a.id, "name": a.name, "product": a.product, "command": a.command, "provider": a.provider, "live": True,
+               # Signed in from the page where its manifest says how; else in its session's terminal.
+               "signin": a.signs_in,
+               # Whether a session of it is refused while its account is signed out: its
+               # manifest says how that is known (launch.signed_in). One that
+               # does not say starts and asks in its own terminal.
+               "held_signed_out": bool((a.launch or {}).get("signed_in")),
                # Where Start's models are read, and the keys this account's kept pick is under.
-               "model_from": a.model_from if a.model_from in MODEL_FROM else "list", "kept": list(kept_keys(a)),
-               # Whose its adapter is where it is not this release's own row's, and its revision.
-               "adapter": a.adapter_from, "rev": a.rev}
+               "model_from": a.model_from if a.model_from in MODEL_FROM else "list", "kept": list(kept_keys(a))}
         says = a.page or {}
         guards = str(says.get("guards") or "")
-        if a.pack and not guards:
-            # A pack that does not say it in its own words: what its hooks' events hold.
-            evs = (a.pack.get("hooks") or {}).get("events") or {}
+        if not guards:
+            # One that does not say it in its own words: what its hooks' events hold.
+            evs = a.hooks.get("events") or {}
             lacks = [w for k, w in (("recall", "the house rules' recall after a summary"), ("asking", "the asking mark")) if k not in evs]
-            guards = "the same guards through its own hooks, from its pack's adapter" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else "")
+            guards = "the same guards through its own hooks" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else "")
         row.update(models=list(a.models), efforts=list(a.efforts), guards=guards,
                    plugins=bool(says.get("plugins")), extras=str(says.get("extras") or ""))
         out.append(row)
@@ -621,33 +447,6 @@ def kept_keys(agent):
     return ("model", "effort") if agent.model_from == "space" else (f"{agent.id}_model", f"{agent.id}_effort")
 
 
-MODELS = {a.id: a.models for a in TABLE if a.models and a.model_from == "list"}
-EFFORTS = {a.id: a.efforts for a in TABLE if a.efforts and a.model_from == "list"}
-# ...and the ones the space's own dialog offers: the agent's whose pick is
-# the space's (model_from space), kept under the bare keys.
-SPACE_MODELS = next((a.models for a in TABLE if a.model_from == "space"), ())
-SPACE_EFFORTS = next((a.efforts for a in TABLE if a.model_from == "space"), ())
-
-
-def retable(newer=None):
-    """The table read again with the catalog's newer adapters in their
-    rows' places (`newer`: {id: adapter with its rev}, as catalogagents
-    keeps them; nothing puts the release's own rows back). Everything this
-    module derives from the table follows: a module that reads agents.TABLE
-    or asks get() sees the new rows at its next read."""
-    global _newer, TABLE, IDS, SPACE_MODELS, SPACE_EFFORTS
-    _newer = dict(newer or {})
-    TABLE = _table()
-    _BY_ID.clear()
-    _BY_ID.update({a.id: a for a in TABLE})
-    IDS = tuple(_BY_ID)
-    for kept, key in ((MODELS, "models"), (EFFORTS, "efforts")):
-        kept.clear()
-        kept.update({a.id: getattr(a, key) for a in TABLE if getattr(a, key) and a.model_from == "list"})
-    SPACE_MODELS = next((a.models for a in TABLE if a.model_from == "space"), ())
-    SPACE_EFFORTS = next((a.efforts for a in TABLE if a.model_from == "space"), ())
-    # The packs' rows are made beside the table's: made again.
-    _packs.update(key=None, rows=())
 def page_table():
     """What the page is sent of the agents, with the page and with each
     status read: the rows (page_rows) and the word a record stores for a
@@ -663,18 +462,19 @@ OPEN_MODEL = re.compile(r"^[A-Za-z0-9._:/-]{1,120}$")
 def get(agent_id):
     """The adapter called this, or None."""
     k = str(agent_id or "")
-    return _BY_ID.get(k) or next((a for a in _pack_rows() if a.id == k), None)
+    return next((a for a in rows() if a.id == k), None)
 
 
 def live():
-    """The agents a session may run today, Claude first."""
-    return tuple(a for a in rows() if a.live)
+    """The agents a session may run, in the one order."""
+    return rows()
 
 
 def default():
-    """The agent a record or an argument that names none is read as: the
-    table's first."""
-    return TABLE[0]
+    """The agent a record or an argument that names none is read as
+    (agent-words.json), the first of them where that one is not here."""
+    got = rows()
+    return next((a for a in got if a.id == UNNAMED), got[0] if got else None)
 
 
 # A second session of one agent on one project is a slot of its own:
@@ -756,14 +556,6 @@ def session_name(agent_id, project, slot=1):
     return re.sub(r"[.:]", "_", a.session + str(project)) + (f"{SLOT_SEP}{n}" if 1 < n <= MAX_SLOTS else "")
 
 
-def installable():
-    """The agents the Library installs on a node, Claude first: every
-    row with a toolchain row of its own, live or not yet, since an agent
-    is installed before a session can start it. A pack's agent is not
-    among them: it is installed and updated as its pack is."""
-    return tuple(a for a in TABLE if a.tool)
-
-
 def asked_by():
     """The agent whose session is asking, from AERIE_AGENT, which bb-tty's
     launcher sets for every agent and the relay carries from a node: its
@@ -780,11 +572,6 @@ def asker(by):
     keeps its stored values."""
     a = asked_by() if SESSION_WORD and by == SESSION_WORD else ""
     return {"agent": a} if a else {}
-
-
-def by_tool(name):
-    """The agent whose row in the Library is called this, or None."""
-    return next((a for a in TABLE if a.tool and a.tool == str(name)), None)
 
 
 def prefixes():

@@ -314,7 +314,7 @@ function nbMemoryView({$, nb}){
     }
     nb.memEditing = kept;
     if (done && !quiet)
-      notify(`saved ${done} of ${want}: Claude reads these when a session starts`);
+      notify(`saved ${done} of ${want}: an agent reads these when a session starts`);
     if (!quiet){ await loadMemory(nb.memGen); refresh(); }
   }
 

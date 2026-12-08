@@ -241,7 +241,7 @@ class Unreadable(OSError):
 # to mend. Everything else is real state. A file by its name, and every
 # file under a folder named here.
 CACHES = frozenset((
-    "catalog-index.json", "catalog-toolchains.json", "catalog-agents.json", "imagecheck.json", "lastread.json", "tabs.json",
+    "catalog-index.json", "catalog-toolchains.json", "imagecheck.json", "lastread.json", "tabs.json",
     "bell-dismissed.json", "claude-plugins.json", "session-seen.json", "session-work.json", "toolchain-versions.json",
     "toolchain-queue.json", "space-jobs-waiting.json", "checks.json", "csp-reports.json"))
 CACHE_DIRS = frozenset(("apps", "catalog-mirror", "ciwatch", "forge-access", "history", "gitrelay", "gitview", "snapshots"))

@@ -453,19 +453,16 @@ builds, carries that attestation. Whatever fails one comes to a
 maintainer as a pull request, as every pin did before. All of this runs
 in the catalog's own workflows: an install checks the catalog's signature
 and each pin's digest, as it always did, and runs none of it. The rows a
-release ships still move with a release, and an install takes the
-catalog's recipe for a coding agent where that is the newer.
+release ships still move with a release, and an install takes a coding
+agent's later pack from the catalog by Software update, as it takes any
+pack's.
 
-The five coding agents' install recipes are rows of the tool too, each
-under the name its row in the Library has (`tools/pins.py check codex-cli`).
-A recipe's downloads are declared in the same shape a row's are, in the one
-file that holds the recipes (`scripts/dashboard/agent-recipes.json`), and a
-move writes the new version and digest there, raises the recipe's `rev` and
-rewrites `packs/agents`. An installer with a version in its address moves
-with its track; a vendor's one moving installer has nothing to track, so
-`check` asks its address for the bytes it answers today and says when they
-are no longer the pinned ones, which is the day an install of it starts to
-be refused ([agents.md](agents.md#where-an-agent-s-install-recipe-comes-from)).
+The five coding agents AerieOS carries are packs the tool reads too, each
+under its pack's name (`tools/pins.py check codex`): their downloads are
+declared in each manifest as any pack's are
+(`packs/agents/NAME/bbtool.json`), and a move writes the new version and
+digest there
+([agents.md](agents.md#how-an-agent-is-installed)).
 
 ```bash
 tools/pins.py check              # what each pinned row is pinned to, and what its resolver finds now
@@ -640,8 +637,9 @@ own kind's section), **Updates**, each kind and each tier; nothing there
 is saved.
 
 Nothing installs a second way from here. A toolchain's Install is the
-toolchain job described below, with its agreements asked the same way; an
-agent's is the agents' own verb; a pack's Install opens the Add tool pack dialog
+toolchain job described below, with its agreements asked the same way; a
+coding agent's is the same job, its sessions on the node ended first; a
+pack's Install opens the Add tool pack dialog
 on the catalog's commit, with Look first; an app's Install opens New
 container on the app's panel, and Create makes it a container on the
 Containers page. **Check for updates** asks
@@ -674,9 +672,10 @@ commands says under which name: they live under `aerie tool NAME` (`aerie tool
 graphics`, `aerie tool diagrams`), one name per recipe, so the card says what
 installing it adds, two toolchains may both have a `render`, and none can
 shadow a verb of aerie's own; the suite holds the catalog to the script. A
-coding agent (Claude Code, Codex CLI, Copilot CLI, Grok Build) is a kind of
-its own on both pages, installed, updated and removed through its own verb
-(`POST /api/agents`), never as a toolchain. Each toolchain's row also
+coding agent is a kind of its own on both pages and is always called a
+coding agent there. It is installed, updated and removed by the same job
+into the same store ([agents.md](agents.md#how-an-agent-is-installed));
+`POST /api/agents` queues that job for the phone app. Each toolchain's row also
 names the system packages its tool puts
 on the picked machine, in that machine's package manager's names, and for
 one already installed which of them are missing there. They install with

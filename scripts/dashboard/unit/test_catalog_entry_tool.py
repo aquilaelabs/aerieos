@@ -325,9 +325,14 @@ class Scratch(unittest.TestCase):
             e = next(e for e in got if e["name"] == name)
             self.assertEqual(catalogentry.differs(packformat.pin_for(e), self.url), [], name)
         agent = next(e for e in got if e["name"] == "claude")
+        there = json.loads(Path(self.cat, "packs/agents/claude/bbtool.json").read_text())
         self.assertEqual((agent["held"], agent.get("online")),
-                         tuple(packformat.held_entry(packformat.agent_held(json.loads(Path(self.cat, "packs/agents/claude/bbtool.json").read_text())["agent"]["install"])).get(k)
-                               for k in ("held", "online")))
+                         tuple(packformat.held_entry(packformat.held_of(toolpacks.validate(there, official=True)[0])).get(k) for k in ("held", "online")))
+        # An agent's pack is its whole folder: its scripts beside its manifest, as this tree has them.
+        for name in ("install.sh", "verify.sh"):
+            self.assertEqual(Path(self.cat, "packs/agents/claude", name).read_bytes(), Path(__file__).resolve().parents[3].joinpath("packs/agents/claude", name).read_bytes(), name)
+            self.assertTrue(os.access(Path(self.cat, "packs/agents/claude", name), os.X_OK), name)
+        self.assertEqual((agent["kind"] if "kind" in agent else "agent", agent["format"]), ("agent", there["format"]))
         self.assertEqual(next(e for e in got if e["name"] == "model-router")["kind"], "service")
         # Written again with nothing changed, it is the same index but for its date.
         self.assertEqual(self.run_tool("--index", "--drop-older", "1")[0], 0)
@@ -341,8 +346,9 @@ if __name__ == "__main__":
 
 class NeverBack(unittest.TestCase):
     """A pin moved in the catalog between releases raises a recipe's rev
-    there. Written over from a tree that has not taken the move, the catalog
-    would go back to the older recipe: the export refuses, naming the pack."""
+    there, or the version a coding agent's pack pins. Written over from a
+    tree that has not taken the move, the catalog would go back to the older
+    one: the export refuses, naming the pack."""
 
     def setUp(self):
         self.d = tempfile.mkdtemp()
@@ -352,7 +358,7 @@ class NeverBack(unittest.TestCase):
     def test_a_revision_is_read_wherever_a_pack_carries_it(self):
         rev = self.t._rev
         self.assertEqual(rev({"shipped": {"rev": 3}}), 3)
-        self.assertEqual(rev({"agent": {"install": {"rev": 4}}}), 4)
+        self.assertEqual(rev({"agent": {"command": "kite"}, "install": {"fetch": []}}), 0, "an agent's pack carries none: its version says where it is")
         self.assertEqual(rev({"service": {"kind": "router"}}), 0)
         self.assertEqual(rev({"shipped": {"rev": True}}), 0)
         self.assertEqual(rev(None), 0)
@@ -363,16 +369,43 @@ class NeverBack(unittest.TestCase):
         path, mine, name = next(x for x in self.t.catalog_dir_paths(self.d) if self.t._rev(x[1]))
         with open(path, encoding="utf-8") as f:
             there = json.load(f)
-        if isinstance(there.get("shipped"), dict) and there["shipped"].get("rev"):
-            there["shipped"]["rev"] += 1
-        else:
-            there["agent"]["install"]["rev"] += 1
+        there["shipped"]["rev"] += 1
         with open(path, "w", encoding="utf-8") as f:
             json.dump(there, f)
-        self.assertEqual(self.t.catalog_ahead(self.d), [(name, self.t._rev(mine) + 1, self.t._rev(mine))])
+        self.assertEqual(self.t.catalog_ahead(self.d), [(name, f"rev {self.t._rev(mine) + 1}", f"rev {self.t._rev(mine)}")])
         with self.assertRaises(SystemExit) as e:
             self.t.catalog_write(self.d)
         self.assertIn(name, str(e.exception))
         self.assertIn("tools/pins.py move", str(e.exception))
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), there, "nothing was written")
+
+    def test_a_later_version_of_an_agent_s_pack_in_the_catalog_is_not_written_over(self):
+        self.t.catalog_write(self.d)
+        path, mine, name = next(x for x in self.t.catalog_dir_paths(self.d) if self.t._is_agent(x[0]))
+        was = packformat.version_of(mine)
+        self.assertTrue(was, name)
+        with open(path, encoding="utf-8") as f:
+            there = json.load(f)
+        for f in there["install"]["fetch"]:
+            f["version"] = "99.0.0"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(there, f)
+        # Another version alone is not later: the catalog's history there says which way it moved.
+        self.assertEqual(self.t.catalog_ahead(self.d), [])
+        hist = os.path.join(os.path.dirname(path), packformat.HISTORY)
+        with open(hist, "w", encoding="utf-8") as f:
+            json.dump({"history": [{"on": "2026-12-01", "version": "99.0.0", "was": was}]}, f)
+        self.assertEqual(self.t.catalog_ahead(self.d), [(name, "version 99.0.0", f"version {was}")])
+        with self.assertRaises(SystemExit) as e:
+            self.t.catalog_write(self.d)
+        self.assertIn(f"{name} (version 99.0.0 there, version {was} here)", str(e.exception))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), there, "nothing was written")
+        # A history that moved on from another version is no word about this tree's: written, and its history left.
+        with open(hist, "w", encoding="utf-8") as f:
+            json.dump({"history": [{"on": "2026-12-01", "version": "99.0.0", "was": "0.0.1"}]}, f)
+        self.t.catalog_write(self.d)
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), mine)
+        self.assertTrue(os.path.isfile(hist), "the catalog's own history is never this tool's to write over")

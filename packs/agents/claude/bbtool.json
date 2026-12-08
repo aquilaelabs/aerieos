@@ -1,11 +1,10 @@
 {
- "about": "Claude Code, run by sessions as claude",
+ "about": "Anthropic's coding agent, Claude Code, as a session's agent: handed the briefing and held by AerieOS's guards through its own hooks. It signs in with a Claude account, from its page or in its own terminal.",
  "agent": {
   "allow": {
    "how": "settings",
    "rule": "Bash({cmd} *)"
   },
-  "briefing": "system-prompt-file",
   "command": "claude",
   "efforts": [
    "low",
@@ -14,7 +13,6 @@
    "xhigh",
    "max"
   ],
-  "guards": "hooks",
   "hooks": {
    "events": {
     "asking": "Notification",
@@ -33,66 +31,6 @@
    "payload": "snake",
    "shape": "settings"
   },
-  "install": {
-   "also": [
-    ".local/share/claude"
-   ],
-   "bin": ".local/bin/claude",
-   "env": {},
-   "fetch": [
-    {
-     "found": {
-      "from": "json",
-      "path": "platforms.linux-x64.checksum",
-      "url": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.json"
-     },
-     "platform": "linux/amd64",
-     "sha256": "b6b3647d981130dc44fc670846ae97b6cde531ffb667cf9c4d17cfcafb38cb37",
-     "to": "dl/claude",
-     "track": {
-      "match": "^([0-9]+\\.[0-9]+\\.[0-9]+)\\s*$",
-      "resolver": "match",
-      "url": "https://downloads.claude.ai/claude-code-releases/stable"
-     },
-     "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-x64/claude",
-     "version": "2.1.326"
-    },
-    {
-     "found": {
-      "from": "json",
-      "path": "platforms.linux-arm64.checksum",
-      "url": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.json"
-     },
-     "platform": "linux/arm64",
-     "sha256": "98d56f6ffe53469767a74864a38eaf359d62ef557a8de1b1ad524d61a66ec119",
-     "to": "dl/claude",
-     "track": {
-      "match": "^([0-9]+\\.[0-9]+\\.[0-9]+)\\s*$",
-      "resolver": "match",
-      "url": "https://downloads.claude.ai/claude-code-releases/stable"
-     },
-     "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-arm64/claude",
-     "version": "2.1.326"
-    }
-   ],
-   "fresh": ".local/share/claude/versions/{v}",
-   "online": "The pinned Claude Code program installs itself and sets up its own launcher; where it fetches anything more, it is from downloads.claude.ai, held to that release's manifest.",
-   "pin": null,
-   "rev": 3,
-   "steps": [
-    [
-     "chmod",
-     "755",
-     "{dir}/dl/claude"
-    ],
-    [
-     "{dir}/dl/claude",
-     "install",
-     "{version}"
-    ]
-   ]
-  },
-  "latest_url": "",
   "launch": {
    "base": [
     "--remote-control",
@@ -106,6 +44,9 @@
     "--effort",
     "{effort}"
    ],
+   "env": {
+    "DISABLE_AUTOUPDATER": "1"
+   },
    "first_prompt": {
     "how": "after-dashdash"
    },
@@ -142,8 +83,6 @@
    }
   },
   "log": "messages",
-  "login_job": "claude-login",
-  "logout_job": "claude-logout",
   "mcp": {
    "file": ".claude.json",
    "key": "mcpServers"
@@ -155,6 +94,7 @@
    "haiku",
    "fable"
   ],
+  "name": "Claude",
   "page": {
    "extras": "Changed with /plugin and /mcp in a Claude session, for you alone.",
    "guards": "every guard, through Claude Code's own hooks: the hold while AerieOS updates, the node's turn limit, the house rules' command guard and their recall after a summary, the work note, the prompt relay, the stop check and the asking mark",
@@ -169,8 +109,6 @@
   },
   "product": "Claude Code",
   "provider": "Anthropic",
-  "reported": "claude",
-  "rev": 1,
   "signin": {
    "flow": {
     "ends": "exit",
@@ -201,15 +139,69 @@
     "login"
    ]
   },
-  "state": "hooks",
   "state_from": "title",
-  "tool": "claude-code",
-  "transcripts": ".claude/projects",
-  "update_job": "claude-update"
+  "transcripts": {
+   "dir": ".claude/projects"
+  }
  },
- "format": 6,
- "framework": "6.5",
+ "format": 7,
+ "framework": "7.5",
+ "install": {
+  "fetch": [
+   {
+    "found": {
+     "from": "json",
+     "path": "platforms.linux-x64.checksum",
+     "url": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.json"
+    },
+    "platform": "linux/amd64",
+    "sha256": "b6b3647d981130dc44fc670846ae97b6cde531ffb667cf9c4d17cfcafb38cb37",
+    "to": "dl/claude",
+    "track": {
+     "match": "^([0-9]+\\.[0-9]+\\.[0-9]+)\\s*$",
+     "resolver": "match",
+     "url": "https://downloads.claude.ai/claude-code-releases/stable"
+    },
+    "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-x64/claude",
+    "version": "2.1.326"
+   },
+   {
+    "found": {
+     "from": "json",
+     "path": "platforms.linux-arm64.checksum",
+     "url": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.json"
+    },
+    "platform": "linux/arm64",
+    "sha256": "98d56f6ffe53469767a74864a38eaf359d62ef557a8de1b1ad524d61a66ec119",
+    "to": "dl/claude",
+    "track": {
+     "match": "^([0-9]+\\.[0-9]+\\.[0-9]+)\\s*$",
+     "resolver": "match",
+     "url": "https://downloads.claude.ai/claude-code-releases/stable"
+    },
+    "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-arm64/claude",
+    "version": "2.1.326"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
  "label": "Claude",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/claude"
+ },
  "maker": "Anthropic",
  "name": "claude",
  "notes": {
@@ -218,7 +210,8 @@
   "url": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
  },
  "platforms": [
-  "linux/*"
+  "linux/amd64",
+  "linux/arm64"
  ],
  "terms": [],
  "tier": "official"

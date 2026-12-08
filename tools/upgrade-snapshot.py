@@ -118,7 +118,7 @@ NOT_IN_SNAPSHOT = {
 # Names the dashboard's code spells that are no store of /config: the
 # tree's own tables, a pack's or an app's manifest, a document it writes
 # for a person, another program's file.
-NOT_STATE = ("agent-recipes.json", "agent-table.json", "bbapp.json", "bbtool.json", "bundle.json", "diagnostics.json",
+NOT_STATE = ("agent-words.json", "bbapp.json", "bbtool.json", "bundle.json", "diagnostics.json",
              "fresh.json", "history.json", "index.json", "manifest.json", "package-lock.json", "seed.json",
              "toolchains.json", "vm-images.json", "service-images.json", "lab-record.json", "runner-pins.json")
 
@@ -183,7 +183,6 @@ class Controller:
             AERIE_DEV_DATA_DIR=str(world / "devdata"), AERIE_ARCHIVE_SPOOL=str(world / "spool"),
             AERIE_AGENT_DIR=str(DASH.parent / "agent"), AERIE_VERSION=version,
             TC_AUTOCHECK="0", AERIE_NODE_POLL="3",
-            AERIE_CLAUDE_LATEST_URL="file:///nonexistent", AERIE_CLAUDE_CHECK_DELAY="3600",
             AERIE_NGINX_CHECK_DELAY="3600",
             AERIE_APPS_RELEASES_URL="file:///nonexistent", AERIE_APPS_BOOT_DELAY="3600",
             AERIE_IMAGE_DIGESTS_FILE=str(world / "image-digests.json"), AERIE_IMAGE_CHECK_DELAY="3600",

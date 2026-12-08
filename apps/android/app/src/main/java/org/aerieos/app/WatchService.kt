@@ -347,10 +347,12 @@ object Watch {
     fun attentionLine(a: JSONObject): String = when (a.str("kind")) {
         // Toolchains behind what is out on a node (API 9), and the coding
         // agents' own (the Agents page's): one line per node.
+        // A coding agent's update ends its own sessions on the node, which
+        // each tool of the row says (`sessions`).
         "toolchain", "agents" -> "${a.str("node")}: " + a.arr("tools").joinToString(", ") {
-            "${it.str("label")} ${it.str("from").ifBlank { "?" }} → ${it.str("to").let { v -> if (v == "newer") "a newer version" else v }}" } +
-            (if (a.str("kind") == "agents" && a.arr("tools").any { it.str("name") == "claude-code" } && a.optInt("sessions") > 0)
-                 " (updating Claude Code ends the ${a.optInt("sessions")} Claude session${if (a.optInt("sessions") == 1) "" else "s"} there)" else "")
+            "${it.str("label")} ${it.str("from").ifBlank { "?" }} → ${it.str("to").let { v -> if (v == "newer") "a newer version" else v }}" +
+                (if (a.str("kind") == "agents" && it.optInt("sessions") > 0)
+                     " (updating it ends its ${it.optInt("sessions")} session${if (it.optInt("sessions") == 1) "" else "s"} there)" else "") }
         "release-sign" -> if (a.bool("bad")) "${a.str("tag")}'s APK in ${a.str("project")} is not signed: ${a.str("why")}"
                           else "${a.str("project")}'s next release cannot be signed: ${a.str("why")}"
         // The rest of the bell's own rows, in its words (server._attention_words).

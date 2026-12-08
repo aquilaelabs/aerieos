@@ -18,7 +18,7 @@ LIB = os.path.realpath(os.path.join(HERE, "..", "..", "lib"))
 sys.path.insert(0, LIB)
 import agentids  # noqa: E402
 
-FIRST = agentids.SHIPPED[0]
+FIRST = agentids.first()
 STUB = '''import json, os
 def call(path, body=None):
     with open(os.environ["STUB_OUT"], "a") as f:
@@ -98,13 +98,13 @@ class Check(unittest.TestCase):
     def test_every_other_agent_that_signs_in_is_said_by_its_id(self):
         said, out = self.check()
         named = sorted(b["agent"] for b in said if "agent" in b)
-        want = sorted(r for r in agentids.SHIPPED if r != FIRST and ((agentids.row(r).get("signin") or {}).get("flow")))
+        want = sorted(r for r in agentids.ids() if r != FIRST and ((agentids.row(r).get("signin") or {}).get("flow")))
         self.assertEqual(named, want)
         self.assertTrue(all(b["signed_in"] is False and b["node"] == "n1" for b in said))
         self.assertEqual(out, "", "quiet unless asked to be loud")
 
     def test_the_loud_lines_are_about_the_agent_named(self):
-        other = next(r for r in agentids.SHIPPED if r != FIRST and ((agentids.row(r).get("signin") or {}).get("flow")))
+        other = next(r for r in agentids.ids() if r != FIRST and ((agentids.row(r).get("signin") or {}).get("flow")))
         said, out = self.check("--loud", other)
         self.assertIn(f"{agentids.row(other)['name']} is not signed in on box", out)
         self.assertNotIn(self.row["name"] + " is not", out)

@@ -54,7 +54,7 @@ function loadInstalled(){
     if (!inst.error){
       toolchainsSeen(inst);
       if (instWantAgent){
-        const r = (inst.rows || []).find(x => x.kind === "agent" && (x.agent || x.name) === instWantAgent);
+        const r = (inst.rows || []).find(x => x.kind === "agent" && x.name === instWantAgent);
         instWantAgent = "";
         // The agent's own page, at its sign-in, once drawn.
         if (r) wantPage = `agent:${r.name}`;
@@ -73,8 +73,6 @@ function instHere(r){
   // the Scanners) is here once the Library put it on the node.
   if (r.kind === "service") return r.installed || r.running || !!(r.config || []).length;
   if (r.machine) return true;
-  // (The table's first agent is listed whether it is installed or not.)
-  if (r.kind === "agent" && !r.pack) return r.installed || r.agent === agentFirst()?.id;
   return r.installed || r.unknown || r.running;
 }
 
@@ -115,7 +113,7 @@ function instActs(r, may){
   // Edit on a pack a person added themselves, as on the Library's card: one
   // kept from the catalog is the catalog's, its kept copy reached from its
   // Details page there.
-  if (r.pack) return `${upd}${r.tier === "sideloaded" ? a("edit", "Edit") : ""}${r.installed ? a("remove", "Remove", "danger") : ""}`;
+  if (r.pack) return `${upd}${r.tier === "sideloaded" && !r.pack.bundled ? a("edit", "Edit") : ""}${r.installed ? a("remove", "Remove", "danger") : ""}`;
   return r.installed ? `${upd}${a("remove", "Remove", "danger")}` : "";
 }
 
@@ -126,7 +124,7 @@ let agYours = {plugins: [], mcp: {}};   // this account's plugins and MCP server
 // row says it has its own, and each agent's MCP servers, by name, as the
 // node last said. Read here; changed in a session.
 function agExtras(a){
-  const pl = a.plugins ? (agYours.plugins || []) : [];
+  const pl = a.plugins ? (agYours.plugins?.[a.id] || []) : [];
   const mcp = (agYours.mcp || {})[a.id] || [];
   const one = p => `<code>${esc(p.id.replace(/@claude-plugins-official$/, ""))}</code>${p.version ? ` ${esc(p.version)}` : ""}${
     p.scope === "project" ? ` (${esc(p.project ? projLabel(p.project) : "a space")})` : ""}${p.enabled === false ? ` <span class="dim">off</span>` : ""}`;
@@ -154,7 +152,7 @@ function instAboutLines(r){
   if (makerLine(r)) lines.push(makerLine(r));
   if (libStored(r)){
     if (r.unoffered) lines.push(`<span class="sub warn">${esc(r.unoffered)}</span>`);
-    if (r.tool) lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
+    if (r.tool && r.kind !== "agent") lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
     if (r.needs?.length) lines.push(`<span class="sub">Needs ${esc(r.needs.join(", "))}, installed with it.${r.needed_by?.length ? ` Needed by ${esc(r.needed_by.join(", "))}.` : ""}</span>`);
     else if (r.needed_by?.length) lines.push(`<span class="sub">Needed by ${esc(r.needed_by.join(", "))}.</span>`);
     lines.push(tcSystemLine(r, !!inst?.managed));
@@ -164,19 +162,17 @@ function instAboutLines(r){
     lines.push(tcReceiptLines(r));
     if (r.reopen) lines.push(`<span class="sub warn">${r.reopen === 1 ? "1 session" : `${r.reopen} sessions`} open here started before this was installed: reopen ${r.reopen === 1 ? "it" : "them"} to use it.</span>`);
     if (r.pinned?.length) lines.push(`<span class="sub">Pinned by ${esc(r.pinned.map(projLabel).join(", "))}.</span>`);
-    if (r.pack) lines.push(`<span class="sub">${r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code> at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by ? `, added by ${esc(r.pack.by)}` : ""}.</span>`);
+    if (r.pack) lines.push(`<span class="sub">${r.pack.bundled ? "Comes with this AerieOS" : r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code> at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by && !r.pack.bundled ? `, added by ${esc(r.pack.by)}` : ""}.</span>`);
   }
-  if (r.kind === "agent" && !libStored(r)){
-    const a = agentById(r.agent);
-    lines.push(`<span class="sub">${a?.product ? `${esc(a.product)}, installed` : "Installed"} for the node's session account; ${r.latest ? `the latest is ${esc(r.latest)}` : "its latest is not known yet"}.${
-      a?.provider ? ` Signs in with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(a.provider) ? "an" : "a"} ${esc(a.provider)} account.` : ""}</span>`);
-    if (r.error) lines.push(`<span class="sub bad">${esc(r.error)}</span>`);
+  // A coding agent, whoever packed it: the program a session runs, whose
+  // account signs it in, and what its own manifest says of it.
+  const a = r.kind === "agent" ? agentById(r.name) : null;
+  if (a){
+    lines.push(`<span class="sub">${esc(a.product)}, the program a ${esc(a.name)} session runs.${
+      a.provider ? ` Signs in with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(a.provider) ? "an" : "a"} ${esc(a.provider)} account.` : ""}</span>`);
     // Why it is told nothing about the aerie verbs, in its manifest's own sentence.
     if (r.asks) lines.push(`<span class="sub">${esc(r.asks)}</span>`);
-    // Where what starts and guards it comes from, said only when it is not
-    // this release's own: the vetted catalog's newer adapter in its place.
-    if (a?.adapter === "catalog") lines.push(`<span class="sub">How it is started, guarded and signed in is the vetted catalog's, newer than this release's (revision ${esc(String(a.rev || ""))}).</span>`);
-    if (a?.model_from === "router"){
+    if (a.model_from === "router"){
       const rt = (inst?.rows || []).find(x => x.kind === "service" && x.service === "router");
       lines.push(rt?.installed ? `<span class="sub">Runs through the model router on this node${(rt.status?.models || []).length ? `, ${rt.status.models.filter(m => !m.wild).length} models known` : ""}.</span>`
         : `<span class="sub warn">Needs the model router on this node: under Services on the Installed page.</span>`);
@@ -425,11 +421,6 @@ async function instAct(b, act, kind, name){
     await loadInstalled();
     return;
   }
-  if (kind === "agent" && !r.pack){
-    if (!await askYes(`Remove ${r.label} from ${where}? Its sessions end, and none starts there until it is installed again.`)) return;
-    await sayPost(b, "Removing", "/api/agents", {action: "remove", node: instNode, agent: r.agent || ""}, "", loadInstalled);
-    return;
-  }
   if (act === "edit"){
     // The dialog finds the pack in the store's rows, read first where the
     // page holds only its stand-in for them.
@@ -446,6 +437,9 @@ async function instAct(b, act, kind, name){
     ? `Remove NVIDIA's driver from ${where}? The emulator's GPU display goes with it, and nouveau takes the card back when the machine restarts.`
     : r.name === TC_TOOLKIT
     ? `Remove the NVIDIA container toolkit from ${where}? A container that reserves the card no longer starts; NVIDIA's package source goes with it.`
+    // A coding agent's sessions there end before its program goes.
+    : kind === "agent"
+    ? `Remove ${r.label} from ${where}? Its sessions there end, and none starts there until it is installed again.`
     : `Uninstall ${r.label} from ${where}? The files are deleted; installing it again re-downloads them.`;
   if (!await askYes(ask)) return;
   busy(b, "Removing");

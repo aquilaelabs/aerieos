@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Two hooks that hold a session to its house rules, with the
 project and the account baked into the command line by bb-tty's
-claude_scope:
+settings_scope:
 
     bb-rule-hook guard PROJECT SESSION    # PreToolUse, on Bash
     bb-rule-hook recall PROJECT SESSION   # SessionStart, after a compaction

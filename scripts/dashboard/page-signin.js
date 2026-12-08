@@ -10,22 +10,19 @@
 
 "use strict";
 
-// ---- the Claude sign-in -------------------------------------------------
+// ---- a coding agent's sign-in ---------------------------------------------
 
-// Who this account is signed in to Claude as on a node, {email, plan}, or
-// null. A report, from that node (claudegrant.py): the login itself is the
-// machine's, and no other node's counts for it.
-const claudeOn = nid => state?.claude_auth?.nodes?.[nid] || null;
-// ...and to any coding agent: Claude's from the record above,
-// another agent's from the same record kept per agent.
-const agentOn = (id, nid) => state?.agent_auth?.[id]?.nodes?.[nid] || (id === agentFirst()?.id ? claudeOn(nid) : null);
+// Who this account is signed in to a coding agent as on a node, {email,
+// plan}, or null. A report, from that node, kept per agent (claudegrant.py):
+// the login itself is the machine's, and no other node's counts for it.
+const agentOn = (id, nid) => state?.agent_auth?.[id]?.nodes?.[nid] || null;
 
 // What the sign-in has to say that the node list does not carry, as one
 // string: the Nodes tab repaints when this moves as well as on its own
 // revision, so a link arriving or a code being taken shows at once.
 function signinRev(){
   const lg = state?.signin || {};
-  return JSON.stringify([state?.claude_auth?.nodes || {}, state?.agent_auth || {}, lg.node, lg.agent, lg.running, lg.url, lg.code,
+  return JSON.stringify([state?.agent_auth || {}, lg.node, lg.agent, lg.running, lg.url, lg.code,
                          lg.waiting, lg.sent, lg.done, lg.ok, lg.error,
                          state?.can?.admin, claudeSessions().length]);
 }
@@ -109,11 +106,11 @@ function signinBlock(n, id = ""){
   } else {
     const failed = mine && lg.done && !lg.ok;
     inner = `
-      <div class="actbar"><span class="state warn">You are not signed in to ${esc(a.name)} on ${esc(n.name)}: ${a.pack
-        // A pack's agent starts not signed in and asks in its own terminal;
-        // here is the other way in, which a phone can use.
-        ? `sign in here, or in the terminal of a ${esc(a.name)} session there`
-        : `your ${esc(a.name)} sessions will not start here`}</span>
+      <div class="actbar"><span class="state warn">You are not signed in to ${esc(a.name)} on ${esc(n.name)}: ${a.heldSignedOut
+        ? `your ${esc(a.name)} sessions will not start here`
+        // One that starts signed out asks in its own terminal; here is
+        // the other way in, which a phone can use.
+        : `sign in here, or in the terminal of a ${esc(a.name)} session there`}</span>
         <button type="button" class="primary" data-si="in"${cannot ? " disabled" : ""}>${failed ? "Try again" : "Sign in"}</button></div>
       ${cannot ? `<div class="hint warn">${esc(cannot)}.</div>`
         : failed ? `<div class="sub bad">${esc(lg.error || "the sign-in did not finish")}</div>` : ""}`;

@@ -86,7 +86,7 @@ def verb(kind, req, me, uid, project):
     # Which coding agent's session spoke: its hooks say so,
     # Claude's when they do not.
     ag = agents.get(req.get("agent")) if isinstance(req, dict) else None
-    agent = ag.id if ag and ag.live else agents.default().id
+    agent = ag.id if ag else agents.default().id
     # ...and which of its slots on the project, the first when the
     # hook does not say, as a session from before slots does not.
     slot = req.get("slot") if isinstance(req, dict) else 1

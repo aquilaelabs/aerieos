@@ -744,6 +744,25 @@ vendor's installer handed to a shell as it arrives, held nothing by
 construction and no shipped recipe had used it since pack format 5, so it
 is refused as a shape. Each replacement is a line in the audit.
 
+**Every coding agent is a pack, on one path (8 Dec 2026).** The agents a
+release carried were rows of a table with install and sign-in jobs of
+their own and their versions in the session's facts, while an agent from
+the catalog was a pack in the toolchain store, reported with the
+toolchains. Every place that read one of the two missed the other: an
+agent installed and signed in from the catalog was not offered by Start.
+So there is one path, and the other is removed rather than kept beside
+it. The five a release carries are packs like anybody's
+(`packs/agents/`, pack format 7), kept as packs when the controller
+starts so an install with no network has them; each is installed, updated
+and removed by the toolchain job into a node's store, signed in by one
+pair of jobs, and read on a node from one list of rows the bundle
+carries. A row is made from a manifest by one function, so no code can
+ask which kind an agent is, and a lint check refuses the names of the
+second path. A node set up before this moves by itself: its older copies
+run until its store holds the agent's pack, and are then taken away. The
+store is the job account's and read-only in a session's view, which is
+what the root-owned copy was for.
+
 ## The repository laid out by part
 
 **The tree is laid out by what each part is, before the platforms and the

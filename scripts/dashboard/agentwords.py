@@ -1,14 +1,13 @@
 """What a coding agent's adapter says of how it is launched, in words, and
 those words held to their shape.
 
-An agent's adapter is data: a shipped agent's row of agent-table.json, the
-`agent` of its official pack in the catalog, and the `agent` of anybody's
-tool pack say the same things in the same words, and one writer turns them
-into a session's launcher (bb-agent-hook launch_lines, which bb-tty calls).
-This module is the one place those words are checked, for a pack's manifest
-(toolpacks.py) and for the shipped table alike (unit/test_agentwords.py
-holds every shipped row to it), so a row and a manifest cannot drift into
-two dialects.
+An agent's adapter is data: the `agent` of its pack's manifest, the ones
+this release carries (packs/agents) and anybody's alike, in the same words,
+and one writer turns them into a session's launcher (bb-agent-hook
+launch_lines, which bb-tty calls). This module is the one place those words
+are checked (toolpacks.py asks it for every manifest, and
+unit/test_agentwords.py holds every agent this release carries to it), so
+no two agents drift into two dialects.
 
 A word lands in a line a shell reads, in a program's arguments or in a path
 under the account's home, so each is held to plain characters here and is

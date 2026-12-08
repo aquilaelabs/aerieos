@@ -14,8 +14,9 @@ import traceback
 import urllib.request
 
 from . import http80
+from . import legacy
 from . import names
-from .base import AGENT_IDS, AGENT_INSTALLS, AGENT_LOGINS, AGENT_LOGOUTS, FIRST_AGENT, ROOT_BUNDLE_DIR, NotHeld, fs_holds, log, oom_first, pack_signins, root_docker_env
+from .base import ROOT_BUNDLE_DIR, NotHeld, agent_signins, fs_holds, log, oom_first, root_docker_env, unnamed_agent
 from .toolchains import sdk_env
 
 
@@ -341,7 +342,6 @@ class Job(threading.Thread):
         "storage": "storage_measure",
         "avd-remove": "avd_remove",
         "phones-idle": "phones_idle",
-        "claude-update": "claude_update",
         "tell": "tell",
     }
 
@@ -377,6 +377,9 @@ class Job(threading.Thread):
                 # loop makes it again; tmux sessions are untouched. A check
                 # writes nothing, so nothing has moved.
                 if spec.get("action") != "check":
+                    # What an earlier release left of an agent whose pack
+                    # the store now holds goes, so the store's is what runs.
+                    self.agent.legacy_sweep()
                     self.agent.session_renew()
                     # The census before the end: the controller says which
                     # names landed from what the store holds, and read from
@@ -384,34 +387,24 @@ class Job(threading.Thread):
                     # just landed read as failed until the next hello
                     # (Build-Tools, installed, said failed).
                     self.agent.hello()
-            elif kind in ("claude-login", *AGENT_LOGINS):
-                # Claude's, or another coding agent's: the same
-                # pty and the same channel, `aerie login --flow` told which.
-                state, code = self.claude_login(spec, AGENT_LOGINS.get(kind, ""))
+            elif kind in ("agent-login", "agent-logout"):
+                # A coding agent's sign-in and sign-out: one pair of jobs
+                # for every agent, the spec naming which, and only one this
+                # node's bundle carries with a sign-in its manifest
+                # describes. A pty and the job's own channel; `aerie login`
+                # drives its screens from the manifest's words
+                # (scripts/lib/login-flow.py).
+                which = str(spec.get("agent") or "") or unnamed_agent()
+                if not re.fullmatch(r"[a-z][a-z0-9]{1,15}", which):
+                    self.say("refused: a coding agent's sign-in names the agent it is for\n")
+                    state, code = "failed", 64
+                elif kind == "agent-login":
+                    state, code = self.agent_login(spec, which)
+                else:
+                    state, code = self.agent_logout(spec, which)
                 # Said on the next heartbeat rather than in five minutes:
                 # the row that asked is waiting to read who signed in.
                 self.agent._logins_at = 0
-            elif kind in ("claude-logout", *AGENT_LOGOUTS):
-                state, code = self.claude_logout(spec, AGENT_LOGOUTS.get(kind, ""))
-                self.agent._logins_at = 0
-            elif kind in ("agent-login", "agent-logout"):
-                # A pack's coding agent's: one pair of jobs
-                # for all of them, the spec naming which, and only one this
-                # node's bundle carries with a sign-in its pack describes.
-                # The same pty and channel; `aerie login` drives its screens
-                # from the pack's words (scripts/lib/login-flow.py).
-                which = str(spec.get("agent") or "")
-                if not re.fullmatch(r"[a-z][a-z0-9]{1,15}", which) or which in AGENT_IDS:
-                    self.say("refused: a pack's agent's sign-in names the agent it is for\n")
-                    state, code = "failed", 64
-                elif kind == "agent-login":
-                    state, code = self.claude_login(spec, which, pack=True)
-                else:
-                    state, code = self.claude_logout(spec, which, pack=True)
-                self.agent._logins_at = 0
-            elif kind in AGENT_INSTALLS:
-                # The other coding agents' installs.
-                state, code = self.agent.agent_update(self, spec)
             elif kind in ("exec", "", None):
                 state, code = self.exec(spec)
             else:
@@ -492,31 +485,43 @@ class Job(threading.Thread):
             time.sleep(delay)
             delay = min(delay * 2, 60)
 
-    def pack_bundle(self, agent, into, who, rooted):
-        """The bundle a pack's agent's sign-in runs from: the controller's,
-        fetched now, since what the pack says of its sign-in is in the
-        controller's bundle the moment the pack is added or updated and in
-        the copy kept here only once something fetches it (a sign-in ran a
-        flow from before its pack's update, met on the dev pair); `into`,
-        the copy here, when the controller's cannot be had. '' with the
-        refusal said when neither carries the agent's sign-in."""
+    def signin_env(self):
+        """The environment an agent's sign-in or sign-out runs with: a
+        job's own, whose PATH carries the toolchain store's programs, which
+        is where a session finds an agent's; and ahead of it what an
+        earlier release left pinned on this node, until the store holds
+        that agent's pack (legacy.py), as a session's PATH has it."""
+        env = dict(sdk_env(self.agent.state))
+        older = legacy.path_dirs()
+        if older:
+            env["PATH"] = ":".join([*older, env["PATH"]])
+        return env
+
+    def login_bundle(self, agent, into, who, rooted):
+        """The bundle a coding agent's sign-in runs from: the controller's,
+        fetched now, since what an agent's manifest says of its sign-in is
+        in the controller's bundle the moment its pack is added or updated
+        and in the copy kept here only once something fetches it (a sign-in
+        ran a flow from before its pack's update, met on the dev pair);
+        `into`, the copy here, when the controller's cannot be had. ''
+        with the refusal said when neither carries the agent's sign-in."""
         fresh = self.agent.bundle(self, who)
         if fresh and rooted:
             fresh = os.path.realpath(os.path.join(ROOT_BUNDLE_DIR, "current"))
         for at in (fresh, into):
-            if at and agent in pack_signins(at):
+            if at and agent in agent_signins(at):
                 return at
-        self.say(f"refused: no tool pack on this node brings a coding agent called '{agent}' with a sign-in of its own\n")
+        self.say(f"refused: this node knows no coding agent called '{agent}' with a sign-in of its own\n")
         return ""
 
-    def claude_login(self, spec, agent="", pack=False):
-        """`claude auth login` on this machine, under a pty, as the SESSION
-        account.
+    def agent_login(self, spec, agent):
+        """A coding agent's own sign-in on this machine, under a pty, as the
+        SESSION account.
 
         A job of its own and not an exec, for two reasons that both matter.
         It drops to the session account rather than the enrolled job one:
         those are different accounts on purpose, and the credential has to
-        land in the home a Claude session will read it from, owned by the
+        land in the home a session will read it from, owned by the
         account that will read it. And it wants a PTY: the flow prints a URL
         and then a prompt with no newline after it, which down a pipe sits in
         a buffer nobody ever sees.
@@ -526,12 +531,12 @@ class Job(threading.Thread):
         since the start. Nothing new is opened toward this machine.
         """
         who_name = self.agent.session_account()
-        env = dict(sdk_env(self.agent.state))
+        env = self.signin_env()
         names.hand(env, "NODE_ID", self.agent.state.get("node_id", ""))
         names.hand(env, "JOB", self.job["id"])
         if not who_name:
             self.say("refused: this node reports no session account, so there is "
-                     "no home for a Claude login to land in\n")
+                     "no home for a sign-in to land in\n")
             return "failed", 78
         # As the account's own user where its home is that user's,
         # from the root-owned bundle; as the session account otherwise.
@@ -547,10 +552,9 @@ class Job(threading.Thread):
         into = root_bb or self.agent.bundle(self, who)
         if not into:
             return "failed", 69
-        if pack:
-            into = self.pack_bundle(agent, into, who, bool(root_bb))
-            if not into:
-                return "failed", 64
+        into = self.login_bundle(agent, into, who, bool(root_bb))
+        if not into:
+            return "failed", 64
         # The AerieOS account, so the bundle's own user_home resolves the
         # same per-account home bb-tty gives a session here. Resolved there
         # rather than here: one implementation of "where does this account
@@ -565,7 +569,7 @@ class Job(threading.Thread):
         env.setdefault("AERIE_CONTROLLER", str(self.agent.state.get("controller") or ""))
         names.hand(env, "ROLE", "node", unless_set=True)
         env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
-        argv = ["bash", os.path.join(into, "scripts", "aerie"), "login", "--flow"] + (["--agent", agent] if agent else [])
+        argv = ["bash", os.path.join(into, "scripts", "aerie"), "login", "--flow", "--agent", agent]
         # Where sign-ins are sealed, the folder its opened copy lives
         # in is there before the login writes through the home's link to it;
         # the token pass then seals what the login wrote.
@@ -574,7 +578,7 @@ class Job(threading.Thread):
             with contextlib.suppress(Exception):
                 ready(str(spec.get("uid") or ""))
         master, slave = pty.openpty()
-        self.say(f"signing in to {agent or 'Claude'} on this machine; the URL follows\n")
+        self.say(f"signing in to {agent} on this machine; the URL follows\n")
         try:
             self.proc = subprocess.Popen(
                 argv, stdin=slave, stdout=slave, stderr=slave,
@@ -627,15 +631,15 @@ class Job(threading.Thread):
         code = self.proc.wait()
         return ("succeeded" if code == 0 else "failed"), code
 
-    def claude_logout(self, spec, agent="", pack=False):
-        """`claude auth logout` on this machine for one AerieOS account,
+    def agent_logout(self, spec, agent):
+        """A coding agent's own sign-out on this machine for one AerieOS account,
         as its own user or the SESSION account, in that account's home here: the other
-        half of claude_login. The login is this machine's, so this machine
+        half of agent_login. The login is this machine's, so this machine
         is the one that lets go of it; the heartbeat that follows says so."""
         who_name = self.agent.session_account()
-        env = dict(sdk_env(self.agent.state))
+        env = self.signin_env()
         if not who_name:
-            self.say("refused: this node reports no session account, so no Claude login lives here\n")
+            self.say("refused: this node reports no session account, so no sign-in lives here\n")
             return "failed", 78
         uid = str(spec.get("uid") or "")
         if not re.fullmatch(r"u_[0-9a-f]{8}", uid):
@@ -656,10 +660,9 @@ class Job(threading.Thread):
         into = root_bb or self.agent.bundle(self, who)
         if not into:
             return "failed", 69
-        if pack:
-            into = self.pack_bundle(agent, into, who, bool(root_bb))
-            if not into:
-                return "failed", 64
+        into = self.login_bundle(agent, into, who, bool(root_bb))
+        if not into:
+            return "failed", 64
         # The session account's home, which is this process's own where the
         # agent is not root and as_user changed nothing.
         env.setdefault("HOME", os.path.expanduser("~"))
@@ -667,9 +670,9 @@ class Job(threading.Thread):
         env["AERIE_ACCOUNT_UID"] = uid
         names.hand(env, "ROLE", "node", unless_set=True)
         env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
-        self.say(f"signing out of {agent or 'Claude'} on this machine\n")
+        self.say(f"signing out of {agent} on this machine\n")
         try:
-            p = subprocess.run(["bash", os.path.join(into, "scripts", "aerie"), "login", "--out"] + (["--agent", agent] if agent else []),
+            p = subprocess.run(["bash", os.path.join(into, "scripts", "aerie"), "login", "--out", "--agent", agent],
                                env=names.mirror(env), cwd="/tmp", capture_output=True, text=True,
                                timeout=int(spec.get("timeout") or 120), check=False, **who)
         except (OSError, subprocess.SubprocessError) as e:
@@ -680,7 +683,7 @@ class Job(threading.Thread):
         # nothing left here to open.
         forget = getattr(self.agent, "token_forget", None)
         if forget and p.returncode == 0:
-            forget(uid, agent or FIRST_AGENT)
+            forget(uid, agent)
         return ("succeeded" if p.returncode == 0 else "failed"), p.returncode
 
     def exec(self, spec):

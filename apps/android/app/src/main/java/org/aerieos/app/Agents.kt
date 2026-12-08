@@ -91,9 +91,8 @@ object Agents {
 
     /** The agents a project's Start offers on one node, its default first:
      *  the ones the node has installed (`installed`, the node row's
-     *  `agents`), and the table's first whether it is or not, whose line
-     *  then says what is missing; none the project has switched off. */
+     *  `agents`), none the project has switched off. */
     fun offered(installed: List<String>, off: List<String>, first: String): List<Agent> =
-        LIVE.filter { (it.id == FIRST?.id || it.id in installed) && it.id !in off }
+        LIVE.filter { it.id in installed && it.id !in off }
             .sortedBy { if (it.id == first) 0 else 1 }
 }

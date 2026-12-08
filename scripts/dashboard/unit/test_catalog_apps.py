@@ -64,11 +64,11 @@ class CatalogApps(unittest.TestCase):
     def test_the_library_offers_it_until_it_is_kept(self):
         idx = {"packs": [self.entry]}
         tc = {"items": [], "platform": "linux/amd64"}
-        rows = library.rows(tc, [], [], idx, {})
+        rows = library.rows(tc, [], idx, {})
         card = next(r for r in rows if r["name"] == "whoami")
         self.assertEqual((card["kind"], card["verb"], card["tier"]), ("app", "install", "vetted"))
         self.assertEqual(card["catalog"]["commit"], self.commit)
-        kept = library.rows(tc, [], [{"id": "whoami", "name": "whoami", "what": "x", "port": 8089, "tier": "vetted"}], idx, {})
+        kept = library.rows(tc, [{"id": "whoami", "name": "whoami", "what": "x", "port": 8089, "tier": "vetted"}], idx, {})
         self.assertEqual(len([r for r in kept if r["name"] == "whoami"]), 1, "kept, it is the app's own card alone")
         self.assertNotIn("catalog", next(r for r in kept if r["name"] == "whoami"))
 

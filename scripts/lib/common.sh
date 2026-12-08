@@ -808,7 +808,7 @@ AERIE_WORKTREES="${AERIE_WORKTREES:-${WORKSPACE:-/workspace}/.worktrees}"
 # or appear in the picker.
 
 # first_agent: the coding agent a session that names none is, by its id: the
-# first row of the shipped agents' table (lib/agentids.py reads it). Its
+# stored word for it (lib/agentids.py first reads it). Its
 # sessions keep the owner's own tree and the worktree with no agent's name,
 # so nothing here names one. AERIE_FIRST_AGENT holds it once it is known.
 first_agent() {

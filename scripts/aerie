@@ -1188,27 +1188,19 @@ cmd_login() {
     fi
     # `--flow` and `--out` are the sign-in and the sign-out run BY THE AGENT,
     # in a job, for the account the dashboard asked about, with that job's pty
-    # as its terminal: Claude's, or with `--agent ID` any other
-    # coding agent's. One path for every agent:
-    # each says how it signs in as data, its row in the
-    # agents' table or its pack's manifest, and login-flow.py runs its
-    # program and works its screens from that. The account's home is
-    # resolved here, by the same user_home a session on this machine gets:
-    # one implementation of "where does this account live".
+    # as its terminal, for the coding agent `--agent ID` names. One path for
+    # every agent: each says how it signs in as data, in its pack's
+    # manifest, and login-flow.py runs its program and works its screens
+    # from that. The account's home is resolved here, by the same user_home
+    # a session on this machine gets: one implementation of "where does
+    # this account live". The program is found where a session finds it:
+    # on the PATH the job hands over, which carries the toolchain store's.
     #
     # The grant STAYS HERE. What goes up is which account this machine is
     # now signed in as, so its row can name it.
     if [ "${1:-}" = --flow ] || [ "${1:-}" = --out ]; then
-        local uid="${AERIE_ACCOUNT_UID:-}" base="${BUILDER_HOME:-$HOME}" ag first
-        first="$(first_agent)"
-        ag="$first"
-        # The pinned copies are the agent's own folders; AERIE_CLAUDE_PINNED and
-        # AERIE_AGENTS_PINNED are for the suite, which runs on a machine that
-        # may carry a real one.
-        # Where the agent keeps what it installs, under the slug this machine has it by.
-        product_found /usr/local/lib '{slug}'
-        local pinned="${AERIE_CLAUDE_PINNED:-$REPLY/claude}"
-        local pinned_agents="${AERIE_AGENTS_PINNED:-$REPLY/agents}"
+        local uid="${AERIE_ACCOUNT_UID:-}" ag
+        ag="$(first_agent)"
         [ "${2:-}" = --agent ] && ag="${3:-}"
         python3 "$AERIE_LIB/login-flow.py" has "$ag" 2>/dev/null \
             || die "no coding agent called '${ag}' signs in here"
@@ -1216,17 +1208,7 @@ cmd_login() {
             HOME="$(user_home "$uid")" && export HOME
         elif [ "$1" = --out ]; then
             die "a sign-out names the account it is for"
-        elif [ "$ag" != "$first" ]; then
-            die "a sign-in names the account it is for"
         fi
-        # The program from where a SESSION finds it (the agent's session
-        # PATH): the pinned copy first, then the session account's own
-        # ~/.local/bin, which is where the provisioner installs it, and only
-        # then this account's. The agent runs this with its own PATH, and
-        # the flow used to look in this account's home alone: the owner's
-        # home IS the session account's, so it worked for them and for
-        # nobody else (24 Sep).
-        PATH="$pinned:$pinned_agents/$ag:$base/.local/bin:$base/.npm-global/bin:$HOME/.local/bin:$PATH"; export PATH
         if [ "$1" = --flow ]; then
             # Its last line says why where it fails, in the program's own
             # words: nothing is said after it.
@@ -5226,6 +5208,12 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
     if _lint_own_tree && grep -qF '"entrynames": entrynames' "$AERIE_LIB/lint-checks.py"; then
         section "code that names an entry (a file's count only ever falls)"
         python3 "$AERIE_LIB/lint-checks.py" entrynames || rc=1
+    fi
+    # Every coding agent is a pack and goes one way: nothing brings back a
+    # table, a job or a branch that some agents alone had.
+    if _lint_own_tree && grep -qF '"agentpath": agentpath' "$AERIE_LIB/lint-checks.py"; then
+        section "one path for every coding agent (nothing names a second)"
+        python3 "$AERIE_LIB/lint-checks.py" agentpath || rc=1
     fi
     # Another project of its maker's is never named here: where a bug was
     # met is said in words, and a sample takes a made-up name.

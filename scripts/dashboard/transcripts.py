@@ -288,21 +288,20 @@ def _slug(path):
 # its Stop hook (bb-agent-hook) into an <agent>/ folder of the transcripts
 # folder of the tree it works in, so the share and claudesync carry it
 # exactly as they carry Claude Code's.
-# Read from the agent table, so a new agent is not a second list to keep.
-# The table's first is the one whose program's own folder the transcripts
-# folder is: its conversations lie in it, every other agent's in a folder
-# under it by the agent's id.
-OWN_AGENT = agents.default().id
+# Read from the agents' rows, so a new agent is not a second list to keep.
+# The one a record that names no agent is read as is the one whose
+# program's own folder the transcripts folder is: its conversations lie in
+# it, every other agent's in a folder under it by the agent's id.
+OWN_AGENT = agents.UNNAMED
 
 
 def others():
-    """Every other agent whose conversations are read here: the shipped
-    ones, and a pack's agent whose manifest says the shape of log its
-    program writes (agent.log, pack format 6). One that does not say is
-    passed over, as every pack's agent was: a log nothing here can read is
-    not listed as a conversation with nothing in it. Read at each use,
-    since a pack is added and removed while this runs."""
-    return tuple(a.id for a in agents.live() if a.id != OWN_AGENT and (not a.pack or a.pack.get("log")))
+    """Every other agent whose conversations are read here: one whose
+    manifest says the shape of log its program writes (agent.log). One
+    that does not say is passed over: a log nothing here can read is not
+    listed as a conversation with nothing in it. Read at each use, since a
+    pack is added and removed while this runs."""
+    return tuple(a.id for a in agents.rows() if a.id != OWN_AGENT and a.row.get("log"))
 # Who a turn is by, in turns()'s shape, when it is the agent's, whichever
 # agent: the word a record stores for a session (agents.SESSION_WORD).
 AGENT = agents.SESSION_WORD

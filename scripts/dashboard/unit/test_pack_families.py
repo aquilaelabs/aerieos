@@ -135,12 +135,15 @@ class Variables(unittest.TestCase):
             got, why = catalogrows.checked(newer, row)
             self.assertEqual((got, why.startswith("source.env maps the installer's own variables")), (None, True), name)
 
-    def test_an_agent_s_recipe_its_sessions_and_its_sign_in_are_held_to_it_too(self):
-        good = agents.get("codex").install
-        self.assertEqual(agents.install_checked(good), (good, ""))
+    def test_what_an_agent_s_launch_sets_is_held_to_it_too(self):
+        # A coding agent's pack is a pack: what its launcher exports is held
+        # to the one rule, for one of AerieOS's own as for anybody's.
+        good = agents.bundled_manifest(agents.bundled_ids()[0])
+        self.assertEqual(toolpacks.validate(good, official=True)[1], [])
         for name in KEPT:
-            self.assertTrue(agents.install_checked(good | {"env": {name: "{home}/x"}})[1], name)
-            self.assertTrue(agents.install_checked(good | {"pin": [name, "{v}"]})[1], name)
+            m = json.loads(json.dumps(good))
+            m["agent"]["launch"]["env"] = {name: "x"}
+            self.assertTrue(any("agent.launch.env" in e for e in toolpacks.validate(m, official=True)[1]), name)
 
     def test_a_node_of_another_manager_is_told_and_one_it_names_is_not(self):
         apt_only = {"system": {"apt": ["libssl-dev"]}}

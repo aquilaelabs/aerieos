@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Claude's hooks, held for Codex CLI, Copilot CLI and Grok Build.
+"""AerieOS's guards, held for every coding agent through its own hooks.
 
     bb-agent-hook AGENT EVENT [PROJECT SESSION]
     bb-agent-hook --claude-settings PROJECT ACCOUNT DIR
@@ -7,29 +7,26 @@
     bb-agent-hook --agent-facts AGENT            what bb-tty reads of an agent before it
                                                  starts one: its name, its program, its
                                                  models and efforts, as shell assignments
-    bb-agent-hook --pack-agent AGENT             a pack agent's adapter, as JSON
     bb-agent-hook --pack-hooks AGENT             its hooks file written in its shape
     bb-agent-hook --model-provider AGENT         the provider its model is picked under, or nothing
     bb-agent-hook --launch-lines AGENT CACHE TDIR   an agent's own lines of its launcher,
-                                                 from its adapter's launch words
+                                                 from its row's launch words
     bb-agent-hook --launch-respawn AGENT TDIR    ...and its lines for a respawn
     bb-agent-hook --allow AGENT                  what its session's start does so it need
                                                  not ask about the aerie verbs the controller
                                                  decides (agents.allow_plan), as JSON
 
-Codex CLI and Copilot CLI each carry hooks of their own now (Codex's
-PreToolUse, UserPromptSubmit, Stop, PermissionRequest and PostCompact;
-Copilot's preToolUse, userPromptSubmitted, agentStop and permissionRequest,
-checked against 0.163.0 and 1.0.102 on 22 Oct; Grok Build's PreToolUse,
-UserPromptSubmit, Stop and PostCompact, Claude's own names, read in its user
-guide on 25 Oct). bb-tty writes them into the
-session's own home for the agent (agent_scope), each calling this with the
-agent and the event. This reads the agent's payload, says it again in the
-shape Claude Code's hooks are written for (tool_name Bash and its command,
-Edit and its file_path, the prompt, stop_hook_active), runs the same hooks a
-Claude session runs for that event, in the same order, and answers in the
-agent's own way: Codex and Grok as Claude (exit 2 and the sentence on stderr
-refuses), Copilot with its permissionDecision on stdout before a tool.
+An agent is a pack, and what is known of it here is its row: its manifest's
+`agent` as the controller read it, which this bundle carries with every
+other agent's (config/agents.json, lib/agentids.py). bb-tty writes the
+agent's hooks into the session's own home for it (agent_scope), each calling
+this with the agent and the event. This reads the agent's payload, says it
+again in the one shape the guards are written for (tool_name Bash and its
+command, Edit and its file_path, the prompt, stop_hook_active), runs the
+same guards for that event, in the same order, for whichever agent it is,
+and answers in the agent's own way: exit 2 and the sentence on stderr, a
+permissionDecision on stdout before a tool, or the JSON its row's own
+templates write.
 
   pre     before a tool: bb-gate, then bb-rule-hook guard on a command,
           bb-work-note on an edit
@@ -41,18 +38,12 @@ refuses), Copilot with its permissionDecision on stdout before a tool.
 Every failure of its own lets the call through, as each hook does: a guard
 is never worth an agent that cannot work.
 
-A coding agent a vetted pack brings is held the same way from
-its adapter, which the bundle carries in the pack's row of
-config/toolpacks.json: its event names, its payload's shape (snake as
-Claude's and Codex's, camel as Grok's and Copilot's) and tool names, and its
-hooks file's shape, grouped answering as Claude does and flat as Copilot
-does.
-
-An agent whose hooks are none of those is held from data too:
-its adapter says where its payload keeps each thing (hooks.payload as
-paths), how its hooks file is laid out (hooks.document) and how each answer
-is written (hooks.answers, a JSON object on stdout for a refusal, a pass,
-words for the model and an approval), so a protocol nobody has met yet is a
+What a row says of its hooks is data: its events' names, where its payload
+keeps each thing (hooks.payload: a named shape, snake or camel, or the
+paths themselves), its own tool names, how its hooks file is laid out
+(hooks.shape: grouped or flat, or hooks.document) and how each answer is
+written (hooks.answers, a JSON object on stdout for a refusal, a pass, words
+for the model and an approval), so a protocol nobody has met yet is a
 manifest and no line here. grouped, flat, snake and camel are those same
 descriptions under a name (DOCUMENTS, PAYLOADS).
 """
@@ -84,38 +75,14 @@ GREP = {"grep", "Grep", "search_file_content"}
 PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add|Delete) File: (.+)$", re.M)
 
 
-SHIPPED = agentids.SHIPPED
-
-
-def pack_adapter(agent):
-    """The adapter of the coding agent a pack in this bundle brings, or None
-    (a shipped agent's name is never a pack's)."""
-    if agent in SHIPPED or not re.fullmatch(r"[a-z][a-z0-9]{1,15}", str(agent or "")):
-        return None
-    for r in agentids.pack_rows(BUNDLED):
-        if isinstance(r, dict) and r.get("name") == agent and isinstance(r.get("agent"), dict):
-            return r["agent"]
-    return None
-
-
-_SHIPPED_ROWS = None
-
-
-def shipped_adapter(agent):
-    """A shipped agent's row, from the table's file beside this one
-    (agent-table.json, which a bundle carries), with the vetted catalog's
-    newer adapter in its place where the bundle carries one
-    (agentids.rows): its hooks are said there in the words a pack's agent
-    says its own, so no agent is a branch here."""
-    global _SHIPPED_ROWS
-    if _SHIPPED_ROWS is None:
-        _SHIPPED_ROWS = {r["id"]: r for r in agentids.rows()}
-    return _SHIPPED_ROWS.get(str(agent or ""))
-
-
 def adapter(agent):
-    """Whichever it is: the shipped agent's row, or a pack's adapter."""
-    return shipped_adapter(agent) or pack_adapter(agent)
+    """An agent's row (lib/agentids.py: what the controller made of its
+    pack's manifest and this bundle carries), or None for a name that is no
+    agent's. Its hooks and its launch are said there in the one set of
+    words, so no agent is a branch here."""
+    if not re.fullmatch(r"[a-z][a-z0-9]{1,15}", str(agent or "")):
+        return None
+    return agentids.row(agent) or None
 
 
 def protocol(agent):
@@ -245,11 +212,11 @@ def keep(agent, raw):
     tr = ad.get("transcripts") if isinstance(ad.get("transcripts"), dict) else {}
     sid = str(_at(d, tr.get("session_key") or paths.get("session")) or "")
     src = ""
-    if tr:
-        # A pack's agent: where its adapter says it keeps a conversation, by
-        # the id its payload carries, inside that folder and nowhere else.
-        base = os.path.realpath(os.path.join(home, tr.get("dir") or ""))
-        src = os.path.realpath(os.path.join(base, (tr.get("file") or "").replace("{session}", sid))) if tr.get("dir") and tr.get("file") else ""
+    if tr.get("dir") and tr.get("file"):
+        # Where its adapter says it keeps a conversation, by the id its
+        # payload carries, inside that folder and nowhere else.
+        base = os.path.realpath(os.path.join(home, tr["dir"]))
+        src = os.path.realpath(os.path.join(base, tr["file"].replace("{session}", sid)))
         if not src.startswith(base + os.sep):
             return
     elif log.get("from") == "payload":
@@ -272,8 +239,6 @@ def keep(agent, raw):
                     src = cand
                     break
     if not SID.fullmatch(sid) or not os.path.isfile(src):
-        return
-    # Named as Claude Code names a tree's folder    if not SID.fullmatch(sid) or not os.path.isfile(src):
         return
     # Named as Claude Code names a tree's folder (every character not a
     # letter or a digit a dash), which claudesync knows a project's by.
@@ -323,7 +288,7 @@ def settle(agent, raw):
 
 def wall(path, cwd=""):
     """Why an edit to this path is refused, or "": the lines Claude's deny
-    list draws (bb-tty's claude_scope) for an agent whose edits come
+    list draws (bb-tty's settings_scope) for an agent whose edits come
     through here. The session's view already holds no other
     project; what is left is another tree of this one (another person's or
     another agent's worktree, or the owner's checkout seen from a worktree)
@@ -337,7 +302,7 @@ def wall(path, cwd=""):
     under = lambda d: p == d or p.startswith(d.rstrip("/") + "/")  # noqa: E731
     # A project of several repositories: the others and this
     # session's worktrees of them are its trees as well, as Claude's walls
-    # open to them (bb-tty's claude_scope).
+    # open to them (bb-tty's settings_scope).
     trees = [tree] + [os.path.join(ws, w) for w in os.environ.get("AERIE_WORKS", "").split()] \
         + os.environ.get("AERIE_WORK_DIRS", "").split()
     if os.path.basename(p) == "VERSION" and any(under(t) for t in trees):
@@ -486,8 +451,7 @@ def claude_settings(proj, who, where):
     matched on them, as Claude Code runs them."""
     out = {}
     # The agent whose hooks are written into its settings (shape settings).
-    shipped_adapter("")
-    mine = next((r.get("hooks") or {} for r in _SHIPPED_ROWS.values() if (r.get("hooks") or {}).get("shape") == "settings"), {})
+    mine = next((r.get("hooks") or {} for r in agentids.rows() if (r.get("hooks") or {}).get("shape") == "settings"), {})
     for event, spec in HOOKS.items():
         name, matcher = (mine.get("events") or {}).get(event), (mine.get("matchers") or {}).get(event)
         if not name:
@@ -587,9 +551,8 @@ def hooks_document(layout, evs, cmd, was=None):
 
 def pack_hooks(agent, home, cmd):
     """An agent's hooks file, written in its shape: a named shape's layout
-    or the adapter's own. A pack's agent's is under `home`; a shipped
-    agent's under its own home (the folder its variable names, else its
-    folder under `home`). AerieOS's own, so it is replaced whole at each
+    or the row's own, under the agent's own home (the folder its variable
+    names, else its folder under `home`, else `home`). AerieOS's own, so it is replaced whole at each
     start, but for a layout that keeps the rest of a file a person's hooks
     are in too. The path it wrote, or "": an agent with no hooks file of
     this kind (its hooks are in its settings, or a plugin's) has none."""
@@ -628,20 +591,15 @@ def signed_in(agent):
     positively only: its own status verb's word that it is not, or neither
     a token in the environment nor what its sign-in keeps. An agent whose
     models are the space's router's signs in to nobody and needs the
-    router; one that says nothing of it signs in to nobody. A pack written
-    before a pack could say `launch` names a variable or a file beside its
-    sign-in, read as the same words."""
+    router; one that says nothing of it signs in to nobody."""
     env, home = os.environ, os.environ.get("HOME", "")
     got = _launch(agent)
     if got is None:
         return True
-    row, L, _shipped, older = got
+    row, L = got
     if row.get("model_from") == "router":
         return bool(env.get("AERIE_ROUTER_URL"))
     c = L.get("signed_in") or {}
-    if older:
-        s = row.get("signin") or {}
-        c = {"env": [s["env"]] if s.get("env") else [], "file": str(s.get("file") or "")}
     if c.get("status"):
         try:
             got = subprocess.run([str(w) for w in c["status"]], capture_output=True, text=True, timeout=30, check=False)
@@ -779,46 +737,32 @@ def _copy(src, dest):
 
 
 def _launch(agent):
-    """(adapter, launch, shipped, older) for an agent, None for a name that
-    is no agent's: its row's or its pack's `launch`, the words its
-    launcher's lines are written from. A pack written before a pack could
-    say `launch` says less, in words beside it (env, briefing, model_flag,
-    respawn, first_prompt): those are read as the launch words they are, and
-    `older` says so, for the order its lines were always written in."""
-    row = shipped_adapter(agent)
-    if row is not None:
-        return row, row.get("launch") if isinstance(row.get("launch"), dict) else {}, True, False
-    pack = pack_adapter(agent)
-    if pack is None:
+    """(row, launch) for an agent, None for a name that is no agent's: the
+    words its launcher's lines are written from."""
+    row = adapter(agent)
+    if row is None:
         return None
-    if isinstance(pack.get("launch"), dict):
-        return pack, pack["launch"], False, False
-    L = {"env": pack.get("env") or {}, "briefing": pack.get("briefing") or {}, "respawn": pack.get("respawn") or [],
-         "first_prompt": pack.get("first_prompt") or {"how": "none"}}
-    if pack.get("models") and pack.get("model_flag"):
-        L["model_args"] = [pack["model_flag"], "{model}"]
-    return pack, L, False, True
+    return row, row.get("launch") if isinstance(row.get("launch"), dict) else {}
 
 
 def agent_facts(agent):
     """What bb-tty reads of an agent before it starts one, as assignments
-    its shell takes, each value quoted here: whether it is a shipped agent
-    or a pack's, what a person reads it and its program as, the command
-    where that is not its id, and the models and efforts Start may hand it.
+    its shell takes, each value quoted here: what a person reads it and its
+    program as, its command, and the models and efforts Start may hand it.
     "" for a name that is no agent's."""
     got = _launch(agent)
     if got is None:
         return ""
-    a, L, shipped, _older = got
+    a, L = got
     q = shlex.quote
     words = lambda xs: " ".join(x for x in xs or [] if isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9._:/-]{1,60}", x))  # noqa: E731
     cmd = str(a.get("command") or "")
     part = lambda k: L.get(k) if isinstance(L.get(k), dict) else {}  # noqa: E731
     brief, resume, first = part("briefing"), part("resume"), part("first_prompt")
     return "".join(f"{k}={q(v)}\n" for k, v in (
-        ("AGENT_ID", str(agent)), ("AGENT_SHIPPED", "1" if shipped else ""),
+        ("AGENT_ID", str(agent)),
         ("AGENT_NAME", str(a.get("name") or agent)), ("AGENT_PRODUCT", str(a.get("product") or "")),
-        ("AGENT_CMD", cmd if cmd != agent or not shipped else ""),
+        ("AGENT_CMD", cmd),
         ("AGENT_MODELS", words(a.get("models"))), ("AGENT_EFFORTS", words(a.get("efforts"))),
         # Whether this account's kept model and effort are under keys of the
         # agent's own (its id before them), and not the space's bare two.
@@ -847,7 +791,7 @@ def agent_facts(agent):
         # for an agent that goes on only with its newest.
         ("AGENT_RESUME_FLAG", str((resume.get("args") or [""])[0])),
         # ...and how a first prompt is handed over: after a flag, after --, or not.
-        ("AGENT_FIRST_HOW", str(first.get("how") or ("after-dashdash" if shipped else "none"))),
+        ("AGENT_FIRST_HOW", str(first.get("how") or "none")),
         ("AGENT_FIRST_FLAG", str(first.get("flag") or "")))) \
         + "AGENT_BASE=(" + " ".join(q(str(w)) for w in [cmd or str(agent), *(L.get("base") or [])]) + ")\n"
 
@@ -873,11 +817,8 @@ def _arg_words(template, var):
     return " ".join(out)
 
 
-# The order an older pack's lines were written in (its briefing before its
-# model), kept for it: the words they put on its command line stay where
-# they were.
+# The order an agent's lines are written in.
 ORDER = ("model", "from", "steps", "env", "briefing")
-ORDER_OLDER = ("env", "briefing", "model")
 
 
 def model_provider(agent):
@@ -895,8 +836,7 @@ def model_provider(agent):
 
 def launch_lines(agent, cache, tdir):
     """An agent's own lines of the launcher bb-tty writes, from its
-    adapter's launch words, a shipped agent's row or a pack's manifest
-    alike: its model and effort after its flags (the space's pick read at
+    row's launch words: its model and effort after its flags (the space's pick read at
     exec, or the one Start handed over held to its list, or one the
     space's router lists), what its environment carries, its server and
     its hooks' trust, and the briefing its way. What Start handed over and
@@ -905,7 +845,7 @@ def launch_lines(agent, cache, tdir):
     got = _launch(agent)
     if got is None:
         return None
-    row, L, _shipped, older = got
+    row, L = got
     q, env = shlex.quote, os.environ
     words = lambda xs: " ".join(str(x) for x in xs or [])  # noqa: E731
     pick, seg = [], {k: [] for k in ORDER}
@@ -954,9 +894,10 @@ def launch_lines(agent, cache, tdir):
         seg["from"].append("export " + " ".join(f"{k}={q(fill(v))}" for k, v in named))
     cmd = str(row.get("command") or agent)
     # Written into a line a shell reads, so held to an option's shape here
-    # as well as where the adapter was checked; AerieOS's own script that
-    # answers a hooks' trust is a shipped agent's alone.
-    trust = L.get("hook_trust") if _shipped and isinstance(L.get("hook_trust"), dict) else None
+    # as well as where its manifest was checked, which is also where
+    # AerieOS's own script that answers a hooks' trust is held to an entry
+    # of AerieOS's own.
+    trust = L.get("hook_trust") if isinstance(L.get("hook_trust"), dict) else None
     if not _OPTION.fullmatch(str(L.get("own_server") or "")):
         L = {**L, "own_server": ""}
     if L.get("own_server") or trust:
@@ -971,9 +912,7 @@ def launch_lines(agent, cache, tdir):
     # Words of its own alone: never AerieOS's variables, the PATH or the home.
     fixed = [(k, v) for k, v in sorted((L.get("env") or {}).items())
              if re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", k) and not product.today(k) and not k.startswith(product.PREFIX + "_") and k not in ("PATH", "HOME")]
-    if older:
-        seg["env"].extend(f"export {k}={q(str(v))}" for k, v in fixed)
-    elif fixed:
+    if fixed:
         seg["env"].append("export " + " ".join(f"{k}={q(str(v))}" for k, v in fixed))
     b, bf = L.get("briefing") if isinstance(L.get("briefing"), dict) else {}, env.get("AERIE_AGENT_BRIEFING", "")
     if b.get("how") in ("arg-json", "flag-text", "env-file", "hook") and bf:
@@ -997,7 +936,7 @@ def launch_lines(agent, cache, tdir):
         # The folder it reads its instructions file from, which bb-tty made
         # for this start and named in the environment.
         seg["briefing"].append(f"export {b['env']}={q(env[b['env']])}")
-    out = pick + [line for k in (ORDER_OLDER if older else ORDER) for line in seg[k]]
+    out = pick + [line for k in ORDER for line in seg[k]]
     return "".join(line + "\n" for line in out)
 
 
@@ -1035,17 +974,10 @@ def main(argv):
             return 1
         sys.stdout.write(got)
         return 0
-    if argv[:1] == ["--pack-agent"] and len(argv) == 2:
-        a = pack_adapter(argv[1])
-        if not a:
-            return 1
-        print(json.dumps(a))
-        return 0
     if argv[:1] == ["--allow"] and len(argv) == 2:
         sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
         import agents                                           # noqa: PLC0415 (beside this file)
-        pack = None if agents.get(argv[1]) else pack_adapter(argv[1])
-        print(json.dumps(agents.allow_plan(argv[1], (pack or {}).get("allow"))))
+        print(json.dumps(agents.allow_plan(argv[1], (adapter(argv[1]) or {}).get("allow"))))
         return 0
     if argv[:1] == ["--pack-hooks"] and len(argv) == 2:
         here = os.path.dirname(os.path.abspath(__file__))
@@ -1111,7 +1043,7 @@ def main(argv):
         try:
             out = answered(agent, event, raw, call, proj, who)
         except Exception:                                       # noqa: BLE001 (a guard is never worth an agent that cannot work)
-            out = _answer(pack_adapter(agent) or {}, event, "pass")
+            out = _answer(adapter(agent) or {}, event, "pass")
         print(json.dumps(out))
         return 0
     sid = call.get("session_id") or ""
@@ -1235,7 +1167,7 @@ def turn_opens(agent, raw, call):
     hooks run too often before they run never."""
     sid = call.get("session_id")
     said = hashlib.sha256(str(call.get("prompt") or "").encode("utf-8", "replace")).hexdigest()[:24]
-    where = ((pack_adapter(agent) or {}).get("hooks") or {}).get("payload")
+    where = ((adapter(agent) or {}).get("hooks") or {}).get("payload")
     first = isinstance(where, dict) and where.get("call") and _at(raw if isinstance(raw, dict) else {}, where["call"]) == 0
     if mark_read(agent, sid, "turn") == said and not first:
         return False
@@ -1301,11 +1233,11 @@ def _answer(pack, event, kind, **words):
 def answered(agent, event, raw, call, proj, who):
     """The answer to one event of an agent that reads JSON: the same hooks
     in the same order as every agent's, said from its adapter's templates."""
-    pack = pack_adapter(agent) or {}
+    pack = adapter(agent) or {}
     hooks = pack.get("hooks") or {}
     answers = hooks.get("answers") or {}
     sid = call.get("session_id") or ""
-    by_hook = (pack.get("briefing") or {}).get("how") == "hook"
+    by_hook = ((pack.get("launch") or {}).get("briefing") or {}).get("how") == "hook"
     if event == "start":
         marks_sweep()
         text = briefed(agent, sid, always=True) if by_hook else ""

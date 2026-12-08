@@ -22,7 +22,7 @@ fix for the right worry. What makes the roadmap safe to share is not a lock,
 it is that every change carries who made it and lands in a history nobody can
 quietly edit. So that is what this has now.
 
-Two things still hold the line. bb-tty's claude_scope denies Edit, Write and
+Two things still hold the line. bb-tty's settings_scope denies Edit, Write and
 NotebookEdit on the file, so the only way in is a verb that checks ownership;
 and the whole-list replace behind the tab is a person's, because a session
 rewriting every rule at once is the thing the per-rule check exists to stop.

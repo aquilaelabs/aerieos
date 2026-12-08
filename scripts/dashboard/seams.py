@@ -21,7 +21,6 @@ can set is what docs/reference.md lists. Stdlib only, and no import from
 the rest of the dashboard.
 """
 import os
-import re
 
 _HERE = os.path.dirname(os.path.realpath(__file__))
 _TOP = os.path.join(_HERE, "..", "..")
@@ -48,19 +47,11 @@ SEAMS = {
     "AERIE_SECRETS_CARRY": "the root helper a move asks for root's secrets, run with no sudo and on any machine",
     "AERIE_CMDLINE": "the kernel's command line Safe mode and the installer's word are read from, /proc/cmdline's in an install's place",
 }
-# ...and one a coding agent: where its newest release is asked, a file://
-# stand-in for its registry's answer (AERIE_CLAUDE_LATEST_URL and the like).
-LATEST = re.compile(r"AERIE_[A-Z0-9_]+_LATEST_URL")
 
 
 def get(name, default=""):
     """What the seam `name` is set to in the source tree, else `default`:
     never anything an install's environment says."""
-    if name not in SEAMS and not LATEST.fullmatch(name):
+    if name not in SEAMS:
         raise KeyError(name)
     return (os.environ.get(name) or default) if IN_TREE else default
-
-
-def latest_url(agent_id):
-    """A coding agent's stand-in for where its newest release is asked, or ""."""
-    return get("AERIE_" + re.sub(r"[^A-Z0-9]", "_", str(agent_id).upper()) + "_LATEST_URL")

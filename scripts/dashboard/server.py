@@ -722,22 +722,21 @@ def window_cost(name):
 
 
 def node_holds(reap=False):
-    """{node id: why} for every agent node no Claude session may start on
-    right now: its agent is from another compatibility window than this
-    controller ships, or its Claude Code is being updated (claudecode.py),
-    which ends the sessions there first. The half of a project's hold that
-    is its node's. Being merely behind is not here: inside a window an
+    """{node id: why} for every agent node no session may start on right
+    now: its agent is from another compatibility window than this
+    controller ships, or its store holds no coding agent at all
+    (nodeagents.py). The half of a project's hold that is its node's. Being merely behind is not here: inside a window an
     older agent keeps its sessions and starts new ones, and takes no job
     but its own update, which the controller sends once the node is idle
     (nodes.agent_stale, nodes.auto_update). reap: only what ends a running session
-    (claudecode.holds)."""
+    (nodeagents.holds)."""
     out = {}
     if NODES_DOWN:
         return out
     for n in nodes.node_list():
         if n["kind"] == "agent" and nodes.agent_gap(n):
             out[n["id"]] = nodes.agent_stale(n)
-    out.update(claudecode.holds(reap))
+    out.update(nodeagents.holds(reap))
     return out
 
 
@@ -1393,9 +1392,9 @@ def _project_columns(who, facts):
     # WINDOW holds this project's sessions; one merely behind does not.
     with timing.timed("projects:setup:holds"):
         held_nodes = node_holds()
-        # ...and the nodes with no Claude Code, whose Start Claude is an
-        # Install Claude that opens the node's Toolchains.
-        no_claude = {} if NODES_DOWN else {i: i for i in claudecode.missing_nodes()}
+        # ...and the nodes that hold no coding agent, whose Start agent is
+        # an Install that opens the Library on that node.
+        no_agent = {} if NODES_DOWN else {i: i for i in nodeagents.missing_nodes()}
     _t1 = time.monotonic()
     open_roadmap = roadmap.counts()
     # One batch spans the notebook, so the count the panel shows has to be
@@ -1606,8 +1605,8 @@ def _project_columns(who, facts):
                     # the same fact; the sweep ends what is running. Per
                     # project: another project's node being out of window is
                     # not this row's hold.
-                    # The project's node, when it has no Claude Code, or "".
-                    "claude_missing": no_claude.get(project_prefs.get(d.name, {}).get("node") or "", ""),
+                    # The project's node, when it holds no coding agent, or "".
+                    "no_agent": no_agent.get(project_prefs.get(d.name, {}).get("node") or "", ""),
                     "held": held_nodes.get(
                         project_prefs.get(d.name, {}).get("node") or "", "")
                     # ...or its map is still building (mapping.py): the
@@ -2272,21 +2271,6 @@ def _attention(who):
     # ...less what this account has put away (bellseen.py): an update
     # to a version it dismissed, until a newer one is out.
     return bellseen.filter_rows(users.uid_of(who), rows)
-
-
-def _claude_code_for(who, ps):
-    """Claude Code per node against the latest known, for the Nodes page's
-    section: the registry's for whoever may manage nodes, and for anybody
-    else the nodes their own projects are on, which are the ones that tab
-    shows them."""
-    cc = claudecode.payload()
-    if not users.may(who, "node"):
-        return cc
-    mine = set()
-    for p in ps:
-        pr = prefs.get(p["name"])
-        mine.update([pr["node"], *(pr.get("nodes") or [])])
-    return cc | {"nodes": {k: v for k, v in cc["nodes"].items() if k in mine}}
 
 
 def gpu_container_why(project, node_id):
@@ -4299,7 +4283,7 @@ def agent_auth(home=""):
     every agent's here, the first's among them."""
     return {a.id: {"nodes": {nid: {"email": v["email"], "plan": v["plan"]}
                              for nid, v in claudegrant.nodes_of(home, a.id).items()}}
-            for a in agents.rows() if a.login_job}
+            for a in agents.rows() if a.signs_in}
 
 
 # ---- toolchains ------------------------------------------------------------
@@ -4319,7 +4303,6 @@ import library                                                   # noqa: E402
 import catalogrows                                               # noqa: E402
 # ...and a shipped coding agent's adapter the same way: the catalog's newer
 # copy in its row's place, in the table and in the bundle's catalog file.
-import catalogagents                                             # noqa: E402
 import packformat                                                # noqa: E402
 # The Android system images on each node's store, behind the Emulator tab:
 # kept on the toolchain store without being toolchains (emulator.py).
@@ -4397,7 +4380,7 @@ import mapping                                                   # noqa: E402
 
 # ---- the operator's house rules ---------------------------------------------
 # The one thing in the notebook a session reads and cannot write. It rides in
-# front of every session started here; claude_scope() in bb-tty denies the
+# front of every session started here; settings_scope() in bb-tty denies the
 # file tools on the file. Roadmap #7.
 import rules                                                     # noqa: E402
 # The guard's reading of a shell line, from scripts/lib (rules.py put it on
@@ -4494,6 +4477,8 @@ def _catalog_rows_refresh(index):
             print(f"[dashboard] catalog rows: {name}: " + (why or "the catalog's newer recipe is in use"), flush=True)
         toolchains.refresh_packs()
     threading.Thread(target=run, name="catalog-rows", daemon=True).start()
+
+
 def catalog_test_keys():
     """The test catalog key this build may hold, as a list of its bytes: the
     one Controller settings names, on a build from a branch with dev
@@ -4504,33 +4489,6 @@ def catalog_test_keys():
         return []
     k = str(settings.get("catalog_test_key") or "")
     return [bytes.fromhex(k)] if re.fullmatch(r"[0-9a-f]{64}", k) else []
-
-
-def _agents_retable():
-    """The agents' table with the catalog's kept adapters in their rows'
-    places, and the settings' lists of models that are read off it."""
-    agents.retable(catalogagents.newer())
-    prefs.retable()
-
-
-def _catalog_agents_refresh(index):
-    """Take a shipped coding agent's newer adapter from the vetted catalog,
-    off the request that read the index, as a toolchain's newer recipe is
-    taken: a model list, a flag or a hook's name is corrected by a catalog
-    commit, and the table and the bundle carry it from the next read on
-    (catalogagents.changed, wired below)."""
-    if not catalogagents.wanted(index):
-        return
-
-    def run():
-        try:
-            said = catalogagents.refresh(index, toolpacks.fetch_folder, toolpacks.validate)
-        except Exception as e:                                         # noqa: BLE001 (a catalog's adapter is never worth a page)
-            print(f"[dashboard] catalog agents: {type(e).__name__}: {e}", flush=True)
-            return
-        for name, why in said:
-            print(f"[dashboard] catalog agents: {name}: " + (why or "the catalog's newer adapter is in use"), flush=True)
-    threading.Thread(target=run, name="catalog-agents", daemon=True).start()
 
 
 def _catalog_apps_refresh(index):
@@ -4691,8 +4649,7 @@ import poolkeys                                                  # noqa: E402
 import packconfig                                                # noqa: E402
 import termws                                                    # noqa: E402
 import tokenkeys                                                 # noqa: E402
-import claudecode                                                # noqa: E402
-import agentcode                                                 # noqa: E402
+import nodeagents                                                # noqa: E402
 import projsessions                                              # noqa: E402
 import turns                                                     # noqa: E402
 
@@ -4940,13 +4897,21 @@ def _catalog_pin(url, commit, sha256, path=""):
     return catalogindex.pinning(catalogindex.index(settings.get("catalog_url") or None).get("index"), url, commit, sha256, path)
 
 
-def _catalog_official(name):
-    """The signed index's official pack entry of this name, withdrawn ones
-    left out, or None: where a shipped coding agent's install recipe is
-    read when the catalog's is newer than this release's.
-    From the index as last read, never asked for now: a press on Update
-    reads this, and the Library's own read keeps the index fresh."""
-    return catalogindex.official(catalogindex.known(settings.get("catalog_url") or None), name)
+def _keep_bundled_agents():
+    """Each coding agent this release carries kept as a pack, said in the
+    log where one could not be, and the toolchains' catalog and the lists
+    read off the agents made again when any was."""
+    kept = False
+    for agent_id in agents.bundled_ids():
+        try:
+            r = toolpacks.keep_bundled(Path(agents.BUNDLED) / agent_id)
+        except Exception as e:                                         # noqa: BLE001 (one agent's pack never keeps the dashboard from starting)
+            r = {"error": f"{type(e).__name__}: {e}"}
+        if r.get("error"):
+            print(f"[dashboard] {agent_id}'s pack was not kept: {r['error']}", flush=True)
+        kept = kept or bool(r.get("kept"))
+    if kept:
+        toolchains.refresh_packs()
 
 
 def _pack_from_catalog(entry, by, may_root=False):
@@ -4959,7 +4924,9 @@ def _pack_from_catalog(entry, by, may_root=False):
         return {"error": f"{entry['name']} {past}"}
     shipped = {r["name"] for r in toolchains.load_toolchains()}
     return toolpacks.add(entry["url"], entry["commit"], by, shipped, sha256=entry["sha256"],
-                         tier=packformat.tier_of(entry.get("tier")), path=entry.get("path") or "", may_root=may_root)
+                         tier=packformat.tier_of(entry.get("tier")), path=entry.get("path") or "", may_root=may_root,
+                         # One of AerieOS's own is the signed index's to say, never the request's.
+                         official=entry.get("tier") == "official")
 
 
 def _catalog_pack(name):
@@ -5967,7 +5934,6 @@ def _snapshot(who):
         "bell_hidden": bell_hidden,
         # Claude Code per node against the latest known, for the Nodes
         # tab's section.
-        "claude_code": _tpart("status:claude_code", lambda: {} if NODES_DOWN else _claude_code_for(who, ps)),
 
         # Whether there is a daemon behind any of the Docker controls, and if
         # not, the sentence saying why. Memoised in devapp, because answering
@@ -8086,10 +8052,11 @@ class Handler(BaseHTTPRequestHandler):
         t = session_target(project, claude=True, node=_arg_node(arg), uid=uid)
         if t["where"] != "node":
             return ""
-        # The agent on that node first (agentcode.py): an update running
-        # there holds the start. An argument that names no agent is Claude's.
+        # The agent on that node first (nodeagents.py): its pack's job
+        # running there holds the start, and so does a store that does not
+        # hold it. An argument that names no agent is the unnamed one's.
         ag = agents.of_arg(arg)[0] or agents.default()
-        return agentcode.start_hold(project, t["id"], ag.id) or ""
+        return nodeagents.start_hold(project, t["id"], ag.id) or ""
 
     def _scoped_arg(self, rest, node=False, nid=""):
         """Stamp the terminal's argument with the account that asked for it.
@@ -9368,7 +9335,7 @@ class Handler(BaseHTTPRequestHandler):
         n = nodes.node(nid) if not NODES_DOWN else None
         if not n:
             return self._json({"error": "no such node", "rows": []}, 404)
-        out = {"node": nid, "name": n.get("name") or nid, "live": bool(n.get("live")), "rows": agentcode.rows(n)}
+        out = {"node": nid, "name": n.get("name") or nid, "live": bool(n.get("live")), "rows": nodeagents.rows(n)}
         me = self._who() or {}
         if users.uid_of(me):
             mine = next((x for x in plugins.of(users.uid_of(me)) if x["node"] == nid), {})
@@ -9377,13 +9344,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _agents(self, req):
         """POST /api/agents: install (or update), remove or check one coding
-        agent on one node (agentcode.verb), the one way an agent is managed:
+        agent on one node (nodeagents.verb: the toolchain job its pack is installed by):
         whoever may install toolchains there."""
         if self._refused_on_node("toolchains-write", field(req, "node")):
             return
         if req.get("action") in ("install", "update") and (why := nodes.builds_elsewhere(field(req, "node"))):
             return self._json({"error": why}, 409)
-        return self._json(*agentcode.verb(self._principal(), req))
+        return self._json(*nodeagents.verb(self._principal(), req))
 
     def _get_emulator(self):
         """GET /api/emulator?node=ID: that node's system images, what could be
@@ -10736,7 +10703,7 @@ class Handler(BaseHTTPRequestHandler):
         # ...and the other coding agents' beside Claude's: the
         # same report, said from the same check, kept in their own record.
         agent = str(req.get("agent") or agents.default().id)
-        if not any(a.id == agent and a.login_job for a in agents.rows()):
+        if not any(a.id == agent and a.signs_in for a in agents.rows()):
             return self._json({"error": f"no coding agent called '{agent[:20]}' signs in"}, 400)
         signed_in = bool(req.get("signed_in", True))
         if not signed_in and claudegrant.sealed_on(((nodes.node(nid) or {}).get("reported") or {}).get("tokseal"), uid, agent):
@@ -11088,7 +11055,7 @@ class Handler(BaseHTTPRequestHandler):
         """The coding agent a sign-in or a sign-out is for:
         Claude when none is named, and only one with a sign-in of its own."""
         a = agents.get(field(req, "agent")) if field(req, "agent") else agents.default()
-        return a if a and a.login_job else None
+        return a if a and a.signs_in else None
 
     def _signin_node(self, req):
         """(node id, refusal) for a sign-in or a sign-out: a person's, never
@@ -12805,7 +12772,9 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "preview":
             # From the catalog: at the commit it pins, the
             # archive's sha256 checked too.
-            r = toolpacks.fetch(field(req, "url"), field(req, "commit"), shipped=shipped, sha256=field(req, "sha256"), path=field(req, "path"))
+            pin = _catalog_pin(field(req, "url"), field(req, "commit"), field(req, "sha256"), field(req, "path")) if field(req, "sha256") else None
+            r = toolpacks.fetch(field(req, "url"), field(req, "commit"), shipped=shipped, sha256=field(req, "sha256"), path=field(req, "path"),
+                                official=bool(pin) and pin.get("tier") == "official")
         elif action == "add" and field(req, "staged"):
             r = toolpacks.add_staged(field(req, "staged"), by, shipped, may_root=users.is_admin(me))
         elif action == "add" and field(req, "sha256"):
@@ -12826,6 +12795,10 @@ class Handler(BaseHTTPRequestHandler):
             r = toolpacks.where_said(field(req, "name"), w) if w else {"installed": []}
         elif action == "remove":
             r = toolpacks.remove(field(req, "name"), toolchains.installed_where(field(req, "name")))
+            # A later copy of a coding agent this release carries, taken
+            # away: the release's own stands again.
+            if not r.get("error") and field(req, "name") in agents.bundled_ids():
+                _keep_bundled_agents()
         else:
             return self._json({"error": "a tool pack is previewed, added, read or removed"}, 400)
         if r.get("error"):
@@ -13670,12 +13643,7 @@ class Handler(BaseHTTPRequestHandler):
         cat = catalogindex.index(settings.get("catalog_url") or None) if may_install or may_apps else {}
         if cat.get("index"):
             _catalog_rows_refresh(cat["index"])
-            _catalog_agents_refresh(cat["index"])
             _catalog_apps_refresh(cat["index"])
-        # A newer install recipe the catalog pins for a coding agent is read
-        # now, behind the page, so a press on Update finds it.
-        if may_install and not NODES_DOWN:
-            agentcode.warm()
         # An app's row opens on its compose file (step 2), so it rides along.
         napps = [{**a, "compose": nasapps._all().get(a["id"], {}).get("compose", "")} for a in nasapps.catalog()] if may_apps else []
         # ...and an agent's on what this person added to it there (the Installed page's Yours).
@@ -13695,7 +13663,7 @@ class Handler(BaseHTTPRequestHandler):
         yours_ok = bool(n) and self._works_on_node(who, nid) and bool(users.uid_of(who))
         pack_mine = {name: packconfig.get_mine(nid, name, fields, users.uid_of(who)) for name, fields in toolpacks.configs().items()
                      if packconfig.person_fields(fields)} if yours_ok else {}
-        rows = library.rows(tc, agentcode.rows(n) if n else [], napps, cat.get("index"), apps.view(), own, pack_values, pack_mine)
+        rows = library.rows(tc, napps, cat.get("index"), apps.view(), own, pack_values, pack_mine)
         # A hosting-only node runs services and apps alone: what a
         # space builds with is not offered there, its counts and chips with it.
         host = bool(n) and nodes.host_only(n)
@@ -15575,8 +15543,7 @@ def wire():
         look=lambda url, commit, sha256, path: toolpacks.fetch(url, commit, shipped={r["name"] for r in toolchains.load_toolchains()},
                                                                sha256=sha256, path=path),
         kept=lambda name: (toolpacks.packs().get(name) or {}).get("manifest"),
-        notes_of=lambda row: (getattr(agents.get(row["agent"]), "notes", None) if row.get("agent")
-                              else next((p.get("notes") for p in toolchains.TOOLCHAINS if p["name"] == row["name"]), None)),
+        notes_of=lambda row: next((p.get("notes") for p in toolchains.TOOLCHAINS if p["name"] == row["name"]), None),
         running=lambda nid, agent: toolchains.agent_running(nid, {p: (pr.get("node") or "") for p, pr in prefs.all_projects().items()}, agent))
     spaceschedules.configure(prefs_get=prefs.get, devapp=devapp, devactions=devactions, kube=kube, key_of=repos.key_of,
                              label=registry.label, is_project=registry.is_project, deploy=_schedule_deploy,
@@ -15599,10 +15566,6 @@ def wire():
     give(catalogindex, test_keys=catalog_test_keys)
     give(settings, released=workspace.release_signed)
     catalogrows.configure(state=STATE, write_json=write_json, audit=lambda *a: db.audit(*a))   # db is imported below
-    # A kept adapter is in the table from the start, and again whenever one
-    # is taken or dropped; what was derived from the table follows it.
-    catalogagents.configure(state=STATE, write_json=write_json, audit=lambda *a: db.audit(*a), changed=_agents_retable)
-    _agents_retable()
     toolpacks.configure(state=STATE, write_json=write_json,
                         unpack=lambda aid, dest: projects.unpack_archive(aid, dest))
     # The catalog's mirror: its index when the catalog does not
@@ -15619,7 +15582,7 @@ def wire():
     # A sideloaded pack's coding agent is offered where this install says so.
     # (Asked for the first time before the settings are loaded, further down.)
     give(toolpacks, sideload_agents=lambda: bool("settings" in globals() and settings.get("sideload_agents")))
-    give(toolchains, packs_rows=toolpacks.recipes)
+    give(toolchains, packs_rows=toolpacks.recipes, packs_changed=prefs.retable)
     toolchains.refresh_packs()
     # ...and what the last check found is read against the catalog with
     # those rows in it, which is the catalog it answered.
@@ -15712,7 +15675,7 @@ def wire():
     give(workspace,
          packs_json=toolpacks.catalog_json,
          toolchains_json=catalogrows.text,
-         agents_json=catalogagents.text)
+         agents_json=agents.rows_json)
     # The coding agents installed packs bring, beside the table's.
     give(agents, pack_source=toolpacks.offered_agents)
     give(workspace, packs_files=toolpacks.hosted_files)
@@ -15791,8 +15754,10 @@ def wire():
     give(preamble,
          label_of=registry.label,
          id_of=registry.pid,
+         # The tool packs alone: a coding agent's pack is its agent, said
+         # with the agents and never as a tool a session calls.
          packs_of=lambda: {n: {"label": (r.get("manifest") or {}).get("label") or n, "guidance": r.get("guidance") or ""}
-                           for n, r in toolpacks.packs().items()},
+                           for n, r in toolpacks.packs().items() if not (r.get("manifest") or {}).get("pack_agent")},
          node_gpu=_project_node_gpu)
     prefs.configure(write_json=write_json, state=STATE)
     prefs.configure_repos(project_of=repos.project_of, members=repos.members, is_repos=registry.is_repos, keys=registry.repos_keys)
@@ -15931,14 +15896,12 @@ def wire():
     runners.configure(run=run, nodes=None if NODES_DOWN else nodes)
     if not NODES_DOWN:
         jobs.configure(nodes_module=nodes)
-        give(toolchains, nodes=nodes, agentcode=agentcode)
+        give(toolchains, nodes=nodes, end_agent_sessions=nodeagents.end_sessions)
         give(emulator, nodes=nodes)
         give(phone, nodes=nodes)       # every adb command is a job on a node
         # A compose action the AGENT ran still has records to write here; this is
         # where the module that queued it finishes it (roadmap #18).
         nodes.on_done("compose", devactions.compose_done)
-        for _a in agentcode.tracked():
-            nodes.on_done(_a.update_job, agentcode.update_done)
     # What Allow on a rebuild request actually starts (the Docker row's `ask`).
     # Outside the block above: the ask has nothing to do with the node registry,
     # and a controller without one still has projects whose containers run.
@@ -16120,7 +16083,7 @@ def wire():
                              users.uid_of(me), project_names(me)),
                          agent_rows=agents.rows,
                          node_list=lambda: [] if NODES_DOWN else nodes.node_list(),
-                         agent_version=lambda n, aid: agentcode.installed(n, aid),
+                         agent_version=lambda n, aid: nodeagents.version(n, aid),
                          signed_on=lambda uid, aid: claudegrant.nodes_of(home_for(uid), aid),
                          signin_cannot=lambda n, aid: signin.cannot(n, aid))
     devapp.configure(workspace=WORKSPACE, state=STATE, write_json=write_json,
@@ -16296,13 +16259,12 @@ def wire():
                             MAY_PUSH=projects.may_push, SESSIONS=sessions_anywhere,
                             FORGE=forgerelease.publish, MADE=_release_made, UNSEALED=releasesign.unstartable,
                             AUDIT=lambda *row: None if NODES_DOWN else db.audit(*row))
-    # The coding agents on the nodes, Claude Code among them (agentcode.py):
-    # what each runs against what is out, and the one way it is updated, which
-    # is an administrator's press.
+    # The coding agents on the nodes (nodeagents.py): what each node's store
+    # holds of them, and the one way any is installed there, which is its
+    # pack's toolchain job on an administrator's press.
     if not NODES_DOWN:
-        agentcode.configure(nodes_module=nodes, node_sessions=node_tmux_sessions,
-                            tmux_base=tmux_base, audit=nodes.audit,
-                            catalog_entry=_catalog_official, fetch_pack=toolpacks.fetch)
+        nodeagents.configure(nodes_module=nodes, node_sessions=node_tmux_sessions,
+                             tmux_base=tmux_base, toolchains_module=toolchains, audit=nodes.audit)
     # Every account's sessions on a project, for its settings dialog, and an
     # administrator ending one (projsessions.py): the rows the Sessions card is
     # made from, and its kill.
@@ -16591,11 +16553,14 @@ def main():
         membership.prune_gone(registry)
     except Exception as e:                                            # noqa: BLE001
         print(f"[dashboard] owner roles of gone spaces not pruned: {type(e).__name__}: {e}", flush=True)
+    # The coding agents this release carries, kept as the packs they are
+    # (toolpacks.keep_bundled), so each is installed, updated and removed
+    # by the one job every pack is; where this install already holds a
+    # later one from the catalog, that one stands.
+    _keep_bundled_agents()
     # Daemons: these loops must die with the server, not hold it open.
     doctor.start()
     idle.start()
-    if not NODES_DOWN:
-        agentcode.start()         # each coding agent's first check soon after the start, then on the toolchains' clock
     # The seed file once, before the first look at the release.
     try:
         if seeded := apps.seed(settings.set_many):

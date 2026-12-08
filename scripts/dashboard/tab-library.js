@@ -10,7 +10,7 @@
 // and tier under the head; the rows under a section per kind.
 //
 // Nothing here installs a second way: a toolchain's Install is the
-// Toolchains job (tcAct), an agent's the /api/agents verb, a pack's the Add
+// Toolchains job (tcAct), a coding agent's the same job, a pack's the Add
 // tool pack dialog (tpOpen, tpOpenCatalog) and an app's the New container
 // dialog with the app picked, so what each did yesterday it does today.
 // Chrome from docSurface; the hard rules are uniform.mjs's. Loaded before
@@ -144,8 +144,8 @@ function loadLibrary(){
       const want = libWantAgent;
       libWantAgent = "";
       // An agent's card may be past the shelf's eight: asked for by kind.
-      const found = libFind(x => x.kind === "agent" && (x.agent || x.name) === want)
-        || ((await getJSON(`/api/library?node=${encodeURIComponent(node)}&view=browse&kind=agent&limit=60`)).rows || []).find(x => x.kind === "agent" && (x.agent || x.name) === want);
+      const found = libFind(x => x.kind === "agent" && x.name === want)
+        || ((await getJSON(`/api/library?node=${encodeURIComponent(node)}&view=browse&kind=agent&limit=60`)).rows || []).find(x => x.kind === "agent" && x.name === want);
       // The agent's own entry page, once the card is drawn.
       if (found) setTimeout(() => openEntry(libNode, `agent:${found.name}`));
     }
@@ -281,7 +281,7 @@ function libActs(r, may){
   // Edit on what a person added themselves, as on an app: a pack kept from
   // the catalog is not theirs to edit (no Edit on
   // Gemini's card), and its kept copy is reached from its Details page.
-  const edit = r.pack && r.tier === "sideloaded" ? a("edit", "Edit") : "";
+  const edit = r.pack && r.tier === "sideloaded" && !r.pack.bundled ? a("edit", "Edit") : "";
   return `${verb}${edit}`;
 }
 
@@ -314,14 +314,15 @@ function libDetail(r){
   if (r.platforms?.length) lines.push(`<span class="sub">Platforms: ${esc(r.platforms.join(", "))}</span>`);
   if (libStored(r)){
     if (r.unoffered) lines.push(`<span class="sub warn">${esc(r.unoffered)}</span>`);
-    if (r.tool) lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
+    if (r.tool && r.kind !== "agent") lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
     if (r.needs?.length) lines.push(`<span class="sub">Needs ${esc(r.needs.join(", "))}, installed with it.</span>`);
     lines.push(tcTermsLine(r));
     if (tcHeldLine(r)) lines.push(tcHeldLine(r));
     if (r.size) lines.push(`<span class="sub">About ${esc(r.size)} on the store.</span>`);
     if (r.machine) lines.push(`<span class="sub">${r.name === TC_DRIVER ? "Built for the machine's kernel, installed as root, taking the card at the next restart." : "From NVIDIA's own package source, which installing adds and removing takes away."} Its state and Remove are on the Installed page.</span>`);
-    if (r.pack) lines.push(`<span class="sub">${r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code>${r.pack.path ? ` (${esc(r.pack.path)})` : ""} at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by ? `, added by ${esc(r.pack.by)}` : ""}. A session has <code>aerie tool ${esc(r.name)}</code>.${
-      r.tier !== "sideloaded" && lib?.may?.install && !r.running ? ` <button type="button" class="link" data-libact="edit" data-libkind="${esc(r.kind)}" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : ""}</span>`);
+    if (r.pack) lines.push(`<span class="sub">${r.pack.bundled ? "Comes with this AerieOS" : r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code>${r.pack.path ? ` (${esc(r.pack.path)})` : ""} at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by && !r.pack.bundled ? `, added by ${esc(r.pack.by)}` : ""}.${
+      r.kind === "agent" ? "" : ` A session has <code>aerie tool ${esc(r.name)}</code>.`}${
+      r.tier !== "sideloaded" && !r.pack.bundled && lib?.may?.install && !r.running ? ` <button type="button" class="link" data-libact="edit" data-libkind="${esc(r.kind)}" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : ""}</span>`);
     if (r.catalog) lines.push(`<span class="sub">From <code>${esc(r.catalog.url)}</code>${r.catalog.path ? ` (${esc(r.catalog.path)})` : ""} at ${esc((r.catalog.commit || "").slice(0, 12))}, its archive's sha256 checked on the way in. Install opens the Add tool pack dialog on that commit, and Add keeps exactly that.</span>`);
     if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: ${r.installed ? "Software update shows what it changes before it is kept" : "Install takes it"}.</span>`);
     if (r.config?.length) lines.push(`<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))} on each node, set on the Installed page once it is there.</span>`);
@@ -341,10 +342,10 @@ function libDetail(r){
     if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: Manifest update shows what it changes before it is kept.</span>`);
     if (r.config?.length) lines.push(`<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))}.</span>`);
   }
-  if (r.kind === "agent" && !libStored(r)){
-    const a = agentById(r.agent);
-    lines.push(`<span class="sub">${a?.product ? `${esc(a.product)}, installed` : "Installed"} once per node for its session account${a?.provider ? `; each person signs in with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(a.provider) ? "an" : "a"} ${esc(a.provider)} account on the Installed page` : ""}.${r.latest ? ` The latest is ${esc(r.latest)}.` : ""}</span>`);
-  }
+  // A coding agent, whoever packed it, once this install lists it: the
+  // program a session runs, and how each person signs in to it.
+  const ag = r.kind === "agent" ? agentById(r.name) : null;
+  if (ag) lines.push(`<span class="sub">${esc(ag.product)}, installed once per node for every session there${ag.provider ? `; each person signs in with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(ag.provider) ? "an" : "a"} ${esc(ag.provider)} account${ag.signin ? " on the Installed page" : ", in its own session's terminal"}` : ""}.</span>`);
   if (r.kind === "app"){
     // Whether every image it runs is named by its digest (pack format 5),
     // in one line, as a toolchain's Details says of its downloads.
@@ -743,7 +744,6 @@ async function libAct(b, act, kind, name){
   if (kind === "service"){ await packDeploy(b, libNode, r, "install", libReload); return; }
   // Every update is the one dialog, then what it said (updateRun).
   if (act === "update"){ await updateRun(b, libNode, r, libReload); return; }
-  if (kind === "agent" && !libStored(r)){ await agentUpdate(b, libNode, r, libReload); return; }
   // Add, Edit and Update a pin open the pack's dialog once the store's rows
   // are read, which is a round trip where they are not held: awaited, so
   // the press wears its ring until the dialog is up (pressHold).

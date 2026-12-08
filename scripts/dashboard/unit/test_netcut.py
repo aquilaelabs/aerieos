@@ -61,7 +61,7 @@ class Helper(unittest.TestCase):
         # account, the plain environment, and root still nobody's to name.
         me = str(ME.pw_uid) if ME.pw_uid else "1"
         started = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "SUDO_UID": me}
-        cmd = ["env", "HOME=/somewhere/else", "SUDO_UID=0", "bash", "held-run.sh", "--run", "/home/x/.cache/aerie-held.1", "X CLI"]
+        cmd = ["env", "HOME=/somewhere/else", "SUDO_UID=0", "sh", "/store/kit/install.sh"]
         got = netcut.plan(cmd, started, 0)
         self.assertNotIsInstance(got, str, got)
         who, argv, env, _walled = got
@@ -69,9 +69,6 @@ class Helper(unittest.TestCase):
         self.assertEqual(got[1:], netcut.plan(cmd, {**started, "SUDO_USER": who.pw_name, "SUDO_GID": str(who.pw_gid), "SUDO_COMMAND": "x"}, 0)[1:])
         self.assertIn("never root", netcut.plan(cmd, {**started, "SUDO_UID": "0"}, 0))
         self.assertIn("it is run through sudo", netcut.plan(cmd, started, int(me)), "and an account that starts it itself gets nothing")
-        # What the agent starts it with is those three words and no more.
-        with open(os.path.join(ROOT, "scripts", "agent", "aerieos_agent", "sessions.py"), encoding="utf-8") as f:
-            self.assertIn('"SUDO_UID": str(who["user"])', f.read())
 
     def test_a_walled_view_is_asked_for_by_real_paths_and_whole(self):
         me = str(ME.pw_uid) if ME.pw_uid else "1"

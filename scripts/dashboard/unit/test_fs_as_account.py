@@ -385,21 +385,21 @@ class Sites(unittest.TestCase):
 
 class Neighbors(unittest.TestCase):
     """What this change nearly broke: its helper was first called _who, the
-    name of the function that reads who a pack's coding agent is signed in
-    as, and replaced it without a word. Lint's twice-defined check caught
+    name of the function that reads who a coding agent is signed in as,
+    and replaced it without a word. Lint's twice-defined check caught
     it; no test did, so this one holds that function to its work."""
 
-    def test_a_pack_agents_who_is_still_read(self):
+    def test_an_agent_s_who_is_still_read(self):
         import json
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         os.makedirs(os.path.join(d, "config"))
         who = {"file": ".gemini/account.json", "email": ["account", "email"], "named": "Google account"}
-        with open(os.path.join(d, "config", "toolpacks.json"), "w") as f:
-            json.dump({"toolchains": [{"name": "gemini", "agent": {"provider": "Google", "signin": {"flow": {
-                "kept": ".gemini/oauth.json", "who": who}}}}]}, f)
-        with mock.patch.dict(base._pack_kept, {"stamp": None, "rows": {}}):
-            got = base.pack_signins(d)
+        with open(os.path.join(d, "config", "agents.json"), "w") as f:
+            json.dump({"agents": [{"id": "gemini", "provider": "Google", "signin": {"flow": {
+                "kept": ".gemini/oauth.json", "who": who}}}]}, f)
+        with mock.patch.dict(base._rows_kept, {"stamp": None, "rows": ()}):
+            got = base.agent_signins(d)
         self.assertEqual(got["gemini"], {"kept": ".gemini/oauth.json", "provider": "Google", "who": who})
         # ...and what it is handed is still held to plain words and a plain path.
         self.assertIsNone(base._who({"file": "/etc/passwd", "email": ["a b"], "named": "x"}))

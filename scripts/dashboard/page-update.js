@@ -144,10 +144,6 @@ function updateAsk(node, r, read = () => updatePlan(node, r)){
 async function updateRun(b, node, r, after){
   const p = await updateAsk(node, r);
   if (!p) return false;
-  if (r.kind === "agent" && !r.pack){
-    await sayPost(b, "Asking", "/api/agents", {action: "install", node, agent: r.agent || ""}, "", after);
-    return true;
-  }
   busy(b, "Updating");
   if (p.repin){
     const j = await postJSON("/api/toolpacks", {action: "add", url: p.repin.url, commit: p.repin.commit, sha256: p.repin.sha256, path: p.repin.path || ""});

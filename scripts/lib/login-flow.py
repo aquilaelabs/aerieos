@@ -84,8 +84,8 @@ def readers():
 
 
 def flows():
-    """{agent: its adapter} for every coding agent in this bundle that
-    describes a sign-in's flow: the shipped ones and the packs'."""
+    """{agent: its row} for every coding agent in this bundle that
+    describes a sign-in's flow."""
     return readers().signins()
 
 
@@ -157,7 +157,7 @@ def sign_in(agent, a):
     home = os.environ.get("HOME") or ""
     name = a.get("name") or agent
     kept = os.path.join(home, flow["kept"])
-    argv = [str(x) for x in a.get("login") or []]
+    argv = [str(x) for x in a["signin"].get("login") or []]
     if not home or not argv:
         say(f"{name} has no sign-in to run here")
         return 1
@@ -180,7 +180,7 @@ def sign_in(agent, a):
     master, slave = os.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
     env = dict(os.environ, TERM="xterm-256color", COLUMNS=str(COLS), LINES=str(ROWS))
-    env.update({str(k): str(v) for k, v in (a.get("env") or {}).items()})
+    env.update({str(k): str(v) for k, v in ((a.get("launch") or {}).get("env") or {}).items()})
     # What this flow tells the controller with afterwards is aerie's own to
     # hold: the program signing in has no use for it.
     for k in ("AERIE_TOKEN", "AERIE_AUTH_HEADER"):
@@ -326,7 +326,7 @@ def sign_out(agent, a):
         say(f"signed out of {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
         return 0
     env = dict(os.environ)
-    env.update({str(k): str(v) for k, v in (a.get("env") or {}).items()})
+    env.update({str(k): str(v) for k, v in ((a.get("launch") or {}).get("env") or {}).items()})
     if argv:
         if not shutil.which(argv[0]):
             say(f"{a.get('product') or name} is not installed on this machine, so there is no sign-in of its own to end")
@@ -358,7 +358,7 @@ def main(argv):
     if argv[0] == "product":
         print(a.get("product") or a.get("name") or argv[1])
         return 0
-    words = [str(w) for w in a.get("login") or []]
+    words = [str(w) for w in a["signin"].get("login") or []]
     if argv[0] == "here":
         return 0 if words and shutil.which(words[0]) else 1
     if argv[0] == "terminal":

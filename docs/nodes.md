@@ -2423,7 +2423,7 @@ space between a container that cannot build and a node that cannot yet.
 `aerie toolchains` shrinks to what a session and the dashboard actually use here:
 node, Python, and the Playwright browsers for `aerie capture shot` against a URL.
 
-**Then the session's tools close.** The settings file `claude_scope()`
+**Then the session's tools close.** The settings file `settings_scope()`
 already passes (`scripts/dashboard/bb-tty`) denies the file tools every
 sibling space and `VERSION`. It grows a Bash rule: denied except an
 allow-list: `aerie`, `git`, and read-only inspection. Every `aerie` verb that used

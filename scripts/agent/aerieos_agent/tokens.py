@@ -45,22 +45,19 @@ import time
 
 from . import tokenseal
 from .accounts import UID_RE, user_of
-from .base import SIGNINS, held_folder, log, log_once, pack_signins, wipe, write_at, write_atomic
+from .base import agent_signins, held_folder, log, log_once, wipe, write_at, write_atomic
 from .names import VAR
 
 SEAL_DIR = VAR + "/tokens"
 OPEN_DIR = "/run/bb-tokens"
 GRACE_S = 300
 EVERY_S = 10
-# The shipped agents' sign-ins, each the file its row says it is kept in
-# (base.SIGNINS).
-FILES = tuple((agent, os.path.join(*row["kept"].split("/"))) for agent, row in SIGNINS.items())
 
 
 def files():
-    """Every sign-in sealed here: the shipped agents', then the file each
-    pack's agent keeps its own in, where its pack says."""
-    return FILES + tuple((agent, row["kept"]) for agent, row in sorted(pack_signins().items()))
+    """Every sign-in sealed here: the file each coding agent keeps its own
+    in, where its manifest says (base.agent_signins)."""
+    return tuple((agent, row["kept"]) for agent, row in agent_signins().items())
 
 
 def _claims(jwt):
@@ -113,11 +110,11 @@ def _jsonc(data):
 def about(agent, data, home):
     """What a sign-in says of itself, kept readable in its seal's header so
     the Installed page can name who is signed in without opening it: read
-    from what the agent's row or its pack says of its sign-in (`who`), as
+    from what the agent's manifest says of its sign-in (`who`), as
     login-list.py who_of reads the open file, so a row names the same
     account sealed or open."""
     out = {"agent": agent}
-    row = SIGNINS.get(agent) or pack_signins().get(agent)
+    row = agent_signins().get(agent)
     if not row:
         return out
     who = row.get("who") or {}

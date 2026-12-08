@@ -851,7 +851,7 @@ def entry_names():
             continue
         names.add(str(m.get("name") or ""))
         a = m.get("agent") if isinstance(m.get("agent"), dict) else {}
-        names.update(str(a.get(k) or "") for k in ("command", "reported"))
+        names.add(str(a.get("command") or ""))
     try:
         names.update(str(r.get("name") or "") for r in json.loads(pathlib.Path("config/toolchains.json").read_text(encoding="utf-8"))["toolchains"])
     except (OSError, ValueError, KeyError, TypeError):
@@ -896,6 +896,60 @@ def entrynames():
         print(f"  [FAIL] {b}")
     if not bad:
         print(f"  [ok]   no code names an entry past {ENTRYNAMES_BASELINE.name} ({sum(base.values())} left in {len(base)} files)")
+    return 1 if bad else 0
+
+
+# Every coding agent is a pack, installed, signed in, launched and read by
+# one path, whoever packed it. What used to tell the agents a release
+# carried from the ones a pack brought (a table of their own, jobs of their
+# own, a second list on a node, a branch on a row's `pack`) is gone, and
+# stays gone: each of these is a name or a shape of that second path, and
+# none of them is written in code again. A new way of telling two agents
+# apart belongs in the manifest every agent's row is made from.
+_AGENTPATH_GONE = (
+    (r"agent-table\.json|agent-recipes\.json|agent-legacy\.json", "a table of some agents' own: an agent's facts are its pack's manifest"),
+    (r"\bagentcode\b|\bclaudecode\b|\bcatalogagents\b", "a module for the agents a release carries alone: nodeagents.py and the toolchains answer for every agent"),
+    (r"\bAGENT_INSTALLS\b|\bCLAUDE_INSTALL\b|\bAGENT_LOGINS\b|\bAGENT_LOGOUTS\b|\bSHIPPED_AGENTS\b|\bAGENT_SHIPPED\b",
+     "a list of the agents a release carries: the node reads every agent from the bundle's rows"),
+    (r"\bpack_adapter\b|\bshipped_adapter\b|\bpack_rows\b|\bpack_signins\b|\bpack_agent_ids\b|\$PACK_AGENT\b|\bPACK_AGENT=",
+     "a second reading for a pack's agent: every agent is a row of the one list (lib/agentids.py)"),
+    (r"\.update_job\b|\.login_job\b|\.logout_job\b|\binstallable\(\)|\bby_tool\(",
+     "a job of one agent's own: an agent is installed by its pack's toolchain job and signed in by the one pair of jobs"),
+    (r"\b(?:a|ag|agent|got)\.pack\b|kind === \"agent\" && !r\.pack|\bpack: !!r\.pack\b",
+     "a branch on whether an agent came as a pack: every agent did"),
+    (r"\bclaude_missing\b|\bclaude_code\b|AERIE_[A-Z]+_INSTALLER\b|AERIE_[A-Z]+_LATEST_URL\b|\bAERIE_TOOLPACKS_JSON\b",
+     "a word of the install path only some agents had"),
+)
+_AGENTPATH_SKIP = ("/unit/", "/test/", "/statemigrations/", "/roottier/", "/static/", "scripts/lib/lint-checks.py")
+_AGENTPATH_CODE = (".py", ".js", ".sh", ".kt", "")
+
+
+def agentpath():
+    """No code file names what told a release's own coding agents from a
+    pack's: the names and shapes of that second path (_AGENTPATH_GONE), in
+    the scripts, the node's programs, the tools and the phone app."""
+    import subprocess
+    listed = subprocess.run(["git", "ls-files", "scripts", "nodes", "tools", "apps/android/app/src/main"], capture_output=True, text=True, check=False).stdout.split("\n")
+    gone = [(re.compile(pat), why) for pat, why in _AGENTPATH_GONE]
+    bad = []
+    for f in listed:
+        if not f or any(x in f for x in _AGENTPATH_SKIP) or pathlib.PurePath(f).suffix not in _AGENTPATH_CODE:
+            continue
+        try:
+            lines = pathlib.Path(f).read_text(encoding="utf-8").split("\n")
+        except (OSError, UnicodeDecodeError):
+            continue
+        for i, line in enumerate(lines, 1):
+            for pat, why in gone:
+                m = pat.search(line)
+                if m:
+                    bad.append(f"{f}:{i}: {m.group(0)} is {why}")
+    for b in bad[:40]:
+        print(f"  [FAIL] {b}")
+    if len(bad) > 40:
+        print(f"  [FAIL] ...and {len(bad) - 40} more")
+    if not bad:
+        print("  [ok]   every coding agent goes one way: nothing names a second path for some of them")
     return 1 if bad else 0
 
 
@@ -1118,7 +1172,7 @@ def contracts():
     return 1 if bad else 0
 
 
-CHECKS = {"oldname": oldname, "contracts": contracts, "held": held, "runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
+CHECKS = {"oldname": oldname, "contracts": contracts, "held": held, "runner": runner, "selectors": selectors, "forms": forms, "cites": cites, "treegit": treegit, "entrynames": entrynames, "agentpath": agentpath, "unsaid": unsaid, "xml": xml_, "settings": settings, "layout": layout, "hosted": hosted, "pinned": pinned,
           "channels": channels, "shipped": shipped, "formats": formats, "packs": packs, "unraid": unraid,
           "changelog": changelog, "dupes": dupes, "releasekey": releasekey, "releasesigners": releasesigners}
 

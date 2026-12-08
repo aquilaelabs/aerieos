@@ -3,6 +3,7 @@ which arguments: every name the controller can send, an unknown one, and the
 applies a machine that is not a sandbox refuses. Nothing here runs an apply
 or a job: the methods they reach are recorders."""
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import agentpkg  # noqa: E402
+import rowsfile  # noqa: E402
 
 agent = agentpkg.load("aerieos_agent_applies")
 configplane = agent.module("configplane")
@@ -65,12 +67,7 @@ RUNNERS = {
     "storage": "storage_measure",
     "avd-remove": "avd_remove",
     "phones-idle": "phones_idle",
-    "claude-update": "claude_update",
     "tell": "tell",
-    "codex-update": "agent_update",
-    "copilot-update": "agent_update",
-    "grok-update": "agent_update",
-    "opencode-update": "agent_update",
 }
 
 
@@ -286,12 +283,12 @@ def run(kind, spec=None, answer=("succeeded", 0), no_type=False):
         def report(self, state, code, error):
             self.ended = (state, code, error)
 
-        def claude_login(self, *args, **kw):
-            calls.append(("job.claude_login", args, kw))
+        def agent_login(self, *args, **kw):
+            calls.append(("job.agent_login", args, kw))
             return answer
 
-        def claude_logout(self, *args, **kw):
-            calls.append(("job.claude_logout", args, kw))
+        def agent_logout(self, *args, **kw):
+            calls.append(("job.agent_logout", args, kw))
             return answer
 
         def exec(self, *args, **kw):
@@ -332,12 +329,18 @@ class JobTypes(unittest.TestCase):
 
     def test_the_job_s_table_is_these_types_and_names_methods_the_agent_has(self):
         table = agent.Job.RUNNERS
-        self.assertEqual(table, {k: m for k, m in RUNNERS.items() if m != "agent_update"})
+        self.assertEqual(table, RUNNERS)
         for method in table.values():
             self.assertTrue(callable(getattr(agent.Agent, method, None)), method)
 
-    def test_the_test_names_every_install_the_agent_knows(self):
-        self.assertEqual({k for k, m in RUNNERS.items() if m == "agent_update"}, set(agent.AGENT_INSTALLS))
+    def test_no_coding_agent_has_an_install_job_of_its_own(self):
+        # An agent is its pack, installed by the toolchain job: a type
+        # named for one is a type this agent does not know.
+        for kind in ("claude-update", "codex-update", "opencode-update"):
+            with self.subTest(type=kind):
+                job, _, calls = run(kind, {})
+                self.assertEqual(work(calls), [])
+                self.assertEqual(job.ended[:2], ("failed", 64))
 
     def test_a_runner_s_failure_is_the_job_s_with_its_exit(self):
         for kind in RUNNERS:
@@ -364,6 +367,8 @@ class JobTypes(unittest.TestCase):
                 spec = {"action": action}
                 job, _, calls = run("toolchain", spec)
                 self.assertEqual(work(calls), [("agent.toolchain", (job, spec), {}),
+                                               # What an earlier release left of an agent the store now holds goes.
+                                               ("agent.legacy_sweep", (), {}),
                                                ("agent.session_renew", (), {}),
                                                ("agent.hello", (), {})])
 
@@ -372,46 +377,51 @@ class JobTypes(unittest.TestCase):
         job, _, calls = run("toolchain", spec)
         self.assertEqual(work(calls), [("agent.toolchain", (job, spec), {})])
 
-    def test_a_sign_in_names_its_agent_and_asks_for_the_logins_again(self):
-        for kind, which in (("claude-login", ""), ("codex-login", "codex"),
-                            ("copilot-login", "copilot"), ("grok-login", "grok")):
-            with self.subTest(type=kind):
-                spec = {"marker": kind}
-                job, me, calls = run(kind, spec)
-                self.assertEqual(work(calls), [("job.claude_login", (spec, which), {})])
-                self.assertEqual(me._logins_at, 0)
+    def test_every_agent_signs_in_and_out_by_the_name_in_the_spec(self):
+        # One pair of jobs for every agent, whoever packed it.
+        for kind, method in (("agent-login", "job.agent_login"), ("agent-logout", "job.agent_logout")):
+            for which in ("aider", "claude", "codex"):
+                with self.subTest(type=kind, agent=which):
+                    spec = {"agent": which}
+                    job, me, calls = run(kind, spec)
+                    self.assertEqual(work(calls), [(method, (spec, which), {})])
+                    self.assertEqual(me._logins_at, 0)
 
-    def test_a_sign_out_names_its_agent_and_asks_for_the_logins_again(self):
-        for kind, which in (("claude-logout", ""), ("codex-logout", "codex"),
-                            ("copilot-logout", "copilot"), ("grok-logout", "grok")):
-            with self.subTest(type=kind):
-                spec = {"marker": kind}
-                job, me, calls = run(kind, spec)
-                self.assertEqual(work(calls), [("job.claude_logout", (spec, which), {})])
-                self.assertEqual(me._logins_at, 0)
+    def test_a_sign_in_that_names_no_agent_is_the_unnamed_one_s(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        was = agent.ROOT_BUNDLE_DIR
+        self.addCleanup(lambda: setattr(agent, "ROOT_BUNDLE_DIR", was))
+        agent.ROOT_BUNDLE_DIR = rowsfile.bundle(d)
+        for kind, method in (("agent-login", "job.agent_login"), ("agent-logout", "job.agent_logout")):
+            for spec in ({}, {"agent": ""}, {"agent": None}):
+                with self.subTest(type=kind, spec=spec):
+                    job, me, calls = run(kind, spec)
+                    self.assertEqual(work(calls), [(method, (spec, agent.unnamed_agent()), {})])
+        self.assertTrue(agent.unnamed_agent())
 
-    def test_the_test_names_every_sign_in_the_agent_knows(self):
-        self.assertEqual(agent.AGENT_LOGINS, {"codex-login": "codex", "copilot-login": "copilot", "grok-login": "grok"})
-        self.assertEqual(agent.AGENT_LOGOUTS,
-                         {"codex-logout": "codex", "copilot-logout": "copilot", "grok-logout": "grok"})
-
-    def test_a_pack_s_agent_signs_in_and_out_by_the_name_in_the_spec(self):
-        for kind, method in (("agent-login", "job.claude_login"), ("agent-logout", "job.claude_logout")):
-            with self.subTest(type=kind):
-                spec = {"agent": "aider"}
-                job, me, calls = run(kind, spec)
-                self.assertEqual(work(calls), [(method, (spec, "aider"), {"pack": True})])
-                self.assertEqual(me._logins_at, 0)
-
-    def test_a_pack_s_sign_in_for_a_built_in_agent_or_no_agent_is_refused(self):
+    def test_a_sign_in_for_a_name_that_is_none_is_refused(self):
+        # With no bundle kept there is no word for the unnamed one either.
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        was = agent.ROOT_BUNDLE_DIR
+        self.addCleanup(lambda: setattr(agent, "ROOT_BUNDLE_DIR", was))
+        agent.ROOT_BUNDLE_DIR = d
         for kind in ("agent-login", "agent-logout"):
-            for which in ("claude", "codex", "copilot", "grok", "", None, "Aider", "a", "x" * 17, "ai der"):
+            for which in ("", None, "Aider", "a", "x" * 17, "ai der"):
                 with self.subTest(type=kind, agent=which):
                     job, me, calls = run(kind, {"agent": which})
                     self.assertEqual(work(calls), [])
-                    self.assertEqual(job.said[1:], ["refused: a pack's agent's sign-in names the agent it is for\n"])
+                    self.assertEqual(job.said[1:], ["refused: a coding agent's sign-in names the agent it is for\n"])
                     self.assertEqual(job.ended, ("failed", 64, "exit 64"))
                     self.assertEqual(me._logins_at, 0)
+
+    def test_an_agent_has_no_sign_in_job_of_its_own_name(self):
+        for kind in ("claude-login", "codex-logout", "grok-login"):
+            with self.subTest(type=kind):
+                job, _, calls = run(kind, {})
+                self.assertEqual(work(calls), [])
+                self.assertEqual(job.ended[:2], ("failed", 64))
 
     def test_exec_is_a_command_and_so_is_a_job_that_says_no_type(self):
         for kind in ("exec", ""):
@@ -443,13 +453,12 @@ class JobTypes(unittest.TestCase):
         job, _, calls = run("scan")
         self.assertEqual(work(calls), [("agent.scan", (job, {}), {})])
 
-    def test_a_type_that_is_not_a_word_fails_as_the_agent_s_error(self):
-        # A list is no key of the installs' table: the job ends failed with
-        # the agent's own exit, and nothing was run.
+    def test_a_type_that_is_not_a_word_is_a_type_this_agent_does_not_know(self):
+        # A list is no type: refused as any type it has not met, and
+        # nothing was run.
         job, _, calls = run(["scan"], {})
         self.assertEqual(work(calls), [])
-        self.assertEqual(job.ended, ("failed", 70, "agent error: TypeError"))
-        self.assertTrue(job.said[1].startswith("agent error: TypeError: "))
+        self.assertEqual(job.ended, ("failed", 64, "this agent does not know a ['scan'] job"))
 
     def test_a_docker_command_has_the_containers_read_again(self):
         job, me, _ = run("exec", {"argv": ["/usr/bin/docker", "ps"]})

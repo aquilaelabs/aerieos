@@ -476,6 +476,9 @@ def verb(name, auth, req, addr):
         # node per message, so the log names it without repeating it.
         try:
             toolchains.auto_sysdeps(nid)
+            # ...and one that still runs a coding agent the way an earlier
+            # release installed it is moved to that agent's pack.
+            toolchains.auto_agents(nid)
         except Exception as e:                      # noqa: BLE001
             msg = f"{type(e).__name__}: {e}"
             if _sysdeps_said.get(nid) != msg:
@@ -576,7 +579,7 @@ def _logins(nid, rows):
         # enough to say: a row without the key says nothing about them.
         if isinstance(r.get("agents"), dict):
             for a in agents.rows():
-                if a.id == agents.default().id or not a.login_job:
+                if a.id == agents.default().id or not a.signs_in:
                     continue
                 got = r["agents"].get(a.id) if isinstance(r["agents"].get(a.id), dict) else {}
                 # A login the node could not read is not a sign-out:

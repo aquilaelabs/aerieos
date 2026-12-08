@@ -14,7 +14,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "agent"))
-from aerieos_agent import tokens  # noqa: E402
+from aerieos_agent import base, tokens  # noqa: E402
+import rowsfile  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("loginlist", HERE.parent / "lib" / "login-list.py")
 loginlist = importlib.util.module_from_spec(spec)
@@ -23,7 +24,13 @@ spec.loader.exec_module(loginlist)
 
 class CopilotSeal(unittest.TestCase):
     def test_the_config_is_one_of_the_files_sealed_and_its_header_names_the_login(self):
-        self.assertIn(("copilot", os.path.join(".copilot", "config.json")), tokens.FILES)
+        # As the node is handed the agents' rows in its bundle.
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        was = base.ROOT_BUNDLE_DIR
+        self.addCleanup(setattr, base, "ROOT_BUNDLE_DIR", was)
+        base.ROOT_BUNDLE_DIR = rowsfile.bundle(d)
+        self.assertIn(("copilot", os.path.join(".copilot", "config.json")), tokens.files())
         data = b'// managed by Copilot CLI\n// do not edit\n{"lastLoggedInUser": {"login": "octocat"}, "token": "gho_x"}'
         self.assertEqual(tokens.about("copilot", data, "/nowhere"), {"agent": "copilot", "email": "octocat"})
         self.assertEqual(tokens.about("copilot", b"not json", "/nowhere"), {"agent": "copilot"})

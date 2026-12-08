@@ -10,8 +10,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import busy  # noqa: E402
 import agentpkg  # noqa: E402
+import rowsfile  # noqa: E402
 
 agent = agentpkg.load("aerieos_agent_busy")
+# The node as it is handed the agents' rows in its bundle: a coding agent's
+# process is a kind of its own, by its program.
+agent.ROOT_BUNDLE_DIR = rowsfile.bundle(tempfile.mkdtemp())
 
 
 def sample(**k):
@@ -73,6 +77,7 @@ class Kinds(unittest.TestCase):
         for pid, comm, args in ((20, "MainThread", "copilot --no-auto-update"),
                                 (21, "codex-code-mode", "/usr/local/lib/aerieos/agents/codex/release/bin/codex-code-mode-host"),
                                 (22, "grok", "grok --resume"),
+                                (24, "opencode", "opencode --session x"),
                                 (23, "grep", "grep -i codex")):
             d = os.path.join(root, str(pid))
             os.makedirs(d)
@@ -80,7 +85,8 @@ class Kinds(unittest.TestCase):
                 f.write(comm + "\n")
             with open(os.path.join(d, "cmdline"), "wb") as f:
                 f.write(args.replace(" ", "\0").encode())
-        self.assertEqual(agent._proc_kinds(root), {"copilot": 1, "codex": 1, "grok": 1})
+        # ...and one whose program is not its id is counted by its program.
+        self.assertEqual(agent._proc_kinds(root), {"copilot": 1, "codex": 1, "grok": 1, "opencode": 1})
 
 
 if __name__ == "__main__":

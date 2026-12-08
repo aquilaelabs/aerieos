@@ -561,7 +561,7 @@ class Shipped(unittest.TestCase):
         idx, why = catalogindex.parse(json.dumps({"version": 1, "packs": [dict(ENTRY, name="gemini", label=" Gemini "), dict(ENTRY, name="otter", label=7)]}).encode())
         self.assertEqual(why, "")
         self.assertEqual([p.get("label") for p in idx["packs"]], ["Gemini", None])
-        by = {r["name"]: r["label"] for r in library.rows({"items": []}, [], [], idx, {})}
+        by = {r["name"]: r["label"] for r in library.rows({"items": []}, [], idx, {})}
         self.assertEqual(by, {"gemini": "Gemini", "otter": "otter"})
 
     def test_the_image_carries_the_key_the_index_is_checked_against(self):

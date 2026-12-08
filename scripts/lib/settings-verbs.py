@@ -169,7 +169,8 @@ def show():
         os.environ.get("AERIE_ACCOUNT_UID", "") or _bb_owner(state)) != _owner_of(state, proj))
     rec["project"] = proj
     # The toolchains this project's sessions may not use, whole: the
-    # shipped ones switched off here, and every tool pack not switched on.
+    # shipped ones switched off here, every tool pack not switched on, and
+    # the pack of every coding agent switched off here.
     # bb-tty takes them out of a session's PATH and its view of the store.
     try:
         held = json.load(open(os.path.join(state, "toolpacks.json"))).get("packs") or {}
@@ -184,7 +185,11 @@ def show():
     unfit = {n for n, r in held.items() if line and isinstance(r, dict)
              and ((r.get("manifest") or {}).get("works_with") or []) and line not in r["manifest"]["works_with"]}
     on = set(rec.get("packs_on") or [])
-    rec["toolchains_off"] = sorted(set(rec.get("tc_off") or []) | {p for p in packs if p not in on} | unfit)
+    # A coding agent's pack is no tool pack to switch on: it is in a
+    # session's view unless the space switched that agent off.
+    agents = {n for n, r in held.items() if isinstance(r, dict) and (r.get("manifest") or {}).get("pack_agent")}
+    agents_off = set(rec.get("agents_off") or [])
+    rec["toolchains_off"] = sorted(set(rec.get("tc_off") or []) | {p for p in packs if (p in agents_off if p in agents else p not in on)} | unfit)
     rec["packs_disabled"] = sorted(unfit)
     # Whether a push can happen at all: the rights the controller
     # granted (push-rights.json, the clone dialog's or Link to a git host),

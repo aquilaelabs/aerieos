@@ -322,7 +322,6 @@ if on_node && [ -n "$account" ]; then
     [ -z "${CARGO_HOME:-}" ] || export CARGO_HOME="$HOME/.cargo"
     export GRADLE_USER_HOME="$HOME/.gradle" ANDROID_USER_HOME="$HOME/.android" \
            XDG_DATA_HOME="$HOME/.local/share"
-    export DISABLE_AUTOUPDATER=1
 fi
 
 # sess NAME: the session name for this account.
@@ -374,7 +373,7 @@ is_locked() {
 
 # Where the dashboard keeps each project's model and effort. Read by the
 # launcher this writes rather than here, so a respawn re-reads it; see
-# claude_launcher.
+# agent_launcher.
 PREFS_FILE="${DASHBOARD_STATE:-/config}/claude-prefs.json"
 
 # Every project directory except this one. Excluded by exact path rather than
@@ -558,7 +557,7 @@ in_view() {
          --cwd "$dir" "${reads[@]}" --env "$envf" -- "$@")
 }
 
-# claude_scope PROJECT - write a settings file that walls this session into its
+# settings_scope PROJECT - write a settings file that walls this session into its
 # own directory, and echo the path.
 #
 # Passed with --settings, which ranks as a command-line argument: above the
@@ -569,7 +568,7 @@ in_view() {
 # This binds the file tools. It is a guardrail against a session wandering into
 # the wrong tree by mistake, not a sandbox: Bash still reaches the filesystem,
 # and the only hard boundary is not mounting the other projects at all.
-claude_scope() {
+settings_scope() {
     local proj="$1" here="${2:-}" dir out tmp hooks
     # One file per project, rewritten each time rather than a fresh temp file:
     # Every terminal runs this script, a reattach included,
@@ -674,7 +673,7 @@ claude_scope() {
                --arg state "${DASHBOARD_STATE:-/config}" \
                --argjson hooks "$(python3 "$hooks/bb-agent-hook" --claude-settings "$proj" "${account:-owner}" "$hooks")" \
                --arg proj "$proj" --arg who "${account:-owner}" \
-               --argjson allow "$(python3 "$hooks/bb-agent-hook" --allow claude 2>/dev/null | jq -c '.settings // []' 2>/dev/null || echo '[]')" \
+               --argjson allow "$(python3 "$hooks/bb-agent-hook" --allow "$agent" 2>/dev/null | jq -c '.settings // []' 2>/dev/null || echo '[]')" \
                --arg mem "$HOME/.claude/projects/$(tree_slug "$here")/memory" '
            {permissions: {
               # The aerie verbs an agent need not ask about
@@ -707,7 +706,7 @@ claude_scope() {
     return 1
 }
 
-# claude_launcher PROJECT TRANSCRIPT_DIR COMMAND...: write COMMAND as a script
+# agent_launcher PROJECT TRANSCRIPT_DIR COMMAND...: write COMMAND as a script
 # and echo its path.
 #
 # name begins with `claude-` deliberately: the session-is-really-claude check
@@ -719,7 +718,7 @@ claude_scope() {
 # through `tmux respawn-pane`, and the file reads the preference again. With
 # --respawn it also resumes the newest transcript, so changing the setting
 # continues the conversation instead of replacing it.
-claude_launcher() {
+agent_launcher() {
     local proj="$1" tdir="$2"; shift 2
 # session_token PROJECT: a scoped credential for the session about to start,
 # or empty. Read from users.py so there is one implementation of what a token
@@ -752,7 +751,7 @@ print(u.mint_session(sys.argv[2], uid=sys.argv[3]))
 PY
 }
 
-    local dir out tmp base_resumes=0 a ag="${LAUNCH_AGENT:-claude}"
+    local dir out tmp base_resumes=0 a ag="${LAUNCH_AGENT:-$agent}"
     for a in "$@"; do case "$a" in --resume|--resume=*|resume) base_resumes=1 ;; esac; done
     dir="$(cache_project_dir "$proj")"
     # Named for its agent (claude-run.sh, codex-run.sh), which is what the
@@ -797,7 +796,7 @@ PY
         # say with every report so each slot's state is its own.
         printf 'export AERIE_SLOT=%q\n' "${AERIE_SLOT:-1}"
         # ...and whose, for the hooks another agent runs (bb-agent-hook),
-        # as claude_scope names it in Claude's.
+        # as settings_scope names it in Claude's.
         printf 'export AERIE_AGENT_WHO=%q\n' "${account:-owner}"
         local tok; tok="$(session_token "$proj")"
         [ -z "$tok" ] || printf 'export AERIE_TOKEN=%q\n' "$tok"
@@ -968,7 +967,7 @@ lasting_dir() {
 # account from the session's environment (AERIE_PROJECT, AERIE_AGENT_WHO, which
 # the launcher sets), so a session AerieOS did not start runs none of
 # them. Merged into a hooks file somebody else wrote, never replacing it.
-# The hooks by the name that outlives this bundle, as claude_scope's are.
+# The hooks by the name that outlives this bundle, as settings_scope's are.
 agent_hooks() {
     local ag="$1" hooks f
     hooks="$(lasting_dir)"
@@ -1511,14 +1510,12 @@ start() {
 agent_named() {
     agent="${target%%:*}"
     rest="${target#*:}"
-    # As its row or its pack's adapter names it (the facts read below). A
-    # shipped agent's program is named only where it is not its id: one's
-    # id is open and its program opencode (a check that looked for a
-    # command called open found none on Linux, and another's on a Mac).
+    # As its row names it (the facts read below). Its program is its
+    # row's to name and never its id: one's id is open and its program
+    # opencode (a check that looked for a command called open found none on
+    # Linux, and another's on a Mac).
     agent_name="${AGENT_NAME:-$agent}" agent_product="${AGENT_PRODUCT:-}" agent_cmd="${AGENT_CMD:-}"
-    if [ -n "$PACK_AGENT" ]; then
-        [ -n "$agent_cmd" ] || bad "The ${agent} pack names no command for its agent."
-    fi
+    [ -n "$agent_cmd" ] || bad "${agent_name}'s pack names no command for its agent."
 }
 
 # agent_argument: the rest of the argument: the boot it was opened in, its
@@ -1702,16 +1699,14 @@ agent_signin() {
     # Installed on purpose, from the node's Agents page, never by the
     # provisioner: without it there is nothing for a session to run.
     if ! command -v "${agent_cmd:-$agent}" >/dev/null 2>&1; then
-        # A pack's agent is its pack's program, and a pack is off for a
-        # space until that space's settings switch it on: said as
+        # An agent's program is its pack's, and a pack a space has
+        # switched off is out of that space's sessions' view: said as
         # that, where it is why the program is not on this session's
         # PATH, never as a node that does not hold it.
-        if [ -n "$PACK_AGENT" ]; then
-            case " ${AERIE_TOOLCHAINS_OFF:-} " in *" ${agent} "*)
-                bad "${agent_name} is switched off for ${proj}: it comes from a tool pack, and a pack is off for a space until its settings switch it on." \
-                    "Open ${proj}'s settings, Toolchains, switch ${agent_name} on and save; then open this again." ;;
-            esac
-        fi
+        case " ${AERIE_TOOLCHAINS_OFF:-} " in *" ${agent} "*)
+            bad "${agent_name} is switched off for ${proj}." \
+                "Open ${proj}'s settings, switch ${agent_name} on and save; then open this again." ;;
+        esac
         bad "${agent_product} is not installed on ${AERIE_NODE:-this node}: the Library installs it there." \
             "Open the Library, pick ${AERIE_NODE:-this node}, and press Install on" \
             "${agent_name}; then open this again."
@@ -2034,7 +2029,7 @@ agent_guards() {
     if [ "${AGENT_HOOKS_SHAPE:-}" = settings ]; then
         # Its guards and what confines it to its own folders are settings
         # written for this session and named on its command.
-        scope="$(claude_scope "$proj" "$dir")" \
+        scope="$(settings_scope "$proj" "$dir")" \
             || bad "Could not write ${agent_product}'s settings for '${proj}', so it would run without AerieOS's guards and outside its own folders: it does not start."
         cmd+=(--settings "$scope")
     fi
@@ -2119,7 +2114,7 @@ agent_launch() {
     # until a notebook grows. If the file cannot be written, the command
     # goes to tmux directly, which is what used to happen and is still
     # right for a short one.
-    if launcher="$(LAUNCH_AGENT="$agent" claude_launcher "$proj" \
+    if launcher="$(LAUNCH_AGENT="$agent" agent_launcher "$proj" \
                       "$HOME/.claude/projects/$(tree_slug "$dir")" \
                       "${cmd[@]}" "${prompt[@]}")"; then
         in_view "$proj" "$dir" "$launcher"
@@ -2172,27 +2167,18 @@ agent_session() {
     agent_launch
 }
 
-# A coding agent a vetted pack brings: its id is the
-# argument's prefix when this bundle's config/toolpacks.json carries its
-# adapter, which bb-agent-hook reads; the agents' branch below takes it.
-# Which agent a prefix names is the table's to say, a shipped one's row
-# (agent-table.json) and a pack's adapter alike: bb-agent-hook --agent-facts
-# answers for either with what this script reads of it, and names no agent
-# for any other word. This script's own shell and ctr are passed over first.
-PACK_AGENT="" AGENT_ID="" AGENT_SHIPPED="" AGENT_NAME="" AGENT_PRODUCT="" AGENT_CMD="" AGENT_MODELS="" AGENT_EFFORTS="" AGENT_BASE=()
+# Which coding agent a prefix names is its row's to say (this bundle's
+# config/agents.json, every agent's pack as the controller read it):
+# bb-agent-hook --agent-facts answers with what this script reads of it, and
+# names no agent for any other word. This script's own shell and ctr are
+# passed over first.
+AGENT_ID="" AGENT_NAME="" AGENT_PRODUCT="" AGENT_CMD="" AGENT_MODELS="" AGENT_EFFORTS="" AGENT_BASE=()
 case "$target" in
     [a-z]*:*)
         pa="${target%%:*}"
         case "$pa" in shell|ctr|*[!a-z0-9]*) ;; *)
             if facts="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --agent-facts "$pa" 2>/dev/null)"; then
                 eval "$facts"
-                if [ -z "$AGENT_SHIPPED" ]; then
-                    if python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --pack-agent "$pa" >/dev/null 2>&1; then
-                        PACK_AGENT="$pa"
-                    else
-                        AGENT_ID=""
-                    fi
-                fi
             fi ;;
         esac ;;
 esac

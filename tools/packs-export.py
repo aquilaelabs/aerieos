@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """The official packs: every shipped toolchain
-(config/toolchains.json), every coding agent (agents.py's table) and every
-service AerieOS deploys (the model router, nginx, the scanners) written
-as a pack in bbtool.json's format under packs/, tagged official, and
-carried by the vetted catalog (--catalog), whose mirror is how an install
-with no network takes them. One manifest
-for everything: the installer and the agents' adapters still read their
-own tables; the packs are those tables in the one format, and this
-script's --check holds the two to each other in aerie lint.
+(config/toolchains.json) and every service AerieOS deploys (the model
+router, nginx, the scanners) written as a pack in bbtool.json's format under
+packs/, beside the coding agents this release carries, which are packs
+already (packs/agents/NAME: a manifest with its install and verify scripts,
+kept by hand and read by agents.py). All are tagged official and carried by
+the vetted catalog (--catalog), whose mirror is how an install with no
+network takes them. The installer and the services still read their own
+tables; their packs are those tables in the one format, and this script's
+--check holds the two to each other in aerie lint, and each agent's pack to
+the one reading of a pack's.
 
-    tools/packs-export.py --write     write packs/official/*, packs/agents/* and packs/services/* bbtool.json
-    tools/packs-export.py --check     fail when what is written is not what the tables say
+    tools/packs-export.py --write     write packs/official/* and packs/services/* bbtool.json
+    tools/packs-export.py --check     fail when what is written is not what the tables say, or an agent's pack does not read
     tools/packs-export.py --catalog DIR          write the same folders under DIR/packs/ (the catalog's checkout)
     tools/packs-export.py --catalog DIR --index  rewrite DIR/index.json's official entries from DIR's HEAD commit
     tools/packs-export.py --catalog DIR --entry FOLDER... [--commit REF] [--tier TIER] [--topics T,T]
@@ -57,7 +59,6 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts", "dashboard"))
 import agents    # noqa: E402
 import catalogrows  # noqa: E402
-import library  # noqa: E402
 import packformat  # noqa: E402
 import toolpacks  # noqa: E402
 
@@ -79,86 +80,24 @@ def toolchain_packs():
     return out
 
 
-def adapter_of(a):
-    """What a row says of its agent's adapter, as its pack repeats it: the
-    keys toolpacks.adapter_checked reads, each as the table has it."""
-    if not (a.hooks and a.launch):
-        return {}
-    out = {"rev": a.rev, "hooks": a.hooks, "launch": a.launch}
-    for k in ("models", "efforts"):
-        if getattr(a, k):
-            out[k] = list(getattr(a, k))
-    for k, default in (("model_from", "list"), ("state_from", "hooks")):
-        if getattr(a, k) != default:
-            out[k] = getattr(a, k)
-    out["log"] = a.log
-    for k in ("page", "mcp", "plugins"):
-        if getattr(a, k):
-            out[k] = getattr(a, k)
-    return out
-
-
 def agent_packs():
-    """[(path, manifest)] for every coding agent the table lists."""
+    """[(path, manifest)] for every coding agent this release carries: its
+    pack's manifest as its folder has it. The folder is the source; nothing
+    here writes it."""
+    return [(os.path.join(agents.BUNDLED, i, "bbtool.json"), agents.bundled_manifest(i)) for i in agents.bundled_ids()]
+
+
+# What an agent's pack is beside its manifest: every other file of its
+# folder but what is the catalog's own to keep there.
+CATALOGS_OWN = (packformat.HISTORY,)
+
+
+def agent_files(folder):
+    """The files of an agent's pack folder, as paths under it."""
     out = []
-    for a in agents.TABLE:
-        m = {"name": a.id, "label": a.name, "about": f"{a.product}, run by sessions as {a.command}", "tier": "official",
-             # Who the agent is by: its provider, or its maker where it runs
-             # any provider's model.
-             "maker": library.AGENT_MAKERS.get(a.id) or a.provider, "framework": "2.1",
-             # Where its maker says what a version changed, for the catalog's
-             # tool to read when it moves the recipe's pin.
-             **({"notes": a.notes} if a.notes else {}),
-             "platforms": ["linux/*"], "terms": [],
-             # ...with how it is told a command needs no asking, where the
-             # table says a way (agents.allow_plan).
-             "agent": {k: getattr(a, k) for k in toolpacks.AGENT_FIELDS} | ({"allow": a.allow} if a.allow else {})
-                      # ...and how it is installed: the recipe
-                      # the controller hands a node, which the catalog's copy
-                      # replaces when its rev is higher.
-                      | ({"install": a.install} if a.install else {})
-                      # ...and how it signs in, in the words a
-                      # pack's agent says its own: the one driver runs both.
-                      | ({"signin": a.signin} if a.signin else {})
-                      # ...and the rest of its adapter, in the words its row
-                      # says them: how its guards reach it and how it is
-                      # launched, which the catalog's copy corrects with no
-                      # release when its rev is higher.
-                      | adapter_of(a)}
-        # A recipe that holds what it fetches (its downloads declared, its
-        # steps run from them) is pack format 5's, and the manifest says so.
-        if (a.install or {}).get("steps"):
-            m["format"] = packformat.HELD_FORMAT
-        # ...and an adapter that says its launch is pack format 6's.
-        if a.launch:
-            m["format"] = toolpacks.LAUNCH_FORMAT
-        # The framework version it needs: the least that holds what it uses.
-        m["framework"] = packformat.least(m, toolpacks._agent_uses({"signin": a.signin or {}})) or m["framework"]
-        out.append((os.path.join(PACKS, "agents", a.id, "bbtool.json"), m))
-    return out
-
-
-AGENT_ROWS = os.path.join(ROOT, "scripts", "agent", "aerieos_agent", "agents.json")
-
-
-def agent_rows():
-    """What the node agent reads of the coding agents a release ships, as
-    its file beside its modules has it (aerieos_agent/agents.json): each
-    one's id, its program, the names a person and the census read, its jobs,
-    where its program is under the session account's home, and how its
-    sign-in is kept and whom it names. The agent carries no dashboard
-    module, so it is written here from the tables and names no agent in
-    its own code; the first is the one a job that names none is for."""
-    rows = []
-    for a in agents.TABLE:
-        flow = (a.signin or {}).get("flow") or {}
-        rows.append({"id": a.id, "command": a.command, "product": a.product, "reported": a.reported,
-                     "update_job": a.update_job, "login_job": a.login_job, "logout_job": a.logout_job,
-                     "bin": (a.install or {}).get("bin") or "", "also": list((a.install or {}).get("also") or []),
-                     "signin": {"kept": flow["kept"], "provider": a.provider, "who": flow.get("who") or {}} if flow.get("kept") else None})
-    return {"//": "Written by tools/packs-export.py --write from scripts/dashboard/agent-table.json and agent-recipes.json: "
-                  "what the node agent reads of the coding agents this release ships. Not edited by hand; aerie lint holds it to the tables.",
-            "agents": rows}
+    for base, _dirs, files in os.walk(folder):
+        out += [os.path.relpath(os.path.join(base, f), folder) for f in files]
+    return sorted(f for f in out if f not in CATALOGS_OWN)
 
 
 def service_packs():
@@ -180,34 +119,60 @@ def catalog_dir_paths(root):
     return out
 
 
+def _is_agent(path):
+    return os.path.basename(os.path.dirname(os.path.dirname(path))) == "agents"
+
+
+def _version_ahead(path, m):
+    """(the catalog's version, this tree's) where the catalog's copy of an
+    agent's pack names a later version than this tree's: another one, with
+    this tree's among the versions its history there moved on from. None
+    otherwise."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            there = json.load(f)
+        with open(os.path.join(os.path.dirname(path), packformat.HISTORY), encoding="utf-8") as f:
+            hist = json.load(f).get("history")
+    except (OSError, ValueError, AttributeError):
+        return None
+    theirs, mine = packformat.version_of(there), packformat.version_of(m)
+    if theirs and mine and theirs != mine and any(isinstance(h, dict) and h.get("was") == mine for h in hist or []):
+        return theirs, mine
+    return None
+
+
 def _rev(m):
     """A pack's recipe revision, as the catalog's copy and this tree's are
-    compared by: a shipped toolchain's row's (`rev` in the pack), a coding
-    agent's install recipe's, 0 for a pack that carries neither."""
+    compared by: a shipped toolchain's row's (`rev` in the pack), 0 for a
+    pack that carries none."""
     def n(v):
         return v if isinstance(v, int) and not isinstance(v, bool) else 0
     m = m if isinstance(m, dict) else {}
     ship = m.get("shipped") if isinstance(m.get("shipped"), dict) else {}
-    agent = m.get("agent") if isinstance(m.get("agent"), dict) else {}
-    inst = agent.get("install") if isinstance(agent.get("install"), dict) else {}
-    return max(n(m.get("rev")), n(ship.get("rev")), n(inst.get("rev")))
+    return max(n(m.get("rev")), n(ship.get("rev")))
 
 
 def catalog_ahead(root):
     """[(name, the catalog's rev, this tree's)] for each official pack whose
-    recipe the catalog holds at a later revision than this tree. A pin moved
+    recipe the catalog holds at a later revision than this tree, an agent's
+    pack by the version it pins (_version_ahead). A pin moved
     in the catalog between releases raises its rev there; written over from a
     tree that has not taken the move, the catalog would go back to the older
     recipe, and an install would stop reading it as the newer one."""
     out = []
     for path, m, name in catalog_dir_paths(root):
+        if _is_agent(path):
+            got = _version_ahead(path, m)
+            if got:
+                out.append((name, f"version {got[0]}", f"version {got[1]}"))
+            continue
         try:
             with open(path, encoding="utf-8") as f:
                 there = json.load(f)
         except (OSError, ValueError):
             continue
         if _rev(there) > _rev(m):
-            out.append((name, _rev(there), _rev(m)))
+            out.append((name, f"rev {_rev(there)}", f"rev {_rev(m)}"))
     return out
 
 
@@ -215,13 +180,22 @@ def catalog_write(root):
     ahead = catalog_ahead(root)
     if ahead:
         sys.exit("not written: the catalog holds a later recipe than this tree for "
-                 + ", ".join(f"{name} (rev {a} there, {b} here)" for name, a, b in ahead)
+                 + ", ".join(f"{name} ({a} there, {b} here)" for name, a, b in ahead)
                  + ". Move this tree's pin first (tools/pins.py move NAME), so the export does not take a newer recipe back.")
     n = 0
     for path, m, _name in catalog_dir_paths(root):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(text(m))
+        if _is_agent(path):
+            # An agent's pack is its whole folder: its install and verify
+            # scripts beside the manifest, each with the mode it has here.
+            import shutil
+            src = os.path.join(agents.BUNDLED, m["name"])
+            for rel in agent_files(src):
+                if rel != "bbtool.json":
+                    os.makedirs(os.path.dirname(os.path.join(os.path.dirname(path), rel)), exist_ok=True)
+                    shutil.copy(os.path.join(src, rel), os.path.join(os.path.dirname(path), rel))
         n += 1
     print(f"  wrote {n} official pack(s) under {os.path.join(root, 'packs')}")
 
@@ -497,22 +471,13 @@ def main(argv):
     if bad:
         return 1
     if "--write" in argv:
-        for path, m in want:
+        made = [(path, m) for path, m in want if not _is_agent(path)]
+        for path, m in made:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text(m))
-        with open(AGENT_ROWS, "w", encoding="utf-8") as f:
-            f.write(text(agent_rows()))
-        print(f"  wrote {len(want)} pack(s) under packs/ and the node agent's rows")
+        print(f"  wrote {len(made)} pack(s) under packs/; the coding agents' packs are kept by hand")
         return 0
-    try:
-        with open(AGENT_ROWS, encoding="utf-8") as f:
-            have = f.read()
-    except OSError:
-        have = ""
-    if have != text(agent_rows()):
-        print(f"  [FAIL] {os.path.relpath(AGENT_ROWS, ROOT)} is not what the tables say: tools/packs-export.py --write rewrites it")
-        bad += 1
     wanted = {os.path.relpath(p, ROOT) for p, _ in want}
     for path, m in want:
         try:
@@ -521,14 +486,16 @@ def main(argv):
         except OSError:
             have = ""
         if have != text(m):
-            print(f"  [FAIL] {os.path.relpath(path, ROOT)} is not what the table says: tools/packs-export.py --write rewrites it")
+            print(f"  [FAIL] {os.path.relpath(path, ROOT)} is not " + ("laid out as a manifest is kept (one space a level, its keys in order)"
+                  if _is_agent(path) else "what the table says: tools/packs-export.py --write rewrites it"))
             bad += 1
     for sub in ("official", "agents", "services"):
         d = os.path.join(PACKS, sub)
         for name in (os.listdir(d) if os.path.isdir(d) else []):
             rel = os.path.join("packs", sub, name, "bbtool.json")
             if rel not in wanted:
-                print(f"  [FAIL] {rel} names nothing the tables ship any more: remove it")
+                print(f"  [FAIL] {rel} " + ("is no manifest AerieOS reads: every folder of packs/agents is an agent's pack" if sub == "agents"
+                                            else "names nothing the tables ship any more: remove it"))
                 bad += 1
     if not bad:
         print(f"  [ok]   {len(want)} official pack(s) match the tables")

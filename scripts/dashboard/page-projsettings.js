@@ -27,10 +27,14 @@ const POLICY_LABEL = {
   minor: "patch and minor",
   open: "anything, including major",
 };
-const MODELS = [["", "Claude's default"], ["opus", "Opus"], ["sonnet", "Sonnet"],
-                ["haiku", "Haiku"], ["fable", "Fable"]];
-const EFFORTS = [["", "Claude's default"], ["low", "low"], ["medium", "medium"],
-                 ["high", "high"], ["xhigh", "xhigh"], ["max", "max"]];
+// The models and efforts the space's own dialog offers: the lists of the
+// agent whose pick is the space's own (its row's model_from space), a model
+// said with a capital. Read from the agents' rows, so a row that gains a
+// model offers it here with no line of this page's.
+function spaceOffers(){
+  const a = AGENTS.find(x => x.model_from === "space"), m = (a && AGENT_MODELS[a.id]) || {models: [], efforts: []};
+  return {models: m.models.map(x => [x, x.charAt(0).toUpperCase() + x.slice(1)]), efforts: m.efforts.map(x => [x, x])};
+}
 // What the dialog was opened showing, so Save can tell a real change from a
 // dialog that was merely looked at: the difference decides whether a running
 // session is restarted, which is not something to do because somebody opened
@@ -520,7 +524,9 @@ function rnLoadTools(p){
     const node = p?.prefs?.node || "";
     const j = await getJSON("/api/toolchains" + (node ? `?node=${encodeURIComponent(node)}` : ""));
     if (p?.name && p.name !== rnFor) return;          // another project's settings opened meanwhile
-    rnToolsList = (j.items || []).filter(i => i.installed || i.pack);
+    // A coding agent's pack is no toolchain to switch here: it follows the
+    // space's Coding agents, under it.
+    rnToolsList = (j.items || []).filter(i => (i.installed || i.pack) && i.pack?.kind !== "agent");
     rnFillTools();
   });
 }
@@ -794,7 +800,7 @@ function rnDrawPrefs(){
   $("rnReply").disabled = $("rnAsks").disabled = shut;
   $("rnPrefHint").textContent = shut
     ? lockedWhy(p) + "."
-    : "Applied the next time Claude starts here. The model and effort are picked each time a session starts, in the Claude button's menu.";
+    : "Applied the next time a session starts here. The model and effort are picked each time a session starts, in Start agent's menu.";
 }
 
 // ---- the dialog's forms, drawn at load ----------------------------------
@@ -904,7 +910,7 @@ function rnDrawForms(){
     // commit identity (data-rncode).
     yours: formBox({state: RN_STATE, fields: [
       `<div class="fcell fwide"><div class="hint">Yours alone; the other sections are the space's, for everybody on it.</div></div>`,
-      formField("rnReply", "Replies", `<select id="rnReply" aria-label="how wordy Claude's replies to you are here">
+      formField("rnReply", "Replies", `<select id="rnReply" aria-label="how wordy an agent's replies to you are here">
         <option value="">Claude's default</option><option value="minimal">minimal: the answer and what is left</option></select>`),
       formField("rnAsks", "Questions", `<select id="rnAsks" aria-label="how often Claude asks you questions here">
         <option value="more">more: checked with you before a judgment call</option><option value="">Claude's default</option>
@@ -1077,7 +1083,7 @@ function rnDrawForms(){
       `<div class="fcell fwide" id="rnToolsField">
         <label id="rnToolsLabel">Its sessions use<span class="help" data-help="what a session here has on its PATH and in its view of the toolchain store; one left off is not there for it, and aerie says this setting is why. A session started after the save takes it" tabindex="0">?</span></label>
         <div class="lbox" id="rnTools" role="group" aria-labelledby="rnToolsLabel"></div>
-        <div class="hint" id="rnToolsHint">Shipped toolchains start on and tool packs off: a pack an administrator adds reaches no space until it is ticked here.</div></div>`]}),
+        <div class="hint" id="rnToolsHint">Shipped toolchains start on and tool packs off: a pack an administrator adds reaches no space until it is ticked here. A coding agent is switched under Coding agents.</div></div>`]}),
     // The space's tree over FTPS from outside AerieOS (ftp.py), and
     // in an editor through this controller: on, how long, the port,
     // and each account's access, staged until Save. Set by an account with

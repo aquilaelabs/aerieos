@@ -50,9 +50,11 @@ class Case(unittest.TestCase):
     def sh(self, script, extra=None):
         env = {"PATH": "/usr/bin:/bin", "HOME": self.d, "TMPDIR": self.d, "LANG": "C.UTF-8", "AERIE_LIB": LIB,
                "AERIE_SCRIPTS": os.path.join(REPO, "scripts"),
+               # The source tree's copy reads the catalog a test names.
+               "AERIE_TOOLCHAINS_JSON": self.catalog,
                "https_proxy": "http://proxy.lan:3128", **STEERS, **(extra or {})}
         p = subprocess.run(["bash", "-c", f'set -euo pipefail\n. "{LIB}/common.sh"\n. "{LIB}/sdk.sh"\n'
-                            f'SDK_CATALOG="{self.catalog}"\nsdk_root() {{ printf %s "{self.store}"; }}\n' + script],
+                            f'sdk_root() {{ printf %s "{self.store}"; }}\n' + script],
                            capture_output=True, text=True, check=False, timeout=60, env=env)
         return p.returncode, p.stdout, p.stderr
 

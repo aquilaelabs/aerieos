@@ -24,22 +24,24 @@ function agentsAdopt(table){
   AGENT_SESSION_WORD = String(table.session_word || "");
   const want = table.agents.filter(r => r && r.id);
   for (const a of AGENTS) if (!want.some(r => r.id === a.id)){ delete AGENT_MODELS[a.id]; delete AGENT_GUARDS[a.id]; }
-  // `signin`: its row or its pack says how it signs in, so the page signs it in.
+  // `signin`: its manifest says how it signs in, so the page signs it in.
   AGENTS.splice(0, AGENTS.length, ...want.map(r => ({id: r.id, name: r.name, product: r.product, command: r.command,
-    provider: r.provider || "", live: r.live !== false, pack: !!r.pack, signin: !!r.signin, reported: r.reported || r.id,
+    provider: r.provider || "", live: r.live !== false, signin: !!r.signin,
+    // Whether a session of it is refused while its account is signed out,
+    // or starts and asks in its own terminal.
+    heldSignedOut: !!r.held_signed_out,
     // Whether it has plugins of its own an account adds, and how what an
     // account added to it is changed, in its row's words.
     plugins: !!r.plugins, extras: r.extras || "",
     // Where Start's models are read (its own list, the space's router, or the
     // space's own dialog, whose pick the launcher reads and no argument
     // carries), and the keys this account's kept model and effort are under.
-    model_from: r.model_from || "list", kept: Array.isArray(r.kept) ? r.kept : [`${r.id}_model`, `${r.id}_effort`],
-    // Whose its adapter is where it is not this release's own row's (the
-    // vetted catalog's newer copy), and its revision.
-    adapter: r.adapter || "", rev: r.rev || 1})));
+    model_from: r.model_from || "list", kept: Array.isArray(r.kept) ? r.kept : [`${r.id}_model`, `${r.id}_effort`]})));
   for (const r of want){
-    // A row that lists no model has none of its own to offer: they are read elsewhere.
-    if ((r.models || []).length || (r.efforts || []).length || r.pack)
+    // A row whose models are its own list offers what it lists, none
+    // included; one that reads them elsewhere (the space's router) has no
+    // list of its own to offer.
+    if ((r.models || []).length || (r.efforts || []).length || (r.model_from || "list") === "list")
       AGENT_MODELS[r.id] = {models: Array.isArray(r.models) ? r.models : [], efforts: Array.isArray(r.efforts) ? r.efforts : []};
     else delete AGENT_MODELS[r.id];
     AGENT_GUARDS[r.id] = r.guards || "";

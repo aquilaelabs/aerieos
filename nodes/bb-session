@@ -114,9 +114,11 @@ SEES = re.compile(r"(?:/[A-Za-z0-9._-]{1,80}){1,12}")
 SYSTEM = frozenset(("bin", "boot", "dev", "etc", "home", "lib", "lib32", "lib64", "libx32",
                     "lost+found", "nix", "opt", "proc", "root", "run", "sbin", "snap", "sys",
                     "tmp", "usr", "var"))
-# What a session runs from the base home: the launchers on its PATH, what
-# they load, and Claude Code. The rest of that home is its owner's.
-BASE_KEEPS = (".local/bin", ".local/lib", ".local/share/claude", ".npm-global")
+# What a session runs from the base home: the launchers on its PATH and
+# what they load. The rest of that home is its owner's. A coding agent is
+# not among them: its program is its pack's, in the toolchain store, which
+# a view holds read-only whole.
+BASE_KEEPS = (".local/bin", ".local/lib", ".npm-global")
 # What the pane itself knows better than the file bb-tty wrote: sudo keeps
 # these, and the terminal tmux gave the pane is not the one the pty gave bb-tty.
 FROM_PANE = ("TERM", "COLORTERM", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES")
@@ -775,17 +777,11 @@ def plan(c, a, uid, wall=None):
     # kept nothing back: the Claude login and history were hidden by name,
     # and the keys, the shell history and the settings beside them were
     # there to read.
-    launcher = f"{home_root}/.local/bin/claude" if home_root else ""
-    real = os.path.realpath(launcher) if launcher and os.path.exists(launcher) else ""
     if base and _real_dir(home_root):
         steps.append(("tmpfs", home_root, "mode=0755"))
         for rel in BASE_KEEPS:
             if _real_dir(f"{home_root}/{rel}"):
                 steps.append(("bindro", f"{STAGE}/base/{rel}", f"{home_root}/{rel}"))
-        # The launcher's own file where it is anywhere else in that home.
-        if real and os.path.isfile(real) and _inside(real, (home_root,)) \
-                and not _inside(real, [f"{home_root}/{rel}" for rel in BASE_KEEPS]):
-            steps.append(("bindro", f"{STAGE}/base/{real[len(home_root) + 1:]}", real))
     if _real_dir(users):
         steps.append(("tmpfs", users, "mode=0755"))
         if base:
@@ -843,47 +839,6 @@ def plan(c, a, uid, wall=None):
             steps.append(("bindro", beside_from, beside))
         if _real_dir(f"{store}/flutter/bin/cache"):
             flutter = f"{store}/flutter"
-    # ...and the claude every account's session runs, for the same reason:
-    # `.local` is one of the shared dotfiles, so every
-    # account's ~/.local is a link to the base home's: one session could
-    # rewrite the binary the next account's session execs. Read-only here.
-    #
-    # The FILE and not the directory: .local/bin also takes `pip install
-    # --user` and anything else a session installs for itself, which is the
-    # session's own to write and no one else's to run.
-    #
-    # What this costs, and it is the point: claude cannot update itself from
-    # inside a session any more. Updating it is the provisioner's, or a person
-    # on the node outside a view, which is the same bargain as the bundle.
-    #
-    # TWO SHAPES, both real and measured: a plain wrapper script at
-    # .local/bin/claude (the dev VM), and a symlink there pointing into
-    # .local/share/claude/versions/<version>, a 228MB binary (this box). The
-    # first version of this bound only a regular file and so did nothing at all
-    # on the second, which is the shape the controller's own node has.
-    #
-    # So: the file the name RESOLVES to, whichever shape it is, and the
-    # versions directory beside it, because a session that cannot overwrite
-    # 2.1.273 can otherwise write 2.1.274 and wait.
-    #
-    # What this alone did not stop was a session replacing the
-    # .local/bin/claude SYMLINK itself, since a bind cannot hold a symlink
-    # down. The base home being read-only in the view, below, is what stops
-    # that: nothing in it can be replaced any more, and an account's own
-    # pip --user installs go to its own home (common.sh, unshare_dotfiles).
-    #
-    # Where the account's home is the base home there is no new home to put
-    # them in, and they are made read-only where they are. Where it is not,
-    # they are among what the new base home holds, above, and only a
-    # launcher kept outside every home is left to do here.
-    if home_root and not (base and _real_dir(home_root)):
-        shared = f"{home_root}/.local/share/claude/versions"
-        if _real_dir(shared):
-            steps.append(("bindro", shared, shared))
-        if real and os.path.isfile(real) and not real.startswith(shared + "/"):
-            steps.append(("bindro", real, real))
-    elif real and os.path.isfile(real) and not _inside(real, (home_root,)):
-        steps.append(("bindro", real, real))
     # What the layout names to hide, where it is not out of sight already:
     # under a cover it is not there to mount on.
     for hidden in [_real(x) for x in [c["RUNNER_DIR"]] + c["HIDE"].split(":") if x]:
@@ -1643,31 +1598,27 @@ def _kept(c, *rel):
         return None
 
 
-def shipped_agents(c):
-    """The coding agents AerieOS ships, by id, as the bundle's table of
-    them says (scripts/dashboard/agent-table.json). Its first is the one a
-    session that names no agent is, whose tree goes by no agent's name. ()
+def agent_ids(c):
+    """The coding agents here, by id: the rows of the node's own bundle's
+    config/agents.json, every agent's pack as the controller read it. ()
     where no bundle is kept: this program keeps no list of its own."""
-    t = _kept(c, "scripts", "dashboard", "agent-table.json")
+    t = _kept(c, "config", "agents.json")
     rows = t.get("agents") if isinstance(t, dict) else None
     return tuple(r["id"] for r in rows or [] if isinstance(r, dict) and PACK_AGENT.fullmatch(str(r.get("id") or "")))
 
 
-def pack_agents(c):
-    """The coding agents vetted packs bring: the rows of the node's own
-    bundle's config/toolpacks.json that carry an adapter. Never a shipped
-    agent's id."""
-    t = _kept(c, "config", "toolpacks.json")
-    rows = t.get("toolchains") if isinstance(t, dict) else None
-    shipped = shipped_agents(c)
-    return tuple(sorted(r["name"] for r in rows or [] if isinstance(r, dict) and isinstance(r.get("agent"), dict)
-                        and PACK_AGENT.fullmatch(str(r.get("name") or "")) and r["name"] not in shipped))
+def unnamed_agent(c):
+    """The agent a session that names none is, whose tree goes by no
+    agent's name: the bundle's stored word for it
+    (scripts/dashboard/agent-words.json), "" where no bundle is kept."""
+    t = _kept(c, "scripts", "dashboard", "agent-words.json")
+    return str(t.get("unnamed") or "") if isinstance(t, dict) else ""
 
 
 def agent_branch(c, agent, branch):
-    """Whether `agent` is a coding agent here, shipped or a pack's, and
-    `branch` a branch of its own: AGENT/NAME."""
-    if agent not in shipped_agents(c) and agent not in pack_agents(c):
+    """Whether `agent` is a coding agent here and `branch` a branch of its
+    own: AGENT/NAME."""
+    if agent not in agent_ids(c):
         return False
     return branch.startswith(agent + "/") and bool(BRANCH_TAIL.fullmatch(branch[len(agent) + 1:]))
 
@@ -1697,7 +1648,7 @@ def worktree(c, argv):
     src = f"{ws}/{project}"
     if not _own_repository(src):
         raise Refused(f"bb-session worktree: {project} is not a repository here")
-    wt = f"{ws}/.worktrees/{project}/{account}" + ("" if agent in shipped_agents(c)[:1] else f"-{agent}") + ("" if slot == "1" else f"-{slot}")
+    wt = f"{ws}/.worktrees/{project}/{account}" + ("" if agent == unnamed_agent(c) else f"-{agent}") + ("" if slot == "1" else f"-{slot}")
     if not os.path.isdir(wt):
         st = os.stat(src)
         for d in (f"{ws}/.worktrees", f"{ws}/.worktrees/{project}"):

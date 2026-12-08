@@ -46,7 +46,7 @@ TMP = os.environ.get("AERIE_TIDY_TMP", "/tmp")
 PROC = os.environ.get("AERIE_TIDY_PROC", "/proc")
 # The programs a session's coding agent runs as, whichever agent (the
 # table's rows and the packs' adapters say).
-AGENTS = agentids.commands(os.path.dirname(os.path.abspath(__file__)))
+AGENTS = agentids.commands()
 # Never ended, whatever they hold: what this session runs inside of.
 SPARE = (*AGENTS, "tmux", "tmux: server", "bb-session", "bash", "sh", "zsh", "sudo", "node")
 

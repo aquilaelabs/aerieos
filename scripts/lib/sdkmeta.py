@@ -85,9 +85,7 @@ IN_TREE = os.path.isfile(os.path.join(_HERE, "..", "..", "Dockerfile")) and os.p
 # alone. It exists so the install machinery can be exercised against a fake
 # one: five recipes fetched from file:// URLs prove the fetching, unpacking,
 # environment and verify steps without spending gigabytes or touching the
-# real toolchain store root. An installed copy reads its own catalog, or
-# the one it is handed as its first words (--catalog FILE, which
-# held-run.sh hands it for the one row it runs: main).
+# real toolchain store root. An installed copy reads its own catalog.
 CATALOG = (os.environ.get("AERIE_TOOLCHAINS_JSON") if IN_TREE else "") or catalog_file(os.path.join(
     HERE, "..", "..", "config", "toolchains.json"))
 TIMEOUT = 30
@@ -1341,11 +1339,6 @@ def layout_env(tc, root):
 
 
 def main(argv):
-    # --catalog FILE, before anything else: the catalog this run reads, said
-    # by whoever started it and by no environment.
-    if len(argv) >= 2 and argv[0] == "--catalog":
-        global CATALOG
-        CATALOG, argv = argv[1], argv[2:]
     if not argv:
         die("usage: sdkmeta.py names|flavors|images|field|argv|resolve|size ...")
     op = argv[0]

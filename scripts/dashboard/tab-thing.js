@@ -41,13 +41,21 @@ function thingLabel(){ return thingRow()?.label || thingKey.split(":").slice(1).
 // Each kind's sections: [key, title, the body for its row or ""]. A section
 // with nothing to say is not drawn.
 const THING_SECTS = {
+  // A coding agent, whoever packed it: what it is, this account's sign-in
+  // to it on the node (from the page where its manifest says how its
+  // sign-in goes, else said: it signs in in its own session's terminal),
+  // what this account added to it there, and what its pack asks for.
   agent: [
     ["about", "What it is", r => instAboutLines(r)],
     ["signin", "Your sign-in", r => {
-      const n = (nodesList || []).find(x => x.id === instNode), a = agentById(r.agent);
-      return n && (r.installed || r.agent === agentFirst()?.id) && a?.provider ? signinBlock(n, r.agent) : "";
+      const a = agentById(r.name), n = (nodesList || []).find(x => x.id === instNode);
+      if (!a || !r.installed) return "";
+      if (a.signin && n) return signinBlock(n, a.id);
+      return `<span class="sub">${esc(a.name)} signs in${a.provider ? ` with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(a.provider) ? "an" : "a"} ${esc(a.provider)} account` : ""} in its own terminal: start a ${esc(a.name)} session on a space on ${esc(inst?.name || "this node")} (Start agent on the space's card), open the link it shows, and paste the code it gives back into that terminal.</span>
+        <span class="sub">A sign-in is this node's alone: each node you work on is signed in from a session there.</span>`;
     }],
-    ["yours", "Yours", r => { const a = agentById(r.agent); return r.installed && a ? agExtras(a) : ""; }],
+    ["yours", "Yours", r => { const a = agentById(r.name); return r.installed && a ? agExtras(a) : ""; }],
+    ["configure", "Configure", r => instConfigLines(r)],
   ],
   toolchain: [
     ["about", "What it is", r => instAboutLines(r)],
@@ -55,17 +63,6 @@ const THING_SECTS = {
   ],
   pack: [
     ["about", "What it is", r => instAboutLines(r)],
-    // A pack's coding agent whose pack says how it signs in is signed in
-    // here as a shipped one is; one that does not signs in in
-    // its own session's terminal, said here, where every agent's sign-in is
-    // looked for.
-    ["signin", "Your sign-in", r => {
-      const a = r.kind === "agent" ? agentById(r.name) : null;
-      const n = (nodesList || []).find(x => x.id === instNode);
-      if (a && r.installed && a.signin && n) return signinBlock(n, a.id);
-      return a && r.installed ? `<span class="sub">${esc(a.name)} signs in${a.provider ? ` with ${/^(?:[AEIOU]|x(?=[A-Z]))/.test(a.provider) ? "an" : "a"} ${esc(a.provider)} account` : ""} in its own terminal: start a ${esc(a.name)} session on a space on ${esc(inst?.name || "this node")} (Start agent on the space's card), open the link it shows, and paste the code it gives back into that terminal.</span>
-        <span class="sub">A sign-in is this node's alone: each node you work on is signed in from a session there.</span>` : "";
-    }],
     ["configure", "Configure", r => instConfigLines(r)],
   ],
   service: [
@@ -102,9 +99,9 @@ function renderThingInto(i){
     // draws it (the two pressed pages one shape).
     .replace('<div class="name">', `<div class="name">${libIcon(r)}`);
   const bad = packJobErr(r, inst?.job), err = bad && `<div class="field">${bad}</div>`;
-  // A thing that comes as a pack has a pack's sections, whatever it is: its
-  // coding agent's sign-in is among them.
-  const sects = (THING_SECTS[r.pack ? "pack" : r.kind] || THING_SECTS.toolchain).map(([k, title, body]) => {
+  // Its sections are its kind's: a coding agent's whoever packed it, a tool
+  // pack's for anything else that comes as a pack.
+  const sects = (THING_SECTS[r.kind === "agent" ? "agent" : r.pack ? "pack" : r.kind] || THING_SECTS.toolchain).map(([k, title, body]) => {
     const html = body(r);
     return html ? docSection("thing", k, title, "", `<div class="field irow idetail" data-irow="${esc(thingKey)}">${html}</div>`, {open: true}) : "";
   }).join("");
