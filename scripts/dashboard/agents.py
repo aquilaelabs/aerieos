@@ -381,15 +381,37 @@ def computed():
     pack of that name is kept (a place with no kept packs; a controller
     before its start has kept them)."""
     kept = _pack_rows()
-    mine = {a.id for a in kept}
-    return ordered(kept + tuple(a for a in _bundled() if a.id not in mine))
+    # Asked a thousand times a status read: the order is worked out again
+    # only when the kept packs' rows are other ones.
+    carried = _bundled()
+    if _computed["of"] is not kept or _computed["with"] is not carried:
+        mine = {a.id for a in kept}
+        _computed.update({"of": kept, "with": carried, "rows": ordered(kept + tuple(a for a in carried if a.id not in mine))})
+    return _computed["rows"]
+
+
+_computed = {"of": None, "with": None, "rows": ()}
+_handed = {}
+
+
+def _is_handed():
+    """Whether this place is handed its rows as a file. A file a test or a
+    node names (AERIE_AGENTS_JSON) is looked for at each use; the bundle's
+    own place is looked at once, since a controller is never handed one
+    while it runs."""
+    path = agentids.rows_file()
+    if os.environ.get("AERIE_AGENTS_JSON"):
+        return os.path.isfile(path)
+    if path not in _handed:
+        _handed[path] = os.path.isfile(path)
+    return _handed[path]
 
 
 def rows():
     """Every agent, in the one order (ordered). A place that is handed its
     rows (a node, in its bundle: agentids.rows_file) reads those; the
     controller makes them from the manifests it holds."""
-    filed = agentids.file_rows() if os.path.isfile(agentids.rows_file()) else None
+    filed = agentids.file_rows() if _is_handed() else None
     return ordered(agent_of(r) for r in filed) if filed is not None else computed()
 
 
