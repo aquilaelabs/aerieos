@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- OpenCode moves to its pinned version 2.4.6 (cca32c2)
+
 ## 0.9.0-dev.6975: 2026-12-08
 
 ### Added
