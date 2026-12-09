@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The Nostromo theme is redrawn: steel plates with square corners, an amber lamp for what is chosen and a hazard stripe on the dock in its dark half; pale rounded panels and hazard orange in its light half. Its drawn backgrounds are gone (7906f8a)
+
 ## 0.9.0-dev.6988: 2026-12-08
 
 ### Changed
