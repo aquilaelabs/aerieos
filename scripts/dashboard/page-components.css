@@ -101,7 +101,7 @@ html:not([data-theme]) .logo.away,.logo.away{color:var(--dim)}
    on show (the lit color washed over the panel read
    brown on the default scheme, copper over navy). */
 :is(.rolestab,.userstab) .rrow.on,:is(.rolestab,.userstab) .rrow.on:hover,.snav .rrow.on,.snav .rrow.on:hover{
-  background:color-mix(in srgb,var(--ink) 9%,transparent);box-shadow:inset 3px 0 0 var(--lit);border-bottom-color:var(--line)}
+  background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink);box-shadow:inset 3px 0 0 var(--lit);border-bottom-color:var(--line)}
 /* ...and every row picked to show what is beside or under it is marked the
    same way: a commit picked in the history, a file in Files, a node's
    runner on the CI runner page. */
