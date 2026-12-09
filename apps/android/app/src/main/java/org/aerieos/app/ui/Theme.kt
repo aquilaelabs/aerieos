@@ -35,7 +35,7 @@ class Half(bg: Long, panel: Long, ink: Long, dim: Long, line: Long,
     val bad = Color(bad)
     val note = Color(note)
     val sunk = lerp(this.panel, Color.Black, if (light) .05f else .12f)
-    val lit = Color(lit)     // what fills a pressed thing: the second color, but for Default's copper
+    val lit = Color(lit)     // what fills a pressed thing: the second color, but for Default's copper and Nostromo's accent
     val accentDeep = if (light) lerp(this.panel, this.lit, .16f) else deep(this.lit)
     val pass = if (light) Color(0xFF1A7F37) else Color(0xFF3FB950)
 }
@@ -73,8 +73,8 @@ object Schemes {
             Half(0xFF181827, 0xFF333349, 0xFFF3F2FF, 0xFFBFBCE0, 0xFF636392, 0xFFAF98FF, 0xFFFBBF24, 0xFFFF858D, 0xFF00E5B2),
             Half(0xFFE1E3E8, 0xFFFFFFFF, 0xFF181720, 0xFF575669, 0xFFB1B2C6, 0xFF7137DE, 0xFF725C00, 0xFFC10015, 0xFF006C4F, light = true)),
         Scheme("Nostromo",
-            Half(0xFF151A1F, 0xFF2D373F, 0xFFECF5FD, 0xFFB4C3D2, 0xFF5B6B79, 0xFFF6A900, 0xFFFBBF24, 0xFFFF858D, 0xFF4FAFFF),
-            Half(0xFFE2E4DF, 0xFFFFFFFF, 0xFF16191B, 0xFF54595C, 0xFFB2B6AD, 0xFFAF3500, 0xFF725C00, 0xFFC10015, 0xFF2E6D00, light = true)),
+            Half(0xFF0E1114, 0xFF20262B, 0xFFE3E9ED, 0xFF9EACB6, 0xFF3A4650, 0xFFF2A516, 0xFFFBBF24, 0xFFFF858D, 0xFF6FB7F2, lit = 0xFFF2A516),
+            Half(0xFFDCDFDA, 0xFFF6F6F2, 0xFF20262A, 0xFF525C62, 0xFFC2C7C0, 0xFFA83612, 0xFF725C00, 0xFFC10015, 0xFF1F5F8F, light = true, lit = 0xFFA83612)),
         Scheme("Plum",
             Half(0xFF1F1526, 0xFF3B3045, 0xFFFBEFFF, 0xFFCDB8D7, 0xFF795B89, 0xFFE87AFD, 0xFFFBBF24, 0xFFFF858D, 0xFF2DE78D),
             Half(0xFFE4E1E7, 0xFFFFFFFF, 0xFF1C161E, 0xFF5E5364, 0xFFBCAFC3, 0xFF992AAC, 0xFF725C00, 0xFFC10015, 0xFF006E36, light = true)),

@@ -208,55 +208,57 @@ Its light half, the same tokens under the mode switch:
 
 | token | value | for |
 |---|---|---|
-| `--bg` | `#151a1f` | the page |
-| `--panel` | `#2d373f` | a raised box: a card, a pane, a modal |
-| `--ink` | `#ecf5fd` | the text, and text on a filled accent |
-| `--dim` | `#b4c3d2` | secondary text and field labels |
-| `--line` | `#5b6b79` | hairlines and borders, 1px |
-| `--accent` | `#f6a900` | the one color that means this is the one: the active tab, the primary button, a link |
+| `--bg` | `#0e1114` | the page |
+| `--panel` | `#20262b` | a raised box: a card, a pane, a modal |
+| `--ink` | `#e3e9ed` | the text; the words on a filled accent are the scheme's own (dark on the lamp, pale on the orange) |
+| `--dim` | `#9eacb6` | secondary text and field labels |
+| `--line` | `#3a4650` | hairlines and borders, 1px |
+| `--accent` | `#f2a516` | the one color that means chosen, and the only fill: the rail's group, a chosen pill, the primary button |
 | `--warn` | `#fbbf24` | a warning, the amber marks, and the reason under a control a feature switched off for the install holds dead |
 | `--bad` | `#ff858d` | an error, a destructive verb |
-| `--note` | `#4fafff` | the second color: a link in words, the chosen view in a group's row, an info note; a hue apart from the accent |
+| `--note` | `#6fb7f2` | the second color, for words alone: a link in words, an info note; never a fill in this scheme |
 
 Its light half, the same tokens under the mode switch:
 
 | token | value |
 |---|---|
-| `--bg` | `#e2e4df` |
-| `--panel` | `#ffffff` |
-| `--ink` | `#16191b` |
-| `--dim` | `#54595c` |
-| `--line` | `#b2b6ad` |
-| `--accent` | `#af3500` |
+| `--bg` | `#dcdfda` |
+| `--panel` | `#f6f6f2` |
+| `--ink` | `#20262a` |
+| `--dim` | `#525c62` |
+| `--line` | `#c2c7c0` |
+| `--accent` | `#a83612` |
 | `--warn` | `#725c00` |
 | `--bad` | `#c10015` |
-| `--note` | `#2e6d00` |
+| `--note` | `#1f5f8f` |
 
 Nostromo differs from the default in:
 
 - Shape, as the rule corners says:
--   This scheme squares all three corner tokens in its dark half; its light half is rounded like every other scheme (the operator, 16 Oct). The pills and the dots stay round, as everywhere.
+-   This scheme squares all three corner tokens in its dark half, the corridors' plates; its light half, the brighter rooms, is rounder than every other scheme: 14px on a surface, 12px on a control, 5px on a small thing (the operator, 8 Dec). The pills and the dots stay round, as everywhere.
 - Motion: as the design's own rules say.
 
 #### Rules of Nostromo's own
 
 ##### nostromo/textures
 
-Applies to: scripts/dashboard/static/nostromo, scripts/dashboard/index.html; texture, hull, svg, decal
+Applies to: scripts/dashboard/page-skin.css, scripts/dashboard/page-components.css, scripts/dashboard/page-surfaces.css; texture, plate, rivet, hazard, deck plate, capitals
 
-This scheme is the ship itself, a half for each of its interiors (the operator, 16 Oct), and the only one with drawn graphics: hand-written SVG under `static/nostromo`, served by the page's allow-list, each one's opacity baked into its file.
+This scheme is the ship itself, a half for each of its interiors, and its look is called Deck plate (the operator, 8 Dec, who asked for it redrawn and chose it from three). It is drawn with the stylesheet's own tokens and a few rules under the scheme's name; no picture is loaded and nothing is drawn behind the page.
 
-The dark half is the metal hallways: cold blue-black steel and silver, the lamps' amber as the accent, copper-rust for a warning and cold blue for a note. Behind the page, on body::before, the deck grating (`grate.svg`), a bulkhead's chamfered octagon frame at the foot (`bulkhead.svg`), two amber lamp glows up in the ceiling, a cold blue haze down the corridor and the dark closing in at the edges. The header is a steel ceiling with a sheen, the pipe runs and their amber lamp across its middle at a desk (`pipes.svg`), between the search and the controls and never under the brand or the search, and a steel rail along its foot. The rail is a steel column lit as the ceiling is, with a steel rail down its edge, and the group on show is a lamp: its bar glowing amber over a wash of the same; on a phone the bar along the foot is the same steel with its rail along its top, the group on show in amber. Buttons are brushed metal with a cold top highlight, the rail's items excepted, which are one surface; the title is stencil in amber; the tab in front glows like a lamp. The search is a recessed readout with a terminal's scanlines, lit amber when it has the keys; the tiles are readouts on the same glass, each figure glowing faintly in its own color as a phosphor does; the cards' heads are steel plates lit along their tops. The dock is a hatch: its edge is a hazard stripe, amber and black. The panes' bars and a document's ground are smoked glass at seven tenths, so the deck shows through them; a terminal keeps its own solid ground.
+One color means chosen, in both halves: what is lit (the group on show in the rail, a chosen pill or tab, a primary button, a button that is on) is filled with the accent itself, never the second color, which this scheme leaves to words. `--lit`, `--accent-deep`, `--accent-mid` and `--on-fill` are set by the scheme for that.
 
-The light half is the white corridors: cool gray-white walls and panels, the hazard marking's red-orange as the accent and filled as itself, rounded corners, large chamfered wall panels behind the page (`panels.svg`), one wall panel's nested-octagon relief at the page's foot (`relief.svg`), the ceiling's vent grilles and light panels across the header's middle between the search and the controls (`vents.svg`) and buttons with a lit top edge. The rail is a white wall panel with a pressed seam down its edge, its items one surface and the group on show tinted with the accent; the search is pressed into the wall; the tiles and the cards' heads are pale panels lit along their tops; and the dock's edge is the door's red and white hazard stripe.
+The dark half is the metal corridors: near-black steel, the lamp's amber as the accent with a paler edge, dark words on it and a glow around it. Every raised surface is a plate (`--plate`): lit along its top edge, dark at its foot; a card, a tile and a button all wear it. The header and the rail are plates of the same steel, lighter at the top. A card's head is a plate a shade over the card with a rivet at each top corner. The search is set into the wall, darker than the plate around it. The one hazard stripe on the page, amber and black, runs along the dock's edge and nowhere else.
 
-Each half's swatch shows its interior: the dark one a strip of silver pipe with an amber lamp over the deck grating, the light one a pale panel with the door's red and white stripe along its top. No pattern is ever drawn across a tall scrolling surface's own box (bug #57): the textures are on the page's layer, one viewport, and the scanlines only on the search and the tiles, each a few lines tall.
+The light half is the brighter rooms: warm gray-white panels pressed from one sheet (a white top edge and a soft drop under each), the hazard marking's orange as the accent, filled as itself with pale words on it. The search is pressed in. The dock's edge is a plain line. A lit button under the pointer darkens, where every other scheme's pales, since its words are pale.
+
+Labels are in capitals in both halves: the title, the rail's groups, a card's head and a tile's label. A button, a pill and a row keep their own case, since many carry a name. The swatch is the scheme as every swatch is, with nothing drawn on it.
 
 ##### nostromo/corners
 
-Applies to: scripts/dashboard/index.html; corner, radius, square
+Applies to: scripts/dashboard/page-skin.css; corner, radius, square
 
-This scheme squares all three corner tokens in its dark half; its light half is rounded like every other scheme (the operator, 16 Oct). The pills and the dots stay round, as everywhere.
+This scheme squares all three corner tokens in its dark half, the corridors' plates; its light half, the brighter rooms, is rounder than every other scheme: 14px on a surface, 12px on a control, 5px on a small thing (the operator, 8 Dec). The pills and the dots stay round, as everywhere.
 
 ### Plum (dark)
 

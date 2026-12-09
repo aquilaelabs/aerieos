@@ -57,37 +57,27 @@ const pjMenu = async name => {
   if (turning) await sleep(Math.max(0, 500 - (Date.now() - pressed)));
 };await page.goto(URL);
 await ready(page);
-// The Nostromo glass: a pane's bar, the dock's line
-// and the ground under a document wear one glass, over a pane left open so
-// it is the hull that shows through. The ground is the stack's and the
-// document box paints none, so the document fading in does not take the
-// glass with it.
-await section("The Nostromo glass", async () => {
-  await page.evaluate(() => document.documentElement.dataset.theme = 'nostromo');
-  const glass = await page.evaluate(() => {
-    const alpha = c => {
-      const m = /\/\s*([0-9.]+)\s*\)$/.exec(c || '') || /^rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\)$/.exec(c || '');
-      return m ? Number(m[1]) : 1;
-    };
-    const bg = e => e ? getComputedStyle(e).backgroundColor : '';
-    // A document on show, as a page draws one, read and taken away again in
-    // the same task, so it is never painted.
-    const pane = document.querySelector('.pane');
-    const st = document.createElement('div'), doc = document.createElement('div');
-    st.className = 'stack'; st.style.visibility = 'hidden';
-    doc.className = 'doc on';
-    st.appendChild(doc);
-    pane?.appendChild(st);
-    const out = { dock: bg(document.querySelector('#pane1 .bar')), bar: bg(document.querySelector('#pane0 .bar')) || 'no bar',
-                  ground: bg(st), doc: bg(doc), pane: bg(pane) };
-    st.remove();
-    out.alpha = alpha(out.dock);
+// Nostromo has one color that means chosen: what is lit is filled with the
+// accent itself in both halves, never the scheme's second color, and no
+// picture is loaded for it.
+await section("Nostromo fills what is chosen with its accent", async () => {
+  const got = [];
+  for (const mode of ['', 'light']) got.push(await page.evaluate(m => {
+    const h = document.documentElement;
+    h.dataset.theme = 'nostromo'; if (m) h.dataset.mode = m; else delete h.dataset.mode;
+    const px = v => { const e = document.createElement('i'); e.style.color = v; document.body.appendChild(e);
+                      const c = getComputedStyle(e).color; e.remove(); return c; };
+    const b = document.createElement('button'); b.className = 'primary'; b.style.transition = 'none';
+    document.body.appendChild(b);
+    const out = { fill: getComputedStyle(b).backgroundColor, accent: px('var(--accent)'), note: px('var(--note)'),
+                  drawn: /url\(/.test(getComputedStyle(document.body, '::before').backgroundImage
+                                     + getComputedStyle(document.querySelector('header')).backgroundImage) };
+    b.remove();
     return out;
-  });
-  ok(glass.alpha > 0 && glass.alpha < 0.8 && glass.dock === glass.ground && glass.doc === 'rgba(0, 0, 0, 0)'
-     && (glass.bar === 'no bar' || glass.bar === glass.dock) && glass.pane === 'rgba(0, 0, 0, 0)',
-     `the bars, the dock and the ground wear one glass, over a pane left open (${JSON.stringify(glass)})`);
-  await page.evaluate(() => { delete document.documentElement.dataset.theme; });
+  }, mode));
+  ok(got.every(g => g.fill === g.accent && g.fill !== g.note && !g.drawn),
+     `a primary button is the accent in the dark half and the light one, and nothing is loaded behind the page (${JSON.stringify(got)})`);
+  await page.evaluate(() => { delete document.documentElement.dataset.theme; delete document.documentElement.dataset.mode; });
 });
 
 // The header fits, at every width a phone comes in. It did not: measured at
@@ -839,16 +829,15 @@ const switched = await page.evaluate(() =>
   ({ theme: document.documentElement.dataset.theme || 'default', who: localStorage.getItem('bb.theme.who') }));
 ok(switched.theme === 'nostromo' && switched.who === 'test',
    `another account's choice in this browser gives way to this account's own scheme (${JSON.stringify(switched)})`);
-// Nostromo's dark half is the ship's hallways: a
-// steel rail along the header's foot, drawn, and the deck grating and a
-// bulkhead on the page's own layer behind everything.
-const hall = await page.evaluate(() => ({ rail: /linear-gradient/.test(getComputedStyle(document.querySelector('header'), '::after').backgroundImage),
-  deck: /grate\.svg/.test(getComputedStyle(document.body, '::before').backgroundImage),
-  frame: /bulkhead\.svg/.test(getComputedStyle(document.body, '::before').backgroundImage) }));
-ok(hall.rail && hall.deck && hall.frame, `...and Nostromo brings its hallway: the steel rail, the deck and the bulkhead (${JSON.stringify(hall)})`);
-// The deck is on that layer, one viewport, and never on the tall content
-// of a notebook (bug #57): a pattern rasterized across a long roadmap's
-// whole scroll height is what Firefox for Android painted as striped tiles.
+// Nostromo's dark half is the ship's corridors: square plates, and the one
+// hazard stripe on the page along the dock's edge.
+const hall = await page.evaluate(() => ({ square: getComputedStyle(document.documentElement).getPropertyValue('--r-control').trim(),
+  plate: getComputedStyle(document.documentElement).getPropertyValue('--plate').trim() !== '',
+  hatch: /repeating-linear-gradient/.test(getComputedStyle(document.querySelector('.pane .bar.dockbar') || document.body).backgroundImage) }));
+ok(hall.square === '0' && hall.plate && hall.hatch, `...and Nostromo brings its corridor: square plates and the dock's hazard stripe (${JSON.stringify(hall)})`);
+// No pattern is on the tall content of a notebook (bug #57): one rasterized
+// across a long roadmap's whole scroll height is what Firefox for Android
+// painted as striped tiles.
 await page.evaluate(() => openNotebook(state.projects[0].name));
 await page.waitForSelector('.pane .doc > .nb');
 const scan = await page.evaluate(() => {
@@ -925,23 +914,22 @@ await section("The scheme's other half", async () => {
     return c.color === getComputedStyle(document.body).color && (r + g + b) / 3 > 190; }, null, { timeout: 5000 }).then(() => true, () => false);
   ok(white, `a lit control in the light half is a light tint with the ink on it (${
     await page.$eval('#uiMenu .modeseg button.on', e => getComputedStyle(e).color).catch(() => 'no button')})`);
-  // Nostromo's light half is the ship's white corridors: rounded like the
-  // rest, its own wall panels rather than the deck, no steel rail;
-  // the dark half keeps its hallway.
+  // Nostromo's light half is the ship's brighter rooms: wide round corners,
+  // its panels pressed from one sheet, no hazard stripe on the dock; the
+  // dark half keeps its corridor.
   await page.click('#uiMenu .sw[data-theme="nostromo"]');
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'nostromo' && document.documentElement.dataset.mode === 'light', null, { timeout: 5000 });
-  const ship = () => page.evaluate(() => ({ r: getComputedStyle(document.documentElement).getPropertyValue('--r-control').trim(),
-    stripe: getComputedStyle(document.querySelector('header'), '::after').content,
-    hull: getComputedStyle(document.body, '::before').backgroundImage.includes('grate'),
-    wall: getComputedStyle(document.body, '::before').backgroundImage.includes('panels') }));
-  const lightShip = await ship();
-  ok(lightShip.r !== '0' && lightShip.r !== '0px' && lightShip.stripe === 'none' && !lightShip.hull && lightShip.wall,
-     `Nostromo under Light is the white corridor: rounded, its wall panels and not the deck (${JSON.stringify(lightShip)})`);
+  const lightShip = await page.evaluate(() => ({ r: getComputedStyle(document.documentElement).getPropertyValue('--r-control').trim(),
+    plate: getComputedStyle(document.documentElement).getPropertyValue('--plate').trim() !== '',
+    hatch: /repeating-linear-gradient/.test(getComputedStyle(document.querySelector('.pane .bar.dockbar') || document.body).backgroundImage) }));
+  ok(lightShip.r === '12px' && lightShip.plate && !lightShip.hatch,
+     `Nostromo under Light is the brighter rooms: round, pressed panels, no hazard stripe (${JSON.stringify(lightShip)})`);
   await page.click('#uiMenu [data-mode="dark"]');
   await page.waitForFunction(() => !document.documentElement.dataset.mode, null, { timeout: 5000 });
-  const darkShip = await ship();
-  ok((darkShip.r === '0' || darkShip.r === '0px') && darkShip.stripe !== 'none' && darkShip.hull,
-     `...and its dark half keeps the hallway, square with the rail and the deck (${JSON.stringify(darkShip)})`);
+  const darkShip = await page.evaluate(() => ({ r: getComputedStyle(document.documentElement).getPropertyValue('--r-control').trim(),
+    hatch: /repeating-linear-gradient/.test(getComputedStyle(document.querySelector('.pane .bar.dockbar') || document.body).backgroundImage) }));
+  ok((darkShip.r === '0' || darkShip.r === '0px') && darkShip.hatch,
+     `...and its dark half keeps the corridor, square with the dock's hazard stripe (${JSON.stringify(darkShip)})`);
   await page.click('#uiMenu [data-mode="light"]');
   await page.waitForFunction(() => document.documentElement.dataset.mode === 'light', null, { timeout: 5000 });
   await page.click('#uiMenu .sw[data-theme="default"]');

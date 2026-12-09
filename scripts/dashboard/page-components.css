@@ -2,15 +2,15 @@
    layers stand): what more than one page draws. Wins over the skin, and
    loses to a surface's own rule. */
 @layer components {
-html[data-theme="nostromo"]:not([data-mode="light"]) .pane{background:transparent;--sheen:none}
-html[data-theme="nostromo"]:not([data-mode="light"]) .pane .stack:has(> .doc.on){background-color:var(--glass)}
-/* The nostromo scheme's raised edge on a button, under the rules a page's
-   own bars give their buttons, which outrank it. */
-html[data-theme="nostromo"]:not([data-mode="light"]) button:not(.link){box-shadow:inset 0 1px 0 0 rgba(200,220,240,.14)}
-html[data-mode="light"][data-theme="nostromo"] .pane{background:transparent;--sheen:none}
-html[data-mode="light"][data-theme="nostromo"] .pane .stack:has(> .doc.on){background-color:var(--glass)}
-html[data-mode="light"][data-theme="nostromo"] button:not(.link){
-  box-shadow:inset 0 1px 0 0 rgba(255,255,255,.95),inset 0 -1px 0 0 rgba(0,0,0,.06)}
+/* Nostromo: a button is a plate with the scheme's edges, under the rules a
+   page's own bars give their buttons, which outrank it; a lit one keeps its
+   glow beside them. In the light half a lit button under the pointer
+   darkens, where every other scheme's pales: its words are pale. */
+html[data-theme="nostromo"] button:not(.link){box-shadow:var(--plate)}
+html[data-theme="nostromo"] :is(button.primary,button.on,.rail .ritem.on){box-shadow:var(--plate), var(--lit-glow)}
+@media(hover:hover){
+  html[data-mode="light"][data-theme="nostromo"] :is(button.primary,button.on):hover{background:color-mix(in srgb, var(--accent), #000000 14%)}
+}
 /* The install's banner: a band of the page's column under the header,
    so the content below is shorter by it and nothing pinned to the page sits
    over it. One line at a desk, wrapping on a phone. */

@@ -207,12 +207,10 @@ the previous one off that page in the same gesture, with nothing pruned.
 
 **Under the gear in the header, Dark, Light or System, and twelve color
 schemes**, with Profile below them; each scheme has a dark half and a light
-one. Nostromo is the ship in both: its dark half the metal hallways, cold
-blue-black steel, deck grating, silver pipe under amber lamps, a bulkhead's
-frame and square corners; its light half the white corridors, gray-white walls with large chamfered panels, an
-octagon relief at the page's foot, the ceiling's vents and light panels
-across the header and the hazard marking's red-orange, rounded like the
-rest. Dark is the page read in a dim room beside a
+one. Nostromo is the ship in both: its dark half the metal corridors, near-black
+steel in square plates lit along their top edge, under one amber lamp; its
+light half the brighter rooms, pale panels with wide round corners and the
+hazard marking's orange. Dark is the page read in a dim room beside a
 terminal; Light is the same scheme with the page near white, the ink dark
 and the accent pulled down to read on it; System follows the device as it
 changes. The switch is applied on the press like a scheme, kept in the
@@ -226,13 +224,14 @@ well as for the page, which means the preview *is* the palette rather than a
 second copy of it that can drift.
 
 **Nostromo** is the one that is more than a recolor: the ship's interiors,
-the metal hallways in its dark half and the white corridors in its light
-one, each with graphics of its own (the deck, the pipes and a bulkhead; the
-wall panels, the vents and an octagon relief) drawn as hand-written SVG in
-the tree under `static/nostromo`, served by the page's allow-list. No raster
-image: that would be a binary in the repository, re-shipped in a weekly
-rebuild, for something a few paths say.
-Nothing in it moves the layout, so switching schemes never nudges the page.
+the metal corridors in its dark half and the brighter rooms in its light
+one. Every raised surface is a plate with its own edges, a card's head
+carries a rivet at each corner in the dark half, labels are in capitals, and
+what is chosen (the group in the rail, a chosen pill, the primary button) is
+filled with the accent alone: the lamp's amber in the dark half, the hazard
+orange in the light one. It is drawn with the stylesheet's own tokens; no
+picture is loaded.
+Its capitals aside, nothing in it moves the layout.
 
 The scheme is kept the same way: in the browser (`localStorage`, `bb.theme`,
 with the account it was picked by) so the first paint is right, and on the

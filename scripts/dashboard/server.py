@@ -8764,15 +8764,6 @@ class Handler(BaseHTTPRequestHandler):
         "/favicon.ico": ("favicon.ico", "image/x-icon"),
         "/favicon.svg": ("favicon.svg", "image/svg+xml"),
         "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
-        # The Nostromo scheme's decals: hand-written SVG, text in the tree
-        # like the favicon's source, drawn by the page's CSS and by nothing
-        # else. Same allow-list, same rule.
-        "/static/nostromo/grate.svg": ("nostromo/grate.svg", "image/svg+xml"),
-        "/static/nostromo/pipes.svg": ("nostromo/pipes.svg", "image/svg+xml"),
-        "/static/nostromo/bulkhead.svg": ("nostromo/bulkhead.svg", "image/svg+xml"),
-        "/static/nostromo/panels.svg": ("nostromo/panels.svg", "image/svg+xml"),
-        "/static/nostromo/relief.svg": ("nostromo/relief.svg", "image/svg+xml"),
-        "/static/nostromo/vents.svg": ("nostromo/vents.svg", "image/svg+xml"),
     }
 
     def _get(self):

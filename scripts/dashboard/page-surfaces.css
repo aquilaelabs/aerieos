@@ -2,132 +2,59 @@
    stand): what one page or one part of the page draws. Wins over the skin
    and the components. */
 @layer surfaces {
-html[data-theme="nostromo"]:not([data-mode="light"]) .pane .bar{background:var(--glass)}
-
-/* The header is a steel ceiling: a sheen down its face and, at a desk, the
-   pipe runs and their lamp across its empty middle, the spacer between the
-   search and the controls, so they never pass under the brand, the space's
-   name or the search. Its foot is a steel rail drawn over the border, which
-   stays, so choosing the scheme moves nothing by a pixel. */
-html[data-theme="nostromo"]:not([data-mode="light"]) header{background-image:linear-gradient(180deg, rgba(200,220,240,.05), rgba(0,0,0,.22))}
-@media(min-width:901px){
-  html[data-theme="nostromo"]:not([data-mode="light"]) header>.spacer{align-self:stretch;margin:0 6px;
-    background:url(/static/nostromo/pipes.svg) 0 center repeat-x}
-}
-html[data-theme="nostromo"]:not([data-mode="light"]) header::after{
-  content:"";position:absolute;left:0;right:0;bottom:0;height:3px;z-index:1;
-  background:linear-gradient(180deg, #5f6d7a, #c9d5df 45%, #2a333c)}
-
-/* Brushed metal, not drawn: a sheen down each button and a cold highlight
-   along its top edge, the way light catches a machined plate. */
-html[data-theme="nostromo"]:not([data-mode="light"]) button:not(.link){
-  background-image:linear-gradient(180deg, rgba(200,220,240,.06), rgba(0,0,0,.14))}
-
-/* Square, not rounded: the corner tokens are 0 in this half. The title in
-   stencil, amber as the lamps are, and the tab in front lit by one: a soft
-   bloom of its own color rather than a fill, under 0.35 alpha. */
+/* Nostromo, the corridors (dark). The header and the rail are plates of
+   the same steel, lighter at the top; the title is stencil, in the lamp's
+   color. */
+html[data-theme="nostromo"]:not([data-mode="light"]) header{background-image:linear-gradient(180deg, var(--bar-a), var(--bar-b))}
 html[data-theme="nostromo"]:not([data-mode="light"]) header h1{
   text-transform:uppercase;letter-spacing:2px;font-size:13px;color:var(--accent)}
-html[data-theme="nostromo"]:not([data-mode="light"]) .dockline .dtab.on{
-  box-shadow:0 0 10px 0 color-mix(in srgb, var(--accent) 35%, transparent)}
-html[data-theme="nostromo"]:not([data-mode="light"]) .dockline .dtab.pc.on{
-  box-shadow:0 0 10px 0 color-mix(in srgb, var(--pc) 45%, transparent)}
-html[data-mode="light"][data-theme="nostromo"] .pane .bar{background:var(--glass)}
-@media(min-width:901px){
-  html[data-mode="light"][data-theme="nostromo"] header>.spacer{align-self:stretch;margin:0 6px;
-    background:url(/static/nostromo/vents.svg) 0 center repeat-x}
-}
-html[data-mode="light"][data-theme="nostromo"] header{box-shadow:0 2px 8px rgba(0,0,0,.06)}
 html[data-mode="light"][data-theme="nostromo"] header h1{
-  text-transform:uppercase;letter-spacing:2px;font-size:13px}
-/* The rail, dark: a steel column lit as the ceiling is, a steel rail down
-   its edge, the group on show a lamp; its items are one surface, not
-   brushed plates. */
-html[data-theme="nostromo"]:not([data-mode="light"]) .rail{
-  background:linear-gradient(90deg, #2a333c, #c9d5df 45%, #5f6d7a) right top / 3px 100% no-repeat,
-    linear-gradient(90deg, rgba(0,0,0,.22), rgba(200,220,240,.05) 60%, rgba(0,0,0,.12)), var(--panel);
-  padding-right:3px}
-html[data-theme="nostromo"]:not([data-mode="light"]) .rail .ritem{background-image:none;box-shadow:none;border:0;padding:6px 2px}
-html[data-theme="nostromo"]:not([data-mode="light"]) .rail .ritem.on{
-  background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 85%)}
-html[data-theme="nostromo"]:not([data-mode="light"]) .rail .ritem.on::before,
-html[data-theme="nostromo"]:not([data-mode="light"]) .rail>.slmark{
-  border-radius:0;box-shadow:0 0 8px 1px color-mix(in srgb, var(--accent) 55%, transparent)}
-/* ...and on a phone the bar along the foot, the steel rail along its top. */
-html[data-theme="nostromo"]:not([data-mode="light"]) .railbar{border-top:0;
-  background:linear-gradient(180deg, #5f6d7a, #c9d5df 45%, #2a333c) left top / 100% 3px no-repeat,
-    linear-gradient(180deg, rgba(200,220,240,.05), rgba(0,0,0,.22)), var(--panel);
-  padding-top:7px}
-html[data-theme="nostromo"]:not([data-mode="light"]) .railbar .ritem{background-image:none;box-shadow:none}
-html[data-theme="nostromo"]:not([data-mode="light"]) .railbar .ritem.on{color:var(--accent);background:transparent}
-/* The search, dark: a recessed readout with the scanlines of a terminal's
-   glass, lit amber when it has the keys. */
-html[data-theme="nostromo"]:not([data-mode="light"]) .jump input{
-  background:repeating-linear-gradient(180deg, rgba(200,220,240,.04) 0 1px, rgba(0,0,0,0) 1px 3px), var(--bg);
-  border-color:#232b33;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
-html[data-theme="nostromo"]:not([data-mode="light"]) .jump input:focus{
-  border-color:var(--accent);box-shadow:inset 0 1px 3px rgba(0,0,0,.6), 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent);outline:0}
-/* The tiles, dark: readouts on the same glass, the figure glowing faintly
-   in its own color as a phosphor does. */
-html[data-theme="nostromo"]:not([data-mode="light"]) .tile{
-  background:repeating-linear-gradient(180deg, rgba(200,220,240,.035) 0 1px, rgba(0,0,0,0) 1px 3px),
-    linear-gradient(180deg, rgba(200,220,240,.04), rgba(0,0,0,.18)), var(--sunk);
-  box-shadow:inset 0 1px 0 rgba(200,220,240,.08)}
-html[data-theme="nostromo"]:not([data-mode="light"]) .tile .tv{
-  text-shadow:0 0 8px color-mix(in srgb, currentColor 40%, transparent)}
-/* The cards' heads, dark: a steel plate lit along its top. */
+  text-transform:uppercase;letter-spacing:2px;font-size:13px;color:var(--accent)}
+html[data-theme="nostromo"]:not([data-mode="light"]) .rail{background:linear-gradient(90deg, #1d2328, #14191d)}
+html[data-theme="nostromo"]:not([data-mode="light"]) .railbar{background:linear-gradient(180deg, var(--bar-a), var(--bar-b))}
+html[data-mode="light"][data-theme="nostromo"] :is(.rail,.railbar){background:color-mix(in srgb, var(--bg), var(--panel) 40%)}
+/* The rail's groups are labels on the wall, in capitals, and only the one
+   on show is a plate: the lamp. */
+html[data-theme="nostromo"] :is(.rail,.railbar) .ritem{text-transform:uppercase;letter-spacing:.04em}
+html[data-theme="nostromo"] :is(.rail,.railbar) .ritem .rlbl{font:var(--f-tag);font-weight:500;letter-spacing:0}
+html[data-theme="nostromo"] :is(.rail,.railbar) .ritem:not(.on),
+html[data-theme="nostromo"] .railbar .ritem.on{background-image:none;box-shadow:none}
+/* The view chosen in a notebook's group is marked in the accent, as
+   everything chosen is here. */
+html[data-theme="nostromo"] .nbtabs .nbsub button.on{border-bottom-color:var(--accent)}
+html[data-theme="nostromo"] .nbtabs .nbsub>.slmark{background:var(--accent)}
+/* The search is set into the wall: darker than the plate around it in the
+   corridors, pressed in in the rooms, its edge the accent when it has the
+   keys. */
+html[data-theme="nostromo"]:not([data-mode="light"]) .jump input{background:#090b0d;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
+html[data-mode="light"][data-theme="nostromo"] .jump input{background:color-mix(in srgb, var(--bg), var(--panel) 25%);box-shadow:inset 0 1px 3px rgba(40,50,45,.22)}
+html[data-theme="nostromo"] .jump input:focus{border-color:var(--accent);outline:0}
+/* The tiles are plates of their own, their labels in capitals. */
+html[data-theme="nostromo"]:not([data-mode="light"]) .tile{background:var(--sunk);box-shadow:var(--plate)}
+html[data-mode="light"][data-theme="nostromo"] .tile{background:var(--panel);box-shadow:var(--plate)}
+html[data-theme="nostromo"] .tile .tl{text-transform:uppercase;letter-spacing:.06em}
+/* A card's head: a plate a shade over the card, a rivet at each top corner
+   in the corridors, its title in capitals in both halves. */
 html[data-theme="nostromo"]:not([data-mode="light"]) :is(.hcard h3,.hsect h3,
   :is(.doctab,.nbview) details.sect:not(details.sect details.sect):not(.row:not(.ndrow) details.sect)>summary){
-  background-image:linear-gradient(180deg, rgba(200,220,240,.05), rgba(0,0,0,.2));
-  box-shadow:inset 0 1px 0 rgba(200,220,240,.08)}
-/* The dock, both halves: a hatch, its edge a hazard stripe, amber and black
-   in the hallways, the door's red and white in the corridors, over the same
-   glass every bar wears. */
-html[data-theme="nostromo"] .panes.docked .pane.dock{border-top:0}
-html[data-theme="nostromo"]:not([data-mode="light"]) .pane .bar.dockbar{
-  background:repeating-linear-gradient(-45deg, #ffb000 0 6px, #0b0f13 6px 12px) left top / 100% 3px no-repeat,
-    linear-gradient(180deg, rgba(200,220,240,.05), rgba(0,0,0,.22)), var(--glass);
-  padding-top:7px}
-html[data-mode="light"][data-theme="nostromo"] .pane .bar.dockbar{
-  background:repeating-linear-gradient(-45deg, rgba(196,38,28,.75) 0 6px, rgba(255,255,255,.95) 6px 12px) left top / 100% 3px no-repeat,
-    linear-gradient(180deg, rgba(255,255,255,.7), rgba(0,0,0,.04)), var(--glass);
-  padding-top:7px}
-/* Light: the rail a white wall panel with a pressed seam down its edge,
-   its items one surface; the search pressed in; the tiles and the cards'
-   heads pale panels lit along their tops. */
-html[data-mode="light"][data-theme="nostromo"] .rail{
-  background:linear-gradient(90deg, rgba(255,255,255,.75), rgba(0,0,0,.03)), var(--panel);
-  box-shadow:inset -1px 0 0 var(--line), inset -2px 0 0 rgba(255,255,255,.9)}
-html[data-mode="light"][data-theme="nostromo"] :is(.rail,.railbar) .ritem{background-image:none;box-shadow:none;border:0;padding:6px 2px}
-html[data-mode="light"][data-theme="nostromo"] .rail .ritem.on{background:color-mix(in srgb, var(--accent) 8%, transparent)}
-html[data-mode="light"][data-theme="nostromo"] .railbar .ritem.on{color:var(--accent);background:transparent}
-html[data-mode="light"][data-theme="nostromo"] .railbar{
-  background:linear-gradient(180deg, rgba(255,255,255,.7), rgba(0,0,0,.04)), var(--panel);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
-html[data-mode="light"][data-theme="nostromo"] .jump input{box-shadow:inset 0 1px 2px rgba(0,0,0,.12)}
-html[data-mode="light"][data-theme="nostromo"] .tile{
-  background:linear-gradient(180deg, rgba(255,255,255,.6), rgba(0,0,0,.02)), var(--sunk);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95)}
+  background-image:radial-gradient(circle at 6px 6px, #7d8c97 0 2px, rgba(0,0,0,.6) 2px 3px, rgba(0,0,0,0) 3.5px),
+    radial-gradient(circle at calc(100% - 6px) 6px, #7d8c97 0 2px, rgba(0,0,0,.6) 2px 3px, rgba(0,0,0,0) 3.5px),
+    linear-gradient(180deg, var(--band-a), var(--panel));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09)}
 html[data-mode="light"][data-theme="nostromo"] :is(.hcard h3,.hsect h3,
   :is(.doctab,.nbview) details.sect:not(details.sect details.sect):not(.row:not(.ndrow) details.sect)>summary){
-  background-image:linear-gradient(180deg, rgba(255,255,255,.55), rgba(0,0,0,.02));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.95)}
-/* The one scheme whose swatch shows what it is, a half each:
-   the dark one a strip of the hallway, silver pipe over the deck
-   grating with an amber lamp on the pipe; the light one the corridor, a
-   pale panel with the door's red and white stripe along its top. */
-html:not([data-mode="light"]) .sw[data-theme="nostromo"]{
-  background:url(/static/nostromo/grate.svg) 0 0 / 16px, var(--bg)}
-html:not([data-mode="light"]) .sw[data-theme="nostromo"]::after{content:"";position:absolute;
-  left:0;right:0;top:0;height:5px;
-  background:radial-gradient(circle at 70% 50%, #ffb000 0 2px, rgba(255,176,0,0) 3px),
-    linear-gradient(180deg, #1c232b, #9fb0bf 30%, #e3ebf2 45%, #4f5d6a 75%, #151a20)}
-html[data-mode="light"] .sw[data-theme="nostromo"]{
-  background:linear-gradient(180deg, rgba(255,255,255,.7), rgba(0,0,0,.04)), var(--bg)}
-html[data-mode="light"] .sw[data-theme="nostromo"]::after{content:"";position:absolute;
-  left:0;right:0;top:0;height:3px;
-  background:repeating-linear-gradient(-45deg,
-    rgba(196,38,28,.75) 0 5px, rgba(255,255,255,.95) 5px 10px)}
+  background-image:none;background-color:color-mix(in srgb, var(--bg), var(--panel) 55%);
+  box-shadow:inset 0 1px 0 #ffffff}
+html[data-theme="nostromo"] :is(.hcard h3,.hsect h3,
+  :is(.doctab,.nbview) details.sect:not(details.sect details.sect):not(.row:not(.ndrow) details.sect)>summary>.t){
+  text-transform:uppercase;letter-spacing:.06em}
+/* The dock is a hatch in the corridors: the one hazard stripe on the page
+   runs along its edge. */
+html[data-theme="nostromo"]:not([data-mode="light"]) .panes.docked .pane.dock{border-top:0}
+html[data-theme="nostromo"]:not([data-mode="light"]) .pane .bar.dockbar{
+  background:repeating-linear-gradient(-45deg, var(--accent) 0 8px, #14181b 8px 16px) left top / 100% 3px no-repeat,
+    linear-gradient(180deg, var(--bar-a), var(--bar-b));
+  padding-top:7px}
 /* A project's branch, on its card, its notebook's header and Home: what it
    is on, in the second color beside the accent's buttons. */
 .pbr{color:var(--note)}
@@ -2817,10 +2744,6 @@ body.firstrun #panes{display:none}
   animation:dockDown .24s cubic-bezier(.32,0,.67,0) forwards}
 .panes.dockdown .pane.dock .stack{display:block}
 .panes.docked{background:var(--bg)}
-/* ...and the ground the dock uncovers as it slides up is the page's on show
-   (a darker box under the rising dock): every page stands on the page's
-   own color, Nostromo's on their glass. */
-html[data-theme="nostromo"] .panes.docked:has(#pane0 .stack > .doc.on){background:var(--glass)}
 body.booting .panes.dockup .pane.dock{animation:none}
 .panes.dockup .pane.dock .stack{display:block}
 .pane .bar.dockbar{display:flex;align-items:center;gap:6px;padding:4px 6px;min-height:36px;cursor:default;
