@@ -475,6 +475,13 @@ class Copies(unittest.TestCase):
         node.ROOT_BUNDLE_DIR = rowsfile.bundle(d)
 
     def test_the_node_agent_s_prefixes_are_the_rows_it_was_handed(self):
+        # An empty folder for the bundle, not the one of the machine this
+        # runs on, which is a node with rows of its own.
+        none = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, none, True)
+        was = node.ROOT_BUNDLE_DIR
+        self.addCleanup(lambda: setattr(node, "ROOT_BUNDLE_DIR", was))
+        node.ROOT_BUNDLE_DIR = none
         self.assertEqual(node.agent_prefixes(), (), "no bundle kept: it knows none")
         self.a_node()
         self.assertEqual(node.agent_prefixes(), agents.prefixes())
