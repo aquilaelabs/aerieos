@@ -38,6 +38,25 @@ class Registry(unittest.TestCase):
         self.assertTrue(registry.is_project("alpha"))
         self.assertEqual(registry.new_dir("byhand"), "byhand-2", "...and its name is not handed out")
 
+    def test_a_file_that_was_here_and_is_gone_is_no_first_run(self):
+        # A reset moves the state aside while requests are still served: a
+        # listing in that moment records nothing into the emptied folder.
+        registry.sync()
+        for seen in ("written by this process", "read by it"):
+            if seen == "read by it":
+                registry.configure(state=self.tmp, workspace=self.ws, write_json=write_json)
+                self.assertIn("alpha", registry.sync()["projects"])
+            aside = Path(self.tmp) / "aside.json"
+            os.rename(registry.FILE, aside)
+            self.assertEqual(registry.sync()["projects"], {}, seen)
+            self.assertFalse(registry.FILE.exists(), f"{seen}: nothing is written back")
+            os.rename(aside, registry.FILE)
+        # A new process on a folder with no file is the first run.
+        os.unlink(registry.FILE)
+        registry.configure(state=self.tmp, workspace=self.ws, write_json=write_json)
+        self.assertIn("alpha", registry.sync()["projects"])
+        self.assertTrue(registry.FILE.exists())
+
     def test_an_empty_workspace_is_a_disk_not_there_not_every_project_gone(self):
         # A purge has no way back, and the disk may only be late.
         (self.ws / "beta").mkdir()

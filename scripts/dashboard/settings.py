@@ -454,12 +454,26 @@ def reset_state(state):
     runner tokens' root-only store, a volume's mountpoint, anything the
     filesystem refused), which the caller says rather than hides. A refusal
     on one entry never stops the rest: a half-moved state that also stopped
-    is the worst of both."""
+    is the worst of both.
+
+    From its first move no other thread of this process writes a state file
+    into the folder, as during a landing (statefile.landing_begins): the
+    requests still served until the restart hold the state that is going,
+    and a record one of them wrote back into the emptied folder would be all
+    the next start found there, a used state with no stamp, which it
+    refuses. It stays so until the process restarts; a reset that could not
+    begin lets the writes go on."""
     state = Path(state)
     dest = state / time.strftime(".reset-%Y%m%d-%H%M%S")
-    dest.mkdir()
+    statefile.landing_begins(state)
+    try:
+        dest.mkdir()
+        entries = sorted(state.iterdir())
+    except OSError:
+        statefile.landing_over()
+        raise
     kept = []
-    for p in sorted(state.iterdir()):
+    for p in entries:
         if p.name.startswith(".reset-"):
             continue
         if p.name in RESET_KEEPS:

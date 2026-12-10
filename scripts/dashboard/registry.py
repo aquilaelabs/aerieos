@@ -45,12 +45,16 @@ NAME_MAX = 100
 
 _lock = threading.RLock()
 _cache = {"mtime": None, "data": None}
+# Whether this process has read or written the records' file: one that was
+# there and is gone is a state being moved away, not a first run.
+_had = {"file": False}
 
 
 def configure(*, state, workspace, write_json):
     globals().update(FILE=Path(state) / "projects.json", WORKSPACE=Path(workspace),
                      write_json=write_json)
     _cache.update(mtime=None, data=None)
+    _had["file"] = False
 
 
 def _load():
@@ -60,7 +64,9 @@ def _load():
     if m is not None and m == _cache["mtime"] and _cache["data"] is not None:
         return _cache["data"]
     try:
-        d = json.loads(FILE.read_text())
+        text = FILE.read_text()
+        _had["file"] = True
+        d = json.loads(text)
     except (OSError, ValueError, AttributeError):
         d = {}
     if not isinstance(d, dict):
@@ -74,6 +80,7 @@ def _load():
 
 def _save(d):
     write_json(FILE, d)
+    _had["file"] = True
     statefile.forget(FILE)
     m = statefile.sig(FILE)
     _cache.update(mtime=m, data=d if m is not None else None)
@@ -116,6 +123,12 @@ def sync():
     with _lock:
         first = not FILE.exists()
         d = _load()
+        if first and _had["file"]:
+            # The file this process read or wrote is gone: the state was
+            # moved aside (a reset, a landing) and a restart is coming.
+            # Nothing is recorded into the emptied folder, where a record
+            # with no stamp beside it is a state no start takes.
+            return d
         ps, changed = d["projects"], first
         if first:
             for name in sorted(live):
