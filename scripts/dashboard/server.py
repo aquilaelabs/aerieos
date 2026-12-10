@@ -5893,6 +5893,25 @@ _polls = {}
 _seen_written = {}
 SEEN_WRITE_S = 600
 
+# The settings every signed-in page draws from: the dev features' tag and
+# the first-run page.
+PAGE_SETTINGS = ("offer_unvetted", "setup_done")
+
+
+def _settings_for(who):
+    """The status read's `settings`: every setting with the tunnel's and
+    the certificate's state for an account that reads the controller, as
+    /api/tls asks; for anybody else the few the page draws from
+    (PAGE_SETTINGS), and the tunnel's hostname for who may enroll a node,
+    whose dialog offers it."""
+    full = settings.payload()
+    if not users.may(who, "controller-read"):
+        return full | {"tunnel": tunnel.status(), "tls": tls.status(settings.get)}
+    keys = PAGE_SETTINGS + (("tunnel_host",) if who and not users.may_instance(who, "nodes-write", "") else ())
+    return {"settings": {k: full["settings"][k] for k in keys if k in full["settings"]},
+            "debug_available": full["debug_available"], "meta": {}}
+
+
 def snapshot(who):
     """The status read: every node row it asks for read once (nodes.held)."""
     with nodes.held():
@@ -6064,8 +6083,9 @@ def _snapshot(who):
         # finished: the row says "mapping the code" and then how many files.
         "mapping": _tpart("status:mapping", lambda: mapping.payload()),
         "max_tabs": layout.max_tabs(),
-        # Everything the Settings tab edits, with where each value came from.
-        "settings": _tpart("status:settings", lambda: settings.payload() | {"tunnel": tunnel.status(), "tls": tls.status(settings.get)}),
+        # Everything the Settings tab edits, with where each value came from,
+        # for who reads the controller.
+        "settings": _tpart("status:settings", lambda: _settings_for(who)),
         # The features this install switched off, {feature: why}: each
         # draws its controls dead with the sentence under them.
         "off": featuresoff.sentences(),
