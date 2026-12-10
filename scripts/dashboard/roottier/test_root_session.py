@@ -111,6 +111,12 @@ class Worktree(unittest.TestCase):
             p = mock.patch.object(session, name, said)
             p.start()
             self.addCleanup(p.stop)
+        # The account was granted a terminal on the space: a worktree is
+        # made only for one it was.
+        p = mock.patch.object(session, "GRANTS", os.path.join(self.w.folder("run"), "grants"))
+        p.start()
+        self.addCleanup(p.stop)
+        session.grant_keep(ME, {"project": "alpha"})
 
     def test_root_makes_it_with_no_files_and_nothing_of_the_repositorys_runs(self):
         user = collections.namedtuple("P", "pw_name")(session.ACCOUNT_USER + ME[2:])

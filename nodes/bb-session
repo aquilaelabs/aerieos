@@ -1665,7 +1665,9 @@ def worktree(c, argv):
     its own user can neither run git in it nor make a folder beside it.
     Made here, as root, with git run as the tree's owner, at the place and
     on the branch lib/common.sh's session_dir names, and printed. The
-    account is the caller's own, never one it names."""
+    account is the caller's own, never one it names, and the space one the
+    controller granted it a terminal on, or one such a space works in: the
+    sudo rule lets any account's user ask, for any space on the node."""
     if os.geteuid() != 0 or c.get("ACCOUNT_USERS") != "on":
         raise Refused("bb-session: worktrees are made here only where accounts are their own users")
     try:
@@ -1680,6 +1682,9 @@ def worktree(c, argv):
     project, agent, slot, branch = argv
     if not PROJECT_DIR.fullmatch(project) or slot not in "123456789" or len(slot) != 1 or not agent_branch(c, agent, branch):
         raise Refused("bb-session worktree: not a space, an agent, a slot and a branch")
+    if not grant_covers(account, project):
+        raise Refused(f"bb-session worktree: the controller has granted {account} no terminal on {project} on this "
+                      "machine since it started")
     ws = c["WORKSPACE"].rstrip("/")
     src = f"{ws}/{project}"
     if not _own_repository(src):
@@ -1839,6 +1844,13 @@ def repo_of(project):
     under, or "" when it has said none since this machine started."""
     repo = repos_kept().get(project)
     return repo if isinstance(repo, str) and REPO_NAME.fullmatch(repo) else ""
+
+
+def grant_covers(account, project):
+    """Whether the controller granted `account` a terminal on `project`
+    here, or on a space that works in it."""
+    return any(isinstance(g, dict) and (space == project or project in _names(g.get("works")))
+               for space, g in grants_of(account).items())
 
 
 def grant_hold(account, a):

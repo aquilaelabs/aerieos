@@ -79,6 +79,28 @@ class Grants(unittest.TestCase):
         with open(path) as f:
             self.assertEqual(sorted(json.load(f)["alpha"]["reads"]), ["libs", "tools"])
 
+    def test_a_worktree_is_made_only_for_a_space_the_account_was_granted(self):
+        import collections
+        user = collections.namedtuple("P", "pw_name")(session.ACCOUNT_USER + ME[2:])
+        c = {"ACCOUNT_USERS": "on", "WORKSPACE": os.path.join(self.d, "workspace")}
+        os.makedirs(os.path.join(c["WORKSPACE"], "alpha-site"))
+
+        def ask(project):
+            with mock.patch.dict(os.environ, {"SUDO_UID": "64001"}), mock.patch.object(session.os, "geteuid", lambda: 0), \
+                    mock.patch.object(session.pwd, "getpwuid", lambda uid: user), \
+                    mock.patch.object(session, "agent_ids", lambda c: ("claude",)), \
+                    self.assertRaises(session.Refused) as e:
+                session.worktree(c, [project, "claude", "1", "claude/x"])
+            return str(e.exception)
+        self.assertIn(f"granted {ME} no terminal on alpha", ask("alpha"), "nothing granted yet")
+        session.grant_keep(ME, {"uid": ME, "project": "alpha", "works": ["alpha-site"], "reads": ["libs"]})
+        # Past the grant, to the next check: the scratch folder holds no repository.
+        self.assertIn("alpha is not a repository here", ask("alpha"))
+        self.assertIn("alpha-site is not a repository here", ask("alpha-site"), "a space it works in is granted with it")
+        self.assertIn("no terminal on libs", ask("libs"), "a space it only reads is not")
+        self.assertIn("no terminal on beta", ask("beta"))
+        self.assertFalse(os.path.exists(os.path.join(c["WORKSPACE"], ".worktrees")), "a refusal made nothing")
+
     def test_an_answer_that_names_no_space_or_no_account_keeps_nothing(self):
         for account, got in ((ME, {}), (ME, {"project": "../etc"}), ("root", {"project": "alpha"}), ("", {"project": "alpha"})):
             session.grant_keep(account, got)
