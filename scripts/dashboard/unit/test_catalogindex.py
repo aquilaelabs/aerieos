@@ -31,6 +31,12 @@ class Index(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
+        # What a test here points at its own folder goes back as it was: the
+        # modules of a bucket share a process, and the next to read the
+        # catalog's key would be reading a file that is gone.
+        was = {k: getattr(catalogindex, k) for k in ("PUB_FILE", "FRESH_PUB_FILE", "STATE", "mirror_index")}
+        self.addCleanup(lambda: [setattr(catalogindex, k, v) for k, v in was.items()])
+        self.addCleanup(lambda: catalogindex._cache.update(at=0.0, index=None, error="", missed={}))
         # A catalog asked behind a read lands before the folder goes.
         self.addCleanup(catalogindex.settle)
         catalogindex.configure(state=self.d)
@@ -425,6 +431,14 @@ def down_fail(u):
 
 
 class Made(unittest.TestCase):
+    def setUp(self):
+        # No floor but one a test writes: the shipped one moves at every
+        # release, past the moments compared here.
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        self.addCleanup(setattr, catalogindex, "PUB_FILE", catalogindex.PUB_FILE)
+        catalogindex.PUB_FILE = os.path.join(d, "catalog.pub")
+
     def test_an_index_s_date_is_read_as_a_time_and_compared_one_way(self):
         made, older = catalogindex.made, catalogindex.older
         self.assertEqual(made({"generated": "1970-01-01T00:00:10Z"}), 10)
