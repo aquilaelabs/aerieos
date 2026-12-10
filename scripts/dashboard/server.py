@@ -12615,7 +12615,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             return self._json({"error": "delete, share, unshare, label, note, keep or unkeep"}, 400)
         if st == 200 and act not in ("label", "note"):
-            db.audit(me["name"], f"conversation-{act}", name, {"id": sid})
+            db.audit(self._principal(), f"conversation-{act}", name, {"id": sid})
         return self._json(r, st)
 
     def _get_transcript(self):
