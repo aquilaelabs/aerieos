@@ -54,6 +54,21 @@ class Disks(unittest.TestCase):
                 got = self.dk.disks_now(smart=False)
             self.assertTrue(got[0]["system"] and got[0]["mounted"], at)
 
+    def test_a_disk_that_has_spun_down_is_not_woken_and_keeps_what_it_last_said(self):
+        asked, answers = [], [SMART, {"smartctl": {"exit_status": 2, "messages": [{"string": "Device is in STANDBY mode, exit(2)"}]}}]
+
+        def fake(argv, timeout=0):
+            if argv[0] == "lsblk":
+                return {"blockdevices": LSBLK["blockdevices"][:1]}
+            asked.append(argv)
+            return answers[min(len(asked), 2) - 1]
+        with mock.patch.object(self.dk, "_json", side_effect=fake), mock.patch.object(self.dk.shutil, "which", return_value="/usr/sbin/x"):
+            up = self.dk.disks_now()[0]["smart"]
+            asleep = self.dk.disks_now()[0]["smart"]
+            self.assertEqual(self.dk._smart("sda", "another disk under the name"), {})
+        self.assertEqual(asked[0][1:5], ["-j", "-n", "standby", "-H"])
+        self.assertEqual((up, asleep), ({"health": "ok", "temp_c": 34, "hours": 12345},) * 2)
+
     def test_without_smartctl_or_lsblk_nothing_breaks(self):
         with mock.patch.object(self.dk, "_json", return_value=LSBLK), mock.patch.object(self.dk.shutil, "which", side_effect=lambda n: None if n == "smartctl" else "/x"):
             got = self.dk.disks_now()

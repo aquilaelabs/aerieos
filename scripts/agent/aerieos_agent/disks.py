@@ -50,15 +50,30 @@ def _holds(part):
     return "nothing"
 
 
-def _smart(name):
+# What each disk last said of itself, by its name: {name: (serial, facts)}.
+_SMART_LAST = {}
+
+
+def _smart(name, serial=""):
     """{health, temp_c, hours} from smartctl -j, or {} without it or where
-    the disk does not answer (a virtual one)."""
+    the disk does not answer (a virtual one). A disk that has spun down is
+    not woken for it (-n standby): it says nothing then, and what it said
+    last, while it was up, is what is given."""
     tool = shutil.which("smartctl")
     if not tool:
         return {}
-    d = _json([tool, "-j", "-H", "-A", "-l", "devstat", f"/dev/{name}"], timeout=30)
+    d = _json([tool, "-j", "-n", "standby", "-H", "-A", "-l", "devstat", f"/dev/{name}"], timeout=30)
     if not d:
         return {}
+    out = _smart_facts(d)
+    if out:
+        _SMART_LAST[name] = (serial, out)
+        return out
+    last = _SMART_LAST.get(name)
+    return dict(last[1]) if last and last[0] == serial else {}
+
+
+def _smart_facts(d):
     out = {}
     st = d.get("smart_status") or {}
     if "passed" in st:
@@ -143,7 +158,7 @@ def disks_now(smart=True):
                "system": any(m in SYSTEM_AT for m in _mounts(dev)),
                "mounted": bool(_mounts(dev))}
         if smart:
-            row["smart"] = _smart(name)
+            row["smart"] = _smart(name, row["serial"])
         out.append(row)
         if len(out) >= 32:
             break

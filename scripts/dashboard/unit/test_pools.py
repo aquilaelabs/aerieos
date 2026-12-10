@@ -189,6 +189,34 @@ class TheAgent(unittest.TestCase):
             with open(rec) as f:
                 self.assertEqual([x["name"] for x in json.load(f)], ["nas"])
 
+    def test_the_disks_are_read_for_pools_to_import_only_when_something_changed(self):
+        # zpool import spins every disk up: a census every few minutes kept
+        # them from ever spinning down.
+        found = "   pool: nas\n     id: 1234567890\n  state: ONLINE\n"
+        world = {"lsblk": "sda 100 A zfs_member nas\n", "list": "tank 1\n"}
+        scans = []
+
+        def out(argv, timeout=0):
+            if argv[0] == "lsblk":
+                return world["lsblk"]
+            if argv[1] == "list":
+                return world["list"]
+            scans.append(argv)
+            return found
+        with mock.patch.object(self.pm, "_out", side_effect=out), mock.patch.object(self.pm.shutil, "which", return_value="/usr/sbin/zpool"):
+            first = self.pm.importable_now()
+            self.assertEqual((self.pm.importable_now(), len(scans)), (first, 1))
+            self.assertEqual(first[0]["name"], "nas")
+            world["lsblk"] += "sdb 100 B  \n"
+            self.pm.importable_now()
+            self.assertEqual(len(scans), 2, "a disk came")
+            world["list"] = ""
+            self.pm.importable_now()
+            self.assertEqual(len(scans), 3, "a pool was exported")
+            with mock.patch.object(self.pm.time, "monotonic", return_value=self.pm.time.monotonic() + self.pm.IMPORTABLE_AGE + 1):
+                self.pm.importable_now()
+            self.assertEqual(len(scans), 4, "and once a day")
+
     def test_this_machines_own_pool_from_before_comes_back_as_it_was(self):
         # A stick that died leaves its pools never exported, under
         # another host id; imported anyway with the name typed, one AerieOS

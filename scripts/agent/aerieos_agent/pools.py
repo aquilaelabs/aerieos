@@ -123,12 +123,32 @@ def pools_now():
     return out
 
 
+# The last look for pools to import: what the machine's disks and its
+# imported pools were then, when, and what was found.
+_IMPORTABLE = {"key": None, "at": 0.0, "found": []}
+IMPORTABLE_AGE = 86400
+
+
 def importable_now():
     """[{name, id, state, said}]: the pools zpool import finds on the disks
-    that are not imported here; [] without zpool."""
+    that are not imported here; [] without zpool.
+
+    zpool import reads every disk, which spins each one up, and the census
+    asks every few minutes: the disks are read again only when a disk came,
+    went or changed what it holds, when the pools imported here changed, or
+    once a day, and the last answer is given until then."""
     zpool = shutil.which("zpool")
     if not zpool:
         return []
+    key = (_out(["lsblk", "-rno", "KNAME,SIZE,SERIAL,FSTYPE,LABEL"], timeout=20), _out([zpool, "list", "-H", "-o", "name,guid"], timeout=20))
+    if key == _IMPORTABLE["key"] and time.monotonic() - _IMPORTABLE["at"] < IMPORTABLE_AGE:
+        return [dict(x) for x in _IMPORTABLE["found"]]
+    found = _importable(zpool)
+    _IMPORTABLE.update(key=key, at=time.monotonic(), found=[dict(x) for x in found])
+    return found
+
+
+def _importable(zpool):
     out, cur = [], None
     for ln in _out([zpool, "import"], timeout=60).splitlines():
         m = re.match(r"\s*(pool|id|state|action|status):\s*(.*)$", ln)
