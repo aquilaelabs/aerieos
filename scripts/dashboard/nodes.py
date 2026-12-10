@@ -4101,7 +4101,14 @@ def auto_update(nid):
     now = time.time()
     if now - fs_refused_at(n) < FS_AGAIN_EVERY:
         return None
-    if now - _auto_tried.get(nid, 0) < AUTO_UPDATE_EVERY or jobs_for(node_id=nid, n=1, active=True):
+    if now - _auto_tried.get(nid, 0) < AUTO_UPDATE_EVERY:
+        return None
+    # Idle is nothing handed out or running, as the gate that hands the
+    # update over counts it (_update_gate). A job only queued does not keep
+    # the update back: a node behind is handed nothing but its update, so
+    # a job left queued across a controller's update and the update each
+    # waited for the other. The update goes first and the job after it.
+    if _rows("SELECT 1 FROM jobs WHERE node = ? AND state IN ('assigned', 'running') LIMIT 1", (nid,)):
         return None
     _auto_tried[nid] = now
     r = node_update_agent("system:auto-update", nid)

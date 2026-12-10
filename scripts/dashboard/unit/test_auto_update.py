@@ -6,6 +6,7 @@ refuse the build for want of a release's signature is not sent it unasked."""
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -34,6 +35,11 @@ class World(unittest.TestCase):
     def queued(self):
         return [j for j in nodes.jobs_for(node_id=self.nid, n=10, active=True) if j.get("type") == "self-update"]
 
+    def job(self, jid, type, state, spec="{}"):
+        nodes._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source, spec, outputs, "
+                    "state, node, queued) VALUES (?, ?, '', 'test', '{}', '{}', ?, '[]', ?, ?, ?)",
+                    (jid, type, spec, state, self.nid, int(time.time())))
+
     def pins(self, unsigned_ok=False):
         nodes._exec("UPDATE nodes SET reported = json_set(reported, '$.release_key', ?, '$.unsigned_ok', json(?)) WHERE id = ?",
                     ("2eb9add8c0659630", "true" if unsigned_ok else "false", self.nid))
@@ -49,16 +55,37 @@ class AutoUpdate(World):
 
     def test_a_busy_node_waits_and_another_window_is_the_operators(self):
         self.runs(self.ours["version"])
-        with mock.patch.object(nodes, "agent_stale", lambda n: "behind"), \
-             mock.patch.object(nodes, "jobs_for", lambda **k: [{"id": "j_busy"}]):
-            self.assertIsNone(nodes.auto_update(self.nid), "a job in flight: left until the node is idle")
-        nodes._auto_tried.clear()
+        for state in ("running", "assigned"):
+            self.job("j_busy", "exec", state)
+            self.assertIsNone(nodes.auto_update(self.nid), f"a job {state}: left until the node is idle")
+            nodes._exec("DELETE FROM jobs WHERE id = 'j_busy'")
+            nodes._auto_tried.clear()
         self.runs("0.1.1")
         with mock.patch.object(nodes, "agent_stale", lambda n: "behind"):
             self.assertIsNone(nodes.auto_update(self.nid), "another window ends sessions: the operator presses it")
         self.runs("harness")
         self.assertIsNone(nodes.auto_update(self.nid), "a version with no window is no proof of the same one")
         self.assertEqual(self.queued(), [])
+
+    def test_a_job_left_queued_does_not_keep_the_update_back_and_goes_after_it(self):
+        # A toolchain job queued for the node when the controller was
+        # updated: the agent behind is handed nothing but its update, so
+        # the update is queued past the job, handed over first, and the job
+        # follows once the node runs this controller's agent.
+        self.runs(self.ours["version"])
+        self.job("j_tool", "toolchain", "queued", spec='{"action": "install", "names": ["go"]}')
+        self.assertTrue(nodes.agent_stale(nodes.node(self.nid)))
+        self.assertIsNone(nodes.job_next(self.nid, 0), "the job is not handed to an agent behind")
+        self.assertTrue(nodes.auto_update(self.nid), "a job only queued does not keep the update back")
+        self.assertEqual(len(self.queued()), 1)
+        got = nodes.job_next(self.nid, 0)
+        self.assertEqual((got or {}).get("type"), "self-update", "the update is handed over first")
+        self.assertEqual(nodes._rows("SELECT state FROM jobs WHERE id = 'j_tool'")[0]["state"], "queued")
+        self.assertIsNone(nodes.job_next(self.nid, 0), "and the job waits behind it while it runs")
+        # The node says hello on the build this controller ships.
+        nodes.job_result(self.nid, got["id"], "succeeded", 0, "")
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.digest', ?) WHERE id = ?", (self.ours["digest"], self.nid))
+        self.assertEqual((nodes.job_next(self.nid, 0) or {}).get("id"), "j_tool", "the job left queued runs after the update")
 
     def test_a_node_taking_only_signed_updates_is_not_sent_an_unsigned_build_by_itself(self):
         # It refuses it, and asked again it refuses it again: a failed job
