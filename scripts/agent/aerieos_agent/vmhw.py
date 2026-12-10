@@ -8,6 +8,7 @@ checked against its shape here before it reaches the XML; who may ask for
 what (a passthrough is an administrator's) is the controller's to decide.
 """
 import base64
+import contextlib
 import glob
 import os
 import re
@@ -716,8 +717,7 @@ def vbios_keep(addr, b64, out_dir, say):
         return ""
     os.makedirs(out_dir, exist_ok=True)
     name = rom_name(addr)
-    with open(os.path.join(out_dir, name), "wb") as f:
-        f.write(data)
+    write_atomic(os.path.join(out_dir, name), data)
     say(f"{name}: {len(data) // 1024} KB, given on the VMs page\n")
     return name
 
@@ -752,14 +752,18 @@ def card_busy(addr, sys_root="/sys"):
     return ""
 
 
-def vbios_dump(addr, out_dir, say, sys_root="/sys"):
+def vbios_dump(addr, out_dir, say, sys_root="/sys", held=None):
     """A GPU's vBIOS read through sysfs, the way the usual dump script
     does it: the VGA function only; a throwaway domain started and
     destroyed with the card in it to wake its ROM when the first read comes
     back short, only for a card nothing else has (card_busy), each step of
     it within its time and the domain taken away again however the steps
     went; kept under the VM host's own folder by its PCI address.
-    Root's. Returns the file's name, or "" with why said."""
+    Root's, but for what it writes in that folder, which is done inside
+    `held()` where one is given: the caller's way of writing there as the
+    account whose folder it is. Returns the file's name, or "" with why
+    said."""
+    held = held or contextlib.nullcontext
     if not PCI_RE.fullmatch(addr):
         say(f"refused: {addr} is not a PCI address\n")
         return ""
@@ -767,7 +771,8 @@ def vbios_dump(addr, out_dir, say, sys_root="/sys"):
     if not _read(f"{d}/class").startswith("0x0300"):
         say(f"refused: {addr} is not a GPU's display function (VGA); a card's audio or USB part has no vBIOS\n")
         return ""
-    os.makedirs(out_dir, exist_ok=True)
+    with held():
+        os.makedirs(out_dir, exist_ok=True)
     name = rom_name(addr)
     dest = os.path.join(out_dir, name)
 
@@ -807,8 +812,8 @@ def vbios_dump(addr, out_dir, say, sys_root="/sys"):
                + " ".join(f"{k}='{v}'" for k, v in _pci_parts(addr).items()) + "/></source></hostdev></devices></domain>")
         path = os.path.join(out_dir, tmp + ".xml")
         try:
-            with open(path, "w") as f:
-                f.write(xml)
+            with held():
+                write_atomic(path, xml)
             _virsh(["define", path], 30)
             if _virsh(["start", tmp], 60) is not None:
                 time.sleep(9)
@@ -824,7 +829,7 @@ def vbios_dump(addr, out_dir, say, sys_root="/sys"):
         say("no vBIOS came back: the card may need binding to vfio-pci at boot first, or it is the one the "
             "host's own screen uses; a .rom from the card's maker (or TechPowerUp's collection) can be given instead\n")
         return ""
-    with open(dest, "wb") as f:
-        f.write(data)
+    with held():
+        write_atomic(dest, data)
     say(f"{name}: {len(data) // 1024} KB{', which is small for a vBIOS: try it, and give a .rom instead if the VM shows nothing' if len(data) < 70_000 else ''}\n")
     return name

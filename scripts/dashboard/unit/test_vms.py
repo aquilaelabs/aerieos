@@ -1064,6 +1064,70 @@ class Agent(unittest.TestCase):
             self.assertIn("the host uses Kingston DataTraveler", said[-1])
             self.assertTrue(ok({"type": "pci", "addr": "0000:01:00.0"}, {"type": "usb", "vendor": "0x0781", "product": "0x5583"}))
 
+    def test_what_the_agent_writes_in_the_vms_folder_is_written_as_its_account(self):
+        # On a node that is not the controller's own machine the VMs'
+        # folder is the jobs account's, and the agent is root: each file it
+        # writes there is made as that account (fs_holds) and as a new file,
+        # so a link the account left at the name is never written through.
+        import base64
+        import contextlib
+        from unittest import mock
+        hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
+        vmdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, vmdir, True)
+        dd = os.path.join(vmdir, "disks")
+        os.makedirs(dd)
+        who = {"user": 4242, "group": 4242}
+        acting, made = [], {}
+
+        @contextlib.contextmanager
+        def held(w):
+            acting.append(w)
+            try:
+                yield
+            finally:
+                acting.pop()
+        real = os.open
+
+        def spy(path, flags, mode=0o777, **kw):
+            if str(path).startswith(vmdir) and flags & (os.O_WRONLY | os.O_RDWR):
+                made[os.path.relpath(str(path), vmdir)] = (list(acting), bool(flags & os.O_EXCL))
+            return real(path, flags, mode, **kw)
+        a = object.__new__(self.agent.Agent)
+        a.state = {}
+        job = mock.Mock()
+        stick = {"vendor": "0x0781", "product": "0x5583", "name": "Stick", "serial": "4C53", "port": "1-3", "bus": 1, "dev": 7, "use": []}
+        dom = f"<domain><devices>{hw.usb_hostdev(stick, by_address=True)}</devices></domain>"
+        target = os.path.join(vmdir, "shadow")
+        with open(target, "w") as f:
+            f.write("root's\n")
+        os.symlink(target, os.path.join(dd, "bbvm-web-db.xml"))
+
+        def run(argv, **kw):
+            return subprocess.CompletedProcess(argv, 0, dom if "dumpxml" in argv else "shut off\n" if "domstate" in argv else "", "")
+
+        def tool(inner, j, argv, w, timeout=300, say=True):
+            with open(argv[argv.index("-output") + 1], "wb") as f:
+                f.write(b"cidata")
+            return 0
+        with mock.patch.object(self.av, "VM_DIR", vmdir), mock.patch.object(self.av, "fs_holds", held), \
+                mock.patch.object(self.av.os, "open", spy), mock.patch.object(self.av.subprocess, "run", side_effect=run), \
+                mock.patch.object(self.av, "_run", return_value=""), \
+                mock.patch.object(hw, "host_hw", return_value={"usb": [dict(stick, dev=9)], "pci": [], "cpus": [], "iommu": False}):
+            self.assertEqual(a._vm_usb(job, {"usb": stick}, "bbvm-web-db", who, give=True), ("succeeded", 0))
+            self.assertEqual(a._vm_start(job, {}, "bbvm-web-db", who), ("succeeded", 0))
+            with mock.patch.object(self.av.shutil, "which", side_effect=lambda t: "/usr/bin/genisoimage" if t == "genisoimage" else None), \
+                    mock.patch.object(self.av.VmsMixin, "_vm_run", tool):
+                self.assertTrue(a._vm_seed(job, os.path.join(dd, "bbvm-web-db-seed.iso"), "db", "builder", [], who))
+            rom = base64.b64encode(b"\x55\xaa" + b"\0" * 4000).decode()
+            self.assertEqual(a._vm_vbios(job, {"addr": "0000:01:00.0", "rom": rom}, "", who), ("succeeded", 0))
+        for name in ("disks/bbvm-web-db.hostdev.xml", "disks/bbvm-web-db.usb.json", "disks/bbvm-web-db.xml",
+                     "disks/bbvm-web-db-seed.iso.new", "vbios/0000-01-00.0.rom.new"):
+            self.assertEqual(made.get(name), ([who], True), name)
+        self.assertEqual(open(target).read(), "root's\n", "the file a link at a VM's XML named is as it was")
+        self.assertFalse(os.path.islink(os.path.join(dd, "bbvm-web-db.xml")))
+        self.assertEqual(open(os.path.join(dd, "bbvm-web-db-seed.iso"), "rb").read(), b"cidata")
+
     def test_a_card_is_woken_for_its_vbios_only_when_nothing_else_has_it(self):
         # The throwaway VM takes the card from whatever holds it: not
         # started for a card this machine's own driver has, nor for one a

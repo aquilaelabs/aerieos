@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defuse
 from xml.sax.saxutils import escape, quoteattr  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml (escaping for XML this file writes; nothing is parsed)
 
 from . import lanbridge, names, vmhw
-from .base import _run
+from .base import _run, fs_holds, write_atomic
 from .names import VAR
 
 VIRSH = ["virsh", "-c", "qemu:///system"]
@@ -310,7 +310,22 @@ def usb_kept(name):
     return out[:8]
 
 
-def usb_keep(name, rows):
+def _new_file(path, who, text=False):
+    """A new file in the VMs' folder, open for writing: made as `who`, the
+    account whose folder it is where the agent is root and the VMs are
+    that account's (base.fs_holds), and through no link, whatever was at
+    the name taken away first. Root's own open would write through a link
+    the account left at the name, into any file of the machine."""
+    with fs_holds(who):
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    return os.fdopen(fd, "w", encoding="utf-8") if text else os.fdopen(fd, "wb")
+
+
+def usb_keep(name, rows, who=None):
+    """What usb_kept reads, written as `who` (_new_file), or taken away
+    for a VM that holds no device."""
     path = os.path.join(VM_DIR, "disks", name + ".usb.json")
     if not rows:
         try:
@@ -318,7 +333,7 @@ def usb_keep(name, rows):
         except OSError:
             pass
         return
-    with open(path, "w") as f:
+    with _new_file(path, who, text=True) as f:
         json.dump(rows, f)
 
 
@@ -680,7 +695,7 @@ class VmsMixin:
         part = path + ".part"
         job.step(f"downloading {iid}")
         try:
-            with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:  # noqa: S310  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+            with urllib.request.urlopen(url, timeout=60) as r, _new_file(part, who) as f:  # noqa: S310  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 total = int(r.headers.get("Content-Length") or 0)
                 got, said = 0, 0
                 while True:
@@ -702,10 +717,8 @@ class VmsMixin:
             job.say(f"{iid} does not match its publisher's checksum; not kept\n")
             os.unlink(part)
             return ""
-        os.replace(part, path)
-        if who:
-            with contextlib.suppress(OSError):
-                os.chown(path, who["user"], who["group"])
+        with fs_holds(who):
+            os.replace(part, path)
         job.say(f"image {iid}: downloaded and checked\n")
         return path
 
@@ -720,9 +733,9 @@ class VmsMixin:
             job.say("refused: the network is not a space's (bbvm-NAME on a /24)\n")
             return False
         if subprocess.run(VIRSH + ["net-info", net], capture_output=True, check=False, **who).returncode != 0:
-            with tempfile.NamedTemporaryFile("w", suffix=".xml", dir=VM_DIR, delete=False) as f:
+            with fs_holds(who), tempfile.NamedTemporaryFile("w", suffix=".xml", dir=VM_DIR, delete=False) as f:
                 f.write(network_xml(net, subnet))
-            os.chmod(f.name, 0o644)              # virsh reads it as the jobs account
+                os.fchmod(f.fileno(), 0o644)     # virsh reads it as the jobs account
             try:
                 if self._vm_run(job, VIRSH + ["net-define", f.name], who) != 0:
                     return False
@@ -735,9 +748,11 @@ class VmsMixin:
         return True
 
     def _vm_seed(self, job, path, hostname, user, keys, who, enroll=""):
-        """The cloud-init seed: cidata on an ISO, by whichever tool is here."""
-        with tempfile.TemporaryDirectory(dir=VM_DIR) as d:
-            ud, md = os.path.join(d, "user-data"), os.path.join(d, "meta-data")
+        """The cloud-init seed: cidata on an ISO, by whichever tool is here,
+        made in a folder of the agent's own and put in the VMs' folder as
+        the account whose folder that is."""
+        with tempfile.TemporaryDirectory() as d:
+            ud, md, made = os.path.join(d, "user-data"), os.path.join(d, "meta-data"), os.path.join(d, "seed.iso")
             with open(ud, "w") as f:
                 f.write(user_data(hostname, user, keys, enroll))
             with open(md, "w") as f:
@@ -745,12 +760,13 @@ class VmsMixin:
             for tool in ("cloud-localds", "genisoimage", "mkisofs", "xorrisofs"):
                 if not shutil.which(tool):
                     continue
-                argv = ([tool, path, ud, md] if tool == "cloud-localds"
-                        else [tool, "-output", path, "-volid", "cidata", "-joliet", "-rock", ud, md])
+                argv = ([tool, made, ud, md] if tool == "cloud-localds"
+                        else [tool, "-output", made, "-volid", "cidata", "-joliet", "-rock", ud, md])
                 if self._vm_run(job, argv, {}, say=False) == 0:
-                    if who:
-                        with contextlib.suppress(OSError):
-                            os.chown(path, who["user"], who["group"])
+                    with open(made, "rb") as f:
+                        data = f.read()
+                    with fs_holds(who):
+                        write_atomic(path, data, mode=0o644)
                     return True
             job.say("could not make the cloud-init seed: no cloud-localds, genisoimage, mkisofs or xorrisofs here\n")
             return False
@@ -860,7 +876,7 @@ class VmsMixin:
         if hw:
             text = vmhw.apply(text, hw, vcpus, mem, lan=lan or lan_iface(), network=str(spec.get("network") or ""),
                               vbios_dir=os.path.join(VM_DIR, vmhw.VBIOS_DIR), fsd=vmhw.virtiofsd())
-        with open(xml, "w") as f:
+        with _new_file(xml, who, text=True) as f:
             f.write(text)
         job.step("starting it")
         if self._vm_run(job, VIRSH + ["define", xml], who) != 0:
@@ -1023,7 +1039,7 @@ class VmsMixin:
             job.say(f"refused: {e}\n")
             return "failed", 65
         path = os.path.join(VM_DIR, "disks", name + ".xml")
-        with open(path, "w") as f:
+        with _new_file(path, who, text=True) as f:
             f.write(text)
         if self._vm_run(job, VIRSH + ["define", path], who) != 0:
             return "failed", 70
@@ -1041,13 +1057,17 @@ class VmsMixin:
         """A GPU's vBIOS dumped through sysfs, as root, or a .rom given on
         the VMs page kept in its place."""
         if spec.get("rom"):
-            got = vmhw.vbios_keep(str(spec.get("addr") or ""), str(spec["rom"]),
-                                  os.path.join(VM_DIR, vmhw.VBIOS_DIR), job.say)
+            self.own_dir(os.path.join(VM_DIR, vmhw.VBIOS_DIR), who)
+            with fs_holds(who):
+                got = vmhw.vbios_keep(str(spec.get("addr") or ""), str(spec["rom"]),
+                                      os.path.join(VM_DIR, vmhw.VBIOS_DIR), job.say)
             return ("succeeded", 0) if got else ("failed", 70)
         if os.geteuid() != 0:
             job.say("refused: dumping a vBIOS is root's, and this agent is not\n")
             return "failed", 77
-        got = vmhw.vbios_dump(str(spec.get("addr") or ""), os.path.join(VM_DIR, vmhw.VBIOS_DIR), job.say)
+        self.own_dir(os.path.join(VM_DIR, vmhw.VBIOS_DIR), who)
+        got = vmhw.vbios_dump(str(spec.get("addr") or ""), os.path.join(VM_DIR, vmhw.VBIOS_DIR), job.say,
+                              held=lambda: fs_holds(who))
         return ("succeeded", 0) if got else ("failed", 70)
 
     def _vm_iso_add(self, job, spec, name, who):
@@ -1080,11 +1100,13 @@ class VmsMixin:
         part = path + ".part"
         if upload:
             job.step(f"fetching {fname} from the controller")
-            code, _ = self.ctl.fetch(f"iso?job={job.job['id']}&upload={upload}", part, timeout=7200)
+            code, _ = self.ctl.fetch_into(f"iso?job={job.job['id']}&upload={upload}", lambda: _new_file(part, who), timeout=7200)
             if code != 200:
+                with contextlib.suppress(OSError):
+                    os.unlink(part)
                 job.say(f"could not fetch {fname} from the controller ({code})\n")
                 return "failed", 69
-        elif not self._vm_iso_download(job, fname, url, part):
+        elif not self._vm_iso_download(job, fname, url, part, who):
             return "failed", 69
         h = hashlib.sha256()
         with open(part, "rb") as f:
@@ -1094,18 +1116,16 @@ class VmsMixin:
             job.say(f"{fname} does not match the SHA-256 given ({h.hexdigest()}); not kept\n")
             os.unlink(part)
             return "failed", 65
-        os.replace(part, path)
-        if who:
-            with contextlib.suppress(OSError):
-                os.chown(path, who["user"], who["group"])
+        with fs_holds(who):
+            os.replace(part, path)
         job.say(f"{fname}: {'uploaded' if upload else 'downloaded'} and checked, {os.path.getsize(path) // 2**20} MB\n")
         return "succeeded", 0
 
     @staticmethod
-    def _vm_iso_download(job, fname, url, part):
+    def _vm_iso_download(job, fname, url, part, who):
         job.step(f"downloading {fname}")
         try:
-            with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:  # noqa: S310 (https, checked by the caller)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+            with urllib.request.urlopen(url, timeout=60) as r, _new_file(part, who) as f:  # noqa: S310 (https, checked by the caller)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 total = int(r.headers.get("Content-Length") or 0)
                 got, said = 0, 0
                 for chunk in iter(lambda: r.read(1 << 20), b""):
@@ -1152,7 +1172,7 @@ class VmsMixin:
             fresh = vmhw.screen_private(fresh or xml) or fresh
             if fresh:
                 path = os.path.join(VM_DIR, "disks", name + ".xml")
-                with open(path, "w") as f:
+                with _new_file(path, who, text=True) as f:
                     f.write(fresh)
                 self._vm_run(job, VIRSH + ["define", path], who)
         return self._vm_simple(job, name, who, ["start", name])
@@ -1206,7 +1226,7 @@ class VmsMixin:
             xml = vmhw.usb_hostdev(dev, by_address=alike)
             verb = "detach-device"
         path = os.path.join(VM_DIR, "disks", name + ".hostdev.xml")
-        with open(path, "w") as f:
+        with _new_file(path, who, text=True) as f:
             f.write(xml)
         rc = self._vm_run(job, VIRSH + [verb, name, path, "--persistent"], who)
         if rc != 0 and give:
@@ -1217,7 +1237,7 @@ class VmsMixin:
         if give:
             kept.append({"vendor": dev["vendor"], "product": dev["product"], "serial": dev.get("serial") or "",
                          "port": dev.get("port") or "", "name": dev.get("name") or said})
-        usb_keep(name, kept[:8])
+        usb_keep(name, kept[:8], who)
         if give:
             job.say(f"{name} has {said} {'now, and keeps it at its next start' if running else 'from its next start'}"
                     f"{' (by its numbers, since two alike are here; found again by its serial or its port when it starts)' if alike else ''}\n")
@@ -1337,7 +1357,7 @@ class VmsMixin:
         ET.register_namespace("bb", META_NS)
         ET.SubElement(md, f"{{{META_NS}}}vm", project=project)
         tmp = os.path.join(ddir, name + ".clone.xml")
-        with open(tmp, "w", encoding="utf-8") as f:
+        with _new_file(tmp, who, text=True) as f:
             f.write(ET.tostring(dom, encoding="unicode"))
         try:
             rc = self._vm_run(job, VIRSH + ["define", tmp], who)
@@ -1441,7 +1461,7 @@ class VmsMixin:
             job.say("its UEFI settings start fresh from the firmware's defaults: the old file was libvirt's to read\n")
         fixed = xml.replace(m.group(0), f"<nvram format='qcow2'>{escape(new)}</nvram>")
         path = os.path.join(VM_DIR, "disks", name + ".xml")
-        with open(path, "w") as f:
+        with _new_file(path, who, text=True) as f:
             f.write(fixed)
         if self._vm_run(job, VIRSH + ["define", path], who) != 0:
             return False
