@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # The system pool of an AerieOS stick
-# (the stick read once and written rarely, as Unraid's is): what
+# (the stick read once and written rarely): what
 # writes all day, docker's and containerd's data, libvirt's, the toolchain
 # store and the projects, lives on a pool, bound over its usual place at
 # every boot, and the stick keeps the configuration alone. Until a pool is
 # named, docker, containerd and libvirt are held (the initramfs's drop-ins
-# wait for /run/aerieos-os/system-pool-ready), as Unraid's Docker and VMs
-# wait for the array.
+# wait for /run/aerieos-os/system-pool-ready).
 #
 # The secrets folder (its *.env files, ssh/ and the install key) goes to the
 # pool too: the stick alone, lost or taken, then opens

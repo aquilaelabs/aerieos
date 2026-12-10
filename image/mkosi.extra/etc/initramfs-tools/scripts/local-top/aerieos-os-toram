@@ -1,7 +1,7 @@
 #!/bin/sh
 # The USB edition: the root slot loaded into RAM before it is
 # mounted, so the stick is read once at boot and the system runs from
-# memory as Unraid's does; the stick keeps the configuration (the data
+# memory; the stick keeps the configuration (the data
 # partition, /var) apart from both slots. Asked for by aerietoram=1 on the
 # kernel's command line, which GRUB adds when its environment says
 # aerie_toram=1 (the stick maker sets it; an installed disk never has it): the

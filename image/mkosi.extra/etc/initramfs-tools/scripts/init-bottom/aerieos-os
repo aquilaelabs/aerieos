@@ -78,7 +78,7 @@ for place in home workspace; do
 done
 
 # The USB edition (the stick read once
-# and written rarely, as Unraid's is). On a stick boot (aerietoram=1: the slot
+# and written rarely). On a stick boot (aerietoram=1: the slot
 # runs from RAM) the stick keeps the configuration and little else: its
 # data partition flushed once a minute rather than every five seconds, the
 # system's logs and the controller's own on RAM disks, the journal in
