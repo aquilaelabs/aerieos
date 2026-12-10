@@ -53,6 +53,44 @@ class Rows(unittest.TestCase):
         self.assertRegex(got["902-1"], r"build image\s+" + "cancel" + "led")     # GitHub's own spelling of it
         self.assertIn("(unfinished)", got["903-1"])
 
+    def reason(self, text):
+        self.keep("950-1", text, 5)
+        p = subprocess.run(["bash", AERIE, "ci-log", "--list", "--project", "cirows"], cwd=ROOT, capture_output=True,
+                           text=True, check=False,
+                           env=dict(product.unset(dict(os.environ), "ACCOUNT_UID", "PROJECT", "READS", "CILOG_PROJECT"),
+                                    AERIE_RELAYED="1", AERIE_CI_LOG_DIR=self.d))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        lines = p.stdout.splitlines()
+        at = next(i for i, ln in enumerate(lines) if ln.split()[:1] == ["950-1"])
+        return lines[at + 1].strip() if at + 1 < len(lines) and "\u21b3" in lines[at + 1] else ""
+
+    def test_the_reason_is_a_failed_test_not_a_tests_expected_output(self):
+        why = self.reason("# lint on o/aerieos\n\nlint: clean\n\nresult: success\n\n== unit ==\n"
+                          f"{product.said} ERROR: adb shell is not root\n"
+                          "FAIL: test_what (test_sig.Signer.test_what)\nERROR: test_b (test_x.X.test_b)\n"
+                          "Ran 3000 tests in 50s\n\nFAILED (failures=11, errors=1)\n\nresult: failure\n")
+        self.assertIn("unit: FAIL: test_what (test_sig.Signer.test_what) (failures=11, errors=1)", why)
+        self.assertNotIn("adb shell", why)
+
+    def test_an_error_line_in_a_part_that_passed_is_not_the_reason(self):
+        why = self.reason("# build image on o/aerieos\n\nlint: clean\n\nresult: success\n\n== dashboard ==\n"
+                          f"{product.said} == git.mjs ==\nPASS  a refused push says why (remote: error: denied)\n\n"
+                          "result: success\n\n== the run ==\njob build: success\njob bundle: failure\n"
+                          "result: failure\n")
+        self.assertIn("job bundle failed: a hosted job, whose log is on the run page", why)
+        self.assertNotIn("git.mjs", why)
+
+    def test_a_failed_suite_is_named_by_its_failed_check(self):
+        why = self.reason("# dashboard tests on o/aerieos\n\n"
+                          f"{product.said} == home.mjs ==\nPASS  one\n: error: a thing a check printed\n"
+                          "[+1.20s] FAIL  the card is drawn\n1 passed, 1 failed\n\nresult: failure\n")
+        self.assertIn("home.mjs: [+1.20s] FAIL  the card is drawn", why)
+
+    def test_a_run_still_going_says_what_it_has_met(self):
+        why = self.reason("# dashboard tests on o/aerieos\n\n"
+                          f"{product.said} == home.mjs ==\nlocator.click: Timeout 30000ms exceeded.\n")
+        self.assertIn("home.mjs: locator.click: Timeout 30000ms exceeded.", why)
+
     def test_every_job_adds_to_the_runs_log_and_none_begins_it_again(self):
         # The workflows that keep a log: the head is written only where the
         # log is new, so a later job of the same run cannot take what an

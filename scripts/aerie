@@ -2134,10 +2134,19 @@ trim_line() {
 # now (the lint job and the image build's outcome) and a list that cannot
 # tell them apart is a list of numbers.
 ci_log_reason() {
-    # The first thing that went wrong in an archived run, and which check it
-    # was under. A row that says only "failure" is easy to scroll past, which
-    # is how twelve consecutive red lint runs went unnoticed here, taking the
+    # Why an archived run failed, and which check it was under. A row that
+    # says only "failure" is easy to scroll past, which is how twelve
+    # consecutive red lint runs went unnoticed here, taking the
     # deterministic linters' signal down with them.
+    #
+    # A run's log is its jobs' parts one after another, each closed by its
+    # own `result:` line, and the reason is looked for in the part that
+    # failed: a line that reads as an error in a part that passed is a
+    # test's expected output or a remote's own words. In that part a failed
+    # check by name comes first (a unit test's FAIL: or ERROR: line with
+    # the tier's count, a suite's FAIL line), then the first line that reads
+    # as an error. A run whose failed job wrote no part here is named by its
+    # `job NAME: failure` line: it ran on a hosted runner, which keeps its log.
     # A line of the command's own, under today's word or the one an archived
     # run was written under: own() gives what follows the word, or "".
     awk -v says="$PRODUCT_SAY $PRODUCT_EARLIER_SAYS" '
@@ -2149,29 +2158,49 @@ ci_log_reason() {
             }
             return ""
         }
-        index(own($0), "== ") == 1 {
-            sec = substr(own($0), 4)
+        function said(sec, line) {
+            sub(/^[ \t]+/, "", line)
+            return (sec != "" ? sec ": " : "") line
+        }
+        function close_part(result) {
+            if (answer == "" && (result == "failure" || result == "cancelled")) {
+                if (named != "") answer = named (count != "" ? " (" count ")" : "")
+                else if (weak != "") answer = weak
+            }
+            if (first == "") first = (named != "" ? named : weak)
+            named = ""; weak = ""; count = ""
+        }
+        {
+            head = own($0)
+            if (head == "" && index($0, "== ") == 1) head = $0
+        }
+        index(head, "== ") == 1 {
+            sec = substr(head, 4)
             sub(/ ==[ \t]*$/, "", sec)
             next
         }
-        /Timeout [0-9]+ms exceeded/ || /^[ \t]*\[FAIL\]/ \
+        /^result: / { close_part($2); sec = ""; next }
+        /^job [^:]+: (failure|cancelled)[ \t]*$/ {
+            name = $0
+            sub(/^job /, "", name); sub(/: [a-z]+[ \t]*$/, "", name)
+            jobs = jobs (jobs != "" ? ", " : "") name
+            next
+        }
+        /^FAILED \(/ { if (count == "") { count = $0; sub(/^FAILED \(/, "", count); sub(/\)[ \t]*$/, "", count) } next }
+        named == "" && (/^(FAIL|ERROR): test/ || /^(\[\+[0-9.]+s\] )?FAIL  /) { named = said(sec, $0); next }
+        weak == "" && (/Timeout [0-9]+ms exceeded/ || /^[ \t]*\[FAIL\]/ \
             || index(own($0), "ERROR:") == 1 || /^[ \t]*throw new Error/ \
-            || /: error:/ || /^Error:/ {
-            line = $0
-            sub(/^[ \t]+/, "", line)
-            if (sec != "") printf "%s: ", sec
-            print line
-            exit
+            || /: error:/ || /^Error:/) { weak = said(sec, $0) }
+        END {
+            # What a run still going, or one cut before its result, had said.
+            tail = (named != "" ? named : weak)
+            if (answer != "") print answer
+            else if (jobs != "") print "job " jobs " failed: a hosted job, whose log is on the run page"
+            else if (tail != "") print tail
+            else if (first != "") print first
         }
     ' "$1" 2>/dev/null | head -1
 }
-
-
-# The workflow a kept log came from, out of its first line. Two shapes,
-# because the header's separator changed with the voice sweep and the logs
-# already on the box were written by the old one: "# NAME on owner/repo"
-# now, and "# NAME <sep> owner/repo" before it, where the separator was one
-# character. Neither pattern needs that character written here.
 ci_log_name() {
     local n
     n="$(sed -n '1s|^# \(.*\) on \([^ ]*/[^ ]*\)$|\1|p' "$1")"
