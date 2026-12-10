@@ -410,8 +410,9 @@ elif op in ("fix", "wontfix", "na", "reopen"):
                 "na": "closed as not applicable", "open": "reopened"}[status]
         fixes = (r.get("bug") or {}).get("commits") or []
         print(f"{B(n)} {said}" + (f", fixed in {', '.join(fixes)}" if fixes else
-                                   ("; no commit recorded: the fix was not committed yet, so name it with "
-                                    f"aerie bug fixed-in {B(n)} SHA" if status == "fixed" else "")))
+                                   ("; no commit recorded: the space's tree holds changes not committed yet, "
+                                    f"so name the fix's commit with aerie bug fixed-in {B(n)} SHA"
+                                    if status == "fixed" else "")))
 elif op == "fixed-in":
     # A bug's fix commits: listed, added, or taken off with --drop.
     if not rest:

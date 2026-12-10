@@ -42,6 +42,10 @@ class Links(unittest.TestCase):
         bugs.configure(write_json=write_json, state=self.tmp, workspace=str(self.ws),
                        changelog_refs=lambda p, k, linked=None, commits=None: roadmap.changelog_refs(p, k, linked, commits),
                        changelog_lines=roadmap.unreleased_lines)
+        # The stamp a close takes is version.py's, which keeps the folders it
+        # was last given: each test's own, whichever test asks first.
+        import version
+        version.configure(workspace=self.ws, state=Path(self.tmp), write_json=write_json)
         self.env = mock.patch.dict(os.environ, {"WORKSPACE": str(self.ws)})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -129,6 +133,23 @@ class Links(unittest.TestCase):
         version.configure(workspace=str(self.ws), state=self.tmp, write_json=write_json)
         bugs._stamp("p")
         self.assertEqual(version.WORKSPACE, self.ws, "another's paths are not replaced")
+
+    def test_a_file_nobody_added_does_not_lose_the_fixs_commit(self):
+        # The stamp is dirty for a file git does not track, which changes
+        # nothing the commit holds: the fix is still the commit the tree is on.
+        (self.d / "VERSION").write_text("1.2.0\n")
+        git(self.d, "add", "-A")
+        git(self.d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a version")
+        self.head = git(self.d, "rev-parse", "--short=7", "HEAD")
+        (self.d / "left-here.log").write_text("x\n")
+        r = bugs.set_status("p", self.bug, "fixed", note="it lands")
+        self.assertTrue((r["bug"].get("fixed_in") or "").endswith("dirty"), r["bug"].get("fixed_in"))
+        self.assertEqual(r["bug"].get("commits"), [self.head])
+
+    def test_an_edit_not_committed_names_no_commit(self):
+        (self.d / "a.txt").write_text("not committed\n")
+        r = bugs.set_status("p", self.bug, "fixed", note="it lands")
+        self.assertEqual(r["bug"].get("commits"), None)
 
     def test_a_line_added_for_a_bug_names_its_fix_not_the_newest_commit(self):
         # Two fixes committed, then logged one after the other: the first

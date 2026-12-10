@@ -576,6 +576,16 @@ def _resolve(project, sha):
     return out[:7] if out else None
 
 
+def _all_committed(project):
+    """Whether every file git tracks in the project is as its commit has it.
+    A stamp is dirty for a file nobody added too, which changes nothing the
+    commit holds: with the tracked files all committed, the commit the tree
+    is on is the fix's."""
+    import git as gitview                                   # noqa: PLC0415
+    out = gitview.read(Path(WORKSPACE) / project, "status", "--porcelain", "--untracked-files=no", timeout=15)
+    return out is not None and not out.strip()
+
+
 def fixed_by(project, bug_id, add=(), drop=(), by="you"):
     """Add commits to a bug's Fixed in, or take them off: {ok, bug} or
     {error}. A commit is added only once it is found in the repository."""
@@ -820,7 +830,7 @@ def set_status(project, bug_id, status, note="", by="you", commits=None):
                     fixes.append(r)
         else:
             m = _STAMP_SHA.search(closed_in or "")
-            if m and not m.group(2):
+            if m and (not m.group(2) or _all_committed(project)):
                 fixes = [m.group(1)[:7]]
 
     def change(bug):
