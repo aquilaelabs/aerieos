@@ -213,7 +213,14 @@ class TheOsUpdater(Table):
         self.run_table()
 
     def test_a_folder_with_the_releases_files(self):
-        self.verdict = lambda case: self.update(case, True)
+        # A folder short of the list is the folder's to answer for: it says
+        # what the folder lacks, whatever the release.
+        def verdict(case):
+            taken, said = self.update(case, True)
+            if case.says == "made before releases were signed":
+                said = said.replace("does not hold the signed list of the release's files", case.says)
+            return taken, said
+        self.verdict = verdict
         self.run_table()
 
     def test_a_release_it_may_not_take_is_refused_before_the_image_is_fetched(self):

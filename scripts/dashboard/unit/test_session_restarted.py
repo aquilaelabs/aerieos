@@ -15,7 +15,7 @@ class Restarted(unittest.TestCase):
     def setUp(self):
         self.was = dict(nodes._ended)
         nodes._ended.clear()
-        nodes._ended[("n_1", "u_1~claude-alpha")] = 1000.0
+        nodes._ended[("n_1", "u_1~claude-alpha")] = (1000.0, None)
 
     def tearDown(self):
         nodes._ended.clear()

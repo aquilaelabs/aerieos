@@ -208,6 +208,8 @@ class ASessionsBuild(unittest.TestCase):
                 mock.patch.object(devactions.devapp, "_config", lambda *a, **k: {}), \
                 mock.patch.object(devactions.devapp, "beside_new", lambda *a, **k: list(beside)), \
                 mock.patch.object(devactions.devapp, "pname", lambda p, i: p), \
+                mock.patch.object(devactions.devapp, "named_instance", lambda p, i: i), \
+                mock.patch.object(devactions.devapp, "_load", lambda: {"web": {"main": {}}}), \
                 mock.patch.object(devactions.devapp, "field", lambda req, k: "", create=True), \
                 mock.patch.object(devactions, "say", lambda *a: None, create=True), \
                 mock.patch.object(devactions, "users", mock.Mock(account_of=lambda me: {}, uid_of=lambda me: "u", is_admin=lambda a: False)), \

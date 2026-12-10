@@ -67,12 +67,12 @@ class Removed(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.gated = []
         for target, name, value in (
-                (devapp, "FILE", self.tmp / "devapps.json"), (devapp, "write_json", statefile.write_json),
-                (devapp, "_bump", lambda: None), (devapp, "work_tree", lambda p, i: None),
+                (devapp, "FILE", self.tmp / "devapps.json"), (devapp, "WORKSPACE", self.tmp), (devapp, "write_json", statefile.write_json),
+                (devapp, "_bump", lambda: None), (devapp, "built_rev", lambda p, i: ""), (devapp, "work_tree", lambda p, i: None),
                 (devapp, "_compose", lambda *a: ["true"]), (devapp, "_dev_data_env", lambda p, i: {}),
                 (devapp, "_build_env", lambda p, i: {}), (devapp, "missing_env", lambda p, i: ["NEW"]),
                 (devapp, "_gate_env", lambda p, i: self.gated.append((p, i))),
-                (devactions, "_stamp", lambda rec, p, i: rec.update(rev="abc"))):
+                (devactions, "_stamp", lambda rec, p, i, rev="": rec.update(rev="abc"))):
             p = mock.patch.object(target, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -120,6 +120,7 @@ class Removed(unittest.TestCase):
                 self.keep({})
             return {}
         with mock.patch.object(devapp, "queue", q), mock.patch.object(devapp, "owner_of", lambda p, i: p), \
+                mock.patch.object(devapp, "built_rev", lambda p, i: ""), \
                 mock.patch.object(devapp, "nodes_of", lambda p: ["n_build"]), mock.patch.object(devapp, "node_name", lambda n: n), \
                 mock.patch.object(devapp, "on_node", lambda nid: mock.MagicMock()), mock.patch.object(devapp, "_config", config), \
                 mock.patch.object(devactions, "ship_binds", lambda p, cfg: []), \

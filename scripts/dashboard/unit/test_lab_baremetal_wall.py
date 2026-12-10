@@ -54,7 +54,7 @@ class Wall(unittest.TestCase):
         clean = self.said("table inet filter\ntable ip nat\n")
         self.assertRegex(clean, r"(?m)^PORTS=$")
         self.assertRegex(clean, r"(?m)^wall-tables=0$")
-        self.assertRegex(self.said("table inet filter\ntable inet builderbot_wall\n"), r"(?m)^wall-tables=1$")
+        self.assertRegex(self.said("table inet filter\ntable inet earlier_wall\n"), r"(?m)^wall-tables=1$")
         self.assertRegex(self.said(""), r"(?m)^wall-tables=0$")
 
 

@@ -18,7 +18,7 @@ class ClosedPipe(unittest.TestCase):
         # restore_signals=False hands the child python's own ignored SIGPIPE.
         return subprocess.run(["bash", "-c", script, "bash", AERIE], capture_output=True, text=True,
                               timeout=120, check=False, restore_signals=False,
-                              env=dict(os.environ, BUILDERBOT_ROLE="controller"))
+                              env=dict(os.environ, AERIE_ROLE="controller"))
 
     def test_a_reader_that_closes_gets_no_write_error(self):
         p = self.run_ignoring('bash "$1" help | head -n 1; echo "ended ${PIPESTATUS[0]}"')

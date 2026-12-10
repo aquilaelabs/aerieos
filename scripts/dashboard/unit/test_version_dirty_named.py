@@ -70,7 +70,7 @@ class DirtyNamed(unittest.TestCase):
     def test_the_verb_prints_them(self):
         (self.app / "left-here.log").write_text("x\n")
         env = {**os.environ, "DASHBOARD_STATE": str(self.ws / ".state"), "AERIE_WORKSPACE": str(self.ws),
-               "AERIE_VERSION_PROJECT": "app", "BUILDERBOT_ROLE": "controller"}
+               "AERIE_VERSION_PROJECT": "app", "AERIE_ROLE": "controller"}
         env.pop("AERIE_RELAYED", None)
         here = os.path.join(os.path.dirname(VERBS), "..", "dashboard", "version.py")
         for relayed, tail in (("", ""), ("1", ", in the controller's copy of this space")):

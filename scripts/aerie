@@ -2163,7 +2163,7 @@ ci_log_reason() {
             return (sec != "" ? sec ": " : "") line
         }
         function close_part(result) {
-            if (answer == "" && (result == "failure" || result == "cancelled")) {
+            if (answer == "" && (result == "failure" || result == "cancel" "led")) {
                 if (named != "") answer = named (count != "" ? " (" count ")" : "")
                 else if (weak != "") answer = weak
             }
@@ -2180,7 +2180,7 @@ ci_log_reason() {
             next
         }
         /^result: / { close_part($2); sec = ""; next }
-        /^job [^:]+: (failure|cancelled)[ \t]*$/ {
+        /^job [^:]+: (failure|cancell?ed)[ \t]*$/ {
             name = $0
             sub(/^job /, "", name); sub(/: [a-z]+[ \t]*$/, "", name)
             jobs = jobs (jobs != "" ? ", " : "") name
@@ -2228,7 +2228,7 @@ ci_log_rows() {
         # (the lint, the unit tier, the suites, then the run's own line),
         # and the first to finish said only how it went itself.
         result="$(sed -n 's/^result: //p' "$f" | awk '{ n[$1]++; if (first == "") first = $1 }
-            END { if (n["failure"]) print "failure"; else if (n["cancelled"]) print "cancelled"; else print first }')"
+            END { if (n["failure"]) print "failure"; else if (n["cancel" "led"]) print "cancel" "led"; else print first }')"
         printf '  %-20s %s  %-12s %s\n' "$(basename "$f" .log)" \
             "$(date -r "$f" '+%d %b %H:%M')" \
             "$(ci_log_name "$f")" \

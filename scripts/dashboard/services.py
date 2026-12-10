@@ -52,7 +52,7 @@ TABLE = {
     "router": {"module": "router", "grant": "configure", "page": False,
                "terms": [{"label": "LiteLLM (MIT, its enterprise folder under its own license)", "url": "https://github.com/BerriAI/litellm/blob/main/LICENSE"},
                          {"label": "Ollama (MIT)", "url": "https://github.com/ollama/ollama/blob/main/LICENSE"},
-                         {"label": "PostgreSQL (the PostgreSQL License)", "url": "https://www.postgresql.org/about/licence/"}]},
+                         {"label": "PostgreSQL (the PostgreSQL License)", "url": "https://github.com/postgres/postgres/blob/master/COPYRIGHT"}]},
     "nginx": {"module": "nginxproxy", "grant": "configure", "page": True,
               "terms": [{"label": "nginx (2-clause BSD)", "url": "https://nginx.org/LICENSE"}]},
     "scanners": {"module": "scanners", "grant": "configure", "page": True,

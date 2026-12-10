@@ -24,7 +24,7 @@ class AddOptions(unittest.TestCase):
     def add(self, *argv):
         return subprocess.run([sys.executable, VERBS, ROADMAP, "alpha", "add", *argv], capture_output=True,
                               text=True, timeout=60, check=False, cwd="/",
-                              env=dict(os.environ, DASHBOARD_STATE=self.tmp.name, BUILDERBOT_ROLE="controller"))
+                              env=dict(os.environ, DASHBOARD_STATE=self.tmp.name, AERIE_ROLE="controller"))
 
     def rows(self):
         try:

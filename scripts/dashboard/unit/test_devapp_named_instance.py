@@ -28,16 +28,16 @@ class NamedInstance(unittest.TestCase):
         self.addCleanup(lambda: (setattr(devapp, "FILE", was[0]), setattr(devapp, "write_json", was[1])))
         devapp.FILE, devapp.write_json = self.tmp / "devapps.json", statefile.write_json
         devapp.FILE.write_text(json.dumps({
-            "aerieos-demo": {"main": {"rev": "abc", "name": "builderbot-demo"},
-                             "builderbot-demo-public": {"rev": "def"}},
+            "aerieos-demo": {"main": {"rev": "abc", "name": "shop-demo"},
+                             "shop-demo-public": {"rev": "def"}},
             "other": {"main": {"rev": "123"}}}))
 
     def test_a_key_is_itself_and_a_containers_name_is_its_instance(self):
         f = devapp.named_instance
         self.assertEqual(f("aerieos-demo", "main"), "main")
-        self.assertEqual(f("aerieos-demo", "builderbot-demo-public"), "builderbot-demo-public")
-        self.assertEqual(f("aerieos-demo", "builderbot-demo"), "main", "the name its own container goes by")
-        self.assertEqual(f("aerieos-demo", "Builderbot-Demo-Public"), "builderbot-demo-public")
+        self.assertEqual(f("aerieos-demo", "shop-demo-public"), "shop-demo-public")
+        self.assertEqual(f("aerieos-demo", "shop-demo"), "main", "the name its own container goes by")
+        self.assertEqual(f("aerieos-demo", "Shop-Demo-Public"), "shop-demo-public")
         self.assertEqual(f("other", "other"), "main", "a space's own container, named after the space")
         self.assertEqual(f("aerieos-demo", ""), "")
 
@@ -64,10 +64,10 @@ class NamedInstance(unittest.TestCase):
         return out, status, seen
 
     def test_a_rebuild_named_by_the_containers_name_is_asked_for_that_container(self):
-        out, status, seen = self.asked("builderbot-demo")
+        out, status, seen = self.asked("shop-demo")
         self.assertEqual(status, 200, out)
         self.assertEqual(out["instance"], "main")
-        self.assertEqual(seen[0][0][2:4], ("main", "builderbot-demo"), "asked for the instance it has, by its name")
+        self.assertEqual(seen[0][0][2:4], ("main", "shop-demo"), "asked for the instance it has, by its name")
 
     def test_a_rebuild_no_allow_could_make_is_refused_before_anybody_is_asked(self):
         # A name another space's container goes by, which this space has no

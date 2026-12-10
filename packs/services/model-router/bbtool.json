@@ -106,7 +106,7 @@
   },
   {
    "label": "PostgreSQL (the PostgreSQL License)",
-   "url": "https://www.postgresql.org/about/licence/"
+   "url": "https://github.com/postgres/postgres/blob/master/COPYRIGHT"
   }
  ],
  "tier": "official"
