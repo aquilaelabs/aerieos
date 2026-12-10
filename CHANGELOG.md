@@ -6,6 +6,10 @@
 
 - The Nostromo theme is redrawn: steel plates with square corners, an amber lamp for what is chosen and a hazard stripe on the dock in its dark half; pale rounded panels and hazard orange in its light half. Its drawn backgrounds are gone (7906f8a)
 
+### Fixed
+
+- An update that a node refuses because something is running from the tool now says what holds it, and offers End these and update: one press ends those and updates. A language server kept open by a coding agent's session no longer blocks a Node.js update for as long as the session lives. A refused update also says why on the Jobs page, where it read exit 1. (db7e528)
+
 ## 0.9.0-dev.6988: 2026-12-08
 
 ### Changed
