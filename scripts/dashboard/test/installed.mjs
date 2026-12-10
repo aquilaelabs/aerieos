@@ -33,7 +33,7 @@ ok(await page.$$eval('.doc .installedtab [data-instact="install"]', bs => bs.eve
 // A node that has not listed its store says nothing of what it holds: its
 // rows say so, never installed, and the head counts them apart from what
 // is installed.
-{
+await section('rows with nothing to say of their versions', async () => {
   const unsaid = await page.evaluate(() => {
     const kept = inst;
     inst = { ...kept, error: '', name: 'quietbox', rows: [
@@ -50,7 +50,7 @@ ok(await page.$$eval('.doc .installedtab [data-instact="install"]', bs => bs.eve
   ok(/\b0 installed/.test(unsaid.head) && /\b2 not reported yet/.test(unsaid.head) && /quietbox has not reported/.test(unsaid.hint)
      && unsaid.states.length === 2 && unsaid.states.every(s => /not reported by the node yet/.test(s) && !/installed/.test(s)),
      `a node that has not listed its store draws its rows as not reported, never as installed, and its head counts them apart (${JSON.stringify(unsaid)})`);
-}
+});
 
 // ---- an agent's page: its sign-in -------------------------
 await section("an agent's page", async () => {

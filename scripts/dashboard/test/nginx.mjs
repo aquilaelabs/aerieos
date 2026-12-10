@@ -216,7 +216,7 @@ await page.waitForFunction(s => document.querySelector(s + ' [data-nghostnew]')?
 ok(await page.$eval(`${sect} [data-nghostnew]`, b => b.value === ''),
    'a hostname added to the list is on it, with Delete while nothing routes it, and the box is empty for the next');
 // Its Delete asks first, as a route's does: a no leaves it on the list.
-{
+await section('deleting a hostname asks first', async () => {
   const asked = page.dialogs.length;
   page.answers.push(-1);
   await page.click(`${sect} .nghost [data-nghostrm="api.example.com"]`);
@@ -224,7 +224,7 @@ ok(await page.$eval(`${sect} [data-nghostnew]`, b => b.value === ''),
   ok(/Delete the hostname api\.example\.com\?/.test(page.dialogs[asked] || '')
      && await page.evaluate(() => (nginxHostnames || []).some(h => h.name === 'api.example.com')),
      `a hostname's Delete asks first, and a no leaves it on the list (${page.dialogs[asked] || 'nothing asked'})`);
-}
+});
 await page.click(`${sect} [data-ngadd]`);
 const fresh = `${sect} .ngform[data-i="-1"]`;
 await page.waitForSelector(fresh, { timeout: 5000 });

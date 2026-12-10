@@ -4,7 +4,7 @@
 // sending a SARIF per scanner up), the report on the Analysis page and the
 // node's section saying its last run and the reports it sent; the projects
 // nothing covers listed with why; Remove taking it off again.
-import { URL, launch, newPage, ok, done, ready, patience, settled, api } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, patience, settled, api, section } from './lib.mjs';
 
 const BASE = URL.replace(/\/$/, '');
 const until = async (fn, ms = 30000) => { const end = Date.now() + patience(ms); for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return null; await new Promise(r => setTimeout(r, 400)); } };   // the loop's own period
@@ -61,7 +61,7 @@ ok(!!found, `the Analysis page reads what was sent up, by space (${found ? found
 // A report's values are drawn as words, and a rule's link only where it is
 // http or https: a line that carries markup draws no element, and a link of
 // another scheme is the rule's name alone.
-{
+await section('a finding is drawn as text, link and line', async () => {
   const drawnAs = await page.evaluate(() => {
     const box = document.createElement('div');
     const row = (rule, uri, line) => ({ rule, uri, line, level: 'error', path: 'x.py', desc: 'd', message: 'm', cves: [] });
@@ -72,7 +72,7 @@ ok(!!found, `the Analysis page reads what was sent up, by space (${found ? found
   });
   ok(drawnAs.made === 0 && drawnAs.said && drawnAs.rules === 3 && JSON.stringify(drawnAs.links) === '["https://example.com/r"]',
      `a finding's line is drawn as its words and its link only where it is http or https (${JSON.stringify(drawnAs)})`);
-}
+});
 await page.evaluate(() => loadScanners());
 await page.waitForFunction(id => /done|succeeded/.test(document.querySelector(`.scannerstab details[data-sect="scanners:node-${id}"]`)?.textContent || ''), node.node, { timeout: patience(15000) });
 ok(true, 'the node\'s section says its last run');
