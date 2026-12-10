@@ -376,6 +376,12 @@ function routeOf(t){
     + (t.kind === "library" ? libAddr() : "");
 }
 
+// A segment of an address as it reads: its escapes decoded, or as it is
+// written where one is malformed (#/spaces/%zz), which then names nothing
+// rather than throwing out of whatever reads the address.
+function routeDecode(s){
+  try{ return decodeURIComponent(s); }catch(e){ return s; }
+}
 // Open what an address names; nothing happens for one that names nothing.
 function openRoute(hash){
   hash = routeIn(hash);
@@ -387,20 +393,20 @@ function openRoute(hash){
   if (!m) return false;
   const [, key, a, b, c, d] = m;
   if (key === "projects" && a && !RAIL[1].tools.some(([k]) => k === a)){
-    const name = decodeURIComponent(a);
+    const name = routeDecode(a);
     if (!(state?.projects || []).some(p => p.name === name)) return false;
     railWant = "projects";
-    const v = b ? decodeURIComponent(b) : "";
+    const v = b ? routeDecode(b) : "";
     // A comparison is set before the open as well as after it: the open
     // writes the address, and written without the comparison the entry for
     // it read /git, so Back from it went nowhere.
-    const cmp = v === "git" ? (c === "compare" && d ? decodeURIComponent(d) : "") : null;
+    const cmp = v === "git" ? (c === "compare" && d ? routeDecode(d) : "") : null;
     if (cmp !== null) notebooks.get(name)?.gitAt?.(cmp);
     // ...and a design page, or the list, for the same reason.
-    const dpage = v === "design" ? (c ? decodeURIComponent(c) : "") : null;
+    const dpage = v === "design" ? (c ? routeDecode(c) : "") : null;
     if (dpage !== null) notebooks.get(name)?.designAt?.(dpage);
     openNotebook(name, v ? (v === "overview" ? "briefing" : v) : undefined);
-    if (v === "wiki" && c) notebooks.get(name)?.wikiAt?.(decodeURIComponent(c));
+    if (v === "wiki" && c) notebooks.get(name)?.wikiAt?.(routeDecode(c));
     if (dpage !== null) notebooks.get(name)?.designAt?.(dpage);
     if (cmp !== null) notebooks.get(name)?.gitAt?.(cmp);
     return true;
@@ -410,11 +416,11 @@ function openRoute(hash){
     railWant = "help";
     // #/help/help is the page by its tool's name, as #/group/tool is for any
     // group: its front page, not a doc called help.
-    const doc = a && a !== "help" ? decodeURIComponent(a) : helpIndex?.home || "";
+    const doc = a && a !== "help" ? routeDecode(a) : helpIndex?.home || "";
     if (doc && doc !== helpCur){ helpCur = doc; helpQ = ""; helpHits = null; readMoved("help"); }
     // ...at a section of it when the address names one (#/help/reference/
     // the-install-key): the doctor's links land on the fix itself.
-    if (b){ helpAnchor = decodeURIComponent(b); readMoved("help"); }
+    if (b){ helpAnchor = routeDecode(b); readMoved("help"); }
     openHelp();
     if (helpIndex && helpCur) helpRead(helpCur);
     return true;
@@ -426,9 +432,9 @@ function openRoute(hash){
   // of its own, open it there.
   if (a && !(g.tools || []).some(([k]) => k === a) && groupOf(a)) g = groupOf(a);
   // An installed thing's page: #/machines/installed/NODE/KIND:NAME.
-  if (g.key === "machines" && a === "installed" && b && c){ railWant = g.key; openThing(decodeURIComponent(b), decodeURIComponent(c)); return true; }
+  if (g.key === "machines" && a === "installed" && b && c){ railWant = g.key; openThing(routeDecode(b), routeDecode(c)); return true; }
   // A Library entry's page: #/build/library/NODE/KIND:NAME.
-  if (g.key === "build" && a === "library" && b && c){ railWant = g.key; openEntry(decodeURIComponent(b), decodeURIComponent(c)); return true; }
+  if (g.key === "build" && a === "library" && b && c){ railWant = g.key; openEntry(routeDecode(b), routeDecode(c)); return true; }
   const multi = (g.tools || []).length > 1;
   // A group of one tool names its node second (#/group/NODE), as routeOf
   // writes it.
@@ -441,7 +447,7 @@ function openRoute(hash){
   railWant = g.key;
   // The node the address names, set before the page draws.
   const node = multi && named ? b : a;
-  if (node && NODE_SET[kind]) NODE_SET[kind](decodeURIComponent(node));
+  if (node && NODE_SET[kind]) NODE_SET[kind](routeDecode(node));
   if (kind === "library"){
     const was = libAddr();
     libFromAddr(query);
@@ -638,7 +644,7 @@ function kindOfRoute(hash){
 // What a person calls the page at an address: its tool's name, or the project's.
 function routeLabel(hash){
   const k = kindOfRoute(hash);
-  if (k === "notebook") return projLabel(decodeURIComponent(/^#\/projects\/([^/]+)/.exec(routeIn(hash))[1]));
+  if (k === "notebook") return projLabel(routeDecode(/^#\/projects\/([^/]+)/.exec(routeIn(hash))[1]));
   if (k === "notifications") return "Notifications";
   for (const g of RAIL) for (const [key, label] of g.tools || []) if (key === k) return label;
   return "";

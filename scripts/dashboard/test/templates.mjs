@@ -323,6 +323,19 @@ for (const [W, H] of [[1280, 1000], [393, 852]]){
     ok(tpl.length && got.length && JSON.stringify(tpl) === JSON.stringify(got),
        `a reload on the Spaces page waits as its cards ${where} (template ${JSON.stringify(tpl)}, page ${JSON.stringify(got)})`);
   }
+  // An address with a malformed escape names nothing and breaks nothing:
+  // the page loads, its light good, with no error thrown on the way.
+  {
+    await page.goto('about:blank');
+    page.errors = [];
+    await page.goto(`${URL}#/spaces/%zz`);
+    const up = await ready(page).then(() => true, () => false);
+    const read = await page.evaluate(() => [routeDecode('%zz'), routeDecode('a%20b'), !!document.documentElement.dataset.booted]);
+    ok(up && page.errors.length === 0 && read[0] === '%zz' && read[1] === 'a b' && read[2],
+       `an address with a malformed % loads the page with nothing thrown ${where} (${JSON.stringify(read)} ${page.errors.join(' | ').slice(0, 160)})`);
+    await page.goto(URL);
+    await ready(page);
+  }
   await page.close();
 }
 await done(browser);

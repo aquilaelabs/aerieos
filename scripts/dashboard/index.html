@@ -54,7 +54,10 @@
     // Its Overview, the view it opens on, reads its rules, code base,
     // preamble and brief as well.
     const [, , view] = location.hash.replace(/^#\/?/, "").split("/");
-    const proj = g === "projects" && t && t !== "findings" ? decodeURIComponent(t) : "";
+    // A malformed escape in the address (#/spaces/%zz) names no space, and
+    // must not end this script before the scheme is set and the watch armed.
+    let proj = "";
+    try{ proj = g === "projects" && t && t !== "findings" ? decodeURIComponent(t) : ""; }catch(e){ /* names nothing */ }
     const reads = proj ? ["roadmap", "memory", ...(!view || view === "overview" ? ["rules", "codebase", "preamble", "brief"] : [])]
         .map(k => `/api/${k}?project=${encodeURIComponent(proj)}`)
       : BOOT_READS[`${g}/${t || FIRST[g] || ""}`] || [];
