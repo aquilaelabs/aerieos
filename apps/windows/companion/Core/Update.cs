@@ -14,8 +14,12 @@ namespace Companion;
 /// controller's door what the controller holds of it (the apps verb), and
 /// when that is newer it fetches the .exe, holds it to the controller's
 /// sha256 and to the release's signed list of files under a key this copy
-/// carries, and where this copy is signed holds the new one to a signature
-/// too, and leaves it beside itself. The next start swaps it in.
+/// carries, and where this copy is signed holds the new one to the same
+/// signer, and leaves it beside itself. The next start swaps it in.
+/// Nothing rests on the controller's word alone: the version an update is
+/// taken to be is the one in its file's name, which the signed list names
+/// with its sha256, and a stable version's list is held to the release key's
+/// own namespace, as the controller holds a stable tag.
 /// </summary>
 public static partial class Update
 {
@@ -62,6 +66,23 @@ public static partial class Update
 
     public static bool Newer(string? theirs, string mine) => Parts(theirs).CompareTo(Parts(mine)) > 0;
 
+    [GeneratedRegex(@"^aerieos-companion-(\d+\.\d+\.\d+(?:-[a-z][a-z0-9]*\.\d+(?:-[0-9a-f]{7,40})?)?)\.exe$")]
+    private static partial Regex FileShape();
+
+    [GeneratedRegex(@"^v?\d+\.\d+\.\d+$")]
+    private static partial Regex StableShape();
+
+    /// <summary>The version a release's file of this app is, from its name
+    /// (aerieos-companion-VERSION.exe), or "" for any other name.</summary>
+    public static string NamedVersion(string? file)
+    {
+        var m = FileShape().Match(file ?? "");
+        return m.Success ? m.Groups[1].Value : "";
+    }
+
+    /// <summary>Whether a version is a stable release's: X.Y.Z with nothing after.</summary>
+    public static bool Stable(string? version) => StableShape().IsMatch(version ?? "");
+
     /// <summary>The file this copy runs as, or "" for a build of a checkout, which is never replaced.</summary>
     public static string RunningAs()
     {
@@ -87,7 +108,8 @@ public static partial class Update
 
     /// <summary>Why the file with that sha is not one the release's signed list
     /// names under a key this copy carries, or "": the list's signature checked
-    /// here with the system's own ssh-keygen, never on the controller's word.</summary>
+    /// here with the system's own ssh-keygen, never on the controller's word.
+    /// A stable version's file is held to the release key's namespace alone.</summary>
     public static string Proven(JsonObject? proof, string name, string sha)
     {
         var keys = Signers();
@@ -102,7 +124,7 @@ public static partial class Update
             var sigf = Path.Combine(d.FullName, "SHA256SUMS.sig");
             File.WriteAllText(allowed, string.Join("\n", keys) + "\n");
             File.WriteAllBytes(sigf, Convert.FromBase64String(sig));
-            var ok = false;
+            var by = "";
             foreach (var ns in Namespaces)
             {
                 var psi = new ProcessStartInfo("ssh-keygen") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
@@ -113,9 +135,11 @@ public static partial class Update
                 p.StandardOutput.ReadToEnd();
                 p.StandardError.ReadToEnd();
                 if (!p.WaitForExit(30_000)) { p.Kill(); continue; }
-                if (p.ExitCode == 0) { ok = true; break; }
+                if (p.ExitCode == 0) { by = ns; break; }
             }
-            if (!ok) return "the release's list of files is signed by no key this copy carries";
+            if (by.Length == 0) return "the release's list of files is signed by no key this copy carries";
+            if (by != Namespaces[0] && Stable(NamedVersion(name)))
+                return "the list of a stable release's files is signed by the key dev builds are signed with";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or FormatException)
         {
@@ -137,6 +161,35 @@ public static partial class Update
     /// <summary>Whether Windows trusts the file's Authenticode signature; null off Windows.</summary>
     public static bool? Signed(string path) => OperatingSystem.IsWindows() ? Trust.Verify(path) : null;
 
+    /// <summary>Who signed the file: the subject of its Authenticode
+    /// signature's certificate, or "" for a file with none, off Windows, or
+    /// where it cannot be read.</summary>
+    public static string Signer(string path)
+    {
+        if (!OperatingSystem.IsWindows()) return "";
+        try
+        {
+#pragma warning disable SYSLIB0057
+            using var cert = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(path);
+#pragma warning restore SYSLIB0057
+            return cert.Subject;
+        }
+        catch (Exception e) when (e is CryptographicException or IOException or UnauthorizedAccessException)
+        {
+            return "";
+        }
+    }
+
+    /// <summary>Whether the update is signed as this copy is: a copy with no
+    /// signature Windows trusts asks nothing; a signed one takes only a file
+    /// Windows trusts too, signed by the very subject that signed it.</summary>
+    public static bool SameSigner(string me, string next)
+    {
+        if (Signed(me) != true) return true;
+        var mine = Signer(me);
+        return Signed(next) == true && mine.Length > 0 && Signer(next) == mine;
+    }
+
     /// <summary>Ask the controller what it holds of this app and fetch it when
     /// newer: {current | pending | said}.</summary>
     public static JsonObject Check(Door door)
@@ -153,6 +206,11 @@ public static partial class Update
         var f = (app["files"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().FirstOrDefault(x => ((string?)x["file"] ?? "").EndsWith(".exe", StringComparison.Ordinal));
         if (f == null) return new JsonObject { ["said"] = $"{theirs} is out, but not as an .exe" };
         var file = (string?)f["file"] ?? "";
+        // The version is the file's own, which the signed list names: what
+        // the controller says beside it is not what is compared.
+        var named = NamedVersion(file);
+        if (!Newer(named, mine))
+            return new JsonObject { ["said"] = $"the controller says {theirs} is out, and the file it offers is {(named.Length == 0 ? "not one of this app" : "no newer than this copy")}: not fetched" };
         var dest = me + ".new";
         var (code, _) = door.Fetch("app-file?app=companion&file=" + Uri.EscapeDataString(file), dest);
         if (code != 200) return new JsonObject { ["said"] = $"the update did not download ({code})" };
@@ -168,13 +226,13 @@ public static partial class Update
             File.Delete(dest);
             return new JsonObject { ["said"] = $"{why}: the update is not kept" };
         }
-        if (Signed(me) == true && Signed(dest) != true)
+        if (!SameSigner(me, dest))
         {
             File.Delete(dest);
-            return new JsonObject { ["said"] = "the update is not signed where this copy is: not kept" };
+            return new JsonObject { ["said"] = "the update is not signed by the signer of this copy: not kept" };
         }
         File.WriteAllText(dest + ".sha256", sha + "\n");
-        return new JsonObject { ["pending"] = theirs };
+        return new JsonObject { ["pending"] = named };
     }
 
     /// <summary>At start: a fetched update swapped in for this copy and started

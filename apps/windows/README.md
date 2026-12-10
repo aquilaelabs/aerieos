@@ -62,8 +62,12 @@ what it holds of the companion, and when that is newer it fetches it,
 checks it against the controller's sha256, and against the release's signed
 list of files, whose signature it checks itself with Windows' own ssh-keygen
 and the release signers it carries (and, once the app is signed, that the new
-copy is signed too), and swaps it in the next time it starts. A copy the
-release's signed list does not hold is not kept, whatever the controller says.
+copy is signed by the same signer), and swaps it in the next time it starts.
+A copy the release's signed list does not hold is not kept, whatever the
+controller says. The version it compares is the one in the file's name,
+which the signed list names, so an older release's file is never taken as
+an update; and a stable version's list must be signed by the release key,
+not by the key dev builds are signed with.
 A controller newer than the app by a break in the device door answers
 "update the app", and the app looks at once. Run from a checkout, it is
 never replaced.
