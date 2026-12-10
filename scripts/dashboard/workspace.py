@@ -50,7 +50,7 @@ REPO = HERE.parent.parent
 # (which the image carries beside this directory): the build's signer reads
 # the same module.
 if str(HERE.parent / "lib") not in sys.path:
-    sys.path.insert(0, str(HERE.parent / "lib"))
+    sys.path.append(str(HERE.parent / "lib"))
 import bundleparts  # noqa: E402
 WORKSPACE = None
 SNAPS = None

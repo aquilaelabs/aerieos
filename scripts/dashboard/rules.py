@@ -81,7 +81,7 @@ import share  # noqa: E402
 # carries where it does not carry this directory).
 _lib = os.path.join(os.path.dirname(_here), "lib")
 if _lib not in sys.path:
-    sys.path.insert(0, _lib)
+    sys.path.append(_lib)
 import agentids  # noqa: E402
 import rulehook  # noqa: E402
 from pathlib import Path  # noqa: E402

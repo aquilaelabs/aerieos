@@ -941,7 +941,7 @@ def _simple_commands(command):
     import sys
     lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
     if lib not in sys.path:
-        sys.path.insert(0, lib)
+        sys.path.append(lib)
     import cmdmatch
     return cmdmatch.commands(command)
 

@@ -20,7 +20,8 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+if str(Path(__file__).resolve().parent.parent / "lib") not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parent.parent / "lib"))
 import markup  # noqa: E402
 
 NAME_RE = re.compile(r"[^a-z0-9-]+")

@@ -21,8 +21,14 @@ import re
 import sys
 from dataclasses import dataclass, field
 
-# lib/agentids.py, which a bundle carries beside this folder.
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+# lib/agentids.py, which a bundle carries beside this folder. The library
+# goes after what is on the path already, never before it: the two folders
+# share a module's name (diag.py), and the library's put first gave a
+# process that imported this module the command where it asked for the
+# dashboard's own.
+_lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
 import agentids  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))

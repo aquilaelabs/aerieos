@@ -30,7 +30,7 @@ from pathlib import Path
 
 _lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
 if os.path.isdir(_lib) and _lib not in sys.path:
-    sys.path.insert(0, _lib)
+    sys.path.append(_lib)
 import kubeclient  # noqa: E402
 import markup  # noqa: E402
 import sealtext

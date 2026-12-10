@@ -61,7 +61,7 @@ RELEASE_PUB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..
 # directory): the build's signer and aerie lint read it there too.
 _lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
 if _lib not in sys.path:
-    sys.path.insert(0, _lib)
+    sys.path.append(_lib)
 import releasepub  # noqa: E402
 
 
