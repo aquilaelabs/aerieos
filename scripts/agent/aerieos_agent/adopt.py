@@ -155,6 +155,16 @@ def plan(want, disks, blk=blkid):
             return False
         return True
 
+    def twin(uuid, part):
+        # Another device here with the same filesystem UUID: one data disk
+        # under single parity has a parity partition that is its copy byte
+        # for byte, and a mount by UUID may take either.
+        for d in disks:
+            for n in [p.get("name") for p in d.get("parts") or []] + [d.get("name")]:
+                if n and n != part and blk(n).get("UUID") == uuid:
+                    return n
+        return ""
+
     data = []
     for x in want.get("data") or []:
         slot = str(x.get("slot") or "")
@@ -192,7 +202,18 @@ def plan(want, disks, blk=blkid):
                 no(f"{what}: {part} gives no filesystem UUID to mount it by: its filesystem is not one blkid reads (unformatted, encrypted and locked, or damaged); "
                    "unlock or repair it on the old system, or leave it out of the plan")
                 continue
-            out["mounts"].append({"what": f"UUID={uuid}", "where": where, "fs": fs, "ro": not writable, "dev": part})
+            what_ = f"UUID={uuid}"
+            other = twin(uuid, part)
+            if other:
+                # By the partition's own id then, which no copy of what is
+                # in it carries.
+                if not row.get("PARTUUID"):
+                    no(f"{what}: {other} carries the same filesystem as {part} (a parity disk that is its copy), and {part} has no "
+                       "partition id to tell them apart by: it is left alone")
+                    continue
+                what_ = f"PARTUUID={row['PARTUUID']}"
+                say(f"{slot}: {other} carries the same filesystem as {part} (a parity disk that is its copy), so {part} is mounted by its partition's id")
+            out["mounts"].append({"what": what_, "where": where, "fs": fs, "ro": not writable, "dev": part})
             say(f"{slot}: {d['name']} ({d.get('model') or 'disk'}), its {fs} on {part} at {where}, {'read-only' if not writable else 'writable'}")
 
     for x in want.get("parity") or []:

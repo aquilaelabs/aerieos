@@ -62,6 +62,21 @@ class Plan(unittest.TestCase):
         self.assertEqual(p["parity"], [{"slot": "parity", "dev": "sdc", "id": "ST10000_PPP999"}], "kept by its id, which a takeover finds it by")
         self.assertTrue(any("left alone" in s for s in p["said"]))
 
+    def test_a_data_disk_whose_parity_is_its_copy_is_mounted_by_its_own_partition(self):
+        # One data disk under single parity: the parity partition is the
+        # data disk's bytes, filesystem UUID and all.
+        want = {"data": [{"slot": "disk1", "id": "WDC_WD80EFAX_AAA111", "fs": "xfs"}], "parity": [{"slot": "parity", "id": "ST10000_PPP999"}]}
+        blk = {**BLK, "sda1": {"TYPE": "xfs", "UUID": "u-a", "PARTUUID": "p-a"}, "sdc1": {"TYPE": "xfs", "UUID": "u-a", "PARTUUID": "p-c"}}
+        p = plan(want, blk=blk)
+        self.assertEqual(p["refused"], [])
+        self.assertEqual([(m["what"], m["dev"]) for m in p["mounts"]], [("PARTUUID=p-a", "sda1")])
+        self.assertIn("PARTUUID=p-a /mnt/disk1 xfs", adopt.render_fstab(p))
+        # No partition id to tell them apart by: neither is mounted.
+        blk["sda1"] = {"TYPE": "xfs", "UUID": "u-a"}
+        p = plan(want, blk=blk)
+        self.assertEqual(p["mounts"], [])
+        self.assertTrue(any("sdc1 carries the same filesystem" in r for r in p["refused"]), p["refused"])
+
     def test_writable_says_what_it_costs(self):
         p = plan({**WANT, "writable": True})
         self.assertTrue(all(not m["ro"] for m in p["mounts"]))
