@@ -1128,6 +1128,52 @@ class Agent(unittest.TestCase):
         self.assertFalse(os.path.islink(os.path.join(dd, "bbvm-web-db.xml")))
         self.assertEqual(open(os.path.join(dd, "bbvm-web-db-seed.iso"), "rb").read(), b"cidata")
 
+    def test_a_seed_with_the_enroll_script_is_its_owners_alone_and_goes_once_spent(self):
+        # The seed of a VM made a node carries the controller's enroll
+        # script and its token: no other account of the machine reads it,
+        # and it leaves the VM's drive and the disk at the next start, stop
+        # or restart; a seed with keys alone is as it was, and stays.
+        from unittest import mock
+        vmdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, vmdir, True)
+        dd = os.path.join(vmdir, "disks")
+        os.makedirs(dd)
+        a = object.__new__(self.agent.Agent)
+        a.state = {}
+        a.drop_privileges = lambda kw: {}
+        a.hello_again = lambda why: None
+        job = mock.Mock()
+        ran = []
+
+        def tool(inner, j, argv, w, timeout=300, say=True):
+            ran.append(argv)
+            if "-output" in argv:
+                with open(argv[argv.index("-output") + 1], "wb") as out, open(argv[-2], "rb") as ud:
+                    out.write(b"\0" * 4096 + ud.read())
+            return 0
+        state = {"now": "shut off"}
+
+        def sub(argv, **kw):
+            return subprocess.CompletedProcess(argv, 0, state["now"] + "\n" if "domstate" in argv else "", "")
+        node, plain = os.path.join(dd, "bbvm-web-node-seed.iso"), os.path.join(dd, "bbvm-web-db-seed.iso")
+        with mock.patch.object(self.av, "VM_DIR", vmdir), mock.patch.object(self.av.VmsMixin, "_vm_run", tool), \
+                mock.patch.object(self.av.subprocess, "run", side_effect=sub), mock.patch.object(self.av, "own_here", return_value=True), \
+                mock.patch.object(self.av.os.path, "isdir", return_value=True), \
+                mock.patch.object(self.av.shutil, "which", side_effect=lambda t: "/usr/bin/" + t if t in ("genisoimage", "virsh") else None):
+            self.assertTrue(a._vm_seed(job, node, "node", "builder", [], {}, self.av.ENROLL_HEAD + "x\ntoken=SECRET\n"))
+            self.assertTrue(a._vm_seed(job, plain, "db", "builder", [], {}))
+            self.assertEqual((os.stat(node).st_mode & 0o777, os.stat(plain).st_mode & 0o777), (0o600, 0o644))
+            del ran[:]
+            a.vm(job, {"action": "start", "domain": "bbvm-web-db"})
+            self.assertFalse(any("change-media" in x for x in ran))
+            self.assertTrue(os.path.exists(plain))
+            a.vm(job, {"action": "snapshot", "domain": "bbvm-web-node", "snapshot": "s1"})
+            self.assertTrue(os.path.exists(node), "only a start, a stop or a restart takes it")
+            state["now"] = "running"
+            a.vm(job, {"action": "restart", "domain": "bbvm-web-node"})
+            self.assertIn(self.av.VIRSH + ["change-media", "bbvm-web-node", "sda", "--eject", "--config", "--live"], ran)
+            self.assertFalse(os.path.exists(node))
+
     def test_a_card_is_woken_for_its_vbios_only_when_nothing_else_has_it(self):
         # The throwaway VM takes the card from whatever holds it: not
         # started for a card this machine's own driver has, nor for one a

@@ -377,6 +377,9 @@ def sums_lookup(text, filename):
 
 
 ENROLL_HEAD = "#!/usr/bin/env bash\n# AerieOS: enroll "
+# Where a VM made a node keeps the enroll script for its first boot: the
+# name a seed that carries one is known by.
+ENROLL_PATH = "/root/bb-enroll.sh"
 
 
 def user_data(hostname, user, keys, enroll=""):
@@ -407,9 +410,9 @@ def user_data(hostname, user, keys, enroll=""):
              ">/dev/null 2>&1 || true")
     if enroll:
         import base64
-        lines += ["write_files:", "  - path: /root/bb-enroll.sh", "    permissions: '0700'", "    encoding: b64",
+        lines += ["write_files:", f"  - path: {ENROLL_PATH}", "    permissions: '0700'", "    encoding: b64",
                   f"    content: {base64.b64encode(enroll.encode()).decode()}",
-                  "runcmd:", f"  - [sh, -c, '{bash}; bash /root/bb-enroll.sh > /root/bb-enroll.log 2>&1; rm -f /root/bb-enroll.sh']"]
+                  "runcmd:", f"  - [sh, -c, '{bash}; bash {ENROLL_PATH} > /root/bb-enroll.log 2>&1; rm -f {ENROLL_PATH}']"]
     else:
         lines += ["runcmd:", f"  - [sh, -c, '{bash}']"]
     return "\n".join(lines) + "\n"
@@ -583,6 +586,8 @@ class VmsMixin:
                 job.say(f"refused: {name} is {owner or 'another space'}'s VM, not {want}'s\n")
                 return "failed", 77
         job.say(f"vm {action} {name}{' as the root agent' if not who and os.geteuid() == 0 else ''}\n")
+        if action in ("start", "stop", "restart"):
+            self._vm_seed_spent(job, name, who)
         state, code = getattr(self, "_vm_" + action.replace("-", "_"))(job, spec, name, who)
         self.hello_again(f"the VM {name}: {action}")
         return state, code
@@ -750,7 +755,10 @@ class VmsMixin:
     def _vm_seed(self, job, path, hostname, user, keys, who, enroll=""):
         """The cloud-init seed: cidata on an ISO, by whichever tool is here,
         made in a folder of the agent's own and put in the VMs' folder as
-        the account whose folder that is."""
+        the account whose folder that is. One that carries the enroll
+        script, and the token in it, is its owner's alone to read: libvirt
+        hands a VM's disks to its emulator's account for as long as it
+        runs."""
         with tempfile.TemporaryDirectory() as d:
             ud, md, made = os.path.join(d, "user-data"), os.path.join(d, "meta-data"), os.path.join(d, "seed.iso")
             with open(ud, "w") as f:
@@ -766,10 +774,34 @@ class VmsMixin:
                     with open(made, "rb") as f:
                         data = f.read()
                     with fs_holds(who):
-                        write_atomic(path, data, mode=0o644)
+                        write_atomic(path, data, mode=0o600 if enroll else 0o644)
                     return True
             job.say("could not make the cloud-init seed: no cloud-localds, genisoimage, mkisofs or xorrisofs here\n")
             return False
+
+    def _vm_seed_spent(self, job, name, who):
+        """The seed of a VM made a node, out of its drive and off this
+        machine at the first start, stop or restart asked for after the
+        start it was made with: the enroll script in it ran at that first
+        boot, and the token it carries has no more work to do. A seed with
+        no enroll script stays; so does one its drive does not give up."""
+        seed = os.path.join(VM_DIR, "disks", name + "-seed.iso")
+        try:
+            fd = os.open(seed, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        except OSError:
+            return
+        with os.fdopen(fd, "rb") as f:
+            if ENROLL_PATH.encode() not in f.read(16 << 20):
+                return
+        state = self._vm_state(name, who)
+        if state is None or state == NO_ANSWER:
+            return
+        argv = VIRSH + ["change-media", name, "sda", "--eject", "--config"] + (["--live"] if "running" in state else [])
+        if self._vm_run(job, argv, who, say=False) != 0:
+            return
+        with contextlib.suppress(OSError):
+            os.unlink(seed)
+        job.say("the enroll script it started with, spent at its first boot, is out of its drive and off this machine\n")
 
     def _vm_create(self, job, spec, name, who):
         project = str(spec.get("project") or "")
