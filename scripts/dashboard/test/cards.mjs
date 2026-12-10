@@ -864,16 +864,21 @@ ok(await page.evaluate(() => document.documentElement.dataset.theme) === undefin
 // account, and the swatches show the half that is on.
 await section("The scheme's other half", async () => {
   const pageBg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  // Past the crossfade Default's pick above started (320ms of html.theming):
-  // read mid-swap, the color to come back to was one no theme paints.
-  await page.waitForFunction(() => !document.documentElement.classList.contains('theming'), null, { timeout: 5000 });
+  // The page at rest after a pick: html.theming off, and no fade of the
+  // body's own still running. The class goes 320ms after the press, and the
+  // 300ms fade begins at the first frame after it, which a loaded machine
+  // draws late: read in that tail, the color to come back to was one shade
+  // short of the scheme's, a color no theme paints.
+  const atRest = (also = '') => page.waitForFunction(mode => !document.documentElement.classList.contains('theming')
+    && !document.body.getAnimations().length
+    && (mode === '' || (document.documentElement.dataset.mode || 'dark') === mode), also, { timeout: 10000 });
+  await atRest();
   const darkBg = await pageBg();
   ok(await page.$eval('#uiMenu [data-mode="dark"]', b => b.classList.contains('on')),
      'the gear offers Dark, Light and System, on Dark to begin with');
   await page.click('#uiMenu [data-mode="light"]');
   // Light on, and past its crossfade, as Default's above.
-  await page.waitForFunction(() => document.documentElement.dataset.mode === 'light'
-    && !document.documentElement.classList.contains('theming'), null, { timeout: 10000 }).catch(() => {});
+  await atRest('light').catch(() => {});
   ok(await page.evaluate(() => document.documentElement.dataset.mode) === 'light'
      && await pageBg() !== darkBg,
      'Light repaints the page on the press, the light half of the same scheme');
@@ -935,8 +940,8 @@ await section("The scheme's other half", async () => {
   await page.click('#uiMenu .sw[data-theme="default"]');
   await page.waitForFunction(() => !document.documentElement.dataset.theme, null, { timeout: 5000 });
   await page.click('#uiMenu [data-mode="dark"]');
-  // Past the crossfade, which a loaded box stretches.
-  await page.waitForFunction(bg => getComputedStyle(document.body).backgroundColor === bg, darkBg, { timeout: 5000 }).catch(() => {});
+  // Dark on, and past its crossfade.
+  await atRest('dark').catch(() => {});
   const backDark = await page.evaluate(() => ({ mode: document.documentElement.dataset.mode, theme: document.documentElement.dataset.theme,
     kept: localStorage.getItem('bb.mode'), bg: getComputedStyle(document.body).backgroundColor,
     fading: document.documentElement.classList.contains('theming'), on: document.querySelector('#uiMenu [data-mode].on')?.dataset.mode,
