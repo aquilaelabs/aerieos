@@ -237,6 +237,71 @@ class AsksAfterAStart(unittest.TestCase):
         self.assertFalse(releasecheck.wants_check())
 
 
+class TheUpdateWindow(unittest.TestCase):
+    """The window marks a release tried once its job is queued, never
+    before: a try that was refused or raised is made again, twice a day at
+    most, and a slot written and waiting for its restart is left alone."""
+    def setUp(self):
+        self.answers = []
+        self.asked = []
+        self.waiting = [False]
+        releasecheck._latest.update(version="0.9.5", tag="v0.9.5")
+        self.addCleanup(lambda: releasecheck._latest.update(version="", tag=""))
+        self.addCleanup(lambda: releasecheck._applied.update(version="", day="", tries=0, queued=False))
+        self.addCleanup(releasecheck.configure, version=lambda: "", bare_metal=lambda: False, window=lambda: ("", 4),
+                        apply=lambda v: None, waiting=lambda: False)
+        releasecheck._applied.update(version="", day="", tries=0, queued=False)
+
+        def apply(v):
+            self.asked.append(v)
+            r = self.answers.pop(0) if self.answers else {"job": "j1"}
+            if isinstance(r, Exception):
+                raise r
+            return r
+        releasecheck.configure(version=lambda: "0.9.0", bare_metal=lambda: True, window=lambda: ("daily", 4), apply=apply,
+                               waiting=lambda: self.waiting[0])
+        self.at = time.mktime(time.localtime()[:3] + (4, 5, 0, 0, 0, -1))
+
+    def test_a_refused_try_is_made_again_in_the_same_window(self):
+        self.answers[:] = [{"error": "the node does not answer"}]
+        self.assertEqual(releasecheck.window_pass(self.at), "", "refused: nothing was queued")
+        self.assertEqual(releasecheck.window_pass(self.at + 600), "0.9.5", "the next look tries again")
+        self.assertEqual(releasecheck.window_pass(self.at + 1200), "", "queued once")
+        self.assertEqual(self.asked, ["0.9.5", "0.9.5"])
+
+    def test_a_try_that_raised_counts_as_refused(self):
+        self.answers[:] = [OSError("no route")]
+        self.assertEqual(releasecheck.window_pass(self.at), "")
+        self.assertEqual(releasecheck.window_pass(self.at + 600), "0.9.5")
+
+    def test_a_lasting_refusal_is_asked_twice_a_day_and_again_the_next_day(self):
+        self.answers[:] = [{"error": "no"}] * 5
+        for n in range(5):
+            self.assertEqual(releasecheck.window_pass(self.at + 600 * n), "")
+        self.assertEqual(len(self.asked), releasecheck.TRIES)
+        self.assertEqual(releasecheck.window_pass(self.at + 86400), "")
+        self.assertEqual(len(self.asked), releasecheck.TRIES + 1, "the next window day tries again")
+
+    def test_a_queued_release_still_not_running_is_tried_the_next_window_day(self):
+        self.assertEqual(releasecheck.window_pass(self.at), "0.9.5")
+        self.assertEqual(releasecheck.window_pass(self.at + 600), "")
+        self.assertEqual(releasecheck.window_pass(self.at + 86400), "0.9.5", "its job did not bring it up")
+
+    def test_a_slot_written_and_waiting_for_its_restart_is_not_written_again(self):
+        self.waiting[0] = True
+        self.assertEqual(releasecheck.window_pass(self.at), "")
+        self.assertEqual(self.asked, [])
+        self.waiting[0] = False
+        self.assertEqual(releasecheck.window_pass(self.at + 600), "0.9.5")
+
+    def test_what_counts_as_queued(self):
+        self.assertTrue(releasecheck.queued({"job": "j"}))
+        self.assertTrue(releasecheck.queued({"ok": True, "fetching": True}))
+        self.assertTrue(releasecheck.queued(None))
+        self.assertFalse(releasecheck.queued({"error": "x"}))
+        self.assertFalse(releasecheck.queued(False))
+
+
 class SignedImage(unittest.TestCase):
     """The container image a release names as its own: one line in
     the release, in its signed list of files, read from the newest release

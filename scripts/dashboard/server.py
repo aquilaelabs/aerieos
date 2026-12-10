@@ -5542,17 +5542,28 @@ def _update_in_window(version):
     AerieOS, the installer elsewhere, queued on the own node under the
     window's own name and said on the bell by the job as any update is.
     A version the other slot already holds for the next boot is not written
-    again: a restart is what it waits for, and that is a person's."""
+    again: a restart is what it waits for, and that is a person's. What the
+    queue answered: its job, or the error it refused with, which the window
+    reads to know whether this release was tried at all."""
     nid = _own_node_id()
     if not nid:
-        return
+        return {"error": "this controller's own machine is not a node here yet"}
     tag = "v" + version
     own_os = _own_os()
     if releasecheck.written(own_os) == version:
         print(f"[dashboard] update window: {tag} is written and waits for a restart", flush=True)
-        return
+        return {"waits": True}
     r = nodes.node_os_update("system:update-window", nid, tag) if own_os else nodes.node_controller_update("system:update-window", nid, tag)
     print(f"[dashboard] update window: {tag}: {r.get('job') or r.get('error')}", flush=True)
+    return r
+
+
+def _slot_waits():
+    """Whether AerieOS on the controller's own machine has a slot written
+    that boots next and is not the one running: an update that waits for
+    its restart."""
+    o = _own_os()
+    return bool(o.get("next")) and bool(o.get("slot")) and o["next"] != o["slot"]
 # A held start on a bare-metal install (held.py): read at the
 # start, lifted by Start on This controller, armed for the next restart.
 import held                                                      # noqa: E402
@@ -16422,7 +16433,7 @@ def wire():
                          smb_shares=lambda uid: None if NODES_DOWN else nodes.smb_shares_for(uid))
     releasecheck.configure(version=lambda: image_stamp().get("version") or "", bare_metal=lambda: BARE_METAL,
                            window=lambda: (str(settings.get("update_window") or ""), int(settings.get("update_hour") or 4)),
-                           apply=lambda v: _update_in_window(v),
+                           apply=lambda v: _update_in_window(v), waiting=_slot_waits,
                            # The release channel: the one picked, else a dev build
                            # follows the dev builds; debug mode alone picks a version, and
                            # sees the drafts with AerieOS's own repository's token.

@@ -77,8 +77,12 @@ _bare = lambda: False       # noqa: E731
 _channel = lambda: "normal"  # noqa: E731 (configured: the release channel picked)
 _debug = lambda: False      # noqa: E731 (configured: a controller in debug mode)
 _window = lambda: ("", 4)   # noqa: E731 (the update window: day, hour)
-_apply = lambda v: None     # noqa: E731 (queue the update to version v)
-_applied = {"version": ""}  # the version the window last queued, so one window queues once
+_apply = lambda v: None     # noqa: E731 (queue the update to version v: what the queue answered, an error in it for a refusal)
+_waiting = lambda: False    # noqa: E731 (configured: a slot is written and waits for its restart)
+# What the window last tried, on which day, how often, and whether its job was queued.
+_applied = {"version": "", "day": "", "tries": 0, "queued": False}
+# How often one window day tries a release whose job was never queued.
+TRIES = 2
 # Drafts: a controller in debug mode on the dev channel
 # holding a token for AerieOS's repository sees its draft releases too,
 # and updates from one by fetching its files with that token.
@@ -89,8 +93,9 @@ _versions = []              # {tag, draft}, newest first, from the last check
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
-def configure(*, version, bare_metal, window=None, apply=None, channel=None, debug=None, draft_token=None):
+def configure(*, version, bare_metal, window=None, apply=None, channel=None, debug=None, draft_token=None, waiting=None):
     globals().update(_version=version, _bare=bare_metal, _window=window or _window, _apply=apply or _apply,
+                     _waiting=waiting or _waiting,
                      _channel=channel or (lambda: "normal"), _debug=debug or (lambda: False),
                      _draft_token=draft_token or (lambda: ""))
 
@@ -152,20 +157,49 @@ def in_window(now=None):
 
 def window_pass(now=None):
     """One look, every few minutes from the loop: in the window with a
-    newer release not yet queued, the update is queued once (the own node's
-    job: the image on AerieOS, the installer elsewhere), and said
-    where the job's log and the bell say the rest. Returns what it queued."""
+    newer release, the update is queued (the own node's job: the image on
+    AerieOS, the installer elsewhere), and said where the job's log and the
+    bell say the rest. Returns what it queued.
+
+    A release is marked tried for the day only once its job is queued: a
+    try that was refused or raised is made again at a later look, TRIES
+    times a day at most, so one bad moment does not cost the window and a
+    lasting refusal is not asked every few minutes. The next window day
+    tries a release still not running again, unless its slot is written
+    and waits for the restart (`waiting`), which a second write would only
+    repeat."""
     v = newer() if _bare() else ""
-    if not v or not in_window(now) or _applied["version"] == v:
+    if not v or not in_window(now):
         return ""
-    _applied["version"] = v
+    day = time.strftime("%Y-%m-%d", time.localtime(now if now is not None else time.time()))
+    if _applied.get("version") != v or _applied.get("day") != day:
+        _applied.update(version=v, day=day, tries=0, queued=False)
+    if _applied["queued"] or _applied["tries"] >= TRIES:
+        return ""
     try:
-        _apply(v)
-    except Exception as e:                                          # noqa: BLE001 (said, and the next window tries again)
+        if _waiting():
+            return ""
+    except Exception:                                               # noqa: BLE001 (no word of the slot is no reason to hold the window)
+        pass
+    _applied["tries"] += 1
+    try:
+        r = _apply(v)
+    except Exception as e:                                          # noqa: BLE001 (said, and a later look tries again)
         print(f"[dashboard] update window: {type(e).__name__}: {e}", flush=True)
-        _applied["version"] = ""
         return ""
-    return v
+    if queued(r):
+        _applied["queued"] = True
+        return v
+    return ""
+
+
+def queued(answer):
+    """Whether what `apply` answered says the update's job is queued: an
+    answer with an error, or False, is a try that was refused; anything
+    else is taken as queued."""
+    if answer is False:
+        return False
+    return not (isinstance(answer, dict) and answer.get("error"))
 
 
 def tag_kind(tag):
