@@ -89,6 +89,71 @@ class Uninstall(unittest.TestCase):
         self.assertNotIn("rm -rf /etc/aerieos /etc/aerieos", text)
 
 
+class AccountUsers(unittest.TestCase):
+    """The users the agent made for the accounts go with an uninstall, each
+    with its Samba entry, and the group they shared after the last of them;
+    no other account of the machine is touched. Run as the bash it is, with
+    the machine's account tools standing in."""
+    TOOLS = r'''
+say() { echo "said: $*"; }
+have() { [ "$1" != pdbedit ] || [ -z "${NO_SAMBA:-}" ]; }
+getent() {
+    case "$1" in
+        passwd) if [ -n "${2:-}" ]; then grep "^$2:" "$D/passwd"; else cat "$D/passwd"; fi ;;
+        group)  grep "^$2:" "$D/group" ;;
+    esac
+}
+pkill() { echo "pkill $*" >> "$D/ran"; }
+pdbedit() { echo "pdbedit $*" >> "$D/ran"; }
+userdel() { echo "userdel $*" >> "$D/ran"; for a; do :; done; grep -v "^$a:" "$D/passwd" > "$D/p.new" || true; mv "$D/p.new" "$D/passwd"
+            sed -i -E "s/([:,])$a(,|$)/\\1/; s/,$//" "$D/group"; }
+groupdel() { echo "groupdel $*" >> "$D/ran"; }
+'''
+    PASSWD = ["root:x:0:0::/root:/bin/bash", "builder:x:1001:1001::/home/builder:/bin/bash",
+              "bbu-0123abcd:x:990:990::/home/builder/users/u_0123abcd:/usr/sbin/nologin",
+              "bbu-9999ffff:x:989:989::/srv/homes/u_9999ffff:/usr/sbin/nologin",
+              "bbu-admin:x:1500:1500::/home/bbu-admin:/bin/bash", "bbuild:x:1501:1501::/home/bbuild:/bin/bash"]
+
+    def go(self, passwd, group, **env):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        for name, lines in (("passwd", passwd), ("group", group), ("ran", [])):
+            with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                f.write("".join(x + "\n" for x in lines))
+        src = core()
+        a = src.index("account_users_go() {")
+        fn = src[a:src.index("\n}\n", a) + 3]
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + self.TOOLS + fn + "account_users_go"], capture_output=True, text=True,
+                           timeout=30, check=False, env={**os.environ, "D": d, **env})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(os.path.join(d, "ran"), encoding="utf-8") as f:
+            return f.read().splitlines(), r.stdout
+
+    def test_each_goes_with_its_samba_entry_and_the_group_after_the_last(self):
+        ran, said = self.go(self.PASSWD, ["bbu:x:985:bbu-0123abcd,bbu-9999ffff", "kvm:x:104:builder,bbu-0123abcd"])
+        self.assertEqual(ran, ["pkill -KILL -u bbu-0123abcd", "pdbedit -x -u bbu-0123abcd", "userdel -r bbu-0123abcd",
+                               "pkill -KILL -u bbu-9999ffff", "pdbedit -x -u bbu-9999ffff", "userdel bbu-9999ffff",
+                               "groupdel bbu"], "a home outside /home stays where it is, as the two accounts' does")
+        self.assertIn("the accounts' own users are gone", said)
+
+    def test_an_account_that_only_looks_like_one_is_never_touched(self):
+        ran, said = self.go([x for x in self.PASSWD if not x.startswith(("bbu-0123", "bbu-9999"))], ["bbu:x:985:"])
+        self.assertEqual((ran, said), ([], ""), "nothing of AerieOS's here: no account, and not even an empty group, goes")
+
+    def test_a_group_somebody_else_is_in_stays_and_no_samba_is_not_asked(self):
+        ran, _ = self.go(self.PASSWD, ["bbu:x:985:bbu-0123abcd,bbu-9999ffff,alice"], NO_SAMBA="1")
+        self.assertNotIn("groupdel bbu", ran)
+        self.assertFalse([x for x in ran if x.startswith("pdbedit")])
+        self.assertEqual(len([x for x in ran if x.startswith("userdel")]), 2)
+
+    def test_the_uninstall_takes_them_and_what_the_agent_left_beside_its_unit(self):
+        text = uninstall()
+        self.assertEqual(text.count("    account_users_go\n"), 1)
+        self.assertLess(text.index("pkill -KILL -u"), text.index("    account_users_go\n"), "after the two accounts' processes are ended")
+        self.assertIn('rm -rf "/etc/systemd/system/$u.service.d"', text)
+        self.assertIn('"/etc/needrestart/conf.d/$s.conf"', text)
+
+
 class RichRules(unittest.TestCase):
     """On a machine firewalld filters, a provision and an uninstall take out
     the session port's rules this script wrote and no other rich rule that

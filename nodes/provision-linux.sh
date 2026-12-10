@@ -3075,6 +3075,29 @@ account_goes() {
     return 0
 }
 
+# The users the agent made for the accounts (bbu- and an account's eight hex
+# digits, a name nothing else gives a user), each with its processes, its
+# Samba entry and, under /home, its home, and then the group they shared
+# once nobody is left in it: AerieOS's own, so they go with it.
+account_users_go() {
+    local u home any=0
+    for u in $(getent passwd | cut -d: -f1 | grep -E '^bbu-[0-9a-f]{8}$' || true); do
+        any=1
+        pkill -KILL -u "$u" 2>/dev/null || true
+        if have pdbedit; then pdbedit -x -u "$u" >/dev/null 2>&1 || true; fi
+        home="$(getent passwd "$u" | cut -d: -f6)"
+        case "$home" in
+            /home/*) userdel -r "$u" >/dev/null 2>&1 || userdel "$u" >/dev/null 2>&1 || true ;;
+            *) userdel "$u" >/dev/null 2>&1 || true ;;
+        esac
+    done
+    [ "$any" = 1 ] || return 0
+    if getent group bbu >/dev/null 2>&1 && [ -z "$(getent group bbu | cut -d: -f4)" ]; then
+        groupdel bbu >/dev/null 2>&1 || true
+    fi
+    say "the accounts' own users are gone"
+}
+
 # uninstall: take AerieOS's software off this machine and leave the rest.
 # What goes is what provision-linux.sh put here for AerieOS alone: the
 # agent and its unit, the session-ports rule, the two accounts and their
@@ -3122,7 +3145,7 @@ cmd_uninstall() {
     done
     say "uninstall AerieOS from this machine"
     printf '   goes:  the agent and its unit, the session firewall rules and the sessions'"'"' own networks,\n'
-    printf '          the account%s %s with their homes (those AerieOS made), /etc/aerieos, and this tool\n' \
+    printf '          the account%s %s with their homes (those AerieOS made), each person'"'"'s own user, /etc/aerieos, and this tool\n' \
         "${session_user:+s}" "${DOCKER_USER}${session_user:+ and ${session_user}}"
     [ "$stores" = 1 ] && printf '   also:  the stores on this disk (%s), /workspace, /var/lib/aerieos\n' "${store_dirs:- none}"
     [ "$configured" = 1 ] && printf '   also:  the mounts AerieOS used (%s), the runners, the GPU display\n' "${mounts:- none}"
@@ -3150,6 +3173,9 @@ cmd_uninstall() {
         if have systemctl; then
             systemctl disable --now "$u" >/dev/null 2>&1 || true
             rm -f "/etc/systemd/system/$u.service"
+            # ...and what the agent set beside its own unit: a drop-in
+            # folder for a unit that is gone.
+            rm -rf "/etc/systemd/system/$u.service.d"
         fi
         if have rc-update; then rc-service "$u" stop >/dev/null 2>&1 || true; rc-update del "$u" default >/dev/null 2>&1 || true; rm -f "/etc/init.d/$u"; fi
         [ -d "/etc/sv/$u" ] && { rm -f "/var/service/$u"; rm -rf "/etc/sv/$u"; }
@@ -3254,6 +3280,7 @@ cmd_uninstall() {
     done
     have systemctl && systemctl daemon-reload >/dev/null 2>&1 || true
     say "removing the accounts and their homes"
+    account_users_go
     for u in "$session_user" "$DOCKER_USER"; do
         account_goes "$u" say || continue
         case "$(getent passwd "$u" | cut -d: -f6)" in
@@ -3306,7 +3333,7 @@ cmd_uninstall() {
         rm -rf "$(readlink -f /etc/aerieos 2>/dev/null || echo /etc/aerieos)" /etc/aerieos
     fi
     for s in $PRODUCT_EARLIER_SLUGS; do rm -rf "/etc/${s:?}"; done
-    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do rm -rf "/etc/profile.d/$s-session.sh" "/usr/local/sbin/$s-agent"; done
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do rm -rf "/etc/profile.d/$s-session.sh" "/usr/local/sbin/$s-agent" "/etc/needrestart/conf.d/$s.conf"; done
     rm -rf /etc/bb-sandbox.conf /usr/local/sbin/aerie-sandbox
     # A ttyd binary an earlier provisioner fetched into /usr/local/bin, on a
     # node provisioned before the agent opened its own terminals; a package's
