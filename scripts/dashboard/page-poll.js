@@ -356,6 +356,11 @@ async function refresh(){
     // (pageGoes). A read held past its limit comes as a TimeoutError, and
     // counts.
     if (e?.name === "AbortError" || pageGoing) return;
+    // A read that did not land while the page was hidden, or in the first
+    // seconds after it came back, is the browser's doing and not AerieOS's:
+    // a phone freezes a hidden page's reads and takes a moment to have its
+    // network again. It counts for nothing and is asked again soon.
+    if (!answered && backGrace()){ backAgain = true; return; }
     pollFails++;
     // Away for a restart: said calmly, and asked again soon (awayCalm).
     if (!answered && awayCalm()) return;
@@ -420,9 +425,16 @@ let statusTimer = null;
 function statusLater(){
   clearTimeout(statusTimer);
   // Every two seconds while away for what reads as a restart.
-  const soon = awaySince && Date.now() - awaySince <= AWAY_GRACE_MS;
+  const soon = backAgain || (awaySince && Date.now() - awaySince <= AWAY_GRACE_MS);
+  backAgain = false;
   statusTimer = document.hidden ? null : setTimeout(() => refresh(), soon ? AWAY_POLL_MS : STATUS_MS);
 }
+
+// When the page last came back from hidden, and whether a read that failed
+// in the grace after it waits to be asked again.
+const BACK_GRACE_MS = 10000;
+let backAt = 0, backAgain = false;
+const backGrace = () => document.hidden || Date.now() - backAt < BACK_GRACE_MS;
 
 // Consecutive failed polls. Zero is healthy; the header's light carries the
 // count and the reason once it is not.

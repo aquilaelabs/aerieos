@@ -666,7 +666,7 @@ function bootWatches(){
   // instant: read immediately, before any timer has a chance to fire.
   document.addEventListener("visibilitychange", () => {
     reschedRevs();
-    if (!document.hidden){ pollRevs(); refresh(); }
+    if (!document.hidden){ backAt = Date.now(); pollRevs(); refresh(); }
     else statusLater();
   });
   reschedRevs();

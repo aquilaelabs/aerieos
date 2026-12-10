@@ -457,6 +457,21 @@ await section("the controller away for a restart", async () => {
                                             red: $('dot').classList.contains('off') || $('dot').classList.contains('away'),
                                             why: !$('pollWhy').hidden, since: awaySince }));
   ok(!back.away && !back.band && !back.why && back.since === 0, `...and back, the page is as it was (${JSON.stringify(back)})`);
+  // A phone's browser brought back from the background: its first reads
+  // fail while it has no network yet, and that is not AerieOS's doing.
+  await page.route('**/api/status*', r => r.abort());
+  const resumed = await page.evaluate(async () => {
+    backAt = Date.now();
+    await refresh();
+    const got = { fails: pollFails, away: document.body.classList.contains('away'), why: !$('pollWhy').hidden,
+                  red: $('dot').classList.contains('off'), again: backAgain || statusTimer !== null };
+    backAt = 0;
+    return got;
+  });
+  await page.unroute('**/api/status*');
+  await page.evaluate(() => refresh());
+  ok(resumed.fails === 0 && !resumed.away && !resumed.why && !resumed.red && resumed.again,
+     `a read that fails just after the page comes back from hidden is not counted or said, and is asked again (${JSON.stringify(resumed)})`);
   // The reads refused on purpose here are what the browser and the red
   // line said about them, and nothing else.
   const said = page.errors.splice(before);
