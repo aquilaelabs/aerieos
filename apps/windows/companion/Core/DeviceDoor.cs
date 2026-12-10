@@ -89,6 +89,13 @@ public sealed class DeviceDoor
         return (st, r);
     }
 
+    /// <summary>One more path left out of a space's copy, with why.</summary>
+    public void LeaveOut(string project, string rel, string why)
+    {
+        if (!LeftOut.TryGetValue(project, out var had)) LeftOut[project] = had = new(StringComparer.Ordinal);
+        had[rel] = why;
+    }
+
     public (int, string) Fetch(string path, string dest, int timeout = 600)
     {
         var (code, why) = Door.Fetch(path, dest, timeout);
@@ -98,19 +105,26 @@ public sealed class DeviceDoor
 
     public (int, JsonObject) Upload(string path, string? src, int timeout = 600) => Door.Upload(path, src, timeout);
 
-    /// <summary>The first copy's archive, rewritten without the members Windows cannot hold.</summary>
+    static bool IsFile(TarEntry m) => m.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile;
+
+    /// <summary>The first copy's archive, rewritten without the members Windows
+    /// cannot hold and without anything but files and folders, a link above all.</summary>
     static void DropUnheld(string tarPath)
     {
         var names = new List<string>();
+        var other = false;
         using (var f = File.OpenRead(tarPath))
         using (var t = new TarReader(f))
         {
             TarEntry? m;
             while ((m = t.GetNextEntry()) != null)
-                if (m.EntryType != TarEntryType.Directory) names.Add(m.Name);
+            {
+                if (IsFile(m)) names.Add(m.Name);
+                else if (m.EntryType != TarEntryType.Directory) other = true;
+            }
         }
         var (kept, left) = Names.Held(names);
-        if (left.Count == 0) return;
+        if (left.Count == 0 && !other) return;
         var tmp = tarPath + ".held";
         using (var f = File.OpenRead(tarPath))
         using (var t = new TarReader(f))
@@ -119,7 +133,7 @@ public sealed class DeviceDoor
         {
             TarEntry? m;
             while ((m = t.GetNextEntry(copyData: true)) != null)
-                if (m.EntryType == TarEntryType.Directory || kept.Contains(m.Name)) w.WriteEntry(m);
+                if (m.EntryType == TarEntryType.Directory || (IsFile(m) && kept.Contains(m.Name))) w.WriteEntry(m);
         }
         File.Move(tmp, tarPath, overwrite: true);
     }

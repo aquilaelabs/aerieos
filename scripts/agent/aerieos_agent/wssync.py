@@ -116,6 +116,31 @@ def rel_held(rel):
         part not in ("", ".", "..") for part in rel.split("/"))
 
 
+def link_above(top, rel):
+    """The first folder on the way from `top` down to `rel` that is a link
+    here (on Windows a junction too), or "": what is written, linked or
+    removed at a path goes where the path says only when every folder above
+    it is a real one. A link in the tree is a file of the tree's, never a
+    way out of it."""
+    cur = top
+    junction = getattr(os.path, "isjunction", None)
+    for part in rel.split("/")[:-1]:
+        cur = os.path.join(cur, part)
+        if os.path.islink(cur) or (junction and junction(cur)):
+            return cur
+    return ""
+
+
+def held_here(top, rel):
+    """Refuse (OSError) a path that is not inside the tree, by its spelling
+    or by a link on its way."""
+    if not rel_held(rel):
+        raise OSError(f"{rel!r} is not a path inside the tree")
+    link = link_above(top, rel)
+    if link:
+        raise OSError(f"{rel}: {link} is a link, so nothing is written or removed under it")
+
+
 def skipped(rel):
     if not rel_held(rel):
         return True                      # not a path inside the tree: never read, written or removed
@@ -686,8 +711,7 @@ class WorkspaceSync:
     # -- down ---------------------------------------------------------------------------
     def fetch(self, p, top, rel, sha, mode):
         """One file from the controller into place. Its hash as it arrived."""
-        if not rel_held(rel):
-            raise OSError(f"{rel!r} is not a path inside the tree")
+        held_here(top, rel)
         d, _, name = rel.rpartition("/")
         self.mkdirs(top, d)
         tmp = os.path.join(top, d, f"{TMP}{name}")
@@ -718,8 +742,12 @@ class WorkspaceSync:
         return got
 
     def place_link(self, top, rel, target):
-        if not rel_held(rel):
-            raise OSError(f"{rel!r} is not a path inside the tree")
+        """A link the controller names, made at its path: a relative one,
+        as the only kind that goes up from here is (entry)."""
+        held_here(top, rel)
+        target = str(target or "")
+        if not target or "\0" in target or os.path.isabs(target):
+            raise OSError(f"{rel}: a link to {target!r} is not one a tree holds")
         d, _, _ = rel.rpartition("/")
         self.mkdirs(top, d)
         dest = os.path.join(top, rel)
@@ -829,7 +857,7 @@ class WorkspaceSync:
             with opened as tar:
                 for m in tar:
                     name = m.name
-                    if name.startswith("/") or ".." in name.split("/") or skipped(name):
+                    if name.startswith("/") or ".." in name.split("/") or skipped(name) or link_above(top, name):
                         continue
                     if not (m.isfile() or m.isdir() or m.issym()):
                         continue
@@ -892,6 +920,7 @@ class WorkspaceSync:
             try:
                 if gone:
                     if e is not None:
+                        held_here(top, rel)
                         os.remove(path)
                     p.files.pop(rel, None)
                 elif link:
@@ -1073,6 +1102,7 @@ class WorkspaceSync:
             try:
                 if not cur:
                     if os.path.lexists(path):
+                        held_here(top, rel)
                         os.remove(path)
                     p.files.pop(rel, None)
                 elif r.get("link"):

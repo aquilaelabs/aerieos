@@ -91,6 +91,48 @@ class Names(unittest.TestCase):
         self.assertEqual(os.listdir(self.tmp).count("escaped.txt"), 0)
         self.assertEqual(os.listdir(self.ws), ["web"])
 
+    def test_nothing_is_written_linked_or_removed_under_a_link(self):
+        top = os.path.join(self.ws, "web")
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(os.path.join(top, "real"))
+        os.makedirs(os.path.join(outside, "deep"))
+        with open(os.path.join(outside, "kept.txt"), "w") as f:
+            f.write("not the tree's")
+        os.symlink(outside, os.path.join(top, "out"))
+        os.symlink("../../outside", os.path.join(top, "real", "rel"))
+        self.assertEqual(node_sync.link_above(top, "real/a.txt"), "")
+        self.assertEqual(node_sync.link_above(top, "out"), "", "the link itself is a file of the tree's")
+        self.assertEqual(node_sync.link_above(top, "out/a.txt"), os.path.join(top, "out"))
+        self.assertEqual(node_sync.link_above(top, "real/rel/deep/a.txt"), os.path.join(top, "real", "rel"))
+        p = node_sync.Project("web", os.path.join(self.tmp, "web.json"))
+        for rel in ("out/new.txt", "real/rel/new.txt", "out/deep/new.txt"):
+            with self.assertRaises(OSError):
+                self.s.fetch(p, top, rel, "0" * 64, 0o644)
+            with self.assertRaises(OSError):
+                self.s.place_link(top, rel, "target")
+        self.assertEqual(sorted(os.listdir(outside)), ["deep", "kept.txt"])
+        self.assertEqual(os.listdir(os.path.join(outside, "deep")), [])
+
+        # A removal the controller names under the link: held, and the file stays.
+        p.ready, p.rev = True, 1
+        self.agent.ctl.call = lambda verb, body, timeout=0: (200, {"rev": 2, "changes": [
+            ["out/kept.txt", "", 0, 0, "", True]]})
+        p.ro = True
+        self.s.pull(p, top)
+        self.assertTrue(os.path.exists(os.path.join(outside, "kept.txt")))
+        self.assertIn("is a link", p.error)
+        self.assertEqual(p.rev, 1)
+
+    def test_a_link_the_controller_names_is_a_relative_one(self):
+        top = os.path.join(self.ws, "web")
+        os.makedirs(top)
+        for target in ("/etc/passwd", "", "a\0b"):
+            with self.assertRaises(OSError):
+                self.s.place_link(top, "l", target)
+        self.assertEqual(os.listdir(top), [])
+        self.s.place_link(top, "l", "a/b")
+        self.assertEqual(os.readlink(os.path.join(top, "l")), "a/b")
+
     def test_only_a_tree_under_the_workspace_is_handed_to_its_owner(self):
         self.s.owner = lambda: (os.getuid(), os.getgid())
         outside = os.path.join(self.tmp, "outside")

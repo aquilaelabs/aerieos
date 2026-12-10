@@ -9,8 +9,11 @@ What the agent's sync expects of a node, this answers for a person:
 - a hint when a project moves: a long poll per project on the device door,
   which nudges the sync the way a node's held work request does;
 - what comes down: only paths Windows can hold (names.held), the rest left
-  out and said, from the state, the changes and the first copy's archive.
+  out and said, from the state, the changes and the first copy's archive;
+  and files only, never a link: a link the controller names is not made
+  here and is said the same way.
 """
+import contextlib
 import os
 import sys
 import tarfile
@@ -124,16 +127,17 @@ def lock_word(row):
 
 def _drop_unheld(tar_path):
     """The first copy's archive, rewritten without the members Windows
-    cannot hold, so the agent's unpack meets none of them."""
+    cannot hold and without anything but files and folders (a link above
+    all), so the agent's unpack meets none of them."""
     with tarfile.open(tar_path) as t:
         members = t.getmembers()
-        kept, out = names.held([m.name for m in members if not m.isdir()])
-        if not out:
+        kept, out = names.held([m.name for m in members if m.isfile()])
+        if not out and all(m.isfile() or m.isdir() for m in members):
             return
         tmp = tar_path + ".held"
         with tarfile.open(tmp, "w", format=tarfile.PAX_FORMAT) as w:
             for m in members:
-                if m.isdir() or m.name in kept:
+                if m.isdir() or (m.isfile() and m.name in kept):
                     w.addfile(m, t.extractfile(m) if m.isfile() else None)
     os.replace(tmp, tar_path)
 
@@ -156,6 +160,19 @@ class FolderSync(_wssync.WorkspaceSync):
 
     def top(self, name):
         return self.picked.get(name) or super().top(name)
+
+    def place_link(self, top, rel, target):
+        """No link is made on a person's machine: where the controller has
+        one, nothing is kept at its path here (a file it took the place of
+        goes), and the path is said among what was left out. A link is the
+        one thing in a tree that can point out of it, and Windows seldom
+        lets an app make one."""
+        _wssync.held_here(top, rel)
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(os.path.join(top, rel))
+        for name, folder in self.picked.items():
+            if folder == top:
+                self.agent.ctl.left_out.setdefault(name, {})[rel] = f"{rel} is a link, which this app does not make"
 
 
 class Companion:

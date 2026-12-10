@@ -234,6 +234,32 @@ public sealed class FolderSync
     public static bool RelHeld(string rel) =>
         rel.Length > 0 && !rel.Contains('\0') && !rel.StartsWith('/') && rel.Split('/').All(x => x is not ("" or "." or ".."));
 
+    /// <summary>The first folder on the way from top down to rel that is a
+    /// link here (a junction too), or "": what is written or removed at a
+    /// path goes where the path says only when every folder above it is a
+    /// real one.</summary>
+    public static string LinkAbove(string top, string rel)
+    {
+        var cur = top;
+        var parts = rel.Split('/');
+        for (var i = 0; i < parts.Length - 1; i++)
+        {
+            cur = Path.Combine(cur, parts[i]);
+            var dir = new DirectoryInfo(cur);
+            if ((dir.Exists ? dir.LinkTarget : new FileInfo(cur).LinkTarget) != null) return cur;
+        }
+        return "";
+    }
+
+    /// <summary>Refuse a path that is not inside the tree, by its spelling or
+    /// by a link on its way.</summary>
+    public static void HeldHere(string top, string rel)
+    {
+        if (!RelHeld(rel)) throw new IOException($"{rel} is not a path inside the tree");
+        var link = LinkAbove(top, rel);
+        if (link.Length > 0) throw new IOException($"{rel}: {link} is a link, so nothing is written or removed under it");
+    }
+
     public static bool Skipped(string rel)
     {
         if (!RelHeld(rel)) return true;
@@ -311,7 +337,7 @@ public sealed class FolderSync
 
     string Fetch(SyncProject p, string top, string rel, int mode)
     {
-        if (!RelHeld(rel)) throw new IOException($"{rel} is not a path inside the tree");
+        HeldHere(top, rel);
         var cut = rel.LastIndexOf('/');
         var d = cut < 0 ? "" : rel[..cut];
         var name = cut < 0 ? rel : rel[(cut + 1)..];
@@ -336,14 +362,17 @@ public sealed class FolderSync
         return got;
     }
 
-    static void PlaceLink(string top, string rel, string target)
+    /// <summary>No link is made on a person's machine: where the controller
+    /// has one, nothing is kept at its path here (a file it took the place
+    /// of goes), and the path is said among what was left out. A link is the
+    /// one thing in a tree that can point out of it, and Windows seldom lets
+    /// an app make one.</summary>
+    void NoLink(SyncProject p, string top, string rel)
     {
-        if (!RelHeld(rel)) throw new IOException($"{rel} is not a path inside the tree");
-        var cut = rel.LastIndexOf('/');
-        MkDirs(top, cut < 0 ? "" : rel[..cut]);
+        HeldHere(top, rel);
         var dest = Local(top, rel);
         if (File.Exists(dest) || new FileInfo(dest).LinkTarget != null) File.Delete(dest);
-        File.CreateSymbolicLink(dest, target);
+        _door.LeaveOut(p.Name, rel, $"{rel} is a link, which this app does not make");
     }
 
     static void Agree(SyncProject p, string top, string rel, string sha)
@@ -400,9 +429,9 @@ public sealed class FolderSync
             {
                 if (link.Length > 0)
                 {
-                    if (!has) { PlaceLink(top, rel, link); Agree(p, top, rel, sha); }
+                    if (!has) { NoLink(p, top, rel); Agree(p, top, rel, sha); }
                     else if (e.Link == link) p.Files[rel] = (sha, e);
-                    else if (p.ReadOnly) { PlaceLink(top, rel, link); Agree(p, top, rel, sha); }
+                    else if (p.ReadOnly) { NoLink(p, top, rel); Agree(p, top, rel, sha); }
                 }
                 else if (!has) Agree(p, top, rel, Fetch(p, top, rel, mode));
                 else if (e.Link.Length == 0 && ShaFile(Local(top, rel)) == sha) p.Files[rel] = (sha, e);
@@ -439,25 +468,19 @@ public sealed class FolderSync
             {
                 var name = m.Name.TrimEnd('/');
                 if (name.StartsWith('/') || name.Split('/').Contains("..") || Skipped(name)) continue;
-                var isLink = m.EntryType == TarEntryType.SymbolicLink;
-                var isFile = m.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile;
+                // Files and folders only: a link in the archive is not made
+                // here, and nothing is laid out under one that is here.
+                if (LinkAbove(top, name + "/_").Length > 0) continue;
                 if (m.EntryType == TarEntryType.Directory)
                 {
                     MkDirs(top, name);
                     continue;
                 }
-                if (!(isFile || isLink)) continue;
-                if (isLink && Path.IsPathRooted(m.LinkName)) continue;
+                if (m.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile)) continue;
                 var cut = name.LastIndexOf('/');
                 var d = cut < 0 ? "" : name[..cut];
                 MkDirs(top, d);
                 var dest = Local(top, name);
-                if (isLink)
-                {
-                    if (File.Exists(dest)) File.Delete(dest);
-                    File.CreateSymbolicLink(dest, m.LinkName);
-                    continue;
-                }
                 var part = Local(top, (d.Length > 0 ? d + "/" : "") + Tmp + Path.GetFileName(dest));
                 using (var o = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
                     m.DataStream?.CopyTo(o);
@@ -513,12 +536,16 @@ public sealed class FolderSync
             {
                 if (gone)
                 {
-                    if (e != null) File.Delete(path);
+                    if (e != null)
+                    {
+                        HeldHere(top, rel);
+                        File.Delete(path);
+                    }
                     p.Files.Remove(rel);
                 }
                 else if (link.Length > 0)
                 {
-                    PlaceLink(top, rel, link);
+                    NoLink(p, top, rel);
                     Agree(p, top, rel, sha);
                 }
                 else Agree(p, top, rel, Fetch(p, top, rel, mode));
@@ -661,12 +688,16 @@ public sealed class FolderSync
             {
                 if (cur.Length == 0)
                 {
-                    if (File.Exists(path)) File.Delete(path);
+                    if (File.Exists(path))
+                    {
+                        HeldHere(top, rel);
+                        File.Delete(path);
+                    }
                     p.Files.Remove(rel);
                 }
                 else if ((string?)r["link"] is string link && link.Length > 0)
                 {
-                    PlaceLink(top, rel, link);
+                    NoLink(p, top, rel);
                     Agree(p, top, rel, cur);
                 }
                 else Agree(p, top, rel, Fetch(p, top, rel, e?.Mode ?? 0x1A4));
