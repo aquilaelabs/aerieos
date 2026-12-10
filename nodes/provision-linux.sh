@@ -2631,7 +2631,13 @@ my_ip() {
 cmd_add_nfs() {
     local spec="${1:?usage: bb-sandbox add-nfs HOST:EXPORT:PATH[:ro]}" host rest exp path opts=defaults
     case "$spec" in *:ro) opts=defaults,ro; spec="${spec%:ro}" ;; esac
-    host="${spec%%:*}"; rest="${spec#*:}"; exp="${rest%%:*}"; path="${rest#*:}"
+    # An IPv6 server is written in brackets, as mount.nfs takes it, and its
+    # own colons are not the fields': [2001:db8::1]:/export:/mnt/x.
+    case "$spec" in
+        \[*\]:*) host="${spec%%\]*}]"; rest="${spec#*\]:}" ;;
+        *)       host="${spec%%:*}"; rest="${spec#*:}" ;;
+    esac
+    exp="${rest%%:*}"; path="${rest#*:}"
     # Three fields, and getting two produces nonsense rather than an error:
     # the export and the mountpoint both come out as the export.
     case "$rest" in *:*) ;; *) die "add-nfs wants HOST:EXPORT:PATH; '$spec' has no mountpoint" ;; esac

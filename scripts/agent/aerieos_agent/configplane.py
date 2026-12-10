@@ -76,6 +76,13 @@ NET_IP = re.compile(r"\d{1,3}(\.\d{1,3}){3}")
 NET_CIDR = re.compile(r"\d{1,3}(\.\d{1,3}){3}/\d{1,2}")
 
 
+# An NFS mount's source: a server and its export. The server is a hostname or
+# an IPv4 address, or an IPv6 address in brackets: bb-sandbox's add-nfs reads
+# HOST:EXPORT:PATH by its colons, so an IPv6 address written bare is one it
+# cannot tell from the fields.
+NFS_SOURCE = re.compile(r"(?:[A-Za-z0-9.-]{1,255}|\[[0-9A-Fa-f:.]{2,45}\]):/[A-Za-z0-9._/+@-]*")
+
+
 class ConfigPlaneMixin:
     """Agent's configuration plane: one of the parts class Agent (agent.py) is made of."""
 
@@ -927,7 +934,7 @@ class ConfigPlaneMixin:
             # A source and a path that are plainly one: each is written into
             # /etc/fstab, where a space or a newline would add lines of its own.
             ok_src = (re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", src) if kind == "virtiofs"
-                      else re.fullmatch(r"[A-Za-z0-9.\-\[\]:]{1,255}:/[A-Za-z0-9._/+@-]*", src))
+                      else NFS_SOURCE.fullmatch(src))
             if not ok_src or not re.fullmatch(r"/[A-Za-z0-9._/+@-]+", path):
                 job.say(f"refused the mount at {path!r}: its source {src!r} or its path is not a plain one\n")
                 bad += 1
