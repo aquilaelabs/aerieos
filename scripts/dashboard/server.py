@@ -4262,6 +4262,16 @@ def image_stamp():
             "version": os.environ.get("AERIE_VERSION", "").strip()[:64]}
 
 
+def build_id():
+    """One word for the build this process serves, for a page to tell that
+    the controller under it is now another: the stamp's commit, or its
+    version where it carries no commit, "" for an unstamped build. A page
+    reads the same off the status read's image (page-poll.js buildOf), and
+    a restart of the same build leaves it as it was."""
+    stamp = image_stamp()
+    return stamp["rev"] or stamp["version"]
+
+
 def claude_auth(home=""):
     """{"nodes": {node id: {email, plan}}}: which nodes report this account
     signed in to Claude, and as whom.
@@ -5742,6 +5752,9 @@ def _revisions(who=None, projects=None):
     revs = {
         # The container itself. A restart invalidates everything a page holds.
         "boot": layout.boot_id(),
+        # ...and the build serving this, which a bare-metal update changes
+        # under the same run: its service alone is started again.
+        "build": build_id(),
         # One file each, so any write through any path moves the token: the
         # CLI's included, which no in-process counter would catch.
         "findings": _mtime(STATE / "findings-log.json"),

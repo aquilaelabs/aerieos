@@ -12,6 +12,10 @@
 // ---- the status poll ----------------------------------------------------
 
 let bootSeen = null;                      // which run of the container this page saw
+let buildSeen = null;                     // which build of the controller this page was served by
+// The build a status read names, as the revs poll names it (server.build_id):
+// its commit, or its version where it carries no commit; "" for an unstamped one.
+const buildOf = s => s?.image?.rev || s?.image?.version || "";
 let preStatusUsed = false;                // the head's early fetch: once only
 
 // A read the head began for the page the address names (preGets), shared
@@ -249,6 +253,11 @@ async function refresh(){
     // The reloaded page opens the changelog itself, and its tabs come from
     // the layout the server pruned of this container's dead sessions at boot.
     if (state.boot && bootSeen && state.boot !== bootSeen){ restartSeen(); return; }
+    // ...and another build under the same run: a bare-metal update restarts
+    // the controller's service alone, the machine and its first process as
+    // they were, so the run reads the same and the code served does not. The
+    // same build started again is no news, and the page carries on.
+    if (buildOf(state) && buildSeen && buildOf(state) !== buildSeen){ restartSeen(); return; }
     welcomeOnce();
     fetched = true;
     dropGoneNotebooks();
@@ -279,6 +288,7 @@ async function refresh(){
       if (shells.length) shells.forEach(t => dropTab(t.id));
     }
     if (state.boot) bootSeen = state.boot;
+    if (buildOf(state)) buildSeen = buildOf(state);
     // After the boot check above, which drops every Claude tab on a restart:
     // this would otherwise be reaping tabs that have already gone.
     reapDeadTerminals();
@@ -746,6 +756,8 @@ async function pollRevsOnce(){
   // a server that no longer exists, so the cheapest correct answer is to
   // start again rather than reconcile.
   if (revs.boot && now.boot && revs.boot !== now.boot){ restartSeen(); return; }
+  // ...or its service started again on another build, the run the same.
+  if (revs.build && now.build && revs.build !== now.build){ restartSeen(); return; }
   const was = revs;
   revs = now;
   // The first poll of a page has nothing to compare against, so nothing is

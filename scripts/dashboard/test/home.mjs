@@ -324,6 +324,30 @@ await section("the controller restarts under the page", async () => {
   await ready(page);
   ok(await page.evaluate(() => window.__sameLoad !== true && document.getElementById('newBuild').hidden),
      '...and Reload starts the page again, the band gone');
+  // Another build under the same run: a bare-metal update starts the
+  // controller's service again, the machine as it was, so the run reads the
+  // same and the build does not. The same build started again is no news;
+  // another one is a restart to the page, from the status read and from the
+  // revisions poll, whichever answers first.
+  await page.waitForFunction(() => !!buildSeen, null, { timeout: 10000 }).catch(() => {});
+  await page.evaluate(() => { window.__sameLoad = true; chatDraft.suite = 'half a message'; });
+  await page.evaluate(() => refresh());
+  const sameBuild = await page.evaluate(() => ({ seen: buildSeen, now: buildOf(state), same: window.__sameLoad === true, shown: !document.getElementById('newBuild').hidden }));
+  ok(sameBuild.seen && sameBuild.seen === sameBuild.now && sameBuild.same && !sameBuild.shown,
+     `a read from the build the page was served by is no news to it (${JSON.stringify(sameBuild)})`);
+  await page.evaluate(() => { buildSeen = 'the build before this one'; return refresh(); });
+  await page.waitForFunction(() => !document.getElementById('newBuild').hidden, null, { timeout: 10000 }).catch(() => {});
+  const newBuild = await page.evaluate(() => ({ same: window.__sameLoad === true, shown: !document.getElementById('newBuild').hidden,
+    said: document.getElementById('newBuildSay').textContent }));
+  ok(newBuild.same && newBuild.shown && /The controller was updated\. Reload to use it: a message being typed is not saved yet\./.test(newBuild.said),
+     `another build under the same run is a restart to the page, held here for the unsaved work (${newBuild.said})`);
+  await page.evaluate(() => { document.getElementById('newBuild').hidden = true; restartHeld = false; buildSeen = null; return refresh(); });
+  const revsKnow = await page.waitForFunction(() => !!revs.build, null, { timeout: 10000 }).then(() => true, () => false);
+  await page.evaluate(() => { revs = { ...revs, build: 'the build before this one' }; });
+  const byRevs = await page.waitForFunction(() => !document.getElementById('newBuild').hidden, null, { timeout: 10000 }).then(() => true, () => false);
+  ok(revsKnow && byRevs && await page.evaluate(() => window.__sameLoad === true),
+     `...and the revisions poll says so too, by the build it names (${JSON.stringify({ revsKnow, byRevs })})`);
+  await page.evaluate(() => { revs = {}; delete chatDraft.suite; document.getElementById('newBuild').hidden = true; restartHeld = false; });
   // A form half filled in on any page or dialog holds it too: New
   // space's name typed and not made, where only the notebooks, the space
   // settings dialog and the messages were counted. A field the page fills
