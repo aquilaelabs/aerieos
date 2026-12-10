@@ -204,6 +204,11 @@
   "linux/amd64",
   "linux/arm64"
  ],
- "terms": [],
+ "terms": [
+  {
+   "label": "OpenCode (MIT)",
+   "url": "https://github.com/anomalyco/opencode/blob/dev/LICENSE"
+  }
+ ],
  "tier": "official"
 }

@@ -219,6 +219,23 @@
   "linux/amd64",
   "linux/arm64"
  ],
- "terms": [],
+ "terms": [
+  {
+   "label": "OpenAI's Terms of Use (a ChatGPT account)",
+   "url": "https://openai.com/policies/terms-of-use/"
+  },
+  {
+   "label": "OpenAI's Services Agreement (an API key, business plans)",
+   "url": "https://openai.com/policies/services-agreement/"
+  },
+  {
+   "label": "OpenAI's Usage Policies",
+   "url": "https://openai.com/policies/usage-policies/"
+  },
+  {
+   "label": "Codex CLI (Apache 2.0)",
+   "url": "https://github.com/openai/codex/blob/main/LICENSE"
+  }
+ ],
  "tier": "official"
 }

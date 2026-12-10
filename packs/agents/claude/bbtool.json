@@ -217,6 +217,19 @@
   "linux/amd64",
   "linux/arm64"
  ],
- "terms": [],
+ "terms": [
+  {
+   "label": "Anthropic's Consumer Terms of Service (Free, Pro, Max and Ultra plans)",
+   "url": "https://www.anthropic.com/legal/consumer-terms"
+  },
+  {
+   "label": "Anthropic's Commercial Terms of Service (Team, Enterprise and API use)",
+   "url": "https://www.anthropic.com/legal/commercial-terms"
+  },
+  {
+   "label": "Anthropic's Usage Policy",
+   "url": "https://www.anthropic.com/legal/aup"
+  }
+ ],
  "tier": "official"
 }

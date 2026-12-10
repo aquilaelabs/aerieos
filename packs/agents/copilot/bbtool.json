@@ -226,6 +226,19 @@
   "linux/amd64",
   "linux/arm64"
  ],
- "terms": [],
+ "terms": [
+  {
+   "label": "GitHub Copilot CLI License",
+   "url": "https://github.com/github/copilot-cli/blob/main/LICENSE.md"
+  },
+  {
+   "label": "GitHub Terms of Service",
+   "url": "https://docs.github.com/en/site-policy/github-terms/github-terms-of-service"
+  },
+  {
+   "label": "GitHub's terms for GitHub Copilot",
+   "url": "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#github-copilot"
+  }
+ ],
  "tier": "official"
 }

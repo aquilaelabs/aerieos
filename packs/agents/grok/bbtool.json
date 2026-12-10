@@ -150,6 +150,19 @@
   "linux/amd64",
   "linux/arm64"
  ],
- "terms": [],
+ "terms": [
+  {
+   "label": "xAI's Terms of Service (an xAI account)",
+   "url": "https://x.ai/legal/terms-of-service"
+  },
+  {
+   "label": "xAI's Enterprise Terms of Service (an API key)",
+   "url": "https://x.ai/legal/terms-of-service-enterprise"
+  },
+  {
+   "label": "xAI's Acceptable Use Policy",
+   "url": "https://x.ai/legal/acceptable-use-policy"
+  }
+ ],
  "tier": "official"
 }
