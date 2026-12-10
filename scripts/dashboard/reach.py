@@ -21,9 +21,12 @@ import os
 import sys
 import datetime
 import email.message
+import http.client
+import ipaddress
 import json
 import secrets
 import smtplib
+import socket
 import threading
 import time
 import urllib.error
@@ -62,6 +65,11 @@ CHANNELS = {
     "discord": {"label": "Discord", "fields": [("url", "Webhook URL", True)]},
     "slack": {"label": "Slack", "fields": [("url", "Webhook URL", True)]},
 }
+# The field of a channel that is an address the person wrote, and whether it
+# may be one on the local network: a webhook, ntfy and Gotify are often a
+# server of the person's own, the others are services on the internet.
+ADDRESS = {"webhook": ("url", True), "ntfy": ("server", True), "gotify": ("server", True),
+           "discord": ("url", False), "slack": ("url", False)}
 
 
 def configure(**deps):
@@ -169,6 +177,11 @@ def set_dest(uid, req):
         kept = dict(rec.get("fields") or {})
         for name, _label, _s in CHANNELS[kind]["fields"]:
             v = str(fields.get(name) or "").strip()
+            if v and ADDRESS.get(kind, ("",))[0] == name:
+                try:
+                    _address(v, ADDRESS[kind][1], resolve=False)
+                except Refused as e:
+                    return {"error": str(e)}
             if name in secret:
                 if v:
                     kept[name] = _keep(v)
@@ -224,14 +237,115 @@ def forget(uid):
 
 # ---- sending --------------------------------------------------------------------
 
-def _post(url, data, headers=None):
+class Refused(ValueError):
+    """An address a message is not sent to, with the sentence that says why."""
+
+
+def _resolve(host, port):
+    """Every address the name stands for."""
+    try:
+        return sorted({a[4][0].split("%")[0] for a in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)})
+    except (OSError, UnicodeError) as e:
+        raise urllib.error.URLError("the address's name was not found") from e
+
+
+def _bad_address(ip, lan):
+    """Whether a message is never sent to this address: this machine
+    itself, a link-local address (where a host answers for its own
+    services) and the ranges nothing is served from; and, for a channel
+    that is a service on the internet, anything that is not."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return True
+    a = getattr(a, "ipv4_mapped", None) or a
+    if a.is_loopback or a.is_link_local or a.is_multicast or a.is_unspecified or a.is_reserved:
+        return True
+    return not lan and not a.is_global
+
+
+def _address(url, lan=True, resolve=True):
+    """The address checked before anything is sent to it: http or https
+    (https alone for a service on the internet), a host, and no address
+    _bad_address names. With `resolve`, the name is looked up and each
+    address it stands for is held to the same; returns the one to connect
+    to, so what was checked is what is reached."""
+    try:
+        u = urllib.parse.urlsplit(str(url))
+        host, port = u.hostname or "", u.port
+    except ValueError:
+        raise Refused("that is not an address") from None
+    if u.scheme not in (("http", "https") if lan else ("https",)):
+        raise Refused("the address starts with http:// or https://" if lan else "the address starts with https://")
+    if not host:
+        raise Refused("the address names no host")
+    refused = Refused("that address is not one a message is sent to" if lan else "the address is one on the internet")
+    try:
+        literal = str(ipaddress.ip_address(host))
+    except ValueError:
+        literal = ""
+    name = host.lower().rstrip(".")
+    if (literal and _bad_address(literal, lan)) or name == "localhost" or name.endswith(".localhost"):
+        raise refused
+    if not resolve:
+        return ""
+    ips = [literal] if literal else _resolve(host, port or (443 if u.scheme == "https" else 80))
+    if not ips or any(_bad_address(ip, lan) for ip in ips):
+        raise refused
+    return ips[0]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an answer, never followed: where it points was not
+    checked."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        del req, fp, code, msg, headers, newurl
+
+
+def _pinned(cls, ip):
+    """A connection class that connects to `ip` whatever the name resolves
+    to by then, the name still what TLS and the Host header carry."""
+    def make(host, **kw):
+        c = cls(host, **kw)
+        c._create_connection = lambda addr, *a, **k: socket.create_connection((ip, addr[1]), *a, **k)
+        return c
+    return make
+
+
+class _PinHTTP(urllib.request.HTTPHandler):
+    def __init__(self, ip):
+        super().__init__()
+        self.ip = ip
+
+    def http_open(self, req):
+        return self.do_open(_pinned(http.client.HTTPConnection, self.ip), req)
+
+
+class _PinHTTPS(urllib.request.HTTPSHandler):
+    def __init__(self, ip):
+        super().__init__()
+        self.ip = ip
+
+    def https_open(self, req):
+        return self.do_open(_pinned(http.client.HTTPSConnection, self.ip), req, context=self._context)
+
+
+def _post(url, data, headers=None, lan=False):
+    """One POST to an address _address passes, to the address it checked,
+    with no redirect followed. Behind a proxy the proxy does the
+    connecting, so the check is all that holds."""
+    ip = _address(url, lan)
+    u = urllib.parse.urlsplit(url)
+    proxied = bool(urllib.request.getproxies().get(u.scheme)) and not urllib.request.proxy_bypass(u.hostname or "")
+    opener = urllib.request.build_opener(_NoRedirect) if proxied else urllib.request.build_opener(_NoRedirect, _PinHTTP(ip), _PinHTTPS(ip))
     req = urllib.request.Request(url, data=data, method="POST", headers={"User-Agent": "AerieOS", **(headers or {})})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+    with opener.open(req, timeout=TIMEOUT) as r:
         return r.status
 
 
-def _post_json(url, body, headers=None):
-    return _post(url, json.dumps(body).encode(), {"Content-Type": "application/json", **(headers or {})})
+def _post_json(url, body, headers=None, lan=False):
+    return _post(url, json.dumps(body).encode(), {"Content-Type": "application/json", **(headers or {})}, lan)
 
 
 # The generic webhook's body, by its format number: what a receiver somebody
@@ -285,17 +399,17 @@ def _send(dest, title, lines, url="", rows=None):
         if f.get("header") and ":" in f["header"]:
             k, v = f["header"].split(":", 1)
             headers[k.strip()] = v.strip()
-        _post_json(f["url"], webhook_body(title, lines, url, rows), headers)
+        _post_json(f["url"], webhook_body(title, lines, url, rows), headers, lan=True)
     elif kind == "ntfy":
         headers = {"Title": title, "Content-Type": "text/plain; charset=utf-8"}
         if f.get("token"):
             headers["Authorization"] = "Bearer " + f["token"]
         if url:
             headers["Click"] = url
-        _post(f["server"].rstrip("/") + "/" + f["topic"].strip("/"), text.encode(), headers)
+        _post(f["server"].rstrip("/") + "/" + f["topic"].strip("/"), text.encode(), headers, lan=True)
     elif kind == "gotify":
         _post_json(f["server"].rstrip("/") + "/message", {"title": title, "message": text, "priority": 5},
-                   {"X-Gotify-Key": f["token"]})
+                   {"X-Gotify-Key": f["token"]}, lan=True)
     elif kind == "pushover":
         _post("https://api.pushover.net/1/messages.json",
               urllib.parse.urlencode({"token": f["token"], "user": f["user"], "title": title, "message": text, **({"url": url} if url else {})}).encode(),
@@ -337,8 +451,10 @@ def test(uid, did, who=""):
 
 
 def _why(e):
+    if isinstance(e, Refused):
+        return str(e)
     if isinstance(e, urllib.error.HTTPError):
-        return f"HTTP {e.code}"
+        return "the address answered with a redirect, which is not followed" if 300 <= e.code < 400 else f"HTTP {e.code}"
     if isinstance(e, urllib.error.URLError):
         return str(e.reason)[:120]
     return f"{type(e).__name__}: {e}"[:160]

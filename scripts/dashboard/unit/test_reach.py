@@ -50,6 +50,11 @@ class Reach(unittest.TestCase):
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.addCleanup(self.srv.shutdown)
         self.url = f"http://127.0.0.1:{self.srv.server_port}/hook"
+        # The fixture's receiver is on this machine, which no destination
+        # may be: its own address alone is let through unchecked.
+        real = self.real_address = reach._address
+        reach._address = lambda url, lan=True, resolve=True: ("127.0.0.1" if resolve else "") if str(url).startswith(self.url) else real(url, lan, resolve)
+        self.addCleanup(setattr, reach, "_address", real)
 
     def test_a_destination_is_kept_with_its_secret_sealed(self):
         self.assertIn("one of", reach.set_dest(UID, {"kind": "pager"})["error"])
@@ -105,7 +110,10 @@ class Reach(unittest.TestCase):
         last = reach.list_for(UID)[0]["last"]
         self.assertTrue(last["ok"] and last["rows"] == 1)
         # A destination that fails says so on its row and is tried again.
-        bad = reach.set_dest(UID, {"kind": "webhook", "name": "dead", "fields": {"url": "http://127.0.0.1:9/x"}, "kinds": ["asks"]})["dest"]
+        bad = reach.set_dest(UID, {"kind": "webhook", "name": "dead", "fields": {"url": "http://192.0.2.1:9/x"}, "kinds": ["asks"]})["dest"]
+        was = reach.TIMEOUT
+        reach.TIMEOUT = 0.2
+        self.addCleanup(setattr, reach, "TIMEOUT", was)
         reach.tick(lambda uid: rows2, {UID})
         self.assertFalse(next(x for x in reach.list_for(UID) if x["id"] == bad["id"])["last"]["ok"])
         del d
@@ -132,6 +140,75 @@ class Reach(unittest.TestCase):
             d = reach.set_dest(UID, {"kind": kind, "fields": fields})["dest"]
             self.assertTrue(reach.test(UID, d["id"])["ok"], kind)
             self.assertTrue(check(Hook.got[-1]), kind)
+
+    def test_an_address_is_http_and_never_this_machine(self):
+        reach._address = self.real_address
+        for kind, fields, why in (
+                ("webhook", {"url": "file:///etc/passwd"}, "starts with http"),
+                ("webhook", {"url": "ftp://files.example/x"}, "starts with http"),
+                ("webhook", {"url": "http://127.0.0.1:8080/x"}, "not one a message is sent to"),
+                ("webhook", {"url": "http://[::1]/x"}, "not one a message is sent to"),
+                ("webhook", {"url": "http://[::ffff:127.0.0.1]/x"}, "not one a message is sent to"),
+                ("webhook", {"url": "http://localhost:9/x"}, "not one a message is sent to"),
+                ("webhook", {"url": "http://169.254.169.254/latest"}, "not one a message is sent to"),
+                ("webhook", {"url": "http://0.0.0.0/x"}, "not one a message is sent to"),
+                ("webhook", {"url": "http:///x"}, "names no host"),
+                ("ntfy", {"server": "file:///etc", "topic": "t"}, "starts with http"),
+                ("gotify", {"server": "http://127.0.0.1", "token": "g"}, "not one a message is sent to"),
+                ("discord", {"url": "http://discord.com/api/webhooks/1/x"}, "starts with https"),
+                ("discord", {"url": "https://192.168.1.9/api"}, "on the internet"),
+                ("slack", {"url": "https://10.0.0.4/services"}, "on the internet")):
+            r = reach.set_dest(UID, {"kind": kind, "fields": fields})
+            self.assertIn(why, r.get("error", ""), (kind, fields))
+        self.assertEqual(reach.list_for(UID), [], "nothing refused is kept")
+        # A server of the person's own on the local network is a destination.
+        for kind, fields in (("webhook", {"url": "http://192.168.1.9:8080/hook"}), ("ntfy", {"server": "http://10.0.0.4", "topic": "t"}),
+                             ("gotify", {"server": "https://gotify.home.example", "token": "g"}), ("discord", {"url": "https://discord.com/api/webhooks/1/x"})):
+            self.assertTrue(reach.set_dest(UID, {"kind": kind, "fields": fields}).get("ok"), kind)
+
+    def test_a_name_is_held_to_what_it_resolves_to(self):
+        reach._address = self.real_address
+        names = {"inside.example": ["127.0.0.1"], "both.example": ["93.184.216.34", "169.254.169.254"], "lan.example": ["192.168.1.9"],
+                 "out.example": ["93.184.216.34"]}
+        was = reach._resolve
+        reach._resolve = lambda host, port: names[host]
+        self.addCleanup(setattr, reach, "_resolve", was)
+        self.assertRaises(reach.Refused, reach._address, "http://inside.example/x")
+        self.assertRaises(reach.Refused, reach._address, "http://both.example/x")
+        self.assertRaises(reach.Refused, reach._address, "https://lan.example/x", False)
+        self.assertEqual(reach._address("http://lan.example/x"), "192.168.1.9")
+        self.assertEqual(reach._address("https://out.example/x", False), "93.184.216.34")
+        # A destination whose name stands for this machine is refused when
+        # it is sent to, in words, and nothing is asked of it.
+        d = reach.set_dest(UID, {"kind": "webhook", "fields": {"url": "http://inside.example/x"}})["dest"]
+        self.assertEqual(reach.test(UID, d["id"]).get("error"), "not sent: that address is not one a message is sent to")
+        self.assertEqual(Hook.got, [])
+
+    def test_the_post_goes_to_the_address_checked_and_follows_no_redirect(self):
+        # What the name says after the check is not asked, and the name is
+        # still the Host sent.
+        port = self.srv.server_port
+        reach._address = lambda url, lan=True, resolve=True: "127.0.0.1"
+        self.assertEqual(reach._post(f"http://hook.invalid:{port}/pinned", b"x", lan=True), 200)
+        self.assertEqual((Hook.got[-1]["path"], Hook.got[-1]["headers"].get("Host")), ("/pinned", f"hook.invalid:{port}"))
+
+        class Moved(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{port}/followed")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, format, *args):
+                del format, args
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Moved)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        n = len(Hook.got)
+        with self.assertRaises(Exception) as c:
+            reach._post(f"http://127.0.0.1:{srv.server_port}/x", b"x", lan=True)
+        self.assertIn("redirect, which is not followed", reach._why(c.exception))
+        self.assertEqual(len(Hook.got), n, "the redirect's target was never asked")
 
 
 if __name__ == "__main__":
