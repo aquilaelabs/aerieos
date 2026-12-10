@@ -217,6 +217,53 @@ await section("What a job said failed, under the card it failed on and no other"
   ok(/could not download file/.test(bad.text) && bad.n === 1,
      `a failure is said under the card that failed, and no other card wears it (${bad.text})`);
 });
+// A refusal because something runs from it names who, and offers to end
+// those and try again: asked once, then sent with the pids the job named.
+await section("An update refused as in use offers to end what holds it", async () => {
+  const draw = (install) => page.evaluate(install => {
+    const was = { job: lib.job, may: lib.may };
+    lib.may = { ...(lib.may || {}), install };
+    lib.job = { ...(was.job || {}), running: false, node: 'n_held', errors: { flutter: 'refused: flutter is in use, so it was left as it is: try again once that has finished · install failed on the node' },
+      held: { flutter: [{ pid: 4242, what: 'node (pyright-langserver)', project: 'alpha' }, { pid: 77, what: 'dart', project: '' }] } };
+    readMoved('library'); drawPanes();
+    const card = document.querySelector('.doc .librarytab .lcard[data-lrow="toolchain:flutter"]');
+    const out = { line: card?.querySelector('.tcheld')?.textContent.trim() || '', n: document.querySelectorAll('.doc .librarytab [data-tcend]').length,
+                  wide: document.documentElement.scrollWidth > innerWidth + 1 };
+    window.__tcWas = window.__tcWas || was;
+    return out;
+  }, install);
+  const no = await draw(false);
+  ok(no.n === 0 && no.line === '', `one who may not install there is offered nothing to end (${JSON.stringify(no)})`);
+  const got = await draw(true);
+  ok(got.n === 1 && /Held by node \(pyright-langserver\) in alpha's session, dart\. End these and update/.test(got.line) && !got.wide,
+     `the card says who holds it and offers End these and update, on that card alone (${JSON.stringify(got)})`);
+  let sent = null;
+  const route = async r => {
+    if (r.request().method() !== 'POST') return r.continue().catch(() => {});
+    const body = JSON.parse(r.request().postData() || '{}');
+    if (!body.end) return r.continue().catch(() => {});
+    sent = body;
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, job: '', end: [77, 4242] }) });
+  };
+  await page.route('**/api/toolchains*', route);
+  // The page's question, answered yes by the harness: what it asked, and
+  // whether anything had been sent by then.
+  let asked = null;
+  page.answers.push(async () => {
+    const said = await page.evaluate(() => document.querySelector('.modal.askdlg:not([hidden])')?.textContent.replace(/\s+/g, ' ') || '');
+    asked = { said, early: sent !== null };
+    return 0;
+  });
+  await page.click('.doc .librarytab [data-tcend="flutter"]');
+  await untilTrue(() => asked !== null);
+  ok(asked && /End what holds flutter and update it\?/.test(asked.said) && /node \(pyright-langserver\), in alpha's session/.test(asked.said) && !asked.early,
+     `the press asks first, naming what ends, and sends nothing until answered (${asked?.said.slice(0, 300)})`);
+  await untilTrue(() => sent !== null);
+  ok(sent && sent.action === 'install' && String(sent.names) === 'flutter' && String(sent.end) === '4242,77' && sent.node === 'n_held',
+     `answered, the install is sent again with those pids to end first (${JSON.stringify(sent)})`);
+  await page.unroute('**/api/toolchains*', route);
+  await page.evaluate(() => { lib.job = window.__tcWas.job; lib.may = window.__tcWas.may; delete window.__tcWas; readMoved('library'); drawPanes(); });
+});
 // One operation at a time (the server answers a second with a 409), so the
 // verbs go dead while one runs rather than letting a press earn an error.
 // Abort is the one control that has to work while a job runs.

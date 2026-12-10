@@ -416,7 +416,7 @@ function libDriverPick(m){
 // ...Details opening the entry's own page, never the card in place.
 function libRow(r, may){
   const key = `${r.kind}:${r.name}`;
-  const err = packJobErr(r, lib?.job);
+  const err = packJobErr(r, lib?.job, may);
   return `<div class="lcard${r.running ? " busy" : ""}" data-lrow="${esc(key)}">
     <div class="lchead">${libIcon(r)}
       <div class="lctitle"><div class="name"><span class="lcname">${esc(r.label)}</span> <button type="button" class="link lmore" data-libmore="${esc(key)}">Details</button></div><div class="lcmeta">${libPills(r)}</div></div></div>

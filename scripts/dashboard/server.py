@@ -12726,7 +12726,13 @@ class Handler(BaseHTTPRequestHandler):
             if need:
                 db.audit(self._principal(), "terms-accepted", ",".join(map(str, req.get("names") or []))[:200],
                          {"terms": [t["label"] for t in need], "node": field(req, "node")})
-        return self._json(*toolchains.verb(req.get("action"), req, self._principal()))
+        r, status = toolchains.verb(req.get("action"), req, self._principal())
+        # What a person chose to end on the node so the install could go on,
+        # kept with who chose it.
+        if isinstance(r, dict) and r.get("end"):
+            db.audit(self._principal(), "toolchain-holders-ended", ",".join(map(str, req.get("names") or []))[:200],
+                     {"node": field(req, "node"), "pids": r["end"]})
+        return self._json(r, status)
 
     def _toolpacks(self, req):
         """POST /api/toolpacks: look at a tool pack by its repository's

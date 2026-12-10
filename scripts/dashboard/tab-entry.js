@@ -73,7 +73,7 @@ function renderEntryInto(i){
   const st = libState(r), said = st.replace(/<[^>]*>/g, "").trim() ? st : "";
   const head = pageHead({title: r.label, pills: libPills(r), line: [el.name ? {text: `on ${el.name}`} : null],
     actions: `${said}${libActs(r, may)}`, cls: "entryhead"}).replace('<div class="name">', `<div class="name">${libIcon(r)}`);
-  const bad = packJobErr(r, el.job), err = bad && `<div class="field">${bad}</div>`;
+  const bad = packJobErr(r, el.job, may), err = bad && `<div class="field">${bad}</div>`;
   const about = `${r.about ? `<span class="sub">${esc(r.about)}</span>` : ""}${r.machine && r.name === TC_DRIVER ? libDriverPick(r.machine) : ""}${libDetail(r)}`;
   patch(d.list, `<div data-libnode="${esc(libNode)}" data-entry="${esc(entryKey)}">${head}${err}${
     docSection("entry", "about", "What it is", "", `<div class="field ldetail">${about}</div>`, {open: true})}</div>`);

@@ -125,6 +125,12 @@ function bootShell(){
   // address bar's back and forward open what they name, the search is wired,
   // and the phone's More sheet closes on a tap elsewhere.
   addEventListener("popstate", backPressed);
+  // A refused install's End these and update, on whichever page drew the
+  // row (page-toolchains.js).
+  document.addEventListener("click", e => {
+    const b = e.target.closest?.("[data-tcend]");
+    if (b) tcEndHeld(b);
+  });
   // A link in a dialog goes the way hashGo does.
   document.addEventListener("click", e => {
     const a = e.target.closest?.('a[href^="#/"]');

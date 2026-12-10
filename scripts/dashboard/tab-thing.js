@@ -98,7 +98,7 @@ function renderThingInto(i){
     // Its glyph or its own icon beside its name, as a Library entry's page
     // draws it (the two pressed pages one shape).
     .replace('<div class="name">', `<div class="name">${libIcon(r)}`);
-  const bad = packJobErr(r, inst?.job), err = bad && `<div class="field">${bad}</div>`;
+  const bad = packJobErr(r, inst?.job, may), err = bad && `<div class="field">${bad}</div>`;
   // Its sections are its kind's: a coding agent's whoever packed it, a tool
   // pack's for anything else that comes as a pack.
   const sects = (THING_SECTS[r.kind === "agent" ? "agent" : r.pack ? "pack" : r.kind] || THING_SECTS.toolchain).map(([k, title, body]) => {

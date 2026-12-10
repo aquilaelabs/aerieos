@@ -261,6 +261,15 @@ def tc_users(path, limit=8):
                 continue
             with open(f"{base}/comm", encoding="utf-8", errors="replace") as f:
                 what = f.read().strip()
+            # ...and the program it runs, where it is an interpreter's (the
+            # first argument that is a path): a language server and a test
+            # run are both "node" by that name.
+            with contextlib.suppress(OSError), open(f"{base}/cmdline", "rb") as f:
+                ran = next((a.decode("utf-8", "replace") for a in f.read().split(b"\0")[1:4]
+                            if b"/" in a and not a.startswith(b"-")), "")
+                ran = re.sub(r"[^A-Za-z0-9._+-]", "", os.path.basename(ran))[:40]
+                if ran and ran != what:
+                    what = f"{what} ({ran})"
             project = ""
             with contextlib.suppress(OSError), open(f"{base}/environ", "rb") as f:
                 # Under today's name or one a session started before still has.
@@ -314,6 +323,30 @@ def tc_end_leftovers(d, users, say, tries=5):
         time.sleep(0.4)
         users = tc_users(d)
         if not users or any(u.get("project") for u in users):
+            break
+    return users
+
+
+def tc_end_named(d, users, pids, say, tries=8):
+    """The processes a person chose to end so an install can go on: those
+    of `users` whose pid is among `pids`, as the refusal before it named
+    them and the person read them. Asked to stop, then ended; only as
+    root, and only what is using the folder now, so a pid that has since
+    become some other program is never touched. Whatever else uses the
+    folder stands, and the refusal names it. Returns what is still using
+    the folder afterwards."""
+    named = [u for u in users if u["pid"] in set(pids)]
+    if os.geteuid() != 0 or not named:
+        return users
+    say("ending what a person chose to end: " + ", ".join("{} (pid {})".format(u["what"], u["pid"]) for u in named) + "\n")
+    for i in range(tries):
+        for u in named:
+            with contextlib.suppress(OSError):
+                os.kill(u["pid"], signal.SIGTERM if i < 4 else signal.SIGKILL)
+        time.sleep(0.5)
+        users = tc_users(d)
+        named = [u for u in users if u["pid"] in set(pids)]
+        if not named:
             break
     return users
 

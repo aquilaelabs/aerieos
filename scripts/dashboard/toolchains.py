@@ -888,6 +888,40 @@ _node_checks = {}
 
 _node_errors_seen = {}
 
+# A holder's line in a node job's log, as the agent writes it
+# (toolchains.tc_users_said): the program, its pid, and whose session.
+_HELD_LINE = re.compile(r"^\s*in use by (.{1,80}) \(pid (\d{1,9})(?:, (.{1,80})'s session)?\)\s*$")
+
+
+def _node_held(job_id, failed):
+    """{name: [{pid, what, project}]} for the toolchains a node job left as
+    they were because something was running from them: the holders the
+    agent named on the lines before each refusal. What the row offers to
+    end, and the only pids a later job may be told to."""
+    out, cur = {}, []
+    for line in (nodes.job_tail(job_id, 20000) or "").splitlines():
+        m = _HELD_LINE.match(line)
+        if m:
+            cur.append({"pid": int(m.group(2)), "what": m.group(1), "project": m.group(3) or ""})
+            continue
+        r = re.match(r"^\s*refused: (\S+) is in use\b", line)
+        if r and cur and r.group(1) in failed:
+            out[r.group(1)] = cur[:8]
+        cur = []
+    return out
+
+
+def held_pids(nid, names, asked):
+    """The pids among `asked` that the node's last finished toolchain job
+    named as holding one of `names`."""
+    want = {p for p in (asked if isinstance(asked, list) else []) if isinstance(p, int) and not isinstance(p, bool)}
+    for j in nodes.jobs_for(node_id=nid, type="toolchain", n=1) if nodes else []:
+        if j.get("state") != "failed":
+            break
+        held = _node_held(j["id"], [base_name(x) for x in ((j.get("spec") or {}).get("names") or [])])
+        return sorted({u["pid"] for n in names for u in held.get(n, []) if u["pid"] in want})[:16]
+    return []
+
 
 def _node_errors(job_id, failed, verb):
     """{name: why} for the toolchains a node job did not land, in the words
@@ -1586,6 +1620,7 @@ def payload_for_node(nid):
                 job = {"running": False, "action": act, "queue": [], "current": "",
                        "done": done, "failed": failed,
                        "errors": _node_errors(j["id"], failed, act),
+                       "held": _node_held(j["id"], failed) if j.get("state") == "failed" else {},
                        "aborting": False, "node": nid, "id": j["id"]}
                 break
     # What the last check on this node said, if there has been one. Read from
@@ -2299,10 +2334,12 @@ def _driver_name(n, action, pkg):
 TC_STEP_S = 3600
 
 
-def node_job(principal, nid, action, names, driver=""):
+def node_job(principal, nid, action, names, driver="", end=None):
     """Queue the toolchain job. Refused, with numbers, when the store cannot
     hold what is asked, measured here the last time it was installed, so a
-    toolchain this controller never had is not gated, and the log says so."""
+    toolchain this controller never had is not gated, and the log says so.
+    `end`: the processes a person chose to end first, as the refusal of the
+    job before named them (held_pids)."""
     if not nodes:
         return {"error": "no node store"}
     n = nodes.node(nid)
@@ -2365,7 +2402,8 @@ def node_job(principal, nid, action, names, driver=""):
     # while the node went on installing.
     r = nodes.job_add(principal, {"node": nid}, "toolchain",
                       {"action": action, "names": every, "step_timeout": TC_STEP_S,
-                       "timeout": TC_STEP_S * max(1, len(every)) + 600})
+                       "timeout": TC_STEP_S * max(1, len(every)) + 600,
+                       **({"end": end} if end else {})})
     if r.get("ok") and added:
         r["added"] = added
     return queued_behind(r, busy)
@@ -2723,7 +2761,17 @@ def verb(action, req, principal):
                 a = agents.get(name) if name in pack_agents() else None
                 if a:
                     ended += end_agent_sessions(nid, a)
-        r = node_job(principal, nid, action, names, driver=field(req, "driver"))
+        # What a person chose to end so this can go on (the row's End
+        # these and update): only pids the node's last job named as holding
+        # one of these names, so nothing else can be ended through here.
+        end = []
+        if action in ("install", "remove") and req.get("end"):
+            end = held_pids(nid, names, req.get("end"))
+            if not end:
+                return {"error": "what held it is no longer what the last job there named: try the update again"}, 409
+        r = node_job(principal, nid, action, names, driver=field(req, "driver"), end=end)
+        if end and not r.get("error"):
+            r = {**r, "end": end}
         if ended and not r.get("error"):
             r = {**r, "ended": ended}
         return r, (400 if r.get("error") else 200)

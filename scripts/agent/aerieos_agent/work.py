@@ -16,7 +16,7 @@ from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, NotHeld,
 from .stores import tc_root, tc_scope
 from .backends import pkg_backend
 from .toolchains import (held_recipes, pkg_name_ok, read_catalog, root_catalog, sdk_env, sysdeps_missing, sysdeps_refused, tc_dir,
-                         tc_end_leftovers, tc_place, tc_unfinished, tc_unplace, tc_users, tc_users_said, tc_verbs,
+                         tc_end_leftovers, tc_end_named, tc_place, tc_unfinished, tc_unplace, tc_users, tc_users_said, tc_verbs,
                          tc_wants_own)
 from .gpu import DRIVER_PKG, _gpu_card
 
@@ -491,6 +491,8 @@ class WorkMixin:
                    if isinstance(e, dict)}
         except (AttributeError, TypeError):
             cat = {}
+        ending = [p for p in (spec.get("end") or []) if isinstance(p, int) and not isinstance(p, bool) and p > 1][:16] \
+            if action in ("install", "remove") and isinstance(spec.get("end"), list) else []
         for name in names:
             # Which one it is on, for the tab's "Installing …". Only compose
             # jobs set this before, so a toolchain job on a node drew the verb
@@ -507,8 +509,17 @@ class WorkMixin:
             unfinished = action == "install" and tc_unfinished(store, name, cat.get(name))
             if users and unfinished:
                 users = tc_end_leftovers(d, users, job.say)
+            # ...and what a person read on the refusal before this one and
+            # chose to end (the page's End these and update): those pids,
+            # where they still use the folder.
+            if users and ending:
+                users = tc_end_named(d, users, ending, job.say)
             if users:
-                job.say(tc_users_said(name, users))
+                said = tc_users_said(name, users)
+                job.say(said)
+                # ...and the refusal's one sentence is why the job failed,
+                # where the Jobs page says it: it read "exit 1".
+                job.why = said.strip().splitlines()[-1].partition("refused: ")[2]
                 bad += 1
                 continue
             if action == "install" and not self._system_deps(job, name, into):

@@ -274,7 +274,7 @@ function instServiceLines(r){
 function instRow(r, may){
   const key = `${r.kind}:${r.name}`;
   const pill = packVersionPill(r), ver = pill && ` ${pill}`;
-  const err = packJobErr(r, inst?.job);
+  const err = packJobErr(r, inst?.job, may);
   const conf = instConfigurable(r) ? `<button type="button" data-instopen="${esc(key)}" data-instat="configure">Configure</button>` : "";
   return `<div class="row irow" data-irow="${esc(key)}"><div class="grow">
       <div class="name">${esc(r.label)}${ver}${packOutPill(r)} <button type="button" class="link imore" data-instopen="${esc(key)}">Open</button></div>
