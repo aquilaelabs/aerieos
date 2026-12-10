@@ -260,10 +260,13 @@ def seal_all(again=False):
     """Seal every key kept open, at start and whenever a secret first
     arrives: its keystore and its record's passwords. `again`, after the
     install key changed: one sealed under the key before it is
-    sealed again under today's. Returns how many."""
+    sealed again under today's. Returns how many. A keystore that opens
+    and could not be written is left as it was and raised once the rest
+    are done, so whoever asked knows something is still under the key it
+    was under; one that does not open is left and is nobody's failure."""
     if MASTER is None:
         return 0
-    n = 0
+    n, unwritten = 0, 0
     for proj in _projects():
         for k in key_names(proj):
             for r in ROUTES:
@@ -274,17 +277,29 @@ def seal_all(again=False):
                 ks = _dir(proj, k) / f"{r}.ks"
                 try:
                     data = ks.read_bytes()
+                except OSError:
+                    continue
+                try:
                     if not data.startswith((MAGIC, OLD)):
                         _write_private(ks, seal(data))
                     elif again and not current(data):
                         _write_private(ks, seal(unseal(data)))
                         stale = True
-                except (OSError, Locked):
+                except Locked:
+                    continue
+                except OSError:
+                    unwritten += 1
                     continue
                 if rec.get("sealed") and not stale:
                     continue
-                _save_rec(proj, k, r, rec)
+                try:
+                    _save_rec(proj, k, r, rec)
+                except OSError:
+                    unwritten += 1
+                    continue
                 n += 1
+    if unwritten:
+        raise OSError(f"{unwritten} signing key(s) could not be written")
     return n
 
 

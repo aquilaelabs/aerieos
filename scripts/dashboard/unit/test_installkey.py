@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -102,6 +103,46 @@ class InstallKey(unittest.TestCase):
         self.assertEqual((self.kd / "key-previous").read_bytes(), OLD, "kept: a pass did not finish")
         self.assertEqual(installkey.settle(), 1)
         self.assertFalse((self.kd / "key-previous").exists(), "let go once every pass has run")
+
+    def test_a_second_change_finishes_the_first_before_the_key_before_goes(self):
+        # What a pass left at one change is still under the key before it:
+        # a second change run before a start settled it put the new
+        # key-previous over that one, and what was left opened for nothing.
+        seen, fail = [], [True]
+        def flaky(again=False):
+            seen.append(signing.PREVIOUS)
+            if fail[0]:
+                raise OSError("busy")
+            return 1
+        was = installkey.reseal
+        installkey.reseal = was + (flaky,)
+        self.addCleanup(setattr, installkey, "reseal", was)
+        self.assertEqual(installkey.change()[1], 200)
+        first = (self.kd / "key").read_bytes()
+        self.assertEqual(installkey.status()["left"], [flaky.__module__])
+        body, code = installkey.change()
+        self.assertEqual(code, 409, body)
+        self.assertIn("not finished", body["error"])
+        self.assertRegex(body["error"], r"^[^.\n]+$", "one sentence")
+        self.assertEqual((self.kd / "key-previous").read_bytes(), OLD, "kept: something is still sealed under it")
+        self.assertEqual((self.kd / "key").read_bytes(), first, "and today's key is as it was")
+        self.assertEqual(signing.PREVIOUS, OLD)
+        # Once the pass runs, the change goes through: finished with both keys first.
+        fail[0] = False
+        del seen[:]
+        self.assertEqual(installkey.change()[1], 200)
+        self.assertEqual(seen, [OLD, first], "run with the key before still loaded, then under the new one")
+        self.assertEqual((self.kd / "key-previous").read_bytes(), first)
+
+    def test_a_key_before_that_cannot_be_removed_is_not_written_over(self):
+        self.assertEqual(installkey.change()[1], 200)
+        first = (self.kd / "key").read_bytes()
+        with mock.patch.object(Path, "unlink", side_effect=OSError("read-only")):
+            body, code = installkey.change()
+        self.assertEqual(code, 409, body)
+        self.assertIn("not finished", body["error"])
+        self.assertEqual((self.kd / "key-previous").read_bytes(), OLD)
+        self.assertEqual((self.kd / "key").read_bytes(), first)
 
     def test_a_pasted_key_and_a_bad_one(self):
         self.assertEqual(installkey.change("short")[1], 400)

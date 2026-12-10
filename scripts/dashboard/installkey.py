@@ -12,8 +12,11 @@ This module reads and writes that folder (AERIE_INSTALL_KEY_DIR):
                 one a person said they saved; nothing in it opens anything
 
 A change seals everything kept under the install key again under the new
-one at once (the passes handed to configure); the previous goes when no
-node holds a sign-in sealed under it any more. A key set in the environment
+one at once (the passes handed to configure); the previous goes when every
+pass has run clean with both keys and no node holds a sign-in sealed under
+it any more, and until then the key is not changed again: a second change
+would put today's key in the previous one's place, and what is still
+sealed under that one would open for nothing. A key set in the environment
 is the environment's: shown, never changed here.
 """
 import sys
@@ -89,7 +92,10 @@ def _save_about(a):
 
 
 def _drop_previous():
-    """The key before today's gone once nothing is sealed under it."""
+    """The key before today's gone once nothing on the nodes is sealed
+    under it, and whether it is gone. For a caller whose round of every
+    pass has just run clean (_round): the passes are what say nothing here
+    is sealed under it."""
     d = _dir()
     if not d or signing.PREVIOUS is None or where() == "env":
         return False
@@ -97,8 +103,24 @@ def _drop_previous():
         return False
     with contextlib.suppress(OSError):
         (d / "key-previous").unlink()
+    if (d / "key-previous").exists():
+        return False
     signing.load_master()
     return True
+
+
+def _round():
+    """Every pass run again with today's key and the one before:
+    (how many were sealed again, the passes that failed). A pass leaves
+    what it cannot open as it is; one that raises has something still
+    under the key before."""
+    moved, failed = 0, []
+    for p in reseal:
+        try:
+            moved += p(again=True) or 0
+        except Exception:                                   # noqa: BLE001 (said, and run again at the next start)
+            failed.append(p)
+    return moved, failed
 
 
 def status():
@@ -156,25 +178,31 @@ def change(new=""):
     if new and not KEY_RE.fullmatch(new):
         return {"error": "a key is 32 to 256 letters, digits or + / = _ . - with no spaces"}, 400
     with _lock:
-        if signing.PREVIOUS is not None and not _drop_previous():
-            n = on_nodes_previous() if on_nodes_previous else 0
-            return {"error": f"the key before this one still opens {n} sign-in{'' if n == 1 else 's'} on the nodes: "
-                             "each opens, and moves to today's key, when its person next opens a terminal there"}, 409
         key = (new or secrets.token_hex(32)).encode()
         if key == signing.MASTER:
             return {"error": "that is today's key"}, 400
+        if signing.PREVIOUS is not None:
+            # The key before is still kept: the change that left it is
+            # finished first, every pass run again with both keys, and it
+            # goes only when all of them ran clean. Written over while a
+            # pass had something under it, that was locked for good.
+            unfinished = ({"error": "the last change of this key is not finished: what it left is sealed again at the next start, "
+                                    "and the key can be changed after that"}, 409)
+            if _round()[1]:
+                return unfinished
+            if not _drop_previous():
+                n = on_nodes_previous() if on_nodes_previous else 0
+                if not n:
+                    return unfinished
+                return {"error": f"the key before this one still opens {n} sign-in{'' if n == 1 else 's'} on the nodes: "
+                                 "each opens, and moves to today's key, when its person next opens a terminal there"}, 409
         d = _dir()
         _write(d / "key-previous", signing.MASTER)
         _write(d / "key", key)
         signing.load_master()
-        moved, failed = 0, []
-        for p in reseal:
-            # One that fails is run again at the next start (settle), the
-            # key before kept for it; the rest go on, and the page says which.
-            try:
-                moved += p(again=True) or 0
-            except Exception:                               # noqa: BLE001 (said, and settled at the next start)
-                failed.append(p)
+        # A pass that fails is run again at the next start (settle), the
+        # key before kept for it; the rest go on, and the page says which.
+        moved, failed = _round()
         left = len(failed)
         a = _about()
         a.pop("saved", None)
@@ -232,13 +260,9 @@ def settle(asked_only=False):
     asked = bool(again_file and again_file.exists())
     if not asked and (asked_only or signing.PREVIOUS is None):
         return 0
-    moved, clean = 0, True
     with _lock:
-        for p in reseal:
-            try:
-                moved += p(again=True) or 0
-            except Exception:                               # noqa: BLE001 (kept for the next start)
-                clean = False
+        moved, failed = _round()
+        clean = not failed
         if clean and signing.PREVIOUS is not None:
             _drop_previous()
             a = _about()

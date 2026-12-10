@@ -88,6 +88,26 @@ class Sealed(unittest.TestCase):
         self.assertEqual(signing.secret("web", "sideload")[0], KS)
         self.assertEqual(signing.seal_all(), 0, "once")
 
+    def test_a_keystore_that_could_not_be_written_again_is_said_by_the_pass(self):
+        # After the install key changed, a keystore that opens and could not
+        # be written stays under the key before: the pass raises, so that
+        # key is kept, where a quiet skip let it go.
+        from unittest import mock
+        self.master("a" * 64)
+        self.keep()
+        signing.MASTER, signing.PREVIOUS = b"b" * 64, b"a" * 64
+        self.addCleanup(setattr, signing, "PREVIOUS", None)
+        before = self.disk()
+        with mock.patch.object(signing, "_write_private", side_effect=OSError("no space")), self.assertRaises(OSError):
+            signing.seal_all(again=True)
+        self.assertEqual(self.disk(), before, "left as it was")
+        self.assertEqual(signing.seal_all(again=True), 1)
+        self.assertTrue(signing.current(self.disk()[0]))
+        self.assertEqual(signing.seal_all(again=True), 0)
+        # One that does not open under either key is left, and is no failure.
+        signing.MASTER, signing.PREVIOUS = b"c" * 64, None
+        self.assertEqual(signing.seal_all(again=True), 0)
+
     def test_a_seal_of_the_format_before_is_refused_in_one_sentence_and_left_alone(self):
         self.master("a" * 64)
         self.keep()
