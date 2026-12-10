@@ -107,6 +107,35 @@ class TheAgent(unittest.TestCase):
             self.assertIn("whole image", job.text())
 
 
+    def test_the_count_and_the_update_job_never_run_apt_at_once(self):
+        a = self.A()
+        pw = self.pw
+        counted = []
+        kept = {"host_updates": {"pending": 5, "security": 0, "checked": 1}}
+
+        def sh(job, argv, timeout=0, **kw):
+            # The hour has passed and a census is due while the job's apt runs.
+            counted.append(pw.host_updates_now(dict(kept)))
+            counted.append(pw.host_updates_now({}))
+            return 0
+        a._sh = sh
+        with mock.patch.object(pw.shutil, "which", return_value="/usr/bin/apt-get"), mock.patch.object(pw.os, "geteuid", return_value=0), \
+             mock.patch.object(pw, "os_release", return_value={}), mock.patch.object(pw, "save_state"), \
+             mock.patch.object(pw.os.path, "exists", return_value=False), mock.patch.object(pw, "_out") as apt:
+            self.assertEqual(a._apply_host_update(Job(), {}), ("succeeded", 0))
+            apt.assert_not_called()
+            self.assertEqual(counted[:2], [{"pending": 5, "security": 0, "checked": 1, "reboot": False}, {}],
+                             "what was kept is answered, and nothing where nothing was")
+            # The job over, the count runs again, and a count that raises gives apt back.
+            apt.return_value = SIM
+            self.assertEqual(pw.host_updates_now({})["pending"], 3)
+            apt.side_effect = OSError("no apt")
+            with self.assertRaises(OSError):
+                pw.host_updates_now({})
+            self.assertTrue(pw._APT.acquire(False))
+            pw._APT.release()
+
+
 class TheController(unittest.TestCase):
     def test_the_census_keeps_the_ups_and_the_updates_to_their_shape(self):
         import nodes
