@@ -333,6 +333,9 @@ COPY packs/agents/ /opt/aerieos/packs/agents/
 COPY config/release-keys/ /opt/aerieos/config/release-keys/
 # ...and the vetted catalog maintainers' key its signed index is checked against (R169).
 COPY config/catalog.pub /opt/aerieos/config/catalog.pub
+# ...and GitHub's published SSH host keys, which a start writes into the
+# account's known_hosts in place of scanning whatever answers.
+COPY config/github-known-hosts /opt/aerieos/config/github-known-hosts
 # ...and the oldest index this release takes, so an install that holds none
 # yet is not handed one from before it (catalogindex.floor).
 COPY config/catalog-floor /opt/aerieos/config/catalog-floor
