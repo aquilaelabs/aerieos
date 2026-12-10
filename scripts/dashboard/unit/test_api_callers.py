@@ -35,9 +35,25 @@ class Callers(unittest.TestCase):
         self.assertEqual(doc.callers_of("/api/phone", "prefix", (), PAGE, app), ["the phone app"], "a path under a prefix route")
         self.assertEqual(doc.callers_of("/api/phone", "exact", (), PAGE, app), [])
         self.assertEqual(doc.callers_of("/api/pack-icon", "prefix", ("page",), PAGE, set()), ["the page"])
-        self.assertEqual(doc.callers_of("/api/custom", "prefix", ("public",), PAGE, set()), ["a person's own script"])
+        self.assertEqual(doc.callers_of("/api/of-nobodys", "prefix", ("public",), PAGE, set()), ["a person's own script"])
         self.assertEqual(doc.callers_of("/api/status", "prefix", ("public", "page"), PAGE, app),
                          ["the page", "the phone app", "the editor", "a person's own script"], "in the page's order")
+
+    def test_a_route_nothing_calls_is_gone(self):
+        """Every container on the daemon as one read, and the save of the
+        operator's own command lists, had no caller in the page, the apps or
+        the command, and the page offers neither: the routes and their
+        handlers are gone, with the editor only that save reached."""
+        with open(os.path.join(ROOT, "scripts", "dashboard", "server.py"), encoding="utf-8") as f:
+            server = f.read()
+        with open(os.path.join(ROOT, "scripts", "dashboard", "macros.py"), encoding="utf-8") as f:
+            macros = f.read()
+        text = doc.render()
+        for path, handler in (("/api/containers", "_get_containers"), ("/api/custom", "_custom")):
+            self.assertNotIn(f'"{path}"', server)
+            self.assertNotIn(f"def {handler}(", server)
+            self.assertNotIn(f"| `{path}` |", text)
+        self.assertNotIn("def custom_edit(", macros)
 
     def test_no_route_of_this_tree_is_nobodys_and_a_sessions_route_is_one_its_command_names(self):
         text = doc.render()

@@ -6436,7 +6436,6 @@ ROUTES = (
     Route("GET", "prefix", "/api/help", "_get_help", ("handler", "open"),
           instead="a session reads AerieOS's docs with aerie help"),
     Route("GET", "prefix", "/api/docker", "_get_docker", ("handler", "space", "read", "node:read", "admin", "node", "containers-read"), session=True),
-    Route("GET", "prefix", "/api/containers", "_get_containers", ("handler", "containers-read"), callers=("public",)),
     Route("GET", "exact", "/api/vms", "_get_vms", ("handler", "space", "admin"), session=True),
     Route("GET", "exact", "/api/node-files", "_get_node_files", ("handler", "admin")),
     Route("GET", "exact", "/api/node-files/read", "_get_node_files_read", ("handler", "admin")),
@@ -6626,7 +6625,6 @@ ROUTES = (
     Route("POST", "prefix", "/api/presence", "_presence", ("handler", "space"), quiet=True),
     Route("POST", "prefix", "/api/bugs", "_bugs", ("handler", "space", "unlocked"),
           instead="a session reads and files its space's bugs with aerie bug", own_write=True, needs_repo=True),
-    Route("POST", "prefix", "/api/custom", "_custom", ("handler", "command-pin"), callers=("public",)),
     Route("POST", "prefix", "/api/doctor", "_doctor", ("handler", "controller")),
     Route("POST", "prefix", "/api/signout", "_signout", ("handler", "node:read")),
     Route("POST", "prefix", "/api/login-code", "_login_code",
@@ -9925,16 +9923,6 @@ class Handler(BaseHTTPRequestHandler):
         # last answer, for a page that has read nothing yet (lastread).
         return self._json(lastread.keep(users.uid_of(me), urllib.parse.unquote(self.path), got))
 
-    def _get_containers(self):
-        """GET /api/containers."""
-        # A read, and the only one this dashboard makes of the daemon
-        # beyond `docker version` (see the guard in devapp.py, which
-        # allows it and still refuses anything that would change something).
-        # Everything on the daemon, every project's: an administrator's.
-        if self._refused("containers-read"):
-            return None
-        return self._json(devapp.containers())
-
     def _node_files_admin(self):
         """Whether the asker may use the file explorer: an administrator,
         signed in as themselves."""
@@ -12503,17 +12491,6 @@ class Handler(BaseHTTPRequestHandler):
         # Whose memories: the reader's own home, never the owner's.
         # A session's are the account's that started it.
         return self._json(*memory.verb(proj, act, req, home_for(users.whose(self._who()))))
-
-    def _custom(self, req):
-        """Save or delete one of the operator's own command lists:
-        macros.custom_edit."""
-        # They run in everybody's terminals, one set for the controller, so
-        # they are the pinned commands' to change: Controller Write
-        # (Terminal Write on any one space rewrote the
-        # lists every account's terminals run).
-        if self._refused("command-pin"):
-            return None
-        return self._json(*macros.custom_edit(req.get("action"), req))
 
     def _create(self, req):
         """New project: a fresh local repo, a clone or a link, and what the
@@ -15685,7 +15662,7 @@ class Handler(BaseHTTPRequestHandler):
         """Type a macro's command lines into a shell session of the caller's
         and press Enter: macros.send. Neither kind is a command string from
         the request: a name from the fixed tables, or the id of a list the
-        operator saved earlier through /api/custom."""
+        controller has stored."""
         session, name, cid = (req.get("session", ""), req.get("macro", ""),
                               req.get("custom", ""))
         if self._not_theirs(session):

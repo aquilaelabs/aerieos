@@ -33,10 +33,10 @@ that header is exactly what made browsers pop their own dialog.
 
 The dashboard's own API runs commands from a fixed list; it takes a macro name,
 never a command string, and the list is `aerie`'s own commands rather than anything
-the page can compose. The one exception is a **custom command**: the operator's
-own lines, stored by one authenticated request and typed by another into a tty
-they are already sitting at with a full shell. Nothing runs in the dashboard's
-process either way, and anything else belongs in the terminal, which is one port
+the page can compose. The one exception is a **custom command**: a list of
+lines the controller holds in its state (`custom-commands.json`), typed by its
+id into a tty the person is already sitting at with a full shell. No request
+stores or changes one. Nothing runs in the dashboard's process either way, and anything else belongs in the terminal, which is one port
 away and honest about being a shell.
 
 ## The rail and the pages

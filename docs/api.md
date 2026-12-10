@@ -89,7 +89,6 @@ so it only ever gains fields ([compatibility.md](compatibility.md)).
 | GET | `/api/notices` | prefix | `_get_notices` | GET /api/notices: notices.listing, this account's own. | `own` | the page |
 | GET | `/api/help` | prefix | `_get_help` | GET /api/help: the docs on the Help page (helpdocs.py): the listing, ?doc=NAME one of them, ?q=WORDS a search across them. | `open` | the page |
 | GET | `/api/docker` | prefix | `_get_docker` | GET /api/docker: the manager's whole page, containers.manager_view, for the node this account may read; with a space and one of the nodes its containers may be on, that node as the space's, naming every such node. | `space`, `read`, `node:read`, `admin`, `node`, `containers-read` | the page, a session's command, the phone app |
-| GET | `/api/containers` | prefix | `_get_containers` | GET /api/containers. | `containers-read` | a person's own script |
 | GET | `/api/vms` | exact | `_get_vms` | GET /api/vms: the VMs of the projects this account may read them on (a session: its own), the OS catalog and the VM hosts. | `space`, `admin` | the page, a session's command |
 | GET | `/api/node-files` | exact | `_get_node_files` | GET /api/node-files?node=&root=&path=: the node's roots, and with a root the folder's listing; an administrator's. | `admin` | the page |
 | GET | `/api/node-files/read` | exact | `_get_node_files_read` | GET /api/node-files/read?node=&root=&path=[&dl=1]: a file's bytes streamed from its node, a download or shown in the page; nothing it holds runs here (a page or a script is sent as text). | `admin` | the page |
@@ -217,7 +216,6 @@ so it only ever gains fields ([compatibility.md](compatibility.md)).
 | POST | `/api/tests` | prefix | `_tests` | The hand-written half of the registry: testreg.verb. | `space`, `unlocked` | the page, a session's command, the phone app |
 | POST | `/api/presence` | prefix | `_presence` | This browser is in a project's notebook, and who else is (roadmap #26): presence.heartbeat, for a signed-in account on a project it sees. | `space` | the page |
 | POST | `/api/bugs` | prefix | `_bugs` | Report, edit, or close one bug: bugs.verb, behind the gates here. | `space`, `unlocked` | the page, the phone app |
-| POST | `/api/custom` | prefix | `_custom` | Save or delete one of the operator's own command lists: macros.custom_edit. | `command-pin` | a person's own script |
 | POST | `/api/doctor` | prefix | `_doctor` | Re-run aerie doctor now and answer with the fresh verdict. | `controller` | the page |
 | POST | `/api/signout` | prefix | `_signout` | Sign this account out of a coding agent on one node (signin.sign_out): the login is that machine's, so that machine lets go of it. | `node:read` | the page |
 | POST | `/api/login-code` | prefix | `_login_code` | Hand the code from the browser to the sign-in flow: signin.take_code, for the person whose flow it is. | a person's own sign-in, never a session's token, held by the dispatcher | the page |

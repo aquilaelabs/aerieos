@@ -89,6 +89,7 @@ PINS_FILE = None             # <state>/pinned-commands.json, set by configure()
 # not the "arbitrary command string" the API refuses everywhere else: the text
 # goes to a tty the same authenticated operator is already sitting at, and they
 # could have typed it themselves. Nothing runs in the server's own process.
+# The file is read and never written here: no request stores a list.
 CUSTOM_FILE = None           # <state>/custom-commands.json, set by configure()
 CUSTOM_MAX = 40                 # macros
 CUSTOM_TITLE_MAX = 60           # characters
@@ -116,8 +117,8 @@ def load_pins():
 def load_custom():
     """The stored custom macros, validated on the way out.
 
-    Read back through the same checks the writer applies, so a hand-edited file
-    cannot put something in the page that the page could not have saved.
+    Read through checks of its own, so a hand-edited file cannot put
+    something in a terminal that is not a short list of plain lines.
     """
     try:
         v = json.loads(CUSTOM_FILE.read_text())
@@ -143,30 +144,6 @@ def load_custom():
         seen.add(mid)
         out.append({"id": mid, "title": title.strip()[:CUSTOM_TITLE_MAX], "lines": lines})
     return out
-
-
-def save_custom(macros):
-    write_json(CUSTOM_FILE, macros)
-
-
-def clean_lines(body):
-    """Split an edit box into command lines.
-
-    Blank lines and comment-only lines are dropped rather than typed: pressing
-    Enter on an empty line is noise in a terminal, and a stored macro that
-    silently includes them looks like it did something wrong.
-    """
-    lines = []
-    for raw in (body or "").replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = raw.strip()
-        if not line:
-            continue
-        # Control characters would go through send-keys -l as literal bytes and
-        # could move the cursor or clear the screen mid-macro.
-        line = "".join(ch for ch in line if ch == "\t" or ord(ch) >= 32)
-        if line.strip():
-            lines.append(line[:CUSTOM_LINE_MAX])
-    return lines[:CUSTOM_LINES_MAX]
 
 
 def save_pins(names):
@@ -207,42 +184,6 @@ def pin(name, on):
         except OSError as e:
             return {"error": f"could not save: {e}"}, 500
     return {"pinned": sorted(names)}, 200
-
-
-def custom_edit(action, req):
-    """Save or delete one of the operator's own command lists. Ids are
-    minted here rather than accepted from the page, so the file cannot grow
-    a key that came from a request, and every stored list is addressable by
-    something this server chose. (payload, status)."""
-    with lock:                   # read, edit, write: one at a time
-        macros = load_custom()
-        if action == "delete":
-            mid = req.get("id")
-            macros = [m for m in macros if m["id"] != mid]
-        elif action == "save":
-            title = (req.get("title") or "").strip()[:CUSTOM_TITLE_MAX]
-            lines = clean_lines(req.get("body"))
-            if not title:
-                return {"error": "a title is required"}, 400
-            if not lines:
-                return {"error": "no commands to run"}, 400
-            mid = req.get("id")
-            if mid and any(m["id"] == mid for m in macros):
-                macros = [{"id": m["id"], "title": title, "lines": lines}
-                          if m["id"] == mid else m for m in macros]
-            else:
-                if len(macros) >= CUSTOM_MAX:
-                    return {"error": f"at most {CUSTOM_MAX} custom commands"}, 400
-                used = {int(m["id"][1:]) for m in macros}
-                mid = "c" + str(max(used, default=0) + 1)
-                macros.append({"id": mid, "title": title, "lines": lines})
-        else:
-            return {"error": "unknown action"}, 400
-        try:
-            save_custom(macros)
-        except OSError as e:
-            return {"error": f"could not save: {e}"}, 500
-        return {"custom": load_custom()}, 200
 
 
 def say(want, text, on_node):

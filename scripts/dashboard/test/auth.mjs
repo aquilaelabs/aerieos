@@ -642,13 +642,10 @@ await section("a strip each", async () => {
     ok(kept.status === 200 && moved.status === 403 && /which node a space builds on/.test((await moved.json()).error || ''),
        `a user saves their commit name with the node unchanged (${kept.status}), and cannot move the space to another node (${moved.status})`);
     // What is the box's rather than a project's is an administrator's: the
-    // container log, the trash, the daemon's containers, the deploy keys,
-    // the command lists that run in terminals.
-    for (const [ep, want] of [['/logs/download', 403], ['/api/trash', 403], ['/api/containers', 403],
+    // container log, the trash, the deploy keys.
+    for (const [ep, want] of [['/logs/download', 403], ['/api/trash', 403],
                               ['/api/pubkeys', 403], ['/api/project-job', 403]])
       ok((await bare(ep, { headers: other })).status === want, `a user is refused ${ep}`);
-    ok((await post(other, '/api/custom', { action: 'save', name: 'x', body: 'rm -rf /' })).status === 403,
-       'a user cannot write the command lists an administrator\'s terminal runs');
     ok((await bare('/api/v1/jobs?n=50', { headers: other })).status === 200
        && ((await (await bare('/api/v1/jobs?n=50', { headers: other })).json()).jobs || []).every(j => j.project === 'beta'),
        'a user reads only the jobs of spaces they were given');
