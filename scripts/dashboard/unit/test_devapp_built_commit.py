@@ -62,7 +62,7 @@ class BuiltCommit(unittest.TestCase):
                                                  check=True, timeout=60, env={**GIT_ENV, **env}).stdout
         self.assertEqual(run(devactions._stamped(str(self.tmp), say=True), AERIE_BUILD_VERSION="0.9.0-dev.7+abc1234"),
                          f"{devactions.BUILDING} {head}\nstamped as version 0.9.0-dev.7+abc1234\nran\n")
-        note = "no version stamp: the version could not be read (OSError: [Errno 116] Stale file handle)"
+        note = "the version was not read as it should be: OSError: [Errno 116] Stale file handle"
         self.assertEqual(run(devactions._stamped(str(self.tmp), say=True, note=note)),
                          f"{devactions.BUILDING} {head}\n{note}\nran\n")
         self.assertEqual(run(devactions._stamped(str(self.tmp), note=note)), "ran\n", "only a build says it")
@@ -79,7 +79,9 @@ class BuiltCommit(unittest.TestCase):
                 return {"forms": {"semver": "1.2.0-dev.3+abc1234", "file": "1.2.0-dev.3-abc1234"}}
 
         (self.tmp / "ws").mkdir()
-        with mock.patch.object(devapp, "WORKSPACE", self.tmp / "ws"), \
+        devapp._VERSIONED.discard("alpha")
+        self.addCleanup(devapp._VERSIONED.discard, "alpha")
+        with mock.patch.object(devapp, "WORKSPACE", self.tmp / "ws"), mock.patch.object(devapp, "VERSION_AGAIN_S", 0), \
                 mock.patch.object(devapp, "_node_env", lambda p, i=None: {}), \
                 mock.patch.object(devapp, "_read_rec", lambda p, i=None: {}):
             with mock.patch.dict(sys.modules, {"version": Raises}):
@@ -93,6 +95,40 @@ class BuiltCommit(unittest.TestCase):
                 env = devapp._build_env("alpha", "main", said)
                 self.assertEqual((env["AERIE_BUILD_VERSION"], env["AERIE_BUILD_TAG"], said),
                                  ("1.2.0-dev.3+abc1234", "1.2.0-dev.3-abc1234", []))
+
+    def test_a_version_read_without_its_file_is_read_again_before_git_s_description_is_taken(self):
+        class Flaky:
+            calls = 0
+            good_after = 1
+
+            @classmethod
+            def render(cls, _project):
+                cls.calls += 1
+                if cls.calls > cls.good_after:
+                    return {"forms": {"semver": "1.2.0-dev.3+abc1234", "file": "1.2.0-dev.3-abc1234"}}
+                return {"forms": {"semver": "v1.1.0-84-gabc1234", "file": None}}
+
+        (self.tmp / "ws" / "alpha").mkdir(parents=True)
+        devapp._VERSIONED.discard("alpha")
+        self.addCleanup(devapp._VERSIONED.discard, "alpha")
+        with mock.patch.object(devapp, "WORKSPACE", self.tmp / "ws"), mock.patch.object(devapp, "VERSION_AGAIN_S", 0), \
+                mock.patch.object(devapp, "_git_read", lambda *a, **k: {"code": 1, "out": ""}), \
+                mock.patch.dict(sys.modules, {"version": Flaky}):
+            # No VERSION file anywhere: git's description is the version, asked once.
+            self.assertEqual(devapp._version_forms("alpha"), ({"semver": "v1.1.0-84-gabc1234", "file": None}, ""))
+            self.assertEqual(Flaky.calls, 1)
+            # The tree holds one: the read without it is taken for a moment's failure and asked again.
+            (self.tmp / "ws" / "alpha" / "VERSION").write_text("1.2.0\n")
+            Flaky.calls = 0
+            forms, why = devapp._version_forms("alpha")
+            self.assertEqual((forms["semver"], why, Flaky.calls), ("1.2.0-dev.3+abc1234", "", 2))
+            # ...and once read from its file, a later read without it is asked again with the file gone too.
+            (self.tmp / "ws" / "alpha" / "VERSION").unlink()
+            Flaky.calls, Flaky.good_after = 0, 99
+            forms, why = devapp._version_forms("alpha")
+            self.assertEqual((forms["semver"], Flaky.calls), ("v1.1.0-84-gabc1234", 3))
+            self.assertIn("its VERSION file could not be read", why)
+            self.assertIn("v1.1.0-84-gabc1234", why)
 
     def test_a_folder_that_is_no_repository_says_none_and_still_runs(self):
         out = subprocess.run(devactions._stamped(str(self.tmp), say=True) + ["echo", "ran"],

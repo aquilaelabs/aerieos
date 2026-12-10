@@ -2737,16 +2737,51 @@ def _agent_docker():
                 and ((n.get("reported") or {}).get("docker")))
 
 
+# The projects whose version has been read from a VERSION file by this
+# process: one that then reads without it has not stopped having one.
+_VERSIONED = set()
+VERSION_AGAIN_S = 1.0
+
+
+def _has_version_file(project):
+    """Whether the project keeps a VERSION file: it was read from one
+    before, one is in the tree, or the commit holds one."""
+    if project in _VERSIONED:
+        return True
+    with contextlib.suppress(OSError):
+        if (WORKSPACE / project / "VERSION").is_file():
+            return True
+    return _git_read(project, "cat-file", "-e", "HEAD:VERSION")["code"] == 0
+
+
 def _version_forms(project):
-    """(the forms of the project's version, why there is none): {} and the
-    reason where it could not be read, which the build then says in its own
-    lines. The module is beside this one on the dashboard and absent in a
-    module-level test."""
-    try:
-        import version                                 # noqa: PLC0415
-        return (version.render(project) or {}).get("forms") or {}, ""
-    except Exception as e:                             # noqa: BLE001 (no version is a blank stamp, never a failed build)
-        return {}, f"{type(e).__name__}: {e}"[:300]
+    """(the forms of the project's version, why it is not the one its
+    VERSION file gives): {} and the reason where it could not be read at
+    all, which the build then says in its own lines. A project that keeps a
+    VERSION file and reads without one (the file and the commit's copy both
+    unreadable for a moment, as a tree being written is) is read again,
+    twice, a second apart, before git's own description of the commit is
+    taken for its version. The module is beside this one on the dashboard
+    and absent in a module-level test."""
+    forms, why = {}, ""
+    for attempt in range(3):
+        try:
+            import version                             # noqa: PLC0415
+        except ImportError as e:
+            return {}, f"{type(e).__name__}: {e}"[:300]
+        try:
+            forms, why = (version.render(project) or {}).get("forms") or {}, ""
+        except Exception as e:                         # noqa: BLE001 (no version is a blank stamp, never a failed build)
+            forms, why = {}, f"{type(e).__name__}: {e}"[:300]
+        if forms.get("file"):
+            _VERSIONED.add(project)
+            return forms, ""
+        if not why and not _has_version_file(project):
+            return forms, ""                           # no VERSION file: git's description is its version
+        if attempt < 2:
+            time.sleep(VERSION_AGAIN_S)
+    return forms, why or ("its VERSION file could not be read, so the stamp is git's description of the commit"
+                          + (f" ({forms['semver']})" if forms.get("semver") else ""))
 
 
 def _build_env(project, instance=MAIN, said=None):

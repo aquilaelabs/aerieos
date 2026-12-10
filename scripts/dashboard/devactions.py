@@ -286,7 +286,7 @@ def _plan(project, instance, action, extra=None):
     # ...and a version that could not be read is said in the build's own
     # lines, where a blank stamp on the image is otherwise the only sign.
     build = {"name": "building", "timeout": 3600, "env": env,
-             "argv": _stamped(pdir, say=True, note=(f"no version stamp: the version could not be read ({unread[0]})"
+             "argv": _stamped(pdir, say=True, note=(f"the version was not read as it should be: {unread[0]}"
                                                     if unread else "")) + base + ["build"]}
     # The env gate, in the only place a PLAN can carry it: a rebuild that
     # would start an instance whose env does not answer the repo's new
