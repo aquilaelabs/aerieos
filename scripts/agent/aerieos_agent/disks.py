@@ -13,6 +13,10 @@ import shutil
 import subprocess
 
 NAME_RE = re.compile(r"[A-Za-z0-9_.:-]{1,32}")
+# Where the system itself is mounted from: a disk with any of these on it
+# is the system's. An image that runs from memory has only its data
+# partition, at /var, or the medium it started from, on its disk.
+SYSTEM_AT = ("/", "/boot", "/boot/efi", "[SWAP]", "/var", "/usr", "/etc", "/run/live/medium")
 
 
 def _json(argv, timeout=20):
@@ -136,7 +140,7 @@ def disks_now(smart=True):
                "holds": _holds(dev)[:80] if not parts else "", "parts": parts[:16],
                # The whole tree under the disk, not its first level: / on
                # LUKS, LVM or md is a grandchild, and read as no system disk.
-               "system": any(m in ("/", "/boot", "/boot/efi", "[SWAP]") for m in _mounts(dev)),
+               "system": any(m in SYSTEM_AT for m in _mounts(dev)),
                "mounted": bool(_mounts(dev))}
         if smart:
             row["smart"] = _smart(name)

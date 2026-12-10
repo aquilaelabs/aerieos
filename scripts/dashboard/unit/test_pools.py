@@ -244,6 +244,17 @@ class TheAgent(unittest.TestCase):
             self.assertIn(why, text)
             self.assertEqual(self.ran, [], cfg)
 
+    def test_a_disk_with_something_mounted_on_it_is_refused_wipe_or_not(self):
+        busy = [dict(d, mounted=True, parts=[{"name": "sdb1", "holds": "ext4 at /mnt/media"}], holds="") if d["name"] == "sdb" else d for d in DISKS]
+        for cfg in ({"pool": "create", "name": "x", "layout": "single", "disks": ["sdb"], "wipe": True},
+                    {"pool": "add", "name": "tank", "layout": "mirror", "disks": ["sdb", "sdc"], "wipe": True}):
+            self.ran.clear()
+            with mock.patch.object(sys.modules[__name__], "DISKS", busy):
+                state, code, text = self.run_job(cfg)
+            self.assertEqual((state, code), ("failed", 65), text)
+            self.assertIn("sdb has something mounted on it", text)
+            self.assertEqual(self.ran, [], cfg)
+
     def test_a_held_disk_goes_in_when_the_job_says_wipe_and_the_rest_run_as_named(self):
         # A single disk into a mirror pool is refused, wipe or not: it could
         # never be taken out again.

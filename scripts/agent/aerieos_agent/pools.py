@@ -477,6 +477,10 @@ class PoolsMixin:
             if (why := moved(n, d, cfg.get("ids"))):
                 say(f"refused: {why}\n")
                 return False
+            # Anything mounted on it is in use, wipe or not.
+            if d.get("mounted"):
+                say(f"refused: {n} has something mounted on it\n")
+                return False
             held = [p for p in d.get("parts") or [] if p.get("holds") not in ("nothing", "")] or ([d] if d.get("holds") not in ("nothing", "") else [])
             if held and not wipe:
                 say(f"refused: {n} holds {held[0].get('holds')}; the job must say to wipe it\n")

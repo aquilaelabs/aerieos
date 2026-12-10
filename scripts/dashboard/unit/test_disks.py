@@ -45,6 +45,15 @@ class Disks(unittest.TestCase):
         self.assertEqual([p["holds"] for p in nv["parts"]], ["vfat at /boot/efi", "squashfs at /", "swap"])
         self.assertEqual((sdb["removable"], sdb["holds"], sdb["parts"]), (True, "exfat, not mounted", []))
 
+    def test_a_disk_that_holds_the_data_partition_or_the_medium_is_the_systems(self):
+        # An image that runs from memory has no / on its disk.
+        for at in ("/var", "/run/live/medium", "/usr", "/etc"):
+            blk = {"blockdevices": [{"name": "sdc", "kname": "sdc", "type": "disk", "size": 1 << 34, "children": [
+                {"name": "sdc4", "kname": "sdc4", "type": "part", "size": 1 << 33, "fstype": "ext4", "mountpoint": at}]}]}
+            with mock.patch.object(self.dk, "_json", return_value=blk), mock.patch.object(self.dk.shutil, "which", return_value="/x"):
+                got = self.dk.disks_now(smart=False)
+            self.assertTrue(got[0]["system"] and got[0]["mounted"], at)
+
     def test_without_smartctl_or_lsblk_nothing_breaks(self):
         with mock.patch.object(self.dk, "_json", return_value=LSBLK), mock.patch.object(self.dk.shutil, "which", side_effect=lambda n: None if n == "smartctl" else "/x"):
             got = self.dk.disks_now()
