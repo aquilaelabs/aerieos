@@ -246,6 +246,9 @@ class TheAgent(unittest.TestCase):
         mounts = [a[-1] for a in self.ran if a[1:2] == ["mount"]]
         self.assertEqual(mounts, ["old"])
         self.assertIn("old/x is not mounted: its mountpoint /etc is outside /mnt", text)
+        # ...and the start of the machine, which imports this pool by
+        # itself from now on, does not mount it there either.
+        self.assertIn(["/usr/sbin/zpool", "set", "canmount=noauto", "old/x"], self.ran)
 
     def test_a_mirror_is_made_of_disks_that_hold_nothing_by_their_links(self):
         state, code, text = self.run_job({"pool": "create", "name": "data", "layout": "mirror", "disks": ["sdb", "sdc"]})

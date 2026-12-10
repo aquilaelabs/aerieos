@@ -236,7 +236,10 @@ def mount_under(say, run, zfs, pool, root):
     """Each dataset of `pool` mounted where its mountpoint is under `root`,
     and one whose mountpoint is elsewhere said and left: a pool's
     mountpoints are its disks' to say, and `zfs mount -a` mounted one saying
-    /etc there. The first exit code that was not 0, or 0."""
+    /etc there. One left is also set to mount only when asked by name
+    (canmount=noauto), so nothing that mounts every dataset (the start of
+    the machine, for a pool it imports by itself) puts it there later. The
+    first exit code of a mount that was not 0, or 0."""
     listed = _out([zfs, "list", "-H", "-r", "-t", "filesystem", "-o", "name,mountpoint,canmount,mounted", pool], timeout=60)
     worst = 0
     for line in listed.splitlines():
@@ -249,7 +252,9 @@ def mount_under(say, run, zfs, pool, root):
         if mp.startswith(root.rstrip("/") + "/"):
             worst = worst or run([zfs, "mount", name])
         else:
-            say(f"{name} is not mounted: its mountpoint {mp[:80]} is outside {root}\n")
+            kept = canmount == "noauto" or run([zfs, "set", "canmount=noauto", name]) == 0
+            say(f"{name} is not mounted: its mountpoint {mp[:80]} is outside {root}"
+                + ("" if kept else ", and it could not be kept from mounting when the machine starts") + "\n")
     return worst
 
 
@@ -339,7 +344,12 @@ class PoolsMixin:
             if r.returncode != 0:
                 log(f"pools: {p['name']} did not unlock: {(r.stderr or r.stdout or '').strip()[:160]}")
                 continue
-            subprocess.run([zfs, "mount", "-a"], capture_output=True, timeout=120, check=False)
+            # Its own datasets, each under /mnt, and never every dataset of
+            # every pool: one an import left unmounted for saying /etc
+            # would go there now.
+            mount_under(lambda line: log("pools: " + line.strip()),
+                        lambda argv: subprocess.run(argv, capture_output=True, timeout=120, check=False).returncode,
+                        zfs, p["name"], MOUNT_ROOT)
             log(f"pools: {p['name']} unlocked")
             self.hello_again(f"the pool {p['name']} unlocked")
 

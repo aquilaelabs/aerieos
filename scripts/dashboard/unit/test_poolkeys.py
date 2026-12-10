@@ -125,12 +125,16 @@ class TheAgent(unittest.TestCase):
         locked = [{"name": "tank", "encrypted": True, "locked": True}, {"name": "open", "encrypted": True, "locked": False}]
         with mock.patch.object(self.pm, "pools_now", return_value=locked), mock.patch.object(self.pm.shutil, "which", return_value="/usr/sbin/zfs"), \
              mock.patch.object(self.pm.os, "geteuid", return_value=0), mock.patch.object(self.pm, "safe_mode", return_value=False), \
-             mock.patch.object(self.pm, "log"), \
+             mock.patch.object(self.pm, "log") as logged, \
+             mock.patch.object(self.pm, "_out", return_value="tank\t/mnt/tank\ton\tno\ntank/x\t/etc\ton\tno\ntank/y\t/mnt/tank/y\ton\tno\n") as listed, \
              mock.patch.object(self.pm.subprocess, "run", side_effect=lambda argv, **kw: runs.append((argv, kw.get("input"))) or mock.Mock(returncode=0, stdout="", stderr="")):
             a.pool_keys_want([{"pool": "tank", "passphrase": "correct horse battery"}, {"pool": "open", "passphrase": "x" * 8}])
         self.assertEqual(runs[0], (["/usr/sbin/zfs", "load-key", "-L", "prompt", "tank"], "correct horse battery\n"))
-        self.assertEqual(runs[1][0], ["/usr/sbin/zfs", "mount", "-a"])
-        self.assertEqual(len(runs), 2, "the open pool is left alone")
+        # Its own datasets under /mnt, one by one: never every dataset of
+        # every pool, which mounted one an import had left for saying /etc.
+        self.assertEqual([r[0][1:] for r in runs[1:]], [["mount", "tank"], ["set", "canmount=noauto", "tank/x"], ["mount", "tank/y"]])
+        self.assertEqual(listed.call_args[0][0][-1], "tank", "the open pool is left alone")
+        self.assertIn("tank/x is not mounted: its mountpoint /etc is outside /mnt", " ".join(str(c) for c in logged.call_args_list))
         runs.clear()
         with mock.patch.object(self.pm, "pools_now", return_value=locked), mock.patch.object(self.pm.shutil, "which", return_value="/usr/sbin/zfs"), \
              mock.patch.object(self.pm.os, "geteuid", return_value=0), mock.patch.object(self.pm, "safe_mode", return_value=True), \
