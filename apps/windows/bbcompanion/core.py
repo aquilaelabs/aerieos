@@ -97,6 +97,21 @@ class DeviceDoor:
         return self.ctl.upload(path, src, timeout=timeout, offset=offset, length=length)
 
 
+def door_of(c, s, picked=None):
+    """The door this machine speaks through, from what it keeps: the
+    address and the token of its sign-in (creds) and the pin learned then
+    (settings), so every call it makes is held to that pin. The one place a
+    door is made from them."""
+    return DeviceDoor(c["url"], c["token"], s.get("pin", ""), picked)
+
+
+def companion_of(c, s, data_dir, asker=None):
+    """The same for the whole of it: the picked spaces kept in step and
+    what this PC lends them, through a door held to the pin."""
+    return Companion(c["url"], c["token"], s["picked"], data_dir, pin=s.get("pin", ""),
+                     lend=s.get("lend"), asker=asker)
+
+
 def lock_word(row):
     """A project's lock as the list says it, from its row on the
     device door: "" when it is not locked, ", locked" when the lock leaves

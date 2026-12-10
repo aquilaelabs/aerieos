@@ -112,6 +112,26 @@ class LearnedFirst(Case):
         self.assertIn("nothing was sent", r["error"])
         self.assertEqual(self.srv.asked, [])
 
+    def test_every_door_made_from_what_is_kept_is_held_to_the_pin(self):
+        url = f"https://127.0.0.1:{self.port}"
+        c = {"url": url, "token": "bbd_made"}
+        other = tls.key_pin_of(tls.self_signed(["127.0.0.1"])[0])
+        st, _ = core.door_of(c, {"pin": self.pin}).ctl.call("projects", {})
+        self.assertEqual((st, [a for _, _, a in self.srv.asked]), (200, ["Bearer bbd_made"]))
+        st, r = core.door_of(c, {"pin": other}).ctl.call("projects", {})
+        self.assertEqual(st, 0)
+        self.assertIn("controller key changed", r["error"])
+        self.assertEqual(len(self.srv.asked), 1, "and the token went to no other key")
+        comp = core.companion_of(c, {"pin": other, "picked": {"alpha": self.tmp}}, os.path.join(self.tmp, "data"))
+        self.assertEqual(comp.door.ctl.pin, other)
+
+    def test_no_door_is_made_beside_the_one_helper(self):
+        for name in ("app.py", "__main__.py"):
+            with open(os.path.join(REPO, "apps", "windows", "bbcompanion", name), encoding="utf-8") as f:
+                text = f.read()
+            self.assertNotIn("DeviceDoor(", text, name)
+            self.assertNotIn("core.Companion(", text, name)
+
     def test_a_controller_that_is_not_there_is_said(self):
         self.srv.shutdown()
         self.srv.server_close()

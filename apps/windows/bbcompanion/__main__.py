@@ -49,8 +49,7 @@ def companion():
     if not s["picked"]:
         _say("no space picked: python -m bbcompanion add PROJECT FOLDER")
         return None
-    return core.Companion(c["url"], c["token"], s["picked"], settings.data_dir(), pin=s.get("pin", ""),
-                          lend=s.get("lend"))
+    return core.companion_of(c, s, settings.data_dir())
 
 
 def run(once=False, timeout=600):
@@ -115,7 +114,7 @@ def main(argv):
         if not c.get("token"):
             _say("not signed in: python -m bbcompanion signin URL USER")
             return 1
-        got = update.check(core.DeviceDoor(c["url"], c["token"], settings.load().get("pin", "")).ctl)
+        got = update.check(core.door_of(c, settings.load()).ctl)
         _say(f"{got['pending']} is fetched and starts next time" if got.get("pending")
              else f"{got['current']} is the newest this controller holds" if got.get("current") else got.get("said", ""))
         return 0

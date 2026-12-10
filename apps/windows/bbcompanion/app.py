@@ -115,7 +115,7 @@ class App(tk.Tk):
         while creds.load().get("token"):
             c = creds.load()
             try:
-                st, r = core.DeviceDoor(c["url"], c["token"]).ctl.call("projects", {})
+                st, r = core.door_of(c, settings.load()).ctl.call("projects", {})
             except Exception as e:  # noqa: BLE001 - said under the list
                 st, r = 0, {"error": f"{type(e).__name__}: {e}"}
             if st == 200:
@@ -130,9 +130,7 @@ class App(tk.Tk):
         if self.comp:
             self.comp.stop()
         c = creds.load()
-        self.comp = core.Companion(c["url"], c["token"], s["picked"], settings.data_dir(), pin=s.get("pin", ""),
-                                   lend=s.get("lend"), asker=self.ask) \
-            if s["picked"] else None
+        self.comp = core.companion_of(c, s, settings.data_dir(), asker=self.ask) if s["picked"] else None
         if self.comp:
             self.comp.start()
 
