@@ -8,8 +8,10 @@ import os
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -221,13 +223,19 @@ class Relocate(unittest.TestCase):
         would otherwise fill the controller's disk."""
         r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
         self.q.jobs[r["job"]]["state"] = "running"
-        was = relocate.DATA_KEEP_FREE
-        self.addCleanup(setattr, relocate, "DATA_KEEP_FREE", was)
-        relocate.DATA_KEEP_FREE = shutil.disk_usage(paths.of("images").parent).free
+        # The room is a figure given here, on this module's own name for
+        # shutil: the disk's real one moves under every other test's
+        # temporary files between one reading of it and the next.
+        room = [relocate.DATA_KEEP_FREE + 2]
+        self.addCleanup(setattr, relocate, "shutil", relocate.shutil)
+        relocate.shutil = types.SimpleNamespace(**{**vars(shutil), "disk_usage": lambda _p: mock.Mock(free=room[0])})
         q = {"job": [r["job"]], "offset": ["0"], "total": ["3"]}
         got, status = relocate.data_put("n1", q, io.BytesIO(b"abc"), 3)
         self.assertEqual(status, 507, got)
-        self.assertFalse(relocate._data_file("alpha", "alpha-web").with_name(".data.tar.part").exists())
+        self.assertEqual(self._parts(), [], "not a byte of it was kept")
+        room[0] += 1
+        got, status = relocate.data_put("n1", q, io.BytesIO(b"abc"), 3)
+        self.assertEqual((status, got.get("bytes")), (200, 3), "with room for the whole of it, it lands")
 
     def test_a_move_switches_node_after_the_data_and_takes_the_old_down_once_up(self):
         r = relocate.start("alpha", "main", "move", "n3")
