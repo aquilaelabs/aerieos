@@ -433,14 +433,12 @@ fun SayBox(api: Api, session: JSONObject, agent: String = "Claude", onSaid: () -
 // directories the provider publishes (res/xml/file_paths.xml) and are
 // handed to whatever on the phone reads them, by a grant on that one file.
 
-private fun safeName(s: String) = s.replace(Regex("[^A-Za-z0-9._-]"), "_").takeLast(80).ifBlank { "file" }
-
 suspend fun fetched(context: android.content.Context, api: Api, path: String, dir: String, name: String): android.net.Uri {
     val d = java.io.File(context.cacheDir, dir)
     d.mkdirs()
     // What an earlier look left goes first: the cache is a hand-over, not a library.
     d.listFiles()?.forEach { it.delete() }
-    val file = api.download(path, java.io.File(d, safeName(name)))
+    val file = api.download(path, java.io.File(d, org.aerieos.app.safeName(name)))
     return androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", file)
 }
 

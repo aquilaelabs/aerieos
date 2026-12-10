@@ -717,15 +717,17 @@ private fun InstallNewer(api: Api, apk: String, sha: String = "", url: String = 
                 busy = true
                 said = try {
                     // Into the cache directory the provider publishes, under
-                    // the name the dashboard reported, replacing whatever an
-                    // earlier attempt left: two builds of the same app in the
-                    // cache is a way to install the older one by accident.
+                    // the name the dashboard reported as one part of a path
+                    // (safeName: a name that spells a path lands nowhere but
+                    // here), replacing whatever an earlier attempt left: two
+                    // builds of the same app in the cache is a way to install
+                    // the older one by accident.
                     val dir = java.io.File(context.cacheDir, "apk")
                     dir.mkdirs()
                     dir.listFiles()?.forEach { it.delete() }
                     // The controller's own copy from its release when it holds
                     // one, else the one in AerieOS's dist/.
-                    val file = api.download(url.ifBlank { api.apkPath(apk) }, java.io.File(dir, apk))
+                    val file = api.download(url.ifBlank { api.apkPath(apk) }, java.io.File(dir, org.aerieos.app.safeName(apk)))
                     // What arrived is what the dashboard named, or it is not
                     // installed: the download crosses the same network
                     // as the sign-in, and the installer checks nothing.
@@ -738,6 +740,12 @@ private fun InstallNewer(api: Api, apk: String, sha: String = "", url: String = 
                         val got = md.digest().joinToString("") { "%02x".format(it) }
                         if (got != sha.lowercase()) { file.delete(); throw Exception("the download did not match the dashboard's checksum; not installed") }
                     }
+                    // ...and it is this very app, by its package and its
+                    // signer, before Android's installer is shown it: the
+                    // person is asked to confirm an update of this app and
+                    // nothing else.
+                    val why = org.aerieos.app.notThisApp(context, file)
+                    if (why.isNotBlank()) { file.delete(); throw Exception(why) }
                     val uri = androidx.core.content.FileProvider.getUriForFile(
                         context, context.packageName + ".files", file)
                     context.startActivity(

@@ -87,17 +87,33 @@ class Store(context: Context) {
         return p
     }
 
-    /** A pairing forgotten, with its memory. The current moves to another,
-     *  or to none. */
+    /** A pairing forgotten, with its memory and the cookie the terminal's
+     *  WebView was signed in to its dashboard with. The current moves to
+     *  another, or to none. */
     fun forget(id: String) {
+        val gone = pairings.firstOrNull { it.id == id }
         val ps = pairings.filter { it.id != id }
         write(ps)
         memory(id).clear()
+        gone?.let { forgetCookie(it.server) }
         if (current == id) current = ps.firstOrNull()?.id ?: ""
         if (ps.isEmpty()) secret.edit().clear().apply()
     }
 
     fun signOut() { pairing?.let { forget(it.id) } }
+
+    /** The browser's cookie the terminal pane set for `server` (TerminalPane),
+     *  ended in the WebView's jar, which is the app's own and outlives the
+     *  pane. A phone with no WebView has none to end. */
+    private fun forgetCookie(server: String) {
+        try {
+            val cm = android.webkit.CookieManager.getInstance()
+            cm.setCookie(server.trimEnd('/'), "bb_session=; Path=/; Max-Age=0")
+            cm.flush()
+        } catch (e: Exception) {
+            // No WebView on this phone: no terminal was opened, no cookie kept.
+        }
+    }
 
     fun api(): Api? = pairing?.let { api(it) }
     fun api(p: Pairing) = Api(p.server, p.user, p.password, p.token, p.pin)
