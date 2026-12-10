@@ -104,14 +104,24 @@ class Root(unittest.TestCase):
 
 
 FAKE_ADB = """#!/bin/sh
-# A device whose sendevent costs 8 ms, the shape of an emulator's: the
-# gesture's own shell is run here for real, with its sleeps and its clock.
+# A device whose sendevent costs 8 ms, the shape of an emulator's, on a clock
+# of its own: the gesture's shell is run here for real, and its sleep, its
+# sendevent and its date move and read a count of nanoseconds, so the time
+# a stroke takes is the device's arithmetic whatever else the machine does.
 case "$1 $2 $3" in
   "shell getevent -p") printf 'add device 2: /dev/input/event2\\n  0035  : value 0, min 0, max 32767\\n  0036  : value 0, min 0, max 32767\\n' ;;
   "shell wm size") echo "Physical size: 1080x2400" ;;
   "shell dumpsys input") echo "  SurfaceOrientation: 0" ;;
   "shell id -u") echo 0 ;;
-  "shell "*) shift; exec sh -c "sendevent() { sleep 0.008; }; $*" ;;
+  "shell "*) shift; exec sh -c 'T=1000000000000000
+sendevent() { T=$((T + 8000000)); }
+date() { echo "$T"; }
+sleep() {
+  case "$1" in *.*) i=${1%.*}; f=${1#*.} ;; *) i=$1; f= ;; esac
+  f="${f}000000000"; f=${f%"${f#?????????}"}
+  T=$((T + ${i:-0} * 1000000000 + 1$f - 1000000000))
+}
+'"$*" ;;
 esac
 """
 
@@ -144,7 +154,7 @@ class Pace(unittest.TestCase):
         self.assertTrue(m, r.stdout)
         took, asked = int(m.group(1)), int(m.group(2))
         self.assertGreater(int(m.group(3)), 10, "the moves are spaced to what one costs")
-        self.assertLess(abs(took - asked), asked * 0.35, r.stdout)
+        self.assertLess(abs(took - asked), asked * 0.05, r.stdout)
         self.assertTrue(os.path.exists(mark), "--mark is made when the finger is held")
 
 
