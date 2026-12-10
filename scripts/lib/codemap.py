@@ -20,7 +20,7 @@ and a line pass for shell. `aerie map languages` says which files are read.
     aerie map draws ID|.class       which functions draw it, which suites name it
     aerie map suites FILE...        the suites that reach what these files define, draw or name
                                  (--names: one suite name per line, for a script)
-    aerie map unused [FILE]         page functions nothing calls and nothing passes by name, and a page's CSS classes nothing names whole or by a template: dead by measurement
+    aerie map unused [FILE]         page functions nothing calls and nothing passes by name, page-level values no page script reads, and a page's CSS classes nothing names whole or by a template: dead by measurement
     aerie map state [FILE]          the page-level `let`s of a page script (all of them with no FILE), each
                                  with where it is assigned and from what: one assigned from `state`
                                  mirrors the poll and drifts from it, which is what to read instead
@@ -2918,7 +2918,48 @@ def q_unused(idx, path=None, root="."):
     if path and path.endswith((".html", ".htm", ".css")):
         return css_out or [f"nothing in this page's stylesheet is unused by this measure ({path})"]
     out = q_functions_unused(idx, path, root)
+    values = unused_values(idx, path, root)
+    if values:
+        if out and out[0].startswith("nothing in this "):
+            out = []
+        out += [f"{len(values)} page-level name{'s' if len(values) != 1 else ''} no page script reads"
+                " (a value kept in a const, let or var; grep each before deleting it):"]
+        out += [f"  {f}:{ln}  {n}" for f, ln, n in values]
     return out + css_out
+
+
+_PAGE_DECL = re.compile(r"^(?:const|let|var)\s+(.*)$")
+_WORD = re.compile(r"[A-Za-z_$][\w$]*")
+
+
+def unused_values(idx, path=None, root="."):
+    """The page scripts' top-level values (a const, let or var that is not
+    a function) whose name no page script says again: an icon kept in a
+    const that nothing draws. Read off the scripts as written, strings and
+    templates included, since a template reads a name as `${NAME}`; a suite
+    naming it does not count, as a suite that lists a name does not use it.
+    [(file, line, name)]."""
+    files = page_scripts(idx)
+    functions = {d["name"] for d in idx["defs"]}
+    counts, decls = {}, []
+    for f in files:
+        try:
+            text = (Path(root) / f).read_text(errors="replace")
+        except OSError:
+            continue
+        if minified(text):
+            continue
+        for w in _WORD.findall(text):
+            counts[w] = counts.get(w, 0) + 1
+        if path and not (f == path or f.endswith("/" + path)):
+            continue
+        for lines, l0 in script_bodies(root, f):
+            for i, l in enumerate(lines):
+                m = _PAGE_DECL.match(l)
+                if m:
+                    decls.extend((f, l0 + i, n) for n in declarators(m.group(1))
+                                 if _WORD.fullmatch(n) and n not in functions)
+    return sorted((f, ln, n) for f, ln, n in decls if counts.get(n, 0) <= 1)
 
 
 def q_functions_unused(idx, path=None, root="."):
