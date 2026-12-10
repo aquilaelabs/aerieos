@@ -2941,6 +2941,19 @@ ask() {
 }
 pause() { printf '\n'; read -r -p "press enter " _ || true; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# The session port's firewalld rules, taken out: the rich rules this script
+# writes, by their exact shape (one address accepted on one tcp port from
+# 7681 to 7689, the ports the relay has had), and no other rule that names
+# such a port. The dashboard's 7680 is not among them, so a rule a person
+# wrote for it stays.
+session_rich_rules_gone() {
+    local r
+    { firewall-cmd --permanent --list-rich-rules 2>/dev/null \
+        | grep -E '^rule family="ipv[46]" source address="[0-9A-Fa-f:.]+" port port="768[1-9]" protocol="tcp" accept$' \
+        | while IFS= read -r r; do
+            firewall-cmd --permanent --remove-rich-rule="$r" >/dev/null 2>&1 || true
+        done; } || true
+}
 
 menu_plain() {
     local n
@@ -3118,9 +3131,7 @@ cmd_uninstall() {
         have systemctl && systemctl daemon-reload >/dev/null 2>&1 || true
     fi
     if have firewall-cmd && systemctl is-active --quiet firewalld 2>/dev/null; then
-        for a in $(firewall-cmd --permanent --list-rich-rules 2>/dev/null | grep -F 'port="768' | sed 's/ /\x01/g'); do
-            firewall-cmd --permanent --remove-rich-rule="$(printf '%s' "$a" | sed 's/\x01/ /g')" >/dev/null 2>&1 || true
-        done
+        session_rich_rules_gone
         firewall-cmd --reload >/dev/null 2>&1 || true
     fi
     # Only the accounts that go below have their processes ended: one that
@@ -4743,6 +4754,20 @@ for f in "${FEATURES_WANT[@]}"; do
         || warn "${f} did not install; the node is enrolled without it, and its Features section on the Nodes page can try again"
 done
 
+# The session port's firewalld rules, taken out: the rich rules this script
+# writes, by their exact shape (one address accepted on one tcp port from
+# 7681 to 7689, the ports the relay has had), and no other rule that names
+# such a port. The dashboard's 7680 is not among them, so a rule a person
+# wrote for it stays.
+session_rich_rules_gone() {
+    local r
+    { firewall-cmd --permanent --list-rich-rules 2>/dev/null \
+        | grep -E '^rule family="ipv[46]" source address="[0-9A-Fa-f:.]+" port port="768[1-9]" protocol="tcp" accept$' \
+        | while IFS= read -r r; do
+            firewall-cmd --permanent --remove-rich-rule="$r" >/dev/null 2>&1 || true
+        done; } || true
+}
+
 # --- the session port, to the controller only (roadmap #24, phase 10b) -----
 # The agent's screen relay listens on this machine's LAN address, port 7684,
 # so the controller can carry a terminal or a VM's screen to it, signed. Every
@@ -4768,11 +4793,9 @@ if [ -n "$SESSION_NAME" ] && [ -n "$ctl_url" ]; then
         # next reload. Its rich rule says the same thing (the port to the
         # controller and to nobody else), and the default zone already drops
         # what no rule allows. Rewritten on every run, like the table, and
-        # every rule for a port from 7680 to 7689 taken out first.
+        # the rules an earlier run wrote taken out first.
         case "$ctl_ip" in *:*) fam=ipv6 ;; *) fam=ipv4 ;; esac
-        for r in $(firewall-cmd --permanent --list-rich-rules 2>/dev/null | grep -F 'port="768' | sed 's/ /\x01/g'); do
-            firewall-cmd --permanent --remove-rich-rule="$(printf '%s' "$r" | sed 's/\x01/ /g')" >/dev/null 2>&1 || true
-        done
+        session_rich_rules_gone
         firewall-cmd --permanent --add-rich-rule="rule family=\"${fam}\" source address=\"${ctl_ip}\" port port=\"7684\" protocol=\"tcp\" accept" >/dev/null
         firewall-cmd --reload >/dev/null
         printf '   firewalld: from %s (%s); everything else dropped\n' "$ctl_host" "$ctl_ip"

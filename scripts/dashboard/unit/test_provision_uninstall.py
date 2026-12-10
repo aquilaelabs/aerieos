@@ -89,5 +89,71 @@ class Uninstall(unittest.TestCase):
         self.assertNotIn("rm -rf /etc/aerieos /etc/aerieos", text)
 
 
+class RichRules(unittest.TestCase):
+    """On a machine firewalld filters, a provision and an uninstall take out
+    the session port's rules this script wrote and no other rich rule that
+    names a port beginning 768: run as the bash it is, against a stand-in
+    firewall-cmd that lists rules and records what it is told to remove."""
+    OURS = ['rule family="ipv4" source address="192.168.1.5" port port="7684" protocol="tcp" accept',
+            'rule family="ipv6" source address="fd00::5" port port="7681" protocol="tcp" accept']
+    THEIRS = ['rule family="ipv4" source address="10.0.0.0/8" port port="7680" protocol="tcp" accept',
+              'rule family="ipv4" source address="192.168.1.9" port port="7680" protocol="tcp" accept',
+              'rule family="ipv4" port port="7684" protocol="tcp" accept',
+              'rule family="ipv4" source address="192.168.1.5" port port="7684" protocol="udp" accept',
+              'rule family="ipv4" source address="192.168.1.5" port port="7684" protocol="tcp" log prefix="x" accept',
+              'rule family="ipv4" source address="192.168.1.5" port port="17684" protocol="tcp" accept',
+              'rule family="ipv4" source address="192.168.1.5" forward-port port="7684" protocol="tcp" to-port="22"']
+
+    def copies(self):
+        src = core()
+        out, at = [], 0
+        while True:
+            a = src.find("session_rich_rules_gone() {", at)
+            if a < 0:
+                return out
+            at = src.index("\n}\n", a) + 3
+            out.append(src[a:at])
+
+    def test_only_the_rules_this_script_wrote_go(self):
+        fns = self.copies()
+        self.assertEqual(len(fns), 2, "the provisioner's and bb-sandbox's, which is a file of its own on a node")
+        self.assertEqual(fns[0], fns[1])
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        with open(os.path.join(d, "rules"), "w", encoding="utf-8") as f:
+            f.write("\n".join(self.THEIRS[:3] + self.OURS + self.THEIRS[3:]) + "\n")
+        fake = os.path.join(d, "firewall-cmd")
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\ncase "$*" in *--list-rich-rules*) cat "$D/rules" ;; '
+                    '*) printf \'%s\\n\' "$*" >> "$D/asked" ;; esac\n')
+        os.chmod(fake, 0o755)
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + fns[0] + "session_rich_rules_gone; echo done"],
+                           capture_output=True, text=True, timeout=30, check=False,
+                           env={**os.environ, "PATH": d + os.pathsep + os.environ.get("PATH", ""), "D": d})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "done"), r.stderr)
+        with open(os.path.join(d, "asked"), encoding="utf-8") as f:
+            asked = f.read().splitlines()
+        self.assertEqual(asked, [f"--permanent --remove-rich-rule={x}" for x in self.OURS])
+
+    def test_a_machine_with_none_of_them_is_left_as_it_is(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        fake = os.path.join(d, "firewall-cmd")
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\ncase "$*" in *--list-rich-rules*) exit 0 ;; *) touch "$D/asked" ;; esac\n')
+        os.chmod(fake, 0o755)
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + self.copies()[0] + "session_rich_rules_gone; echo done"],
+                           capture_output=True, text=True, timeout=30, check=False,
+                           env={**os.environ, "PATH": d + os.pathsep + os.environ.get("PATH", ""), "D": d})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "done"), "no rule to take out is not a failure under set -e")
+        self.assertFalse(os.path.exists(os.path.join(d, "asked")))
+
+    def test_both_branches_call_it_and_none_matches_by_the_port_alone(self):
+        src = core()
+        self.assertNotIn("grep -F 'port=\"768'", src)
+        self.assertEqual(src.count("        session_rich_rules_gone\n"), 2)
+        self.assertIn("session_rich_rules_gone", uninstall())
+
+
 if __name__ == "__main__":
     unittest.main()
