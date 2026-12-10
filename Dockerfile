@@ -74,6 +74,13 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # and first, so only an edit of the list itself rebuilds this layer. The
 # count is checked: a reader that printed nothing would otherwise install
 # nothing and pass.
+#
+# Every apt in the build, and in the image after it, tries a download that
+# failed five times before it gives up (the file written first below), and
+# each `apt-get update` of the build fails when any index could not be
+# fetched (Error-Mode=any). By itself an update exits 0 with every index
+# missing, so an archive that did not answer for a few seconds ended the
+# build in the install after it, as fifty packages it could not locate.
 # ---------------------------------------------------------------------------
 COPY config/controller-packages.tsv /opt/aerieos/config/controller-packages.tsv
 COPY scripts/lib/controller-packages.sh /opt/aerieos/scripts/lib/controller-packages.sh
@@ -81,7 +88,8 @@ COPY scripts/lib/controller-packages.sh /opt/aerieos/scripts/lib/controller-pack
 RUN set -eux; \
     pkgs="$(bash /opt/aerieos/scripts/lib/controller-packages.sh deb core tools image)"; \
     [ "$(printf '%s\n' "$pkgs" | wc -l)" -ge 50 ]; \
-    apt-get update; \
+    printf 'Acquire::Retries "5";\n' > /etc/apt/apt.conf.d/80-aerieos-retries; \
+    apt-get -o APT::Update::Error-Mode=any update; \
     apt-get install -y --no-install-recommends $(printf '%s\n' "$pkgs"); \
     ln -sf /usr/bin/fdfind /usr/local/bin/fd; \
     git lfs install --system; \
@@ -115,7 +123,7 @@ RUN set -eux; \
         > /etc/apt/sources.list.d/docker.list; \
     chmod 0644 /etc/apt/keyrings/nodesource.gpg /etc/apt/keyrings/githubcli.gpg /etc/apt/keyrings/docker.gpg; \
     rm -rf /tmp/apt-keys; \
-    apt-get update; \
+    apt-get -o APT::Update::Error-Mode=any update; \
     apt-get install -y --no-install-recommends $(printf '%s\n' "$pkgs"); \
     rm -rf /var/lib/apt/lists/*
 
@@ -214,7 +222,7 @@ RUN set -eux; \
     npm ci --ignore-scripts --no-audit --prefix /usr/local/lib/aerieos-npm/playwright; \
     ln -s /usr/local/lib/aerieos-npm/playwright/node_modules/playwright "$(npm root -g)/playwright"; \
     ln -s /usr/local/lib/aerieos-npm/playwright/node_modules/.bin/playwright /usr/local/bin/playwright; \
-    apt-get update; \
+    apt-get -o APT::Update::Error-Mode=any update; \
     playwright install-deps chromium firefox webkit; \
     npm cache clean --force; \
     rm -rf /var/lib/apt/lists/*; \
