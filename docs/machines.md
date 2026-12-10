@@ -700,6 +700,9 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   the same press writes the release's image into the slot not in use and
   names it for the next boot, the restart yours ([image.md](image.md)), and
   **Update from the folder** takes the files from a folder on the machine.
+  An update that did not come up is said: the bell and this section name
+  the release and the build the install is back on, that release is not
+  offered as news again, and the update window leaves it to your press.
   The container edition has no such section: its image is pulled by the
   host. The section carries a **Channel** pulldown, Releases or Dev builds
   ([versions.md](versions.md#two-channels)). Where the install has its own

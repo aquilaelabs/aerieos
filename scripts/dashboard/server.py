@@ -5564,6 +5564,18 @@ def _slot_waits():
     its restart."""
     o = _own_os()
     return bool(o.get("next")) and bool(o.get("slot")) and o["next"] != o["slot"]
+
+
+def _update_tried():
+    """The release the newest image update queued on the controller's own
+    machine named, without its v, or "": read off the jobs, for the
+    sentence that says which release a boot fell back from."""
+    nid = _own_node_id()
+    for j in (nodes.jobs_for(nid, 50, type="system") if nid else []):
+        spec = j.get("spec") if isinstance(j.get("spec"), dict) else {}
+        if spec.get("apply") == "os-update":
+            return str((spec.get("config") or {}).get("release") or "").lstrip("v")
+    return ""
 # A held start on a bare-metal install (held.py): read at the
 # start, lifted by Start on This controller, armed for the next restart.
 import held                                                      # noqa: E402
@@ -16439,7 +16451,11 @@ def wire():
                            # sees the drafts with AerieOS's own repository's token.
                            channel=lambda: settings.channel_picked() or ("dev" if "-dev." in (image_stamp().get("version") or "") else "normal"),
                            debug=settings.debug_available,
-                           draft_token=lambda: _own_repo_token())
+                           draft_token=lambda: _own_repo_token(),
+                           # An update this install went back from: the installer's
+                           # note of it, AerieOS's own word, and the release its last update named.
+                           went_back=count.went_back, fell_back=lambda: str(_own_os().get("fell_back") or ""),
+                           tried=_update_tried)
     # This install counted (count.py): its edition, the switch, and whether
     # this boot went back from an update, as the machine's own node says it.
     count.configure(state=STATE, version=lambda: image_stamp().get("version") or "",

@@ -302,6 +302,87 @@ class TheUpdateWindow(unittest.TestCase):
         self.assertFalse(releasecheck.queued(False))
 
 
+class WentBack(unittest.TestCase):
+    """An update this install took and went back from is said: one bell
+    row and one line of the status, naming the release that did not come
+    up and the build running, and the same release is not offered beside
+    it, nor tried again by the window."""
+    def setUp(self):
+        self.went, self.fell, self.tried, self.version = ("", ""), "", "", "0.9.4"
+        releasecheck._latest.update(version="0.9.5", tag="v0.9.5")
+        self.addCleanup(lambda: releasecheck._latest.update(version="", tag=""))
+        self.addCleanup(lambda: releasecheck._applied.update(version="", day="", tries=0, queued=False))
+        self.addCleanup(releasecheck.configure, version=lambda: "", bare_metal=lambda: False, window=lambda: ("", 4),
+                        apply=lambda v: None, went_back=lambda: ("", ""), fell_back=lambda: "", tried=lambda: "")
+        releasecheck._applied.update(version="", day="", tries=0, queued=False)
+        self.applied = []
+        releasecheck.configure(version=lambda: self.version, bare_metal=lambda: True, window=lambda: ("daily", 4),
+                               apply=self.applied.append, went_back=lambda: self.went, fell_back=lambda: self.fell,
+                               tried=lambda: self.tried)
+
+    def test_nothing_went_back(self):
+        self.assertEqual(releasecheck.went_back(), {})
+        self.assertEqual([r["kind"] for r in releasecheck.attention("n_own")], ["release"])
+        st = releasecheck.status()
+        self.assertEqual((st["went_back"], st["newer_went_back"]), ({}, False))
+
+    def test_a_bare_metal_update_that_went_back(self):
+        self.went = ("0.9.5", "0.9.5 1765400000")
+        got = releasecheck.went_back()
+        self.assertEqual(got["version"], "0.9.5")
+        self.assertEqual(got["said"], "0.9.5 did not come up, so this install is back on 0.9.4")
+        self.assertEqual(got["key"], "update-back:0.9.5@1765400000")
+        self.assertNotIn(" ", got["key"], "a dismissal's keys are told apart by a space")
+        rows = releasecheck.attention("n_own")
+        self.assertEqual([r["kind"] for r in rows], ["update-back"], "the release it went back from is not offered beside it")
+        self.assertEqual((rows[0]["version"], rows[0]["on"], rows[0]["id"]), ("0.9.5", "0.9.4", "n_own"))
+        st = releasecheck.status()
+        self.assertEqual(st["newer"], "0.9.5")
+        self.assertTrue(st["newer_went_back"])
+        self.assertEqual(st["went_back"], {"version": "0.9.5", "on": "0.9.4", "said": got["said"]})
+        # The window leaves it to a person.
+        at = time.mktime(time.localtime()[:3] + (4, 5, 0, 0, 0, -1))
+        self.assertEqual(releasecheck.window_pass(at), "")
+        self.assertEqual(self.applied, [])
+
+    def test_a_later_release_is_offered_beside_the_one_that_went_back(self):
+        self.went = ("0.9.5", "0.9.5 1765400000")
+        releasecheck._latest.update(version="0.9.6", tag="v0.9.6")
+        self.assertEqual([r["kind"] for r in releasecheck.attention("n_own")], ["update-back", "release"])
+        self.assertFalse(releasecheck.status()["newer_went_back"])
+        at = time.mktime(time.localtime()[:3] + (4, 5, 0, 0, 0, -1))
+        self.assertEqual(releasecheck.window_pass(at), "0.9.6")
+
+    def test_it_ends_when_a_build_at_or_past_that_release_runs(self):
+        self.went = ("0.9.5", "0.9.5 1765400000")
+        self.version = "0.9.5"
+        self.assertEqual(releasecheck.went_back(), {})
+        self.assertEqual(releasecheck.attention("n_own"), [])
+        self.version = "0.9.6-dev.7100+abc1234"
+        self.assertEqual(releasecheck.went_back(), {})
+
+    def test_an_image_that_fell_back_names_the_release_its_update_asked_for(self):
+        self.fell = "the slot written by the last update did not come up healthy twice, so this boot is back on slot a as it was"
+        self.tried = "0.9.5"
+        got = releasecheck.went_back()
+        self.assertEqual((got["version"], got["said"]), ("0.9.5", "0.9.5 did not come up, so this install is back on 0.9.4"))
+        self.assertEqual([r["kind"] for r in releasecheck.attention("n_own")], ["update-back"])
+        # Nothing names the release (an update from a folder, a job long gone):
+        # said without it, and whatever is on offer counts as tried.
+        self.tried = ""
+        got = releasecheck.went_back()
+        self.assertEqual((got["version"], got["said"]), ("", "The last update did not come up, so this install is back on 0.9.4"))
+        self.assertTrue(releasecheck.status()["newer_went_back"])
+        self.tried = "0.9.3"
+        self.assertEqual(releasecheck.went_back()["version"], "", "a release older than the build running is not the one")
+
+    def test_a_container_install_says_nothing(self):
+        self.went = ("0.9.5", "0.9.5 1765400000")
+        releasecheck.configure(version=lambda: "0.9.4", bare_metal=lambda: False)
+        self.assertEqual(releasecheck.went_back(), {})
+        self.assertEqual(releasecheck.attention("n_own"), [])
+
+
 class SignedImage(unittest.TestCase):
     """The container image a release names as its own: one line in
     the release, in its signed list of files, read from the newest release

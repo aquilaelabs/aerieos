@@ -79,6 +79,9 @@ _debug = lambda: False      # noqa: E731 (configured: a controller in debug mode
 _window = lambda: ("", 4)   # noqa: E731 (the update window: day, hour)
 _apply = lambda v: None     # noqa: E731 (queue the update to version v: what the queue answered, an error in it for a refusal)
 _waiting = lambda: False    # noqa: E731 (configured: a slot is written and waits for its restart)
+_went = lambda: ("", "")    # noqa: E731 (configured: the bare-metal update that last went back, count.went_back)
+_fell = lambda: ""          # noqa: E731 (configured: AerieOS's own word that this boot fell back, the census's fell_back)
+_tried = lambda: ""         # noqa: E731 (configured: the release the last image update here named)
 # What the window last tried, on which day, how often, and whether its job was queued.
 _applied = {"version": "", "day": "", "tries": 0, "queued": False}
 # How often one window day tries a release whose job was never queued.
@@ -93,9 +96,10 @@ _versions = []              # {tag, draft}, newest first, from the last check
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
-def configure(*, version, bare_metal, window=None, apply=None, channel=None, debug=None, draft_token=None, waiting=None):
+def configure(*, version, bare_metal, window=None, apply=None, channel=None, debug=None, draft_token=None, waiting=None,
+              went_back=None, fell_back=None, tried=None):
     globals().update(_version=version, _bare=bare_metal, _window=window or _window, _apply=apply or _apply,
-                     _waiting=waiting or _waiting,
+                     _waiting=waiting or _waiting, _went=went_back or _went, _fell=fell_back or _fell, _tried=tried or _tried,
                      _channel=channel or (lambda: "normal"), _debug=debug or (lambda: False),
                      _draft_token=draft_token or (lambda: ""))
 
@@ -167,7 +171,8 @@ def window_pass(now=None):
     lasting refusal is not asked every few minutes. The next window day
     tries a release still not running again, unless its slot is written
     and waits for the restart (`waiting`), which a second write would only
-    repeat."""
+    repeat. A release this install took and went back from is never
+    tried again by itself."""
     v = newer() if _bare() else ""
     if not v or not in_window(now):
         return ""
@@ -175,6 +180,9 @@ def window_pass(now=None):
     if _applied.get("version") != v or _applied.get("day") != day:
         _applied.update(version=v, day=day, tries=0, queued=False)
     if _applied["queued"] or _applied["tries"] >= TRIES:
+        return ""
+    # A release this install went back from is a person's to try again.
+    if back_from(v):
         return ""
     try:
         if _waiting():
@@ -323,6 +331,14 @@ def latest():
         return dict(_latest)
 
 
+def _running():
+    """Where the build running stands (rank), or None for an unstamped one."""
+    now = rank(_version()) or rank(str(_version() or "").split("+")[0]) or parse(str(_version() or "").split("-")[0])
+    if now and len(now) == 3:
+        now = (*now, 10 ** 9)
+    return now
+
+
 def newer():
     """The newest version on the channel in force when it is newer than
     the build running, else "". On the normal channel a released version
@@ -331,14 +347,55 @@ def newer():
     (dev channel) or to the release it was heading for (either channel: a
     build that picked Releases again is offered the release)."""
     lt = latest()
-    now = rank(_version()) or rank(str(_version() or "").split("+")[0]) or parse(str(_version() or "").split("-")[0])
-    if now and len(now) == 3:
-        now = (*now, 10 ** 9)
+    now = _running()
     if channel() == "dev":
         best = max((v for v in (lt.get("version", ""), (lt.get("dev") or {}).get("version", "")) if rank(v)), key=rank, default="")
         return best if best and now and rank(best) > now else ""
     want = rank(lt.get("version"))
     return lt["version"] if want and now and want > now else ""
+
+
+def went_back():
+    """The update this install took and went back from, or {}: {version,
+    on, said, key}. `version` is the release that did not come up ("" where
+    nothing here names it), `on` the build running, `said` the one sentence
+    for a person, `key` what a dismissal holds to. A bare-metal install
+    reads the installer's own note of it (count.went_back), which stands
+    until a build at or past that release runs; AerieOS says a boot that
+    fell back to the slot before (the census's fell_back), which stands
+    until the next update is written, and the release is the one last
+    asked for here when that is newer than the build running."""
+    if not _bare():
+        return {}
+    on = str(_version() or "").split("+")[0]
+    now = _running()
+    try:
+        rel, mark = _went()
+        fell = str(_fell() or "")
+    except Exception:                                               # noqa: BLE001 (no word of it is nothing to say)
+        return {}
+    version, key = "", ""
+    if fell:
+        with contextlib.suppress(Exception):
+            version = str(_tried() or "")
+        if not (rank(version) and now and rank(version) > now):
+            version = ""
+        key = f"update-back:{version or 'image'}@{on}"
+    elif rel and rank(rel) and now and rank(rel) > now:
+        version, key = rel, "update-back:" + "@".join(str(mark).split())
+    if not key:
+        return {}
+    said = (f"{version} did not come up, so this install is back on {on or 'the build before'}" if version
+            else f"The last update did not come up, so this install is back on {on or 'the build before'}")
+    return {"version": version, "on": on, "said": said, "key": key}
+
+
+def back_from(v, back=None):
+    """Whether `v` is the release this install went back from: the one
+    named, or any where AerieOS fell back and nothing names which. `back`
+    is went_back's answer where the caller holds it already."""
+    back = went_back() if back is None else back
+    return bool(back) and back["version"] in ("", str(v or ""))
 
 
 def status():
@@ -352,8 +409,14 @@ def status():
     error = lt.get("error", "")
     if error.startswith(NO_RELEASE) and channel() == "dev" and dev_latest:
         error = ""
-    return {"running": _version(), "latest": lt.get("version", ""), "newer": newer(), "at": lt.get("at", 0),
+    back = went_back()
+    v = newer()
+    return {"running": _version(), "latest": lt.get("version", ""), "newer": v, "at": lt.get("at", 0),
             "error": error, "url": lt.get("url", ""),
+            # An update taken and gone back from, and whether the one on
+            # offer is that same release: tried once already, not news.
+            "went_back": {k: back[k] for k in ("version", "on", "said")} if back else {},
+            "newer_went_back": bool(v) and back_from(v, back),
             "channel": channel(), "pick": list(_versions) if _debug() else [], "dev_latest": dev_latest,
             "dev_draft": bool((lt.get("dev") or {}).get("draft")), "draft_fetch": dict(_fetch)}
 
@@ -454,19 +517,26 @@ def written(os_image):
 
 
 def attention(own_node_id, os_image=None):
-    """The bell's row (kind release), for a bare-metal install behind the
-    newest release, keyed on the version it would move to, so a dismissal
-    holds until the next one. Where that version, or a later one, is
-    written to the other slot already, the row says a restart finishes it
-    (`waits`), under a key of its own: the update is no longer the news."""
+    """The bell's rows for a bare-metal install: an update it took and went
+    back from (kind update-back), keyed on that going back so a dismissal
+    holds until another; and a newer release (kind release), keyed on the
+    version it would move to, so a dismissal holds until the next one. A
+    release this install went back from is said by the first row alone,
+    never offered beside it as if it had not been tried. Where the newest
+    version, or a later one, is written to the other slot already, the
+    release row says a restart finishes it (`waits`), under a key of its
+    own: the update is no longer the news."""
     if not _bare() or not own_node_id:
         return []
+    back = went_back()
+    rows = [{"kind": "update-back", "id": own_node_id, "version": back["version"], "on": back["on"],
+             "said": back["said"], "key": back["key"]}] if back else []
     v, w = newer(), written(os_image)
     if w and (not v or v == w or (rank(v) and rank(w) and rank(w) >= rank(v))):
-        return [{"kind": "release", "id": own_node_id, "from": _version(), "to": w, "waits": True, "key": f"release-restart:{w}"}]
-    if not v:
-        return []
-    return [{"kind": "release", "id": own_node_id, "from": _version(), "to": v, "key": f"release:{v}"}]
+        rows.append({"kind": "release", "id": own_node_id, "from": _version(), "to": w, "waits": True, "key": f"release-restart:{w}"})
+    elif v and not back_from(v, back):
+        rows.append({"kind": "release", "id": own_node_id, "from": _version(), "to": v, "key": f"release:{v}"})
+    return rows
 
 
 def wants_check():

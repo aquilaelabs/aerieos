@@ -541,6 +541,17 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bsettings="move">Controller settings</a></span></div></div>`;
   }
+  // An update this install took and went back from: which release did not
+  // come up and what runs now, in the server's one sentence, to the Updates
+  // section where trying it again is a person's press.
+  if (a.kind === "update-back"){
+    return `<div class="bnote att">
+      <div class="bt">${a.version ? `AerieOS ${esc(a.version)} did not come up` : "An update did not come up"}</div>
+      <div class="bsum">${esc(a.said)}</div>
+      <div class="bfoot"><span>not tried again by itself</span>
+        <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
+          <a href="#" data-bmachine="updates">This controller</a></span></div></div>`;
+  }
   // A newer AerieOS release, on a controller installed bare metal: what
   // Update does there, the image into the other slot on an AerieOS machine
   // and the installer's release anywhere else, and the page whose Updates
