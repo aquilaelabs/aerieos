@@ -339,6 +339,8 @@ CONTROLLER_MARKS = ("/etc/aerieos-controller", "/var/lib/aerieos-controller",
 NFT_BINS = ("/usr/sbin/nft", "/sbin/nft", "/usr/bin/nft")
 # The wall's table under the slug it was made with, today's or an earlier one.
 WALL_TABLES = tuple(f"{s}_wall" for s in (SLUG, *EARLIER_SLUGS))
+# The table that keeps a session's network to its own space, likewise.
+NET_TABLES = tuple(f"{s}_sessnet" for s in (SLUG, *EARLIER_SLUGS))
 
 
 def wall_conf():
@@ -458,11 +460,14 @@ def wall_faults(c, w, guard=None):
     return out
 
 
-def _guard_ok():
+def _guard_ok(tables=WALL_TABLES):
+    """Whether one of `tables` is in the kernel's ruleset now, asked of nft
+    itself: a file saying a table was made says nothing of a ruleset that
+    was flushed since."""
     for nft in NFT_BINS:
         if os.access(nft, os.X_OK):
             return any(subprocess.run([nft, "list", "table", "inet", t], capture_output=True, timeout=10,
-                                      check=False).returncode == 0 for t in WALL_TABLES)
+                                      check=False).returncode == 0 for t in tables)
     return False
 
 
@@ -1361,8 +1366,11 @@ def _ip4(n):
 def net_ready():
     """The agent's half, before a session is given a network of its own: its
     folder, its resolver file and its mark that the firewall table is in
-    place, each root's and nobody else's to write. A dir fd, for the parent
-    to take its file back out after the view has covered the folder."""
+    place, each root's and nobody else's to write, and the table itself,
+    looked for now: the mark outlives a ruleset flushed under it until the
+    agent next looks, and a session started then would reach every port
+    the table refuses. A dir fd, for the parent to take its file back out
+    after the view has covered the folder."""
     why = ""
     try:
         st = os.lstat(NET_DIR)
@@ -1376,6 +1384,8 @@ def net_ready():
         why = f"{e.filename} is not there"
     except OSError as e:
         why = str(e)
+    if not why and not _guard_ok(NET_TABLES):
+        why = "its firewall table is not in place"
     if why:
         raise Refused("bb-session: this node keeps each session to its own space's network, and the "
                       f"agent has not set that up: {why}. Its row on the Nodes page says why")

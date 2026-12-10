@@ -39,5 +39,48 @@ class Netns(unittest.TestCase):
         self.assertEqual(add[-2:], ("netns", "/proc/4242/ns/net"))
 
 
+class Ready(unittest.TestCase):
+    """A session is given a network of its own only while the table that
+    keeps it there is in the ruleset: the agent's mark alone is not taken."""
+
+    def ready(self, tables_there):
+        d = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, True))
+        for name in ("resolv.conf", "ready"):
+            open(os.path.join(d, name), "w").close()
+        real = os.lstat
+
+        def roots(path):
+            st = real(path)
+            return os.stat_result((st.st_mode & ~0o022, *st[1:4], 0, 0, *st[6:]))
+        asked = []
+
+        def nft(argv, **kw):
+            asked.append(argv[1:])
+            return mock.Mock(returncode=0 if argv[-1] in tables_there else 1)
+        with mock.patch.object(session, "NET_DIR", d), mock.patch.object(session.os, "lstat", roots), \
+                mock.patch.object(session.os, "access", lambda p, m: p == "/usr/sbin/nft"), \
+                mock.patch.object(session.subprocess, "run", nft):
+            try:
+                os.close(session.net_ready())
+                return "", asked
+            except session.Refused as e:
+                return str(e), asked
+
+    def test_the_mark_with_its_table_starts_a_session(self):
+        said, asked = self.ready({session.NET_TABLES[0]})
+        self.assertEqual(said, "")
+        self.assertEqual(asked, [["list", "table", "inet", session.NET_TABLES[0]]])
+
+    def test_the_mark_over_a_flushed_ruleset_starts_none(self):
+        said, asked = self.ready(set())
+        self.assertIn("its firewall table is not in place", said)
+        self.assertEqual([a[-1] for a in asked], list(session.NET_TABLES), "every name the table has had is looked for")
+
+    def test_the_wall_s_table_is_not_taken_for_it(self):
+        said, _ = self.ready(set(session.WALL_TABLES))
+        self.assertIn("its firewall table is not in place", said)
+
+
 if __name__ == "__main__":
     unittest.main()
