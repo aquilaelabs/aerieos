@@ -598,6 +598,73 @@ class Workflow(unittest.TestCase):
             open(os.path.join(d, "fb"), "w").write("no\n")
             self.assertEqual(sh(f"bash {tool}", env).stdout, "", "a boot that did not fall back says nothing")
 
+    def test_a_fallback_takes_the_copy_the_newer_build_took_at_its_first_start(self):
+        # The slot waited days for its restart: the copy from when it was
+        # written is stale, and the one the newer build took itself as it
+        # first started, just before migrating, is what goes back, with the
+        # real state gate. The older copy stays for when there is no other.
+        import sys
+        import tarfile
+        dash = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+        sys.path.insert(0, dash)
+        import stateversion as sv
+        tool = os.path.join(EXTRA, "usr", "lib", "aerieos-os", "restore-before")
+        cur = sv.current()
+
+        def put(folder, n, by, who):
+            with open(os.path.join(folder, "state.json"), "w") as f:
+                json.dump({"state": n, "by": by}, f)
+            with open(os.path.join(folder, "users.json"), "w") as f:
+                json.dump({"from": who}, f)
+
+        def who(folder):
+            with open(os.path.join(folder, "users.json")) as f:
+                return json.load(f)["from"]
+        with tempfile.TemporaryDirectory() as d:
+            slot = os.path.join(d, "slot")
+            open(slot, "w").write('#!/bin/sh\n[ "$1 $2" = "fell-back keep" ] && echo yes\n')
+            # The tree's own scripts as the slot's, copied: the gate is the real one.
+            opt = os.path.join(d, "opt")
+            shutil.copytree(os.path.join(dash, "..", "lib"), os.path.join(opt, "scripts", "lib"))
+            os.makedirs(os.path.join(opt, "scripts", "dashboard"))
+            for name in ("stateversion.py", "statefile.py"):
+                shutil.copy(os.path.join(dash, name), os.path.join(opt, "scripts", "dashboard", name))
+            shutil.copytree(os.path.join(dash, "statemigrations"), os.path.join(opt, "scripts", "dashboard", "statemigrations"))
+            open(os.path.join(opt, "build.env"), "w").write("AERIE_VERSION=0.9.0\n")
+            rel = os.path.join(d, "release"); open(rel, "w").write("AERIE_OS_VERSION=0.9.0\n")
+            state = os.path.join(d, "var", "config"); os.makedirs(os.path.join(state, "logs"))
+            put(state, cur + 1, "0.9.1", "the newer build")
+            open(os.path.join(state, "logs", "today.log"), "w").write("kept")
+            open(os.path.join(state, ".install-key"), "w").write("the key")
+            fresh = os.path.join(state, "backups", "before-0.9.1"); os.makedirs(fresh)
+            put(fresh, cur, "0.9.0", "the restart")
+            os.makedirs(os.path.join(d, "old", "config"))
+            put(os.path.join(d, "old", "config"), cur, "0.9.0", "the day the slot was written")
+            os.makedirs(os.path.join(d, "work", "before"))
+            with tarfile.open(os.path.join(d, "work", "before", "0.9.0.tar.gz"), "w:gz") as t:
+                t.add(os.path.join(d, "old", "config"), arcname="config")
+            env = {"AERIE_OS_SLOT": slot, "AERIE_OS_WORK": os.path.join(d, "work"), "AERIE_OS_STATE": state, "AERIE_OS_OPT": opt,
+                   "AERIE_OS_RELEASE": rel}
+            r = sh(f"bash {tool}", env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("is back to before-0.9.1", r.stdout, r.stdout + r.stderr)
+            self.assertEqual(who(state), "the restart")
+            self.assertEqual(open(os.path.join(state, "logs", "today.log")).read(), "kept")
+            self.assertEqual(open(os.path.join(state, ".install-key")).read(), "the key")
+            aside = [x for x in os.listdir(os.path.join(state, "backups")) if x.startswith("rolled-back-")]
+            self.assertEqual(len(aside), 1)
+            self.assertEqual(who(os.path.join(state, "backups", aside[0])), "the newer build")
+            self.assertEqual([x for x in os.listdir(os.path.join(d, "work")) if x.startswith("rolled-back-")], [],
+                             "the older copy was not needed")
+            # This slot reads it now: a second boot puts nothing back.
+            self.assertIn("nothing put back", sh(f"bash {tool}", env).stdout)
+            # With no copy of the newer build's own, the one from before the slot was written goes back.
+            put(state, cur + 1, "0.9.1", "the newer build again")
+            r = sh(f"bash {tool}", env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(who(state), "the day the slot was written")
+            self.assertEqual(len([x for x in os.listdir(os.path.join(d, "work")) if x.startswith("rolled-back-")]), 1)
+
     def test_the_boots_own_settings_reach_the_controller_from_the_esp_and_the_command_line(self):
         # aerieos.env on the ESP and aerieos.debug=1 on
         # the command line land in /run/aerieos-os/env, a short list of

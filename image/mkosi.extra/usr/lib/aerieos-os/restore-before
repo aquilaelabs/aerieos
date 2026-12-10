@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # A boot GRUB brought back to the slot before: the controller's
-# configuration put back to the copy the update took under this slot
-# (osimage.keep_state_before, before/VERSION.tar.gz), when the newer slot
-# moved it on so far that this build's state gate refuses it. Run before the
+# configuration put back to a copy this slot reads, when the newer slot
+# moved it on so far that this build's state gate refuses it. The copy the
+# newer build took itself at its first start, just before it migrated
+# (backups/before-VERSION under the configuration, the database through
+# SQLite's own backup), is the first choice: it is the configuration as it
+# was when the machine restarted, where the copy the update took under this
+# slot (osimage.keep_state_before, before/VERSION.tar.gz) is from when the
+# slot was written, which may be days before. That older copy is put back
+# only where the first is not there or does not go back. Run before the
 # controller starts. What the configuration held is moved aside, never
 # deleted. Says nothing on a boot that did not fall back, or when this build
 # reads the configuration as it is.
@@ -46,6 +52,14 @@ if [ -z "$kept" ] && [ "$(bash "$SLOT" fell-back keep 2>/dev/null)" != yes ]; th
 fi
 if AERIE_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" check "$STATE" >/dev/null 2>&1; then
     echo "restore-before: this slot reads the configuration as it is: nothing put back"
+    exit 0
+fi
+# The newer build's own copy from its first start, swapped in whole or not
+# at all by the state gate's own tool (stateversion.py back), which says
+# where what the configuration held went. A visit to a kept version has a
+# copy of its own, below.
+if [ -z "$kept" ] && said="$(AERIE_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" back "$STATE" 2>/dev/null)"; then
+    echo "restore-before: $said"
     exit 0
 fi
 copy="$WORK/before/${ver:-unknown}.tar.gz"

@@ -741,11 +741,16 @@ Before an update the controller's configuration is copied to
 that cannot take that copy writes nothing. The other slot's old release is
 taken off it before its root is written, so a write cut short leaves a slot
 that reads as empty, never as the version it held. A boot that fell
-back puts that copy back before the controller starts, when the newer slot
-moved the configuration on further than the slot before reads, and so does
+back puts the configuration back before the controller starts, when the
+newer slot moved it on further than the slot before reads, and so does
 the slot before picked by hand from the boot menu, when a newer build wrote
-the configuration; what it held is kept in
-`/var/lib/aerieos-os/rolled-back-TIME/`. A patch carries no
+the configuration. What goes back is the copy the newer build took itself
+at its first start, just before it changed anything (`backups/before-VERSION`
+under the configuration): the configuration as it was at the restart, however
+long the written slot waited for it. What it held is kept beside that copy,
+in `backups/rolled-back-TIME/`. Only where that copy is not there does the
+one from before the slot was written go back, and what the configuration
+held is then kept in `/var/lib/aerieos-os/rolled-back-TIME/`. A patch carries no
 configuration change, so falling back on one boots the same configuration
 as it is.
 
