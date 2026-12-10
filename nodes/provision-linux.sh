@@ -3927,6 +3927,14 @@ pkgs_all() {
         alpine) apk info 2>/dev/null | LC_ALL=C sort -u ;;
     esac
 }
+# What is installed before a feature's packages go on, taken once the
+# machine's own apt is done: an unattended upgrade under way when the list
+# was read would finish while the install waits for it, and the kernel it
+# brought be counted as the feature's and go with it at its remove.
+pkgs_before() {
+    [ "$1" != deb ] || apt_idle
+    pkgs_all "$1"
+}
 pkgs_drop() {
     local fam="$1"; shift
     [ $# -gt 0 ] || return 0
@@ -4019,7 +4027,7 @@ feature_vmhost() {
             added="$(pkgs_missing "$fam" $pkgs)"
             say "VM host: KVM through libvirt"
             local before
-            before="$(pkgs_all "$fam")"
+            before="$(pkgs_before "$fam")"
             # The marker first, naming what it sets out to add, so a run that
             # fails part way still leaves what it may have put here on record.
             install -d -m 0755 "$FEATURES_DIR"
@@ -4328,7 +4336,7 @@ feature_pkgs() {
             # shellcheck disable=SC2086
             added="$(pkgs_missing "$fam" $pkgs)"
             say "$what"
-            before="$(pkgs_all "$fam")"
+            before="$(pkgs_before "$fam")"
             install -d -m 0755 "$FEATURES_DIR"
             printf 'packages=%s\n' "$added" > "$FEATURES_DIR/$id.partial"
             # shellcheck disable=SC2086
