@@ -11,6 +11,7 @@ NT hash per Unix user) and are imported into Samba's own database here,
 the users made where they are missing and the ones gone removed; a share
 may be a Mac's Time Machine target.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -148,25 +149,49 @@ def _make_folder(path):
     """A share's missing folder made where it is on a disk the machine has: one
     level under a mounted pool or array or deeper, never on the root's tmpfs.
     "" when it is there now, or why not. Closed to everybody but Samba's
-    account, which everyone named on the share writes as."""
+    account, which everyone named on the share writes as.
+
+    Where the part of the path that is there really is, is under /mnt or
+    /srv before anything is made, and each folder still missing is made
+    under a descriptor on the one before it with no link followed: a link a
+    share's user left on the way takes nothing made, and no change of
+    owner, out of there."""
     if os.path.isdir(path):
         return ""
-    probe = os.path.dirname(path)
+    probe = os.path.dirname(path.rstrip("/"))
     while probe not in ("", "/") and not os.path.exists(probe):
         probe = os.path.dirname(probe)
-    at = probe
+    real = os.path.realpath(probe)
+    if not (real + "/").startswith(ROOTS):
+        return f"{path} is a link out of /mnt or /srv"
+    at = real
     while at not in ("", "/", "/mnt", "/srv") and not os.path.ismount(at):
         at = os.path.dirname(at)
     if at in ("", "/", "/mnt", "/srv"):
         return f"{path} is not on a disk this machine has mounted"
+    fd = -1
     try:
         import pwd
         import grp
-        os.makedirs(path, exist_ok=True)
-        os.chown(path, pwd.getpwnam("nobody").pw_uid, grp.getgrnam("nogroup").gr_gid)
-        os.chmod(path, 0o770)
+        uid, gid = pwd.getpwnam("nobody").pw_uid, grp.getgrnam("nogroup").gr_gid
+        fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        if os.readlink(f"/proc/self/fd/{fd}") != real:
+            raise OSError(f"{real} is not where it was")
+        parts = os.path.relpath(path, probe).split("/")
+        for n, part in enumerate(parts):
+            last = n == len(parts) - 1
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(part, 0o700 if last else 0o755, dir_fd=fd)
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        os.fchown(fd, uid, gid)
+        os.fchmod(fd, 0o770)
     except (OSError, KeyError) as e:
         return f"{path} could not be made: {e}"
+    finally:
+        if fd >= 0:
+            os.close(fd)
     return ""
 
 

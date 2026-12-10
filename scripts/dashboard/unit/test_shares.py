@@ -239,13 +239,44 @@ class TheAgent(unittest.TestCase):
         sm = self.sm
         base = os.path.join(self.d, "pool")
         os.makedirs(base)
-        with mock.patch.object(sm.os.path, "ismount", lambda p: False):
+        base = os.path.realpath(base)
+        roots = mock.patch.object(sm, "ROOTS", (os.path.realpath(self.d) + "/",))
+        with roots, mock.patch.object(sm.os.path, "ismount", lambda p: False):
             self.assertIn("not on a disk", sm._make_folder(os.path.join(base, "media")))
         self.assertFalse(os.path.exists(os.path.join(base, "media")))
         me = mock.Mock(pw_uid=os.getuid()); grp = mock.Mock(gr_gid=os.getgid())
-        with mock.patch.object(sm.os.path, "ismount", lambda p: p == base), mock.patch("pwd.getpwnam", return_value=me), mock.patch("grp.getgrnam", return_value=grp):
+        with roots, mock.patch.object(sm.os.path, "ismount", lambda p: p == base), mock.patch("pwd.getpwnam", return_value=me), mock.patch("grp.getgrnam", return_value=grp):
             self.assertEqual(sm._make_folder(os.path.join(base, "media")), "")
+            self.assertEqual(sm._make_folder(os.path.join(base, "films", "old")), "")
         self.assertEqual(os.stat(os.path.join(base, "media")).st_mode & 0o777, 0o770)
+        self.assertEqual(os.stat(os.path.join(base, "films", "old")).st_mode & 0o777, 0o770)
+        self.assertEqual(os.stat(os.path.join(base, "films")).st_mode & 0o777, 0o755, "a folder on the way is not the share's")
+
+    def test_a_shares_missing_folder_behind_a_link_out_of_the_disks_is_not_made(self):
+        # A link is a share's user's to leave: nothing is made, and nothing
+        # changes hands, where it points.
+        sm = self.sm
+        base, out = os.path.realpath(os.path.join(self.d, "pool")), tempfile.mkdtemp()
+        os.makedirs(base)
+        os.symlink(out, os.path.join(base, "elsewhere"))
+        me = mock.Mock(pw_uid=os.getuid()); grp = mock.Mock(gr_gid=os.getgid())
+        with mock.patch.object(sm, "ROOTS", (os.path.realpath(self.d) + "/",)), mock.patch.object(sm.os.path, "ismount", lambda p: True), \
+                mock.patch("pwd.getpwnam", return_value=me), mock.patch("grp.getgrnam", return_value=grp), \
+                mock.patch.object(sm.os, "chown") as by_path:
+            self.assertIn("a link out of", sm._make_folder(os.path.join(base, "elsewhere", "media")))
+            self.assertEqual(os.listdir(out), [])
+            # One swapped in as the folders are made is not followed either.
+            real = os.mkdir
+
+            def swapped(name, mode=0o777, dir_fd=None):
+                real(name, mode, dir_fd=dir_fd)
+                if name == "a":
+                    os.rmdir(os.path.join(base, "a"))
+                    os.symlink(out, os.path.join(base, "a"))
+            with mock.patch.object(sm.os, "mkdir", side_effect=swapped):
+                self.assertIn("could not be made", sm._make_folder(os.path.join(base, "a", "b")))
+            self.assertEqual(os.listdir(out), [])
+        by_path.assert_not_called()
 
     def test_a_share_with_no_export_is_a_share_samba_never_hears_of(self):
         # Internal until it is exported.
