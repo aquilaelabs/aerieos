@@ -9,7 +9,7 @@
 # id, an asset of the same name replaced. Every job that attaches a file
 # calls this, so they cannot disagree about which release is the tag's.
 #
-#   tools/release-attach.sh TAG [--notes FILE] [--title TITLE] [--publish-when-whole LIST] [FILE...]
+#   tools/release-attach.sh TAG [--notes FILE] [--title TITLE] [--publish-when-whole LIST [--as-sealed FILE]] [FILE...]
 #
 # Needs GH_TOKEN (what gh reads) and GITHUB_REPOSITORY. Prints the release's
 # id, then each file as it lands. --notes and --title are used only when the
@@ -33,6 +33,15 @@
 # One published already is left as it is. A release that is not a dev build
 # is never published here: its owner reads it first.
 #
+# --as-sealed FILE holds the draft, read again the moment before it goes
+# out, to the files its list was signed over: FILE is what the seal left
+# (tools/release-sign.py's sealed-assets), each listed file's name after the
+# id GitHub kept it under. A file replaced since has another id, and a file
+# added since is in no list: either is named, the release stays a draft and
+# this exits 6, for the seal to be run again. A job of the tag's build run
+# again while the seal hashed the files would otherwise publish bytes the
+# list just signed does not name.
+#
 # What GitHub is asked is asked again where it did not answer (four times,
 # RELEASE_RETRY_S apart), and an answer that never comes ends this with 5
 # and nothing changed after it: no answer is never read as "no release",
@@ -41,13 +50,14 @@
 set -euo pipefail
 
 tag="${1:?tag}"; shift
-notes="" title="$tag" whole=""
+notes="" title="$tag" whole="" sealed=""
 files=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --notes) notes="$2"; shift 2 ;;
         --title) title="$2"; shift 2 ;;
         --publish-when-whole) whole="$2"; shift 2 ;;
+        --as-sealed) sealed="$2"; shift 2 ;;
         *) files+=("$1"); shift ;;
     esac
 done
@@ -240,6 +250,23 @@ draft="$(is_draft)" || exit 5
 if [ "$draft" = false ]; then
     echo "release $id was published already, whole now ($count files)"
     exit 0
+fi
+if [ -n "$sealed" ]; then
+    [ -s "$sealed" ] || { echo "release-attach: $sealed names no file the list was signed over, so $tag stays a draft" >&2; exit 2; }
+    now="$(ask "repos/$repo/releases/$id/assets?per_page=100" --paginate --jq '.[] | "\(.id) \(.name)"')" || exit 5
+    moved=()
+    while read -r aid name; do
+        [ -n "$name" ] || continue
+        grep -qxF -- "$aid $name" <<< "$now" || moved+=("$name (replaced or gone)")
+    done < "$sealed"
+    while read -r aid name; do
+        case "$name" in ""|SHA256SUMS|SHA256SUMS.sig|*.sha256|*.attestation.jsonl) continue ;; esac
+        awk -v n="$name" '$2 == n { found = 1 } END { exit !found }' "$sealed" || moved+=("$name (added)")
+    done <<< "$now"
+    if [ "${#moved[@]}" -gt 0 ]; then
+        echo "release $id changed while its list was signed: ${moved[*]}. The list names other files than it carries now, so it stays a draft: run the seal again" >&2
+        exit 6
+    fi
 fi
 # The tag goes with it: GitHub drops a draft's tag patched without one.
 # Asked again where it failed: a draft published twice is published once.

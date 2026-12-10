@@ -181,7 +181,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_WAIT_S: "120"
         run: |
-          bash tools/release-attach.sh "$TAG" --publish-when-whole .release-files | tee whole.log
+          # Held, the moment before it goes out, to the very files the
+          # list was signed over (by the ids the seal read them under): a
+          # job of the tag's build run again meanwhile replaces a draft's
+          # file, and the release would go out with bytes its list does not
+          # name. Such a release stays a draft and this run fails, for the
+          # seal to be run again.
+          bash tools/release-attach.sh "$TAG" --publish-when-whole .release-files --as-sealed "$RUNNER_TEMP/sealed/sealed-assets" | tee whole.log
           # A release this job's own token publishes starts no workflow
           # (GitHub's rule), so what follows a publication, the image tags
           # people follow moved onto this build, is started by name.

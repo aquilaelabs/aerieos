@@ -637,7 +637,8 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
         self.assertIn('bash tools/release-attach.sh "$TAG" "$RUNNER_TEMP/sealed/SHA256SUMS" "$RUNNER_TEMP/sealed/SHA256SUMS.sig"', text)
         last = steps[-1]
         self.assertIn("contains(inputs.tag, '-dev.')", last["if"])
-        self.assertIn('bash tools/release-attach.sh "$TAG" --publish-when-whole .release-files', last["run"])
+        self.assertIn('bash tools/release-attach.sh "$TAG" --publish-when-whole .release-files --as-sealed "$RUNNER_TEMP/sealed/sealed-assets"',
+                      last["run"], "held to the files the list was signed over, the moment before it goes out")
         self.assertIn("gh workflow run publish-release.yml", last["run"])
         # ...started for a release just published and for one published
         # already, in the words release-attach.sh says each with: the seal

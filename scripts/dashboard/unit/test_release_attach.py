@@ -55,6 +55,8 @@ EOF
     # Its files by name, where the test wrote some (--publish-when-whole asks).
     case "$*" in
       *".[].name"*) [ -f "$GH_ASSETS" ] && cat "$GH_ASSETS" ;;
+      # Each file's id and name, where the test wrote them.
+      *'(.id) \(.name)'*) [ -f "$GH_ASSETS.ids" ] && cat "$GH_ASSETS.ids" ;;
       # One file's id, size and the sha256 GitHub says of it, where the
       # test wrote rows of "NAME ID SIZE [DIGEST]".
       *".digest"*)
@@ -233,6 +235,44 @@ class ReleaseAttach(unittest.TestCase):
         r = self.run_tool(sums, sig)
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("(SHA256SUMS.sig is not on it as this job made it)", r.stderr)
+
+    def test_a_draft_whose_file_changed_while_its_list_was_signed_is_not_published(self):
+        # The seal hashes the files over minutes; a job of the tag's build
+        # run again meanwhile replaced one, and the release went out with
+        # bytes the list just signed does not name.
+        with open(self.releases, "w", encoding="utf-8") as f:
+            json.dump([{"id": 777, "tag_name": "v1.2.3-dev.9", "draft": True}], f)
+        whole = ("aerieos-controller-1.2.3-dev.9.tar.gz", "aerieos-os-1.2.3-dev.9.iso", "aerieos-app-1.2.3-dev.9.apk")
+        self.has(*whole)
+        sealed = os.path.join(self.d, "sealed-assets")
+        with open(sealed, "w", encoding="utf-8") as f:
+            f.write("".join(f"{11 + i} {n}\n" for i, n in enumerate(whole)))
+
+        def carries(*rows):
+            with open(self.env["GH_ASSETS"] + ".ids", "w", encoding="utf-8") as f:
+                f.write("".join(r + "\n" for r in rows))
+        beside = ["90 SHA256SUMS", "91 SHA256SUMS.sig", "92 aerieos-os-1.2.3-dev.9.iso.sha256", "93 aerieos-os-1.2.3-dev.9.attestation.jsonl"]
+        # As it was read, with the list attached since and what vouches for the files beside them: it goes out.
+        carries(*[f"{11 + i} {n}" for i, n in enumerate(whole)], *beside)
+        r = self.run_tool("--publish-when-whole", self.list, "--as-sealed", sealed)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("release 777 published: whole (3 files)", r.stdout)
+        # One file replaced (another id under its name), one gone, one added: a draft still, each named.
+        for rows, word in (([f"11 {whole[0]}", f"40 {whole[1]}", f"13 {whole[2]}"], f"{whole[1]} (replaced or gone)"),
+                           ([f"11 {whole[0]}", f"13 {whole[2]}"], f"{whole[1]} (replaced or gone)"),
+                           ([f"{11 + i} {n}" for i, n in enumerate(whole)] + ["50 aerieos-extra.bin"], "aerieos-extra.bin (added)")):
+            os.unlink(self.log)
+            carries(*rows, *beside)
+            r = self.run_tool("--publish-when-whole", self.list, "--as-sealed", sealed)
+            self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+            self.assertIn(f"release 777 changed while its list was signed: {word}.", r.stderr)
+            self.assertIn("so it stays a draft: run the seal again", r.stderr)
+            self.assertNotIn("published", r.stdout)
+            self.assertFalse([c for c in self.calls() if "PATCH" in c])
+        # What the seal left that names nothing is no leave to publish.
+        open(sealed, "w").close()
+        r = self.run_tool("--publish-when-whole", self.list, "--as-sealed", sealed)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
 
     def test_a_dev_build_s_release_is_published_once_every_file_is_on_it(self):
         # Two dev builds were published from the git

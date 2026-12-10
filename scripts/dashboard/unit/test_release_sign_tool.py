@@ -79,7 +79,8 @@ class GitHub(BaseHTTPRequestHandler):
         body = None
         if path == "/releases":
             body = json.dumps([{"tag_name": t, "draft": True,
-                                "assets": [{"name": n, "url": f"{base}/asset/{t}/{n}"} for n in files]}
+                                "assets": [{"name": n, "url": f"{base}/asset/{t}/{n}", "id": 100 + i}
+                                           for i, n in enumerate(files)]}
                                for t, files in RELEASES.items()]).encode()
         elif path.startswith("/git/ref/tags/"):
             body = json.dumps({"object": {"sha": COMMIT, "type": "commit"}}).encode()
@@ -262,7 +263,13 @@ class Seal(Tool):
         # the release's files is left beside the list.
         self.assertTrue([d for d in self.made if "aerieos-seal-" in d])
         self.assertFalse([d for d in self.made if "aerieos-seal-" in d and os.path.exists(d)])
-        self.assertEqual(sorted(os.listdir(self.out)), ["SHA256SUMS", "SHA256SUMS.sig"])
+        self.assertEqual(sorted(os.listdir(self.out)), ["SHA256SUMS", "SHA256SUMS.sig", "sealed-assets"])
+        # ...but the name of each listed file after the id it was read
+        # under, which the job that publishes holds the release to.
+        with open(os.path.join(self.out, "sealed-assets"), encoding="utf-8") as f:
+            read = [ln.split() for ln in f.read().splitlines()]
+        ids = {n: str(100 + i) for i, n in enumerate(RELEASES[tag])}
+        self.assertEqual(sorted(read), sorted([ids[n], n] for n in want))
         self.assertNotIn(self.seed, said)
 
     def test_a_stable_signer_named_too_changes_nothing_for_a_stable_tag(self):

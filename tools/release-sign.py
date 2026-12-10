@@ -23,9 +23,15 @@ so who holds the key:
         stable tag is refused: a stable release is signed by its key's
         holder, not by CI. Reads the release with GH_TOKEN, leaves the two
         files in DIR for the job to attach (tools/release-attach.sh), and
-        prints what it signed. --wait is how long it waits for the release
-        to carry every file .release-files names (the signed Android app is
-        attached on a controller's clock); exit 3 when it still lacks one.
+        prints what it signed. Beside them it leaves sealed-assets, each
+        listed file's name after the id GitHub keeps it under, as read: a
+        file replaced on the release has another id, so the job that
+        publishes holds the release to these (release-attach.sh
+        --as-sealed) and a file changed while the list was made is not
+        published under a list that names other bytes. --wait is how long
+        it waits for the release to carry every file .release-files names
+        (the signed Android app is attached on a controller's clock); exit
+        3 when it still lacks one.
         A release sealed already is sealed again with the same list; one
         whose files have changed since gets a new list, each change said.
         --from FOLDER seals the files of a folder and reads no release: a
@@ -345,6 +351,9 @@ class Release:
 
     def __init__(self, rel):
         self.assets = {x["name"]: x["url"] for x in rel.get("assets") or []}
+        # The id each file is kept under, which its address above carries:
+        # a file replaced is another id.
+        self.ids = {x["name"]: x.get("id") for x in rel.get("assets") or []}
 
     def names(self):
         return list(self.assets)
@@ -670,6 +679,12 @@ def cmd_seal(a):
         print(f"sealed the folder: {len(lines)} files in SHA256SUMS, signed in {DEV_NS} and verified against {signers}")
         print(f"left in {out}, to attach to nothing")
         return
+    # What was read, by id, for the job that publishes to hold the release
+    # to: the list is over these very files and no later ones of their names.
+    with open(os.path.join(out, "sealed-assets"), "w", encoding="utf-8", newline="\n") as f:
+        for ln in lines:
+            name = ln.split()[1]
+            f.write(f"{source.ids.get(name) or 0} {name}\n")
     print(f"sealed {a.tag}: {len(lines)} files in SHA256SUMS, signed in {DEV_NS} with the release build's key")
     print(f"to attach to the release: {sums} {sums}.sig")
 
