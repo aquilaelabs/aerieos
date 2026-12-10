@@ -183,6 +183,19 @@ class Ftp(unittest.TestCase):
         self.assertIn("Too many wrong codes", got["why"])
         self.assertEqual(len(Mfa.used), n, "its code is not read while it is held")
 
+    def test_the_view_says_whether_the_asker_types_a_code_after_the_password(self):
+        class Mfa:
+            @staticmethod
+            def enabled(uid):
+                return uid == "u_3"
+        self.addCleanup(setattr, ftp, "mfa", ftp.mfa)
+        ftp.mfa = Mfa
+        self.assertTrue(ftp.view("alpha", True, "u_3")["two_factor"])
+        self.assertFalse(ftp.view("alpha", True, "u_1")["two_factor"])
+        self.assertFalse(ftp.view("alpha", True)["two_factor"])
+        ftp.mfa = None
+        self.assertFalse(ftp.view("alpha", True, "u_3")["two_factor"])
+
     def test_failed_logins_are_throttled_per_address(self):
         ftp.save("alpha", {"on": True, "access": {"u_3": "r"}}, "boss")
         for _ in range(ftp.FAIL_LIMIT):

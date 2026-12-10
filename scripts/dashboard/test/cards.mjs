@@ -2474,6 +2474,31 @@ await section("The editor's and the apps' door is on unless a project closed it"
   const edDraft = await page.evaluate(() => rnFtpChange());
   ok(ed.port && !ed.people && !ed.noNode && edDraft?.editor !== false && !edDraft?.on,
      `...and opening it in an editor is a switch of its own: the same people, no port, no node needed (${JSON.stringify({ ...ed, ...edDraft })})`);
+  // Where FTPS answers is the first thing under its tick, a value to copy
+  // that says it is the node's and not this controller's; the editor's hint
+  // is under the editor's tick; and an account with two-factor sign-in is
+  // told its code goes right after its password. The node's answer is
+  // stood in: alpha has no node here.
+  const at = await page.evaluate(() => {
+    const was = rnFtp, draft = rnFtpDraft;
+    const read = two => {
+      rnFtp = { ...was, on: true, editor: true, node: 'n_far', two_factor: two, status: { up: true, addr: '192.0.2.16', port: 2122 } };
+      rnFtpDraft = {};
+      rnDrawFtp();
+      const box = document.getElementById('rnFtp'), kids = [...box.children];
+      const i = k => kids.findIndex(e => e.matches(k));
+      return { order: [i('label:has(#rnFtpOn)'), i('[data-ftpat]'), i('label:has(#rnFtpEditor)'), kids.findIndex(e => /Through this controller/.test(e.textContent))],
+               at: box.querySelector('[data-ftpat]')?.textContent.replace(/\s+/g, ' ').trim() || '', copy: !!box.querySelector('[data-ftpat] [data-ftpcopy]'),
+               said: document.getElementById('rnFtpSaid').textContent.replace(/\s+/g, ' ').trim() };
+    };
+    const plain = read(false), two = read(true);
+    rnFtp = was; rnFtpDraft = draft; rnDrawFtp();
+    return { plain, two };
+  });
+  ok(at.plain.order.join() === '0,1,2,3' && at.plain.copy && /^At 192\.0\.2\.16:2122, the space's node and not this controller's address\. Copy$/.test(at.plain.at),
+     `the FTPS address is under the FTPS tick, to copy, saying it is the node's; the editor's hint is under the editor's tick (${JSON.stringify(at.plain)})`);
+  ok(/^Running\. Use FTPS/.test(at.plain.said) && !/six digits/.test(at.plain.said) && /your authenticator's six digits typed right after the password/.test(at.two.said),
+     `...and an account with two-factor sign-in is told its code goes right after its password, no other account (${at.two.said})`);
   await page.click('#rnCancel');
   const set = await api('/api/project-ftp', { action: 'set', project: 'alpha', access: { [uid]: 'r' } });
   const back = await api('/api/project-ftp', { project: 'alpha' });

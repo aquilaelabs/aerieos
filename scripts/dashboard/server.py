@@ -14958,9 +14958,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(*ftp.save(name, req, me.get("name") or "?"))
         # Who has access, and the port, are the setter's to know: anybody
         # else learns only whether it is on.
-        v = ftp.view(name, may_set)
+        v = ftp.view(name, may_set, users.uid_of(me) if me else "")
         if not may_set:
-            v = {"on": v["on"], "may_set": False, "status": v["status"], "node": v["node"], "port": v["port"]}
+            v = {"on": v["on"], "may_set": False, "status": v["status"], "node": v["node"], "port": v["port"],
+                 "two_factor": v["two_factor"]}
         return self._json(v)
 
     def _project_pin(self, req):

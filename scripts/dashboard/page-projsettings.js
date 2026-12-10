@@ -1578,6 +1578,19 @@ function rnFtpWhere(v){
   return st.addr && st.port ? `${st.addr}:${st.port}` : "";
 }
 
+// How an account signs in over FTPS: its AerieOS name and password, and for
+// one with two-factor sign-in the authenticator's six digits typed right
+// after the password, which an FTP client has no second field for.
+function rnFtpSignIn(v){
+  return `your AerieOS name and password${v.two_factor ? ", with your authenticator's six digits typed right after the password" : ""}`;
+}
+// Where FTPS answers, as a value to copy, under its own tick: the space's
+// node, which is not the address in the browser's bar when the node is
+// another machine.
+function rnFtpAt(where){
+  return where ? `<div class="hint" data-ftpat>At <code>${esc(where)}</code>, the space's node and not this controller's address. <button type="button" class="link" data-ftpcopy>Copy</button></div>` : "";
+}
+
 function rnDrawFtp(){
   if (!rnFtp) return;
   const v = rnFtp, d = rnFtpDraft;
@@ -1598,16 +1611,18 @@ function rnDrawFtp(){
   }
   if (!v.may_set){
     $("rnFtpField").hidden = !v.on && !v.editor;
-    drawHTML(box, `${v.on ? `<div>Served over FTPS${where ? `, at ${esc(where)}` : ""}.</div>` : ""}
+    drawHTML(box, `${v.on ? `<div>Served over FTPS.</div>${rnFtpAt(where)}` : ""}
       ${v.editor ? `<div>Open from your own machine: AerieOS for VS Code and the Windows companion.</div>` : ""}
-      <div class="hint">Sign in with your AerieOS name and password, if you were given access.
+      <div class="hint">Sign in with ${rnFtpSignIn(v)}, if you were given access.
         Who may is set by AerieOS's owner, or a role that grants ftp.</div>`);
+    rnFtpWireCopy(box);
     return show(false, false);
   }
   $("rnFtpField").hidden = false;
   const port = d.port ?? v.port;
   drawHTML(box, `
     <label class="ndcap"><input type="checkbox" id="rnFtpOn"${on ? " checked" : ""}> Serve this space's files over FTPS</label>
+    ${on && v.on ? rnFtpAt(where) : ""}
     <label class="ndcap"><input type="checkbox" id="rnFtpEditor"${editor ? " checked" : ""}> Open them from people's own machines: AerieOS for VS Code and the Windows companion</label>
     ${editor ? `<div class="hint">Through this controller, as each person's own account: everyone on the space gets what their roles' File access gives, and a choice on the list below narrows it.</div>` : ""}
     ${v.node || !on ? "" : `<div class="hint bad">It has no node to run on: pick one under Nodes.</div>`}`);
@@ -1624,8 +1639,8 @@ function rnDrawFtp(){
   // Said as soon as it is ticked, before anything is tried.
   const status = on && !v.on && v.missing ? `<div class="hint bad">${esc(v.missing)}</div>`
     : !v.on ? ""
-    : st.up ? `<div class="hint">Running at ${esc(where)}. Use FTPS (FTP over explicit TLS, not SFTP) and
-        your AerieOS name and password. The certificate is the node's own, so the client asks to trust it once.</div>`
+    : st.up ? `<div class="hint">Running. Use FTPS (FTP over explicit TLS, not SFTP) and
+        ${rnFtpSignIn(v)}. The certificate is the node's own, so the client asks to trust it once.</div>`
     : st.why ? `<div class="hint bad">Not running: ${esc(st.why)}</div>`
     : `<div class="hint">Starting on its node.</div>`;
   cells[2].hidden = !status;
@@ -1635,6 +1650,7 @@ function rnDrawFtp(){
     return `<div class="rnftprow"><span class="grow">${esc(p.name)}</span>
       <select data-ftpuid="${esc(p.uid)}" aria-label="${esc(p.name)}'s file access">${optionList(RN_FTP_ACCESS, a)}</select></div>`;
   }).join(""));
+  rnFtpWireCopy(box);
   $("rnFtpOn").onchange = e => { d.on = e.target.checked; rnDrawFtp(); };
   $("rnFtpEditor").onchange = e => { d.editor = e.target.checked; rnDrawFtp(); };
   fo.onchange = () => { d.for = fo.value; rnDrawFtp(); };
@@ -1642,6 +1658,11 @@ function rnDrawFtp(){
   cells[3].querySelectorAll("[data-ftpuid]").forEach(sel => sel.onchange = () => {
     d.access = {...(d.access || {}), [sel.dataset.ftpuid]: sel.value};
   });
+}
+
+function rnFtpWireCopy(box){
+  box.querySelectorAll("[data-ftpcopy]").forEach(b => b.onclick = () =>
+    copyText(b.parentElement.querySelector("code").textContent, "the FTPS address is on the clipboard"));
 }
 
 // What the draft changes, or null when nothing.

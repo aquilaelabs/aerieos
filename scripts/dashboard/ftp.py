@@ -301,10 +301,12 @@ def report(node, servers):
     return {"ok": True}, 200
 
 
-def view(project, may_set):
+def view(project, may_set, asker=""):
     """What the settings' File access section draws: the record, every
     account that can see the project with its access, and what the node
-    said about the server."""
+    said about the server. `asker` is the uid of the account asking: whether it signs in
+    with a second factor rides along (two_factor), since over FTP its
+    password is then typed with the code after it (login)."""
     expire()
     rec = get(project)
     node = project_node(project) or ""
@@ -324,7 +326,8 @@ def view(project, may_set):
             st = {"up": False, "why": why}
     return {"missing": missing_why(node), "on": rec["on"], "editor": rec["editor"], "until": rec["until"],
             "port": rec["port"] or free_port(project, node),
-            "node": node, "people": people, "status": st, "may_set": bool(may_set), "span": SPAN}
+            "node": node, "people": people, "status": st, "may_set": bool(may_set), "span": SPAN,
+            "two_factor": bool(asker) and mfa is not None and bool(mfa.enabled(asker))}
 
 
 def _throttled(addr):

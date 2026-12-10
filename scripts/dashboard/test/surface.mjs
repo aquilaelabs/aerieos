@@ -124,7 +124,7 @@ const SURFACE = [ 'adoptLayout', 'adoptMode', 'adoptMotion', 'applyMotion', 'ado
   'sessionLabels', 'sessionOf', 'ask', 'updatePlan', 'updateDay', 'updateChange', 'updateBody', 'updateAsk', 'updateRun', 'askText', 'askTyped', 'askYes', 'askQuestion', 'askYesWord', 'setArchived', 'setBadge', 'setLocked', 
   'setProjectPinned', 'shortUptime', 'shortUptime', 'show', 'showInStack', 'holdLeaving',
   'signIn', 'signOut', 'slideDetails', 'foldOpen',
-  'slideHidden', 'fadeIn', 'ghostOf', 'ghostOut', 'fadeThrough', 'moveKey', 'onScreen', 'chipMove', 'slideMark', 'slideMarksFit', 'swapBox', 'startAgent', 'sendSure',   'openBrief', 'closeBrief', 'briefDrawForm', 'briefGo', 'pArchivePicked',
+  'slideHidden', 'fadeIn', 'ghostOf', 'ghostOut', 'fadeThrough', 'moveKey', 'onScreen', 'rnFtpSignIn', 'rnFtpAt', 'rnFtpWireCopy', 'chipMove', 'slideMark', 'slideMarksFit', 'swapBox', 'startAgent', 'sendSure',   'openBrief', 'closeBrief', 'briefDrawForm', 'briefGo', 'pArchivePicked',
   'tabLabel', 'tabLabels', 'tabTitle', 'untitle', 'untitleIn', 'helpToggle', 'helpShow', 'helpHide', 'cLock', 'dmUnrouted', 'nodeDoorConfig', 'nginxUndeployed', 'resumePicker', 'toggleBell', 'toggleUiMenu', 'unveil', 'watchSignin', 'wireConsole', 'wireLogSection', 'wireJobsTab', 'wireNodeConf', 'wireNodesTab', 
   'wireProjectRows',
   // A press drawn on the click: the spaces' marks and
