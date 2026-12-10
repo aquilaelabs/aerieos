@@ -321,7 +321,9 @@ def _read():
             _drafts.update({str(x["tag_name"]): [a for a in x.get("assets") or [] if isinstance(a, dict)]
                             for x in rows if isinstance(x, dict) and x.get("draft") and x.get("tag_name")})
     except (OSError, ValueError) as e:
-        error = f"the releases did not answer: {e}"[:200]
+        # Said plainly to the page; the library's own reason is the log's.
+        print(f"[dashboard] release check: the releases did not answer: {e}"[:400], flush=True)
+        error = "the releases did not answer"
         devrec = None
     return {**({"version": version, "tag": tag, "url": url} if version else {}),
             **({"dev": devrec} if devrec is not None else {})}, error
@@ -453,8 +455,11 @@ def status():
         error = ""
     back = went_back()
     v, beyond = offer()
+    # The page of the release on offer, which says what it contains: the
+    # stable release's or the dev channel's newest, whichever is offered.
+    notes = (lt.get("url", "") if v and v == lt.get("version") else (lt.get("dev") or {}).get("url", "") if v and v == dev_latest else "")
     return {"running": _version(), "latest": lt.get("version", ""), "newer": v, "at": lt.get("at", 0),
-            "error": error, "url": lt.get("url", ""),
+            "error": error, "url": lt.get("url", ""), "newer_url": notes if notes.startswith("https://") else "",
             # A newer release this build holds no signer for, so it cannot
             # check it yet: `newer` is then the one to take first, or ""
             # where nothing it can check is out.

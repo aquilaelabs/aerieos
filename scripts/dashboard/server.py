@@ -6029,7 +6029,8 @@ def _snapshot(who):
         "image": _tpart("status:image", lambda: image_stamp()),
         # A bare-metal install's release against the newest,
         # with its own node for the Update press; {} on a container install.
-        "release": _tpart("status:release", lambda: (dict(releasecheck.status(), node=_own_node_id(), os=_own_os(), host=_own_host())
+        "release": _tpart("status:release", lambda: (dict(releasecheck.status(), node=_own_node_id(), os=_own_os(), host=_own_host(),
+                                                           updating=nodes.update_at_work(_own_node_id()))
                                                       if BARE_METAL else {})),
         # ...and whether its start is held, with why.
         "held": held.status(),

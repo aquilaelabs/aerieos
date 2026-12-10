@@ -5893,6 +5893,26 @@ def os_install_restart(n):
     return _queue_system("installer", n, "reboot", {}, 60, "os-install-restart")
 
 
+# The system jobs that update the controller's own machine.
+UPDATE_APPLIES = ("os-update", "controller-update")
+
+
+def update_at_work(node_id):
+    """The update of the controller's own machine queued or at work on its
+    node, or {}: {job, release, state}, release the version it names (""
+    for one taken from a folder) and state queued or running. What the
+    Updates section says while it runs, on every page that draws it."""
+    if not node_id:
+        return {}
+    for j in jobs_for(node_id=node_id, type="system", active=True, n=20):
+        spec = j.get("spec") if isinstance(j.get("spec"), dict) else {}
+        if spec.get("apply") in UPDATE_APPLIES:
+            cfg = spec.get("config") if isinstance(spec.get("config"), dict) else {}
+            return {"job": j["id"], "release": str(cfg.get("release") or "").lstrip("v"),
+                    "state": "queued" if j["state"] == "queued" else "running"}
+    return {}
+
+
 def system_job_for(node_id, skip=""):
     """The system job at work on a node, if any: one at a time, because two
     applies racing on one fstab is not a state anybody wants. One pressed

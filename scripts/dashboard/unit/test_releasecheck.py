@@ -99,8 +99,25 @@ class ReleaseCheck(unittest.TestCase):
         releasecheck.RELEASES_URL = "file:///nonexistent/releases.json"
         releasecheck.configure(version=lambda: "0.8.2", bare_metal=lambda: True, channel=lambda: "normal", debug=lambda: False)
         got = releasecheck.check()
-        self.assertIn("did not answer", got["error"])
+        # One plain sentence: the library's own reason is the log's.
+        self.assertEqual(got["error"], "the releases did not answer")
         self.assertEqual(releasecheck.newer(), "")
+
+    def test_the_status_names_the_page_of_the_release_on_offer(self):
+        releasecheck.configure(version=lambda: "0.8.2", bare_metal=lambda: True, channel=lambda: "normal")
+        releasecheck._latest.update(version="0.9.0", tag="v0.9.0", url="https://example/v0.9.0",
+                                    dev={"version": "0.9.1-dev.4500", "tag": "v0.9.1-dev.4500", "url": "https://example/dev4500"})
+        st = releasecheck.status()
+        self.assertEqual((st["newer"], st["newer_url"]), ("0.9.0", "https://example/v0.9.0"))
+        releasecheck.configure(version=lambda: "0.8.2", bare_metal=lambda: True, channel=lambda: "dev")
+        st = releasecheck.status()
+        self.assertEqual((st["newer"], st["newer_url"]), ("0.9.1-dev.4500", "https://example/dev4500"))
+        # Nothing on offer, or an address that is no https page: no link.
+        releasecheck.configure(version=lambda: "0.9.5", bare_metal=lambda: True, channel=lambda: "normal")
+        self.assertEqual(releasecheck.status()["newer_url"], "")
+        releasecheck.configure(version=lambda: "0.8.2", bare_metal=lambda: True, channel=lambda: "normal")
+        releasecheck._latest.update(url="javascript:alert(1)")
+        self.assertEqual(releasecheck.status()["newer_url"], "")
 
     def test_the_stable_channel_goes_by_the_tag_whatever_the_flag_beside_it_says(self):
         # The flag is the git host's, and whoever can edit a release flips

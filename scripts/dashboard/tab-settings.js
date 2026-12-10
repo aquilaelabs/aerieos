@@ -296,12 +296,12 @@ const reportsCount = () => reportsList === null ? null : reportsList.length;
 // The channel picked and not yet answered for, drawn over every read until
 // the read after the answer has it (wireUpdates).
 let relChannelHeld = "";
-// The Updates head's word: a newer one out, or up to date once the channel
+// The Updates head's word: an update at work, a newer one out, or up to date once the channel
 // in force has named its newest (the dev channel's is a dev build, with no
 // release yet to be up to date with).
 function updatesWord(){
   const r = state?.release || {};
-  return slotWaits()?.covers ? "restart to finish" : r.newer ? `${r.newer} is out` : r.latest || (r.channel === "dev" && r.dev_latest) ? "up to date" : "";
+  return slotWaits()?.covers ? "restart to finish" : r.updating?.job ? "updating" : r.newer ? `${r.newer} is out` : r.latest || (r.channel === "dev" && r.dev_latest) ? "up to date" : "";
 }
 // An update written to an AerieOS machine's other slot and waiting for a
 // restart, or null: the slot, the version it holds ("" from a node whose
@@ -322,6 +322,14 @@ function updatesSection(){
   // sentence, said once: the image's own word of the boot is left out beside
   // it. The release it names stays on offer, for a person to press again.
   const back = r.went_back?.said || "";
+  // An update queued or at work on this machine, said as the section's
+  // state on every page that draws it, with Update dead beside it.
+  const at = r.updating?.job ? r.updating : null;
+  const atSaid = !at ? "" : `${at.release ? `The update to ${esc(at.release)}` : "An update"} ${at.state === "queued" ? "is queued" : "is at work"}: its log is on the Jobs page`;
+  // The newest the channel in force names, with the page that says what
+  // the one on offer contains.
+  const newest = r.channel === "dev" ? r.newer || r.dev_latest || r.latest : r.latest;
+  const notes = r.newer && /^https:\/\//.test(r.newer_url || "") ? ` <a href="${esc(r.newer_url)}" target="_blank" rel="noopener noreferrer" data-relnotes>What ${esc(r.newer)} contains</a>` : "";
   // AerieOS: the image whole into the other slot, a
   // restart to finish; elsewhere the installer's bundle.
   const runs = os ? `AerieOS ${esc(os.version)} from slot ${esc(os.slot || "?")}${waits ? `, and slot ${esc(waits.slot)} holds ${waits.version ? `AerieOS ${esc(waits.version)}` : "an update"} for the next boot` : os.trial ? ", on trial until the health check marks it good" : ""}${os.fell_back && !back ? `; ${esc(os.fell_back)}` : ""}`
@@ -351,7 +359,7 @@ function updatesSection(){
       r.pick.map(v => `<option value="${esc(v.tag)}">${esc(v.tag)}${v.draft ? " (not published)" : ""}</option>`).join("")}</select>`)
     + `<div class="fcell fcellbtn"><button type="button" data-relpick="${esc(r.node || "")}" data-os="${os ? "1" : ""}"${r.node ? "" : " disabled"}>Install this version</button></div>` : "";
   return `<div class="row stack2" data-group="Updates"><div class="grow">
-      <div class="sub">This install runs ${runs}; the newest ${r.channel === "dev" ? "on the dev channel" : "release"} is ${(r.channel === "dev" ? r.newer || r.dev_latest || r.latest : r.latest) ? esc(r.channel === "dev" ? r.newer || r.dev_latest || r.latest : r.latest) : "not known yet"} (${when}${r.error ? `; ${esc(r.error)}` : ""}).</div>
+      <div class="sub">This install runs ${runs}; the newest ${r.channel === "dev" ? "on the dev channel" : "release"} is ${newest ? esc(newest) : r.at ? "not known" : "asked for a little after a start"} (${when}${r.error ? `; ${esc(r.error)}` : ""}).${notes}</div>
       ${back ? `<div class="sub" data-relback>${esc(back)}.${r.newer_went_back ? " Update tries it again." : ""}</div>` : ""}
       ${r.uncheckable ? `<div class="sub dim" data-relbeyond>A newer release, ${esc(r.uncheckable)}, is out that this build cannot check${r.newer ? `: ${esc(r.newer)} is the one to take first` : ", and nothing it can check is out yet"}.</div>` : ""}
       <div class="sub dim">${how}</div>
@@ -360,10 +368,11 @@ function updatesSection(){
         // A slot written and waiting is the section's state, with the
         // restart that finishes it beside it (the machine's own, asked
         // first); the update it covers is offered no longer.
-        state: waits ? `<span class="state" data-relwaits>${waits.version ? `AerieOS ${esc(waits.version)}` : "The update"} is written: a restart finishes it</span>` : "",
+        state: at ? `<span class="state" data-relupdating>${atSaid}</span>`
+          : waits ? `<span class="state" data-relwaits>${waits.version ? `AerieOS ${esc(waits.version)}` : "The update"} is written: a restart finishes it</span>` : "",
         foot: [`<button type="button" data-relcheck>Check for updates</button>`,
           os ? `<button type="button" data-osfrom="${esc(r.node || "")}"${r.node ? "" : " disabled"}>Update from the folder</button>` : "",
-          waits?.covers ? "" : `<button type="button" class="primary" data-relupdate="${esc(r.node || "")}"${r.newer && r.node ? "" : " disabled"}>${r.newer ? `Update to ${esc(r.newer)}` : "Update"}</button>`,
+          waits?.covers ? "" : `<button type="button" class="primary" data-relupdate="${esc(r.node || "")}"${r.newer && r.node && !at ? "" : " disabled"}>${r.newer ? `Update to ${esc(r.newer)}` : "Update"}</button>`,
           waits ? `<button type="button"${waits.covers ? ` class="primary"` : ""} data-hostreboot="${esc(r.node || "")}"${r.node ? "" : " disabled"}>Restart</button>` : ""]})}
       ${host}
     </div></div>`;
@@ -795,7 +804,13 @@ function wireUpdates(root){
       sysSaid(ahead, "restarting: the page comes back when the machine does"));
   }));
   root.querySelectorAll("[data-relcheck]").forEach(b => b.onclick = () => pressing(b, async () => {
-    await sayPost(b, "Checking", "/api/v1/nodes", {action: "release-check"}, "", () => refresh());
+    // The answer rides the status: read again, then said, since the one
+    // line it changes is easy to miss.
+    const j = await sayPost(b, "Checking", "/api/v1/nodes", {action: "release-check"}, "", () => refresh());
+    if (j.error) return;
+    const r = state?.release || {};
+    if (r.error) notify(`not checked: ${r.error}`, true);
+    else notify(r.newer ? `${r.newer} is out` : `up to date: nothing newer than ${r.running || "this build"} is out`);
   }));
   root.querySelectorAll("[data-osfrom]").forEach(b => b.onclick = () => pressing(b, async () => {
     const from = ($("osFrom")?.value || "").trim();
@@ -835,15 +850,23 @@ async function controllerUpdate(b){
     if (!state?.release?.newer || !state?.release?.node) await refresh();
     const r = state?.release || {}, to = r.newer, os = onOsImage();
     if (!to || !r.node){ notify("that update is no longer offered: Check for updates asks again", true); return false; }
+    if (r.updating?.job){ notify("an update is at work on this machine already: its log is on the Jobs page"); return false; }
     if (!await askYes(os
       ? `Update this machine to AerieOS ${to}?\n\nThe image is fetched, checked and written to the slot not in use. Nothing running changes until you restart this machine, which ends its sessions and open terminals; the slot running now stays to fall back to.`
       : `Update this install to ${to}?\n\nThe release is fetched and checked, then the controller restarts on it: open terminals drop while it does, and the page comes back by itself. If the new release does not answer, the install goes back to this one.`,
       os ? {title: "Update the image?", verb: "Write the slot"} : {title: "Update the controller?", verb: "Update"})) return false;
     const ahead = await sysJobAhead(r.node);
+    // The job's own toast where one was queued with nothing ahead of it:
+    // it follows the job and says how it ended. The server's own words, or
+    // that it waits behind another change, are said as they are.
+    const followed = j => !j.said && !j.waits && !ahead && j.job;
     const j = await sayPost(b?.tagName === "BUTTON" ? b : null, "Updating", "/api/v1/nodes",
       {action: os ? "os-update" : "controller-update", id: r.node, release: "v" + to},
-      sysSaid(ahead, os ? `updating to ${to}: the job writes the other slot, and Restart under Updates finishes it once it is done`
-        : `updating to ${to}: the controller restarts on it, and the page comes back by itself`));
+      j => followed(j) ? "" : sysSaid(ahead, os ? `updating to ${to}: the job writes the other slot, and Restart under Updates finishes it once it is done`
+        : `updating to ${to}: the controller restarts on it, and the page comes back by itself`)(j));
+    if (!j.error && followed(j)) notifyJob(j.job, os ? `Writing AerieOS ${to} to the slot not in use` : `Updating to ${to}`, () => refresh());
+    // The section says the update is at work from the read after the press.
+    if (!j.error) await refresh();
     return !j.error;
   }finally{ controllerUpdateHeld = false; }
 }

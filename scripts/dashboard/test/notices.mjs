@@ -714,5 +714,84 @@ await section("Updates says a release it cannot check and an update it went back
   await page.evaluate(() => refresh());
 });
 
+// Around the controller's own update: the section links the page that says
+// what the release on offer contains, says an update queued or at work as
+// its state with Update dead beside it (on any page that draws it, since it
+// rides the status), and Check for updates says what it found. Stood in.
+await section("Updates says what a release contains, an update at work, and what a check found", async () => {
+  const draw = extra => page.evaluate(extra => {
+    state.bare_metal = true; state.own_node = 'n_own';
+    state.release = { running: '0.9.0', newer: '0.9.1', latest: '0.9.1', at: Math.floor(Date.now() / 1000), node: 'n_own', channel: 'normal', host: {}, os: {}, ...extra };
+    const el = document.createElement('div');
+    el.innerHTML = updatesSection();
+    const b = el.querySelector('[data-relupdate]'), a = el.querySelector('[data-relnotes]');
+    return { word: updatesWord(), line: el.querySelector('.sub').textContent.replace(/\s+/g, ' ').trim(),
+             notes: a ? `${a.textContent.trim()} -> ${a.getAttribute('href')}` : '',
+             state: el.querySelector('[data-relupdating]')?.textContent.trim() || '', update: b ? `${b.textContent.trim()}${b.disabled ? ' (dead)' : ''}` : '' };
+  }, extra);
+  const linked = await draw({ newer_url: 'https://example.org/releases/v0.9.1' });
+  ok(linked.notes === 'What 0.9.1 contains -> https://example.org/releases/v0.9.1' && !linked.state && linked.update === 'Update to 0.9.1',
+     `the release on offer links the page that says what it contains (${JSON.stringify(linked)})`);
+  const unlinked = await draw({ newer_url: 'javascript:alert(1)' });
+  ok(!unlinked.notes, `...and only an https address is a link (${JSON.stringify(unlinked.notes)})`);
+  const fresh = await draw({ newer: '', latest: '', at: 0 });
+  ok(/the newest release is asked for a little after a start \(not checked yet\)/.test(fresh.line),
+     `before the first check the line says when the newest is asked for (${fresh.line})`);
+  const work = await draw({ updating: { job: 'j_1', release: '0.9.1', state: 'running' } });
+  ok(work.word === 'updating' && work.state === 'The update to 0.9.1 is at work: its log is on the Jobs page' && work.update === 'Update to 0.9.1 (dead)',
+     `an update at work is the head's word and the section's state, with Update dead beside it (${JSON.stringify(work)})`);
+  const queued = await draw({ updating: { job: 'j_1', release: '', state: 'queued' } });
+  ok(queued.state === 'An update is queued: its log is on the Jobs page', `...and one queued from a folder is said without a version (${queued.state})`);
+  // The press from the bell's row sends nothing while one is at work.
+  const sent = [];
+  await page.route('**/api/v1/nodes', async r => {
+    const body = r.request().method() === 'POST' ? r.request().postDataJSON() : null;
+    if (body && ['controller-update', 'os-update'].includes(body.action)){ sent.push(body); return r.fulfill({ json: { ok: true, job: 'j_stood_in' } }); }
+    if (body && body.action === 'release-check') return r.fulfill({ json: { ok: true } });
+    return r.continue();
+  });
+  const again = await page.evaluate(async () => {
+    state.release = { running: '0.9.0', newer: '0.9.1', latest: '0.9.1', node: 'n_own', channel: 'normal', host: {}, os: {}, updating: { job: 'j_1', release: '0.9.1', state: 'running' } };
+    document.querySelectorAll('#toast .tst').forEach(t => t.remove());
+    const went = await controllerUpdate(null);
+    return { went, said: [...document.querySelectorAll('#toast .tst .tmsg')].map(t => t.textContent.trim()) };
+  });
+  ok(again.went === false && sent.length === 0 && again.said.some(t => /an update is at work on this machine already/.test(t)),
+     `a second Update while one is at work sends nothing and says so (${JSON.stringify(again)})`);
+  // Check for updates says what it found. The status is stood in for the
+  // read the press makes after it.
+  const checked = async rel => {
+    await page.route('**/api/status*', async r => {
+      const res = await r.fetch();
+      const j = await res.json();
+      return r.fulfill({ response: res, json: { ...j, release: rel } });
+    });
+    const said = await page.evaluate(async () => {
+      document.querySelectorAll('#toast .tst').forEach(t => t.remove());
+      document.getElementById('relCheckBox')?.remove();
+      const el = Object.assign(document.createElement('div'), { id: 'relCheckBox' });
+      el.innerHTML = updatesSection();
+      document.body.appendChild(el);
+      wireUpdates(el);
+      el.querySelector('[data-relcheck]').click();
+      for (let i = 0; i < 50 && !document.querySelector('#toast .tst .tmsg'); i++) await new Promise(r => setTimeout(r, 100));
+      const got = [...document.querySelectorAll('#toast .tst')].map(t => `${t.classList.contains('bad') ? 'bad: ' : ''}${t.querySelector('.tmsg')?.textContent.trim()}`);
+      el.remove();
+      return got;
+    });
+    await page.unroute('**/api/status*');
+    return said;
+  };
+  const base = { running: '0.9.0', latest: '0.9.1', node: 'n_own', channel: 'normal', host: {}, os: {}, at: Math.floor(Date.now() / 1000) };
+  const out = await checked({ ...base, newer: '0.9.1' });
+  ok(out.join() === '0.9.1 is out', `a check that finds a newer release says it is out (${JSON.stringify(out)})`);
+  const none = await checked({ ...base, latest: '0.9.0', newer: '' });
+  ok(none.join() === 'up to date: nothing newer than 0.9.0 is out', `...one that finds none says so (${JSON.stringify(none)})`);
+  const failed = await checked({ ...base, latest: '', newer: '', error: 'the releases did not answer' });
+  ok(failed.join() === 'bad: not checked: the releases did not answer', `...and one that did not get through says that in a sentence (${JSON.stringify(failed)})`);
+  await page.unroute('**/api/v1/nodes');
+  await page.evaluate(() => { document.querySelectorAll('#toast .tst').forEach(t => t.remove()); return refresh(); });
+});
+
 ok(page.errors.length === 0, `zero console errors${page.errors.length ? ': ' + page.errors.join(' | ') : ''}`);
 await done(browser);

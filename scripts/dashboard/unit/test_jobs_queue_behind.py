@@ -35,6 +35,23 @@ class SystemQueue(Gate):
         self.assertEqual(nodes.job_next(self.n, 0)["id"], "t1")
 
 
+class UpdateAtWork(Gate):
+    def test_an_update_queued_or_running_on_the_node_is_said_with_its_release(self):
+        self.assertEqual(nodes.update_at_work(self.n), {})
+        self.assertEqual(nodes.update_at_work(""), {})
+        self.job("s1", "system", state="running", spec='{"apply": "storage"}')
+        self.assertEqual(nodes.update_at_work(self.n), {}, "another change to the machine is no update")
+        self.job("u1", "system", spec='{"apply": "os-update", "config": {"release": "v0.9.1", "keep": 3}}')
+        self.assertEqual(nodes.update_at_work(self.n), {"job": "u1", "release": "0.9.1", "state": "queued"})
+        nodes._exec("UPDATE jobs SET state = 'running' WHERE id = 'u1'")
+        self.assertEqual(nodes.update_at_work(self.n)["state"], "running")
+        nodes._exec("UPDATE jobs SET state = 'succeeded' WHERE id = 'u1'")
+        self.assertEqual(nodes.update_at_work(self.n), {})
+        # One taken from a folder names no release.
+        self.job("u2", "system", state="assigned", spec='{"apply": "controller-update", "config": {}}')
+        self.assertEqual(nodes.update_at_work(self.n), {"job": "u2", "release": "", "state": "running"})
+
+
 class SigninPasses(Gate):
     def test_a_sign_in_is_handed_out_past_a_full_slot_and_holds_none(self):
         nodes._exec("UPDATE nodes SET concurrency = 1 WHERE id = ?", (self.n,))
