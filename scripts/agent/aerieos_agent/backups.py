@@ -156,6 +156,19 @@ def under_roots(path):
     return False
 
 
+def on_a_mount(path):
+    """Whether the folder `path` under /mnt is at or under something
+    mounted there, however many folders down the mount or the folder is:
+    by its name and by where it really is, each folder from it up to /mnt
+    asked in turn."""
+    for p in (os.path.normpath(path), os.path.realpath(path)):
+        while p.startswith("/mnt/"):
+            if os.path.ismount(p):
+                return True
+            p = os.path.dirname(p)
+    return False
+
+
 class BackupsMixin:
     """Agent's backup jobs: one of the parts class Agent (agent.py) is made of."""
 
@@ -194,8 +207,7 @@ class BackupsMixin:
         if dest.startswith(src.rstrip("/") + "/") or src.startswith(dest.rstrip("/") + "/") or src.rstrip("/") == dest.rstrip("/"):
             say("refused: a backup goes somewhere other than inside its source\n")
             return "failed", 64
-        top = os.path.dirname(dest.rstrip("/")) if dest.count("/") > 2 else dest
-        if dest.startswith("/mnt/") and not any(os.path.ismount(m) for m in (dest, top, "/".join(dest.split("/")[:3]))):
+        if dest.startswith("/mnt/") and not on_a_mount(dest):
             say(f"refused: nothing is mounted at {dest}: the disk is not plugged in or the share is not mounted, and a copy would land on the system disk\n")
             _state_set(name, ok=False, error="the destination is not mounted", last_at=int(time.time()))
             return "failed", 65

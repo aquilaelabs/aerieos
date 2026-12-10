@@ -95,6 +95,19 @@ class TheAgent(unittest.TestCase):
                 r["source"], r["dest"] = "/mnt/tank/media", "/mnt/other/usb"
             return got
 
+    def test_a_destination_is_on_a_mount_however_deep_either_is(self):
+        # A share mounted two folders down holds a destination three
+        # folders inside it; a folder beside a mount is on the system disk.
+        mounts = {"/mnt/other/nas/media"}
+        with mock.patch.object(self.bm.os.path, "ismount", side_effect=lambda p: p in mounts), \
+                mock.patch.object(self.bm.os.path, "realpath", side_effect=lambda p: p):
+            self.assertTrue(self.bm.on_a_mount("/mnt/other/nas/media/backups/2026/films"))
+            self.assertTrue(self.bm.on_a_mount("/mnt/other/nas/media/"))
+            self.assertFalse(self.bm.on_a_mount("/mnt/other/nas/photos/backups"))
+            self.assertFalse(self.bm.on_a_mount("/mnt/other"))
+        with mock.patch.object(self.bm.os.path, "ismount", side_effect=lambda p: p == "/"):
+            self.assertFalse(self.bm.on_a_mount("/mnt/other/usb/backups"), "the system disk's own mount is not one")
+
     def test_runs_are_dated_linked_and_pruned(self):
         a = self.A()
         self.assertEqual(self.run_job(a, {"name": "media"}, "20261028-040000"), ("succeeded", 0), self.job.text())
