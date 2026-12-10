@@ -1617,10 +1617,17 @@ def payload_for_node(nid):
                 if j.get("state") == "canceled":
                     tried = _tried(j["id"])
                     failed = [x for x in failed if x in tried]
+                # Refused because something runs from it: an update of one
+                # that is in the store did not land, though the store still
+                # holds it (the old one), so the census alone called it done
+                # and the row said nothing.
+                held = _node_held(j["id"], names) if j.get("state") == "failed" else {}
+                failed += [x for x in names if x in held and x not in failed]
+                done = [x for x in done if x not in held]
                 job = {"running": False, "action": act, "queue": [], "current": "",
                        "done": done, "failed": failed,
                        "errors": _node_errors(j["id"], failed, act),
-                       "held": _node_held(j["id"], failed) if j.get("state") == "failed" else {},
+                       "held": held,
                        "aborting": False, "node": nid, "id": j["id"]}
                 break
     # What the last check on this node said, if there has been one. Read from
