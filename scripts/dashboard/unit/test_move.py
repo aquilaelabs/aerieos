@@ -498,6 +498,88 @@ class Move(unittest.TestCase):
         self.assertIsNone(move.cut_landing(new_state))
         self.assertTrue((new_state / "users.json").is_file())
 
+    def _cut_at(self, new_state, bundle, token, step):
+        """The landing run until its `step`th move of an entry (aside or in),
+        where the power goes."""
+        n, real_rename, real_move = [0], os.rename, shutil.move
+
+        def count():
+            n[0] += 1
+            if n[0] == step:
+                raise KeyboardInterrupt("the power")
+
+        def rename(a, b):
+            if Path(a).parent == new_state and Path(b).parent.name.startswith(".moved-"):
+                count()
+            return real_rename(a, b)
+
+        def moved(a, b):
+            if Path(b).parent == new_state:
+                count()
+            return real_move(a, b)
+        with mock.patch.object(move.os, "rename", rename), mock.patch.object(move.shutil, "move", moved):
+            try:
+                move.restore(bundle, token, state_dir=new_state, workspace_dir=self.tmp / "new-ws", secrets_dir=self.tmp / "new-secrets")
+            except KeyboardInterrupt:
+                return True
+        return False
+
+    def test_a_landing_cut_at_any_step_is_put_back_whole_by_its_mark(self):
+        # A start that finds the mark puts back what was here, whichever
+        # entry the power went at: while the old state was going aside, and
+        # while the bundle's was coming in.
+        r = move.prepare("user:ann", "https://new.example", repos=False, carry_key=False)
+        bundle = str(self.tmp / "config" / "move" / r["bundle"])
+        was = {"fresh.json": "{}", "state.json": '{"state": %d}' % FLOOR, "users.json": '{"users": {"here": {}}}', "keep/inner.txt": "kept"}
+        step, cuts = 0, 0
+        while True:
+            step += 1
+            new_state = self.tmp / f"new-config-{step}"
+            (new_state / "keep").mkdir(parents=True)
+            for name, text in was.items():
+                (new_state / name).write_text(text)
+            self.configure(new_state, bare=True)
+            if not self._cut_at(new_state, bundle, r["token"], step):
+                break
+            cuts += 1
+            c = move.cut_landing(new_state)
+            self.assertTrue(c and c["phase"] in ("aside", "in"), (step, c))
+            said = move.put_back(new_state)
+            self.assertRegex(said, r"^A move's landing was cut midway on [^.]*: what was here is back as it was, and the same bundle can be landed again$")
+            self.assertEqual({str(p.relative_to(new_state)): p.read_text() for p in new_state.rglob("*") if p.is_file() and not p.name.startswith(".move-")},
+                             was, f"cut at step {step}, in phase {c['phase']}")
+            self.assertIsNone(move.cut_landing(new_state), "the mark is off")
+            self.assertEqual([p.name for p in new_state.iterdir() if p.name.startswith(".moved-")], [], "nothing left aside")
+            self.assertEqual(move.stateversion.refusal(new_state, "0.9.0"), "", "and a start takes the folder")
+            self.assertEqual(move.put_back(new_state), "", "once")
+        self.assertGreaterEqual(cuts, 6, "cut in both halves of the swap")
+
+    def test_a_mark_that_does_not_say_what_is_whose_undoes_nothing(self):
+        new_state = self.tmp / "new-config"
+        (new_state / ".moved-20260101-000000").mkdir(parents=True)
+        (new_state / ".moved-20260101-000000" / "old.json").write_text("{}")
+        (new_state / "users.json").write_text("{}")
+        for mark in ({"at": 1, "stamp": "20260101-000000", "aside": str(new_state / ".moved-20260101-000000")},      # no step named
+                     {"at": 1, "stamp": "../../x", "phase": "in"}, {"at": 1, "stamp": "20260102-000000", "phase": "in"}):  # no such folder
+            (new_state / move.LANDING_MARK).write_text(json.dumps(mark))
+            self.assertIn("could not be undone, so nothing here was changed", move.put_back(new_state))
+            self.assertTrue((new_state / "users.json").is_file() and (new_state / ".moved-20260101-000000" / "old.json").is_file())
+            self.assertTrue(move.cut_landing(new_state), "the mark stays")
+
+    def test_a_landing_that_cannot_write_its_mark_changes_nothing(self):
+        r = move.prepare("user:ann", "https://new.example")
+        new_state = self.tmp / "new-config"
+        new_state.mkdir()
+        (new_state / "fresh.json").write_text("{}")
+
+        def refused(state_dir, mark):
+            raise OSError("no room")
+        with mock.patch.object(move, "_mark_landing", refused):
+            got = self._land(self.tmp / "config" / "move" / r["bundle"], r["token"])
+        self.assertIn("nothing of the state was changed", got.get("error", ""), got)
+        self.assertEqual(sorted(p.name for p in new_state.iterdir()), ["fresh.json"])
+        move.statefile.write_json(new_state / "after.json", {})   # and the folder takes writes again
+
     def test_a_landing_swaps_inside_a_state_folder_it_cannot_rename(self):
         # The parent is root's on an installed machine, a mount point's
         # in a container. Here the parent is read-only, as it is for the

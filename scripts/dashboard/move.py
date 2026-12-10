@@ -308,15 +308,77 @@ LANDING_MARK = ".move-landing.json"
 
 
 def cut_landing(state_dir=None):
-    """A landing cut midway, as its mark says: {at, stamp, aside, from}, or
-    None. The mark is written before the state is swapped and taken off
-    once the landing's record is written, so one found at a start names a
-    state that is part old and part new."""
+    """A landing cut midway, as its mark says: {at, stamp, aside, from,
+    phase, stayed}, or None. The mark is written before the state is
+    swapped and taken off once the landing's record is written, so one
+    found at a start names a state that is part old and part new."""
     try:
-        d = json.loads(((state_dir or STATE) / LANDING_MARK).read_text())
+        d = json.loads((Path(state_dir or STATE) / LANDING_MARK).read_text())
     except (OSError, ValueError):
         return None
     return d if isinstance(d, dict) and d.get("stamp") else None
+
+
+def _mark_landing(state_dir, mark):
+    """The landing's mark written whole and through to the disk before the
+    step it names begins, so a power loss in that step finds it. Raises
+    OSError where it cannot be written: nothing is swapped unmarked."""
+    path = Path(state_dir) / LANDING_MARK
+    tmp = path.with_name(".move-landing.new")
+    with open(tmp, "w") as f:
+        json.dump(mark, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def _old_state_back(state_dir, aside, phase, stayed=(), work=None):
+    """What a landing set aside, back where it was. While the old state was
+    still going aside (`phase` "aside") nothing of the bundle is in the
+    folder yet, so what is aside is moved back and nothing is removed. Once
+    the bundle was coming in ("in") what the folder holds is the bundle's
+    and goes first, all but what never left: a mount point (its rename
+    refused), the names in `stayed` (theirs failed), and the landing's own
+    files."""
+    state_dir, aside = Path(state_dir), Path(aside)
+    if phase == "in":
+        for p in list(state_dir.iterdir()):
+            if p.name.startswith(NEVER_PACKED) or p == work or p.name in stayed or os.path.ismount(p):
+                continue
+            if p.is_dir() and not p.is_symlink():
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                with contextlib.suppress(OSError):
+                    p.unlink()
+    _into(aside, state_dir)
+    shutil.rmtree(aside, ignore_errors=True)
+
+
+def put_back(state_dir=None):
+    """A landing cut midway undone by its own mark, for a start to call
+    before it reads the folder: the state that was here is put back whole
+    from the folder the landing set it aside in, what the bundle had brought
+    so far is removed, and the mark comes off. Answers the one sentence of
+    what was done, and "" where no landing was cut. Where it cannot be told
+    what is whose (a mark that names no step, the folder aside gone) nothing
+    is moved or removed and the sentence says so, the mark left in place."""
+    state_dir = Path(state_dir or STATE)
+    c = cut_landing(state_dir)
+    if not c:
+        return ""
+    when = time.strftime("%d %b %H:%M", time.localtime(int(c.get("at") or 0)))
+    stamp, phase = str(c.get("stamp")), c.get("phase")
+    aside = state_dir / f".moved-{stamp}"
+    stayed = [n for n in (c.get("stayed") or []) if isinstance(n, str)] if isinstance(c.get("stayed"), list) else []
+    if not re.fullmatch(r"[0-9]{8}-[0-9]{6}(?:-[0-9]+)?", stamp) or phase not in ("aside", "in") or aside.is_symlink() or not aside.is_dir():
+        return f"A move's landing was cut midway on {when} and could not be undone, so nothing here was changed"
+    try:
+        _old_state_back(state_dir, aside, phase, stayed)
+    except (OSError, shutil.Error) as e:
+        return f"A move's landing was cut midway on {when} and what was here could not all be put back from {aside} ({str(e)[:200]})"
+    with contextlib.suppress(OSError):
+        (state_dir / LANDING_MARK).unlink()
+    return f"A move's landing was cut midway on {when}: what was here is back as it was, and the same bundle can be landed again"
 
 
 # The cut landings the log has named the folder of, once each.
@@ -1740,6 +1802,7 @@ def restore(path, token="", state_dir=None, workspace_dir=None, secrets_dir=None
                     said.append(f"the old controller's secrets were not written into {secrets_dir} ({str(e)[:200]}): "
                                 "copy its *.env files and ssh/ there as root, then restart the controller")
         swapped = False
+        stayed = []   # what could not be set aside and so is still the state that was here
         # The landing marked while the state is half old and half new, so a
         # power loss midway leaves a word of it for the next start:
         # the bell says what is where and that the same bundle lands again.
@@ -1757,15 +1820,22 @@ def restore(path, token="", state_dir=None, workspace_dir=None, secrets_dir=None
             # state. Refused, never held, until the process restarts on the
             # new state, or until the old one is back below.
             statefile.landing_begins(state_dir)
-            with contextlib.suppress(OSError):
-                marker.write_text(json.dumps({"at": int(time.time()), "stamp": stamp, "aside": str(aside),
-                                              "from": m.get("from", ""), "kind": m.get("kind", "")}))
+            # The mark says which step the swap is in and which names never
+            # left the folder, so a start that finds it can put back what
+            # was here (put_back) without guessing what is whose.
+            mark = {"at": int(time.time()), "stamp": stamp, "aside": str(aside), "from": m.get("from", ""), "kind": m.get("kind", ""),
+                    "phase": "aside", "stayed": []}
+            _mark_landing(state_dir, mark)
             swapped = True
             for p in sorted(state_dir.iterdir()):
                 if p.name.startswith(NEVER_PACKED) or p == work:
                     continue
-                with contextlib.suppress(OSError):
+                try:
                     os.rename(p, aside / p.name)
+                except OSError:
+                    stayed.append(p.name)
+            mark.update(phase="in", stayed=list(stayed))
+            _mark_landing(state_dir, mark)
             # The old controller's deploy keys, where this home keeps its own
             # in a folder only the root helper writes (every landing
             # carrying one stopped there and went back): the helper keeps them.
@@ -1826,19 +1896,13 @@ def restore(path, token="", state_dir=None, workspace_dir=None, secrets_dir=None
             with contextlib.suppress(OSError):
                 marker.unlink()
             if swapped:
-                for p in list(state_dir.iterdir()):
-                    # A mount point stayed where it was through the swap (its
-                    # rename refused): what it holds is this controller's, and
-                    # is never deleted on the way back.
-                    if p.name.startswith(NEVER_PACKED) or p == work or os.path.ismount(p):
-                        continue
-                    if p.is_dir() and not p.is_symlink():
-                        shutil.rmtree(p, ignore_errors=True)
-                    else:
-                        with contextlib.suppress(OSError):
-                            p.unlink()
-                _into(aside, state_dir)
-                shutil.rmtree(aside, ignore_errors=True)
+                # What stayed where it was through the swap (a mount point,
+                # a name whose rename was refused) is this controller's, and
+                # is never deleted on the way back.
+                _old_state_back(state_dir, aside, "in", stayed, work)
+            else:
+                with contextlib.suppress(OSError):
+                    aside.rmdir()
             statefile.landing_over()
             return {"error": f"the restore stopped ({e}); "
                              + ("the state that was here is back as it was" if swapped else "nothing of the state was changed")}
