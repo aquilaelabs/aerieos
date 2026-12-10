@@ -2855,9 +2855,12 @@ def write_env(project, text, instance=MAIN):
     ctl = compose_control(text)
     if ctl:
         return {"error": compose_control_refusal(ctl)}
+    # An instance's env holds its secrets: the account's alone to read,
+    # whatever the umask, and whole to every reader (a build that starts
+    # mid-save meets the file from before or the new one).
     try:
         ENVDIR.mkdir(parents=True, exist_ok=True)
-        env_path(project, instance).write_text(text or "", encoding="utf-8")
+        statefile.write_text(env_path(project, instance), text or "", mode=0o600)
     except OSError as e:
         return {"error": f"could not write the env file: {e}"}
     _bump()
