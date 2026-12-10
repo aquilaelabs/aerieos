@@ -103,9 +103,15 @@ await page.route(u => u.pathname === '/api/vms', async r => {
   if (!j || !Array.isArray(j.vms)) return r.fulfill({ response: real });
   await r.fulfill({ response: real, json: { ...j, vms: [...j.vms, { project: 'alpha', name: 'nobody', state: 'running' }] } });
 });
+// ...and it is the list the page holds before the tab opens: a read asked
+// before the route stood would land without the VM and take the tab with it.
+await page.evaluate(async () => { await loadVms(); });
 await page.evaluate(() => openTab({ kind: 'term', arg: 'screen:alpha:nobody', label: 'screen nobody' }));
-await page.waitForSelector('.pane .slot.on iframe', { timeout: 10000 });
-ok(await page.$eval('.pane .slot.on iframe', f => !f.hasAttribute('onload')),
+// Found and read in one look: the pane draws its slot again as reads land,
+// and a frame found by one call was gone by the next.
+const bare = await page.waitForFunction(() => { const f = document.querySelector('.pane .slot.on iframe');
+  return f ? { inline: f.hasAttribute('onload') } : null; }, null, { timeout: 10000 }).then(h => h.jsonValue());
+ok(!bare.inline,
    'a screen\'s frame carries no inline handler, which the page\'s own policy would refuse');
 const gone = await page.waitForFunction(() => {
   const s = document.querySelector('.pane .slot.on');
