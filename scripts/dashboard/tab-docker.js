@@ -3004,8 +3004,9 @@ const dmInstNamed = ({list, project, instance}) =>
 //          `undefined`
 //   post   the path and the body that write it
 //   said   the words once it is written, `j` being the server's answer
-// `ctx` is the listing the rows were drawn from, its node, and the row's
-// project and instance. An entry with `stage` and `apply` does both itself.
+// `ctx` is the listing the rows were drawn from, its node, the row's
+// project and instance, and what a notice calls it (`called`). An entry
+// with `stage` and `apply` does both itself.
 const DM_STAGED = [
   // Which space the row belongs to, on an instance's row and on a
   // container's alike: the one draft kept under the row's own key.
@@ -3031,24 +3032,25 @@ const DM_STAGED = [
   {name: "ref", attr: "dmref", key: "inst", draft: dmRefDraft,
    saved: dmInstSaved("ref"),
    post: (key, ref, {project, instance}) => ["/api/devapp", {project, instance, action: "ref", ref}],
-   said: (key, ref, j, {project, instance}) => ref ? `${dmCalled(project, instance)} builds from ${ref} now`
-     : `${dmCalled(project, instance)} builds from the space's own checkout again`},
+   said: (key, ref, j, {called}) => ref ? `${called} builds from ${ref} now`
+     : `${called} builds from the space's own checkout again`},
   {name: "override", attr: "dmov", key: "inst", draft: dmOvDraft,
    saved: dmInstSaved("override"),
    post: (key, file, {project, instance}) => ["/api/devapp", {project, instance, action: "override", file}],
-   said: (key, file, j, {project, instance}) => file ? `${dmCalled(project, instance)} lays ${file} over its compose file from the next build`
-     : `${dmCalled(project, instance)} has no override from the next build`},
+   said: (key, file, j, {called}) => file ? `${called} lays ${file} over its compose file from the next build`
+     : `${called} has no override from the next build`},
   {name: "gpu", attr: "dmgpu", key: "inst", draft: dmGpuDraft,
    saved: dmInstSaved("gpu"),
    post: (key, kind, {project, instance}) => ["/api/devapp", {project, instance, action: "gpu", kind}],
-   said: (key, kind, j, {project, instance}) => kind
-     ? `${dmCalled(project, instance)} gets the ${kind === "nvidia" ? "NVIDIA card" : "AMD card"} from the next build`
-     : `${dmCalled(project, instance)} gets no GPU from the next build`},
+   said: (key, kind, j, {called}) => kind
+     ? `${called} gets the ${kind === "nvidia" ? "NVIDIA card" : "AMD card"} from the next build`
+     : `${called} gets no GPU from the next build`},
   // The route does both itself: its draft is two controls' picks (how it is
   // reached, and through which port), dropped when both are back at what is
   // saved; the Apply reads the two from the row, and a public link is asked
   // about first, a no putting the controls back. Its redrawn line is what
-  // says it was written.
+  // says it was written. Its draft is read by the key the Apply hands it
+  // and written for the space in `ctx`, which a move just applied changed.
   {name: "route", attr: "route", key: "inst", draft: dmRouteDraft,
    stage(sel){
      const row = sel.closest("[data-inst]");
@@ -3058,18 +3060,16 @@ const DM_STAGED = [
      if (!dirty) delete dmRouteDraft[row.dataset.inst];
      return row;
    },
-   async apply(row){
-     if (!row?.dataset.inst) return;
-     const [project, instance] = row.dataset.inst.split("|");
-     if (!dmRouteDraft[row.dataset.inst]) return;
+   async apply(row, {project, instance, called}, k){
+     if (!row?.dataset.inst || !dmRouteDraft[k]) return;
      const sel = row.querySelector('[data-route="mode"]');
      const mode = sel?.value || "lan";
      const port = row.querySelector('[data-route="port"]')?.value || "";
      if (mode === "funnel" && sel.dataset.was !== "funnel" && !await askYes(
-         `Open ${dmCalled(project, instance)} to the internet?\n\nAnyone with the link can reach the port until the route goes back to lan.`)){
+         `Open ${called} to the internet?\n\nAnyone with the link can reach the port until the route goes back to lan.`)){
            row.querySelectorAll("[data-route]").forEach(x => { x.value = x.dataset.was; });
-           delete dmRouteDraft[row.dataset.inst]; return; }
-     delete dmRouteDraft[row.dataset.inst];
+           delete dmRouteDraft[k]; return; }
+     delete dmRouteDraft[k];
      const j = await postJSON("/api/devapp", {project, instance, action:"route", mode, port});
      if (j.error) notify(j.error, true);
    }},
@@ -3107,14 +3107,19 @@ function dmWireStaged(el, list){
 // One the server refuses says why and keeps its draft, and the rest still
 // go. `key` is the key the Apply carries, `row` its row, `list` the listing
 // the row was drawn from and `node` that listing's node.
+// A move changes the space the instance is recorded under, and may change
+// its key there: what is written after it names the instance as the move's
+// answer does, and what is still staged is kept under that key, where the
+// row drawn next reads it.
 async function dmApplyStaged(key, row, {list, node}){
   const keys = dmRowKeys(key, list);
   const [project, instance] = keys.inst.split("|");
-  const ctx = {list, node, project, instance};
+  const ctx = {list, node, project, instance,
+               called: keys.inst ? dmCalled(project, instance, list) : keys.name};
   for (const s of DM_STAGED){
     const k = keys[s.key];
     if (!k) continue;
-    if (s.apply){ await s.apply(row); continue; }
+    if (s.apply){ await s.apply(row, ctx, k); continue; }
     const v = s.draft[k];
     if (s.skip ? s.skip(v) : v === undefined) continue;
     const [path, body] = s.post(k, v, ctx);
@@ -3122,6 +3127,13 @@ async function dmApplyStaged(key, row, {list, node}){
     if (j.error){ notify(j.error, true); continue; }
     delete s.draft[k];
     notify(s.said(k, v, j, ctx));
+    if (s.name !== "move") continue;
+    ctx.project = j.project || v;
+    ctx.instance = j.instance || ctx.instance;
+    const now = `${ctx.project}|${ctx.instance}`;
+    for (const t of DM_STAGED)
+      if (t.key === "inst" && t.draft[k] !== undefined){ t.draft[now] = t.draft[k]; delete t.draft[k]; }
+    keys.inst = now;
   }
 }
 

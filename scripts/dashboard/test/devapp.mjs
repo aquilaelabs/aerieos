@@ -5193,7 +5193,7 @@ await section("the project a container belongs to", async () => {
       let sent = null;
       const asked = new Promise(res => {
         window.fetch = async (u, o) => {
-          if (!/\/api\/nginx$/.test(String(u)) || !/"route-add"/.test(o?.body || '')) return realFetch(u, o);
+          if (!/\/api\/nginx(\?|$)/.test(String(u)) || !/"route-add"/.test(o?.body || '')) return realFetch(u, o);
           sent = JSON.parse(o.body); res();
           return new Response(JSON.stringify({ ok: true, route: { host: '*' } }), { headers: { 'Content-Type': 'application/json' } });
         };
@@ -5237,7 +5237,7 @@ await section("the project a container belongs to", async () => {
       // the refusal is the answer to the press itself.
       let asked = 0;
       window.fetch = async (u, o) => {
-        if (!/\/api\/devapp$/.test(String(u)) || !o?.body) return realFetch(u, o);
+        if (!/\/api\/devapp(\?|$)/.test(String(u)) || !o?.body) return realFetch(u, o);
         const b = JSON.parse(o.body);
         if (b.action === 'state') return new Response(JSON.stringify({ state: {} }), { headers: { 'Content-Type': 'application/json' } });
         if (b.action !== 'up') return realFetch(u, o);
@@ -5254,6 +5254,32 @@ await section("the project a container belongs to", async () => {
        `Edit settings on a row in a notebook's Docker view opens its dialog there at once, and Cancel shuts it (${JSON.stringify(pressed)})`);
     ok(pressed.asked === 1 && pressed.dead === false && !pressed.going,
        `...and an Up the server refuses gives the row's button back in the notebook (${JSON.stringify(pressed)})`);
+  }
+
+  // One Apply that stages Built from with another setting: the move re-keys
+  // the instance, so what is written after it names the space it is in now.
+  {
+    const moved = await page.evaluate(async () => {
+      const realFetch = window.fetch, sent = [];
+      window.fetch = async (u, o) => {
+        if (!/\/api\/devapp(\?|$)/.test(String(u)) || !o?.body) return realFetch(u, o);
+        const b = JSON.parse(o.body);
+        sent.push(`${b.action} ${b.project}|${b.instance}`);
+        return new Response(JSON.stringify(b.action === 'move' ? { ok: true, project: b.to, instance: 'main-2', name: 'stood-in' } : { ok: true }),
+                            { headers: { 'Content-Type': 'application/json' } });
+      };
+      dmMoveDraft['stood-a|main'] = 'stood-b'; dmGpuDraft['stood-a|main'] = 'nvidia';
+      try{
+        await dmApplyStaged('inst:stood-a|main', null,
+                            { list: { node: '', instances: [{ project: 'stood-a', instance: 'main', name: 'stood-in' }] }, node: '' });
+      }finally{
+        window.fetch = realFetch;
+        for (const k of ['stood-a|main', 'stood-b|main-2']){ delete dmMoveDraft[k]; delete dmGpuDraft[k]; }
+      }
+      return sent;
+    });
+    ok(JSON.stringify(moved) === '["move stood-a|main","gpu stood-b|main-2"]',
+       `an Apply that moves a container and changes another setting writes that setting for the space it moved to (${JSON.stringify(moved)})`);
   }
 
   // ---- what its session can reach ------------------------------------------------
