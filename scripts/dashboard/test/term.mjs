@@ -402,4 +402,42 @@ await section("A terminal not on show holds its output and answers its questions
   ok(/held line/.test(got.shown) && /after it/.test(got.shown), `...and shown, the rest is drawn (${got.shown.replace(/\|+$/, '')})`);
 });
 
+// A terminal closed while its key-store question is up opens nothing when
+// the question is answered: the question and the socket are stood in.
+await section("a terminal closed while its key store is asked for opens no socket", async () => {
+  const r = await page.evaluate(async () => {
+    const realUnlock = keyStoreUnlock, realStore = state.store, RealSocket = window.WebSocket, key = 'suite-closed-meanwhile';
+    const out = { opened: 0 };
+    let answer;
+    keyStoreUnlock = () => new Promise(go => { answer = go; });
+    state.store = { own: true, locked: true };
+    window.WebSocket = function(){ out.opened++; return { close(){}, readyState: 3 }; };
+    const el = document.createElement('div');
+    el.innerHTML = '<div class="xend"></div>';
+    const rec = { t: { id: 'suite-closed', kind: 'term', arg: 'sh:1:alpha' }, key, el, term: { reset(){}, cols: 80, rows: 24 }, fit: null, ws: null, ended: '' };
+    try{
+      TERMS.set(key, rec);
+      termConnect(rec);                         // asks, and waits on the answer
+      out.asked = rec.unlockAsked === true && typeof answer === 'function' && out.opened === 0;
+      TERMS.delete(key); rec.gone = true;       // its tab closed meanwhile
+      answer();
+      await Promise.resolve(); await Promise.resolve();
+      // ...while one still open is connected by the same answer.
+      const open = { ...rec, key: key + '-open', gone: false, unlockAsked: false };
+      TERMS.set(open.key, open);
+      const before = out.opened;
+      termConnect(open);
+      answer();
+      await Promise.resolve(); await Promise.resolve();
+      out.openOnes = out.opened - before;
+      TERMS.delete(open.key);
+    }finally{
+      keyStoreUnlock = realUnlock; state.store = realStore; window.WebSocket = RealSocket; TERMS.delete(key);
+    }
+    return out;
+  });
+  ok(r.asked && r.opened === 1 && r.openOnes === 1,
+     `the answer opens the socket of a terminal still open and none for one closed meanwhile (${JSON.stringify(r)})`);
+});
+
 await done(browser);

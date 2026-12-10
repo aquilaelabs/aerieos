@@ -541,7 +541,11 @@ function termConnect(rec){
   // opens with it; declined, it opens as a terminal with no sign-in.
   if (state?.store?.own && state.store.locked && !rec.unlockAsked){
     rec.unlockAsked = true;
-    keyStoreUnlock("Unlock your key store so this terminal opens your sign-ins?").then(() => termConnect(rec));
+    // ...unless its tab was closed while the question was up: the answer
+    // then opens nothing, since a socket would start the session it names
+    // for a terminal that is not there.
+    keyStoreUnlock("Unlock your key store so this terminal opens your sign-ins?")
+      .then(() => { if (!rec.gone && TERMS.get(rec.key) === rec) termConnect(rec); });
     return;
   }
   wsShut(rec.ws);
