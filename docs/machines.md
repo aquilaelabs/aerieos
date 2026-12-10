@@ -700,6 +700,9 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   the same press writes the release's image into the slot not in use and
   names it for the next boot, the restart yours ([image.md](image.md)), and
   **Update from the folder** takes the files from a folder on the machine.
+  A release this install holds no signer for is never offered: where the
+  newest is one, the newest it can check is offered as the one to take
+  first, since a later build is what brings the signer.
   An update that did not come up is said: the bell and this section name
   the release and the build the install is back on, that release is not
   offered as news again, and the update window leaves it to your press.

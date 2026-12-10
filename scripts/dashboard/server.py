@@ -16455,7 +16455,9 @@ def wire():
                            # An update this install went back from: the installer's
                            # note of it, AerieOS's own word, and the release its last update named.
                            went_back=count.went_back, fell_back=lambda: str(_own_os().get("fell_back") or ""),
-                           tried=_update_tried)
+                           tried=_update_tried,
+                           # Whether this install could check a release at all: its signer lines.
+                           signers=apps.signers)
     # This install counted (count.py): its edition, the switch, and whether
     # this boot went back from an update, as the machine's own node says it.
     count.configure(state=STATE, version=lambda: image_stamp().get("version") or "",

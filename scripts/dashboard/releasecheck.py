@@ -79,6 +79,13 @@ _debug = lambda: False      # noqa: E731 (configured: a controller in debug mode
 _window = lambda: ("", 4)   # noqa: E731 (the update window: day, hour)
 _apply = lambda v: None     # noqa: E731 (queue the update to version v: what the queue answered, an error in it for a refusal)
 _waiting = lambda: False    # noqa: E731 (configured: a slot is written and waits for its restart)
+# The signer lines this install holds (apps.signers: config/release-signers),
+# or None where nothing says, and every release is then taken as one it can check.
+_signers = lambda: None     # noqa: E731 (configured)
+# The names a signer line starts with, which say the channel it signs for
+# (the updater's own rule, osimage.tag_namespaces and the installer's
+# release_signed): a stable release takes the first alone, a pre-release either.
+SIG_RELEASE, SIG_DEV = "aerieos-release", "aerieos-dev"
 _went = lambda: ("", "")    # noqa: E731 (configured: the bare-metal update that last went back, count.went_back)
 _fell = lambda: ""          # noqa: E731 (configured: AerieOS's own word that this boot fell back, the census's fell_back)
 _tried = lambda: ""         # noqa: E731 (configured: the release the last image update here named)
@@ -97,8 +104,9 @@ DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 
 
 def configure(*, version, bare_metal, window=None, apply=None, channel=None, debug=None, draft_token=None, waiting=None,
-              went_back=None, fell_back=None, tried=None):
-    globals().update(_version=version, _bare=bare_metal, _window=window or _window, _apply=apply or _apply,
+              went_back=None, fell_back=None, tried=None, signers=None):
+    globals().update(_signers=signers or _signers,
+                     _version=version, _bare=bare_metal, _window=window or _window, _apply=apply or _apply,
                      _waiting=waiting or _waiting, _went=went_back or _went, _fell=fell_back or _fell, _tried=tried or _tried,
                      _channel=channel or (lambda: "normal"), _debug=debug or (lambda: False),
                      _draft_token=draft_token or (lambda: ""))
@@ -184,11 +192,11 @@ def window_pass(now=None):
     # A release this install went back from is a person's to try again.
     if back_from(v):
         return ""
-    try:
-        if _waiting():
-            return ""
-    except Exception:                                               # noqa: BLE001 (no word of the slot is no reason to hold the window)
-        pass
+    waits = False
+    with contextlib.suppress(Exception):                            # no word of the slot is no reason to hold the window
+        waits = bool(_waiting())
+    if waits:
+        return ""
     _applied["tries"] += 1
     try:
         r = _apply(v)
@@ -339,20 +347,55 @@ def _running():
     return now
 
 
-def newer():
-    """The newest version on the channel in force when it is newer than
-    the build running, else "". On the normal channel a released version
-    alone; on the dev channel the newest of the releases and the dev
-    pre-releases. Both by rank, so a dev build moves to a later dev build
-    (dev channel) or to the release it was heading for (either channel: a
-    build that picked Releases again is offered the release)."""
+def checkable(version):
+    """Whether this install holds a signer for release `version`, so an
+    update to it could verify at all: a stable release needs a stable
+    signer's line, a pre-release any signer's. Asked before anything is
+    offered, as the updater asks before anything is fetched. True where
+    nothing says which signers the install holds."""
+    try:
+        keys = _signers()
+    except Exception:                                               # noqa: BLE001 (no word of the signers holds nothing back)
+        keys = None
+    if keys is None:
+        return True
+    names = {k.split(None, 1)[0] for k in keys if k.split()}
+    kind = tag_kind("v" + str(version or "").lstrip("v").split("+")[0])
+    if kind == "stable":
+        return SIG_RELEASE in names
+    return kind == "pre" and bool(names & {SIG_RELEASE, SIG_DEV})
+
+
+def offer():
+    """(the version to offer, the newer one this install cannot check): the
+    newest on the channel in force when it is newer than the build running
+    and this install holds a signer for it, and "" beside it. Where the
+    newest is one it cannot check (a stable release, on an install whose
+    build names no stable signer yet), the newest it can check is offered
+    in its place, a pre-release on either channel since a later build is
+    what brings the signer, and the one it cannot check is named beside it;
+    "" is offered where there is none.
+
+    On the normal channel a released version alone is the newest; on the
+    dev channel the newest of the releases and the dev pre-releases. Both
+    by rank, so a dev build moves to a later dev build (dev channel) or to
+    the release it was heading for (either channel: a build that picked
+    Releases again is offered the release)."""
     lt = latest()
     now = _running()
-    if channel() == "dev":
-        best = max((v for v in (lt.get("version", ""), (lt.get("dev") or {}).get("version", "")) if rank(v)), key=rank, default="")
-        return best if best and now and rank(best) > now else ""
-    want = rank(lt.get("version"))
-    return lt["version"] if want and now and want > now else ""
+    if not now:
+        return "", ""
+    stable, dev = lt.get("version", ""), (lt.get("dev") or {}).get("version", "")
+    ahead = lambda v: bool(rank(v)) and rank(v) > now   # noqa: E731
+    best = max((v for v in ((stable, dev) if channel() == "dev" else (stable,)) if ahead(v)), key=rank, default="")
+    if not best or checkable(best):
+        return best, ""
+    return max((v for v in (stable, dev) if ahead(v) and checkable(v)), key=rank, default=""), best
+
+
+def newer():
+    """The version an update is offered to, or "": offer()'s first."""
+    return offer()[0]
 
 
 def went_back():
@@ -410,9 +453,13 @@ def status():
     if error.startswith(NO_RELEASE) and channel() == "dev" and dev_latest:
         error = ""
     back = went_back()
-    v = newer()
+    v, beyond = offer()
     return {"running": _version(), "latest": lt.get("version", ""), "newer": v, "at": lt.get("at", 0),
             "error": error, "url": lt.get("url", ""),
+            # A newer release this build holds no signer for, so it cannot
+            # check it yet: `newer` is then the one to take first, or ""
+            # where nothing it can check is out.
+            "uncheckable": beyond,
             # An update taken and gone back from, and whether the one on
             # offer is that same release: tried once already, not news.
             "went_back": {k: back[k] for k in ("version", "on", "said")} if back else {},
@@ -531,11 +578,13 @@ def attention(own_node_id, os_image=None):
     back = went_back()
     rows = [{"kind": "update-back", "id": own_node_id, "version": back["version"], "on": back["on"],
              "said": back["said"], "key": back["key"]}] if back else []
-    v, w = newer(), written(os_image)
+    (v, beyond), w = offer(), written(os_image)
     if w and (not v or v == w or (rank(v) and rank(w) and rank(w) >= rank(v))):
         rows.append({"kind": "release", "id": own_node_id, "from": _version(), "to": w, "waits": True, "key": f"release-restart:{w}"})
     elif v and not back_from(v, back):
-        rows.append({"kind": "release", "id": own_node_id, "from": _version(), "to": v, "key": f"release:{v}"})
+        rows.append({"kind": "release", "id": own_node_id, "from": _version(), "to": v, "key": f"release:{v}",
+                     # The release this one is the step to, where there is one.
+                     **({"then": beyond} if beyond else {})})
     return rows
 
 

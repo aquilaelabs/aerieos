@@ -383,6 +383,79 @@ class WentBack(unittest.TestCase):
         self.assertEqual(releasecheck.attention("n_own"), [])
 
 
+class Checkable(unittest.TestCase):
+    """An install is offered only a release it holds a signer for: where
+    the newest is one it cannot check, the newest it can is offered in its
+    place and the other is named beside it."""
+    DEV = 'aerieos-dev namespaces="aerieos-dev" ssh-ed25519 AAAA'
+    STABLE = 'aerieos-release namespaces="aerieos-release" ssh-ed25519 BBBB aerieos-release'
+
+    def setUp(self):
+        self.keys, self.channel, self.version = [self.DEV], "normal", "0.9.0-dev.7000+abc1234"
+        releasecheck._latest.update(version="1.0.0", tag="v1.0.0", dev={"version": "1.0.0-dev.7100", "tag": "v1.0.0-dev.7100", "url": ""})
+        self.addCleanup(lambda: releasecheck._latest.update(version="", tag="", dev={"version": "", "tag": "", "url": ""}))
+        self.addCleanup(setattr, releasecheck, "_signers", lambda: None)
+        self.addCleanup(releasecheck.configure, version=lambda: "", bare_metal=lambda: False)
+        releasecheck.configure(version=lambda: self.version, bare_metal=lambda: True, channel=lambda: self.channel,
+                               signers=lambda: self.keys)
+
+    def test_which_releases_a_set_of_signers_can_check(self):
+        self.assertTrue(releasecheck.checkable("1.0.0-dev.7100"))
+        self.assertTrue(releasecheck.checkable("v1.0.0-rc.7200"))
+        self.assertFalse(releasecheck.checkable("1.0.0"), "a stable release takes a stable signer alone")
+        self.assertFalse(releasecheck.checkable("junk"))
+        self.keys = [self.DEV, self.STABLE]
+        self.assertTrue(releasecheck.checkable("1.0.0"))
+        self.keys = [self.STABLE]
+        self.assertTrue(releasecheck.checkable("1.0.0-dev.7100"), "a pre-release takes either")
+        self.keys = []
+        self.assertFalse(releasecheck.checkable("1.0.0-dev.7100"), "no signer, nothing to check with")
+        releasecheck._signers = lambda: None
+        self.assertTrue(releasecheck.checkable("1.0.0"), "nothing says which signers: nothing is held back")
+
+    def test_a_stable_release_it_cannot_check_gives_way_to_the_newest_it_can(self):
+        for self.channel in ("normal", "dev"):
+            self.assertEqual(releasecheck.offer(), ("1.0.0-dev.7100", "1.0.0"), self.channel)
+            self.assertEqual(releasecheck.newer(), "1.0.0-dev.7100")
+            st = releasecheck.status()
+            self.assertEqual((st["newer"], st["uncheckable"]), ("1.0.0-dev.7100", "1.0.0"))
+            row = releasecheck.attention("n_own")[0]
+            self.assertEqual((row["to"], row["then"], row["key"]), ("1.0.0-dev.7100", "1.0.0", "release:1.0.0-dev.7100"))
+
+    def test_with_nothing_it_can_check_nothing_is_offered_and_the_release_is_named(self):
+        self.version = "1.0.0-dev.7100"
+        self.assertEqual(releasecheck.offer(), ("", "1.0.0"))
+        self.assertEqual(releasecheck.attention("n_own"), [])
+        st = releasecheck.status()
+        self.assertEqual((st["newer"], st["uncheckable"]), ("", "1.0.0"))
+
+    def test_an_install_that_holds_the_signer_is_offered_the_release(self):
+        self.keys = [self.DEV, self.STABLE]
+        self.assertEqual(releasecheck.offer(), ("1.0.0", ""))
+        st = releasecheck.status()
+        self.assertEqual((st["newer"], st["uncheckable"]), ("1.0.0", ""))
+        self.assertNotIn("then", releasecheck.attention("n_own")[0])
+
+    def test_the_window_takes_the_one_it_can_check(self):
+        applied = []
+        self.addCleanup(lambda: releasecheck._applied.update(version="", day="", tries=0, queued=False))
+        self.addCleanup(releasecheck.configure, version=lambda: "", bare_metal=lambda: False, window=lambda: ("", 4),
+                        apply=lambda v: None)
+        releasecheck._applied.update(version="", day="", tries=0, queued=False)
+        releasecheck.configure(version=lambda: self.version, bare_metal=lambda: True, window=lambda: ("daily", 4),
+                               apply=applied.append, channel=lambda: self.channel, signers=lambda: self.keys)
+        at = time.mktime(time.localtime()[:3] + (4, 5, 0, 0, 0, -1))
+        self.assertEqual(releasecheck.window_pass(at), "1.0.0-dev.7100")
+        self.assertEqual(applied, ["1.0.0-dev.7100"])
+
+    def test_the_signers_named_are_the_updaters_own(self):
+        import apps
+        self.assertEqual((releasecheck.SIG_RELEASE, releasecheck.SIG_DEV), (apps.SIG_RELEASE, apps.SIG_DEV))
+        self.assertTrue(apps.signers(), "this tree ships its signers")
+        releasecheck._signers = apps.signers
+        self.assertTrue(releasecheck.checkable("1.0.0-dev.7100"), "the shipped file names the dev builds' key")
+
+
 class SignedImage(unittest.TestCase):
     """The container image a release names as its own: one line in
     the release, in its signed list of files, read from the newest release
