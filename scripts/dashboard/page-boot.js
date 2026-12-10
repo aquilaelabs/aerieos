@@ -274,7 +274,9 @@ function bootMoreMenus(){
   document.addEventListener("pointerdown", chipsDown);
   document.addEventListener("pointermove", chipsMove, {passive: true});
   document.addEventListener("pointerup", chipsUp);
-  window.addEventListener("resize", () => chipsEdges());
+  // The sliding markers first: one left where a wider layout had its item
+  // would be measured as the strip running off its edge.
+  window.addEventListener("resize", () => { slideMarksFit(); chipsEdges(); });
   addEventListener("resize", floatSoon);
   // A phone's keyboard coming and going (page-shell.js).
   kbWire();

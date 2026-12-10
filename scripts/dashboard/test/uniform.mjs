@@ -1790,6 +1790,41 @@ await section("The frame's lines of controls are one height each, as a page's ar
   ok(!desk.length && !phone.length,
      `the header's and the dock's controls are one height each, at a desk and on a phone (${JSON.stringify({ desk, phone })})`);
 });
+await section("A sub-nav's line follows its tab when the window is narrowed", async () => {
+  // The line under the tab on show is one element moved by a transform: left
+  // where a wider layout had the tab, it stood past the strip's end, the
+  // strip counted as running off its edge, and a scroll arrow sat over its
+  // last tab. With a group's last sub-tab in front, narrowed with no reload.
+  const last = await page.evaluate(() => {
+    const g = railGroups().find(g => g.key === 'containers');
+    const ks = (g?.tools || []).map(([k]) => k).filter(k => railAllows(k));
+    if (ks.length < 2) return '';
+    railGo('containers', ks[ks.length - 1]);
+    return ks[ks.length - 1];
+  });
+  if (!last){ ok(true, 'the Containers group has one page here: nothing to narrow'); return; }
+  await page.waitForSelector(`.pane .bar .subnav button.on[data-subnav="${last}"]`, { timeout: 10000 });
+  await arrived();
+  const read = () => page.evaluate(async () => {
+    const sub = document.querySelector('.pane .bar .subnav'), on = sub?.querySelector('button.on'), m = sub?.querySelector(':scope > .slmark');
+    if (!sub || !on || !m) return { err: 'no sub-nav, tab or line' };
+    await Promise.all(m.getAnimations().map(a => a.finished.catch(() => {})));
+    const tabs = [...sub.querySelectorAll('button')];
+    const end = Math.max(...tabs.map(b => b.offsetLeft + b.offsetWidth));
+    return { tab: [on.offsetLeft, on.offsetWidth], line: [new DOMMatrix(getComputedStyle(m).transform).m41, m.offsetWidth],
+             fits: end <= sub.clientWidth + 1, arrow: sub.classList.contains('chl') || sub.classList.contains('chr') };
+  });
+  const desk = await read();
+  await page.setViewportSize({ width: 393, height: 851 });
+  await atWidth(page, 393);
+  await frames();
+  const phone = await read();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await atWidth(page, 1280);
+  const same = r => !r.err && Math.abs(r.line[0] - r.tab[0]) <= 1 && Math.abs(r.line[1] - r.tab[1]) <= 1;
+  ok(same(desk) && same(phone) && (!phone.fits || !phone.arrow),
+     `the line stands under its tab at a desk and after the window is narrowed to a phone's width, and tabs that fit grow no scroll arrow (${JSON.stringify({ desk, phone })})`);
+});
 ok(seenReds.size <= 1,
    `a verb that cannot be undone is the same color everywhere (${JSON.stringify([...seenReds])})`);
 

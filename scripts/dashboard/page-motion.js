@@ -760,7 +760,7 @@ function slideMark(box, key, vertical = false){
   if (m.style.transform !== move(at)) m.style.transform = move(at);
   if (m.style[dim] !== `${size}px`) m.style[dim] = `${size}px`;
   const was = SLIDE_MARKS[key];
-  SLIDE_MARKS[key] = {at, size, el: m};
+  SLIDE_MARKS[key] = {at, size, el: m, vertical};
   // Transform alone, so the compositor runs it (the
   // notebook's line stuttered): the marker takes its new size at once and
   // its old size is a scale that eases to 1, rather than a width animated
@@ -769,6 +769,26 @@ function slideMark(box, key, vertical = false){
   if (was && (was.at !== at || was.size !== size) && size > 0 && !noMotion())
     m.animate([{transform: `${move(was.at)} ${scale(was.size / size)}`}, {transform: `${move(at)} ${scale(1)}`}],
               {duration: 260, easing: "cubic-bezier(.33,1,.68,1)"});
+}
+
+// Every marker on the page put where its item stands now, with no slide: a
+// window narrowed or widened moves the items, and a marker left where the
+// layout before had its item stands past the strip's end, which then counts
+// as running off its edge and grows a scroll arrow over its last tab.
+function slideMarksFit(){
+  for (const rec of Object.values(SLIDE_MARKS)){
+    const m = rec.el, box = m?.parentNode;
+    if (!m?.isConnected || !box) continue;
+    const on = [...box.children].find(e => e.classList.contains("on") && !e.hidden && e.offsetWidth);
+    if (!on) continue;
+    const at = rec.vertical ? on.offsetTop + 8 : on.offsetLeft;
+    const size = rec.vertical ? Math.max(0, on.offsetHeight - 16) : on.offsetWidth;
+    if (rec.at === at && rec.size === size) continue;
+    m.getAnimations?.().forEach(a => a.cancel());
+    m.style.transform = rec.vertical ? `translateY(${at}px)` : `translateX(${at}px)`;
+    m.style[rec.vertical ? "height" : "width"] = `${size}px`;
+    rec.at = at; rec.size = size;
+  }
 }
 
 // A block a choice shows or hides (a hint under a tick, a field a switch
