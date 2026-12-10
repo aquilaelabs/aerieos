@@ -299,6 +299,21 @@ class Signs(Base):
         # The run older than an artifact is kept is not asked about.
         self.assertFalse([p for m, p, a in SEEN if "/runs/9/" in p])
 
+    def test_a_run_run_again_whole_hands_over_its_newest_attempt_s_apk(self):
+        # GitHub lists every attempt's artifact of the name: the first
+        # listed was signed, whichever attempt had made it.
+        old = {"id": 70, "name": "bb-release-apk-v0.7.0", "expired": False, "created_at": "2026-11-30T13:00:00Z"}
+        new = {"id": 77, "name": "bb-release-apk-v0.7.0", "expired": False, "created_at": "2026-11-30T15:00:00Z"}
+        gone = {"id": 99, "name": "bb-release-apk-v0.7.0", "expired": True, "created_at": "2026-11-30T16:00:00Z"}
+        for listed in ([old, new, gone], [gone, new, old]):
+            releasesign._bare.clear()
+            ARTS[21] = listed
+            got = releasesign._waiting("app", "o/app", "tok")
+            self.assertEqual([(rid, aid, tag) for rid, aid, tag, _, _ in got], [(21, 77, "v0.7.0")], listed)
+        # ...and by its id where GitHub says no time of either.
+        ARTS[21] = [{"id": 77, "name": "bb-release-apk-v0.7.0"}, {"id": 70, "name": "bb-release-apk-v0.7.0"}]
+        self.assertEqual([x[1] for x in releasesign._waiting("app", "o/app", "tok")], [77])
+
     def test_a_second_look_signs_nothing_twice(self):
         releasesign.check("app")
         n = len(self.signed)

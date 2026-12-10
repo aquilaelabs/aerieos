@@ -459,13 +459,20 @@ def _waiting(project, repo, token, seen=None):
             continue
         seen["asked"] += 1
         arts = cilogs._get(f"/repos/{repo}/actions/runs/{rid}/artifacts?per_page=50", token)
-        found = False
+        # A run whose jobs were all run again lists every attempt's
+        # artifact of the name, in no order it promises: the one signed is
+        # the newest made (by its time, then its id), so the APK on the
+        # release is the build that the run's last attempt handed over.
+        newest = {}
         for a in (arts.get("artifacts") or [])[:50]:
             name = str(a.get("name") or "")
             tag = name[len(MARK):]
             if name.startswith(MARK) and TAG.fullmatch(tag) and not a.get("expired"):
-                out.append((rid, int(a.get("id") or 0), tag, going, r))
-                found = True
+                made = (str(a.get("created_at") or ""), int(a.get("id") or 0))
+                if tag not in newest or made > newest[tag]:
+                    newest[tag] = made
+        found = bool(newest)
+        out += [(rid, aid, tag, going, r) for tag, (_, aid) in newest.items()]
         # A finished run's artifacts do not change: one that handed over
         # nothing is not asked about again (a look every few minutes for a
         # release's twelve hours would otherwise ask about thirty runs each).
