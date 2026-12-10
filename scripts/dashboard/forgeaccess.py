@@ -215,10 +215,43 @@ def _keep_path(project):
     return STATE / "forge-access" / f"{project}.json"
 
 
+# What a host says about itself that a measure repeats, held to the shape
+# of the thing: an account's name and a date. A session's briefing carries
+# both, so neither is ever a sentence of the host's own.
+LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,99}")
+EXPIRES = re.compile(r"[0-9][0-9A-Za-z :.+-]{0,39}")
+REFUSED = re.compile(r"(.{1,400}? to this token) \((\d{1,3})\b", re.S)
+
+
+def _shaped(pat, v):
+    v = str(v or "").strip()
+    return v if pat.fullmatch(v) else ""
+
+
+def _refused(t, code):
+    """Why a measure stopped at the repository, in this module's words
+    with the status and nothing of the host's answer."""
+    return f"{t['forge']['name']} will not show {t['repo']} to this token ({code})"
+
+
+def _plain(rec):
+    """A measure with what the host said about itself held to its shape:
+    the account, the expiry, and a refusal cut back to its status."""
+    if not isinstance(rec, dict):
+        return None
+    for k, pat in (("login", LOGIN), ("expires", EXPIRES)):
+        if rec.get(k):
+            rec[k] = _shaped(pat, rec[k])
+    if rec.get("error"):
+        m = REFUSED.match(str(rec["error"]))
+        rec["error"] = f"{m.group(1)} ({m.group(2)})" if m else "the git host will not show the repository to this token"
+    return rec
+
+
 def kept(project):
     """The last measure for this project, or None."""
     try:
-        return json.loads(_keep_path(project).read_text())
+        return _plain(json.loads(_keep_path(project).read_text()))
     except (OSError, ValueError):
         return None
 
@@ -243,18 +276,17 @@ def measure(project, t=None):
                         else "app or other")
         code, me, h = _call(t, "GET", "/user")
         if code == 200 and isinstance(me, dict):
-            out["login"] = str(me.get("login") or "")
-        out["expires"] = _h(h, "github-authentication-token-expiration") or ""
+            out["login"] = _shaped(LOGIN, me.get("login"))
+        out["expires"] = _shaped(EXPIRES, _h(h, "github-authentication-token-expiration"))
         code, repo, h = _call(t, "GET", f"/repos/{r}")
         if code != 200:
-            out["error"] = (f"{t['forge']['name']} will not show {r} to this token ({code}: "
-                            f"{(repo or {}).get('message') or 'no answer'})")
+            out["error"] = _refused(t, code)
             for k in has:
                 has[k] = False
             _keep(project, out)
             return out
         has["code_read"] = True
-        out["expires"] = out["expires"] or _h(h, "github-authentication-token-expiration") or ""
+        out["expires"] = out["expires"] or _shaped(EXPIRES, _h(h, "github-authentication-token-expiration"))
         role = (repo or {}).get("permissions") or {}
         scopes = _h(h, "x-oauth-scopes")
         if scopes is not None:
@@ -303,7 +335,7 @@ def measure(project, t=None):
     elif kind == "gitlab":
         code, proj, _h2 = _call(t, "GET", f"/projects/{rq}")
         if code != 200:
-            out["error"] = f"{t['forge']['name']} will not show {r} to this token ({code})"
+            out["error"] = _refused(t, code)
             _keep(project, out)
             return out
         perms = (proj or {}).get("permissions") or {}
@@ -311,7 +343,7 @@ def measure(project, t=None):
         code, me, _h2 = _call(t, "GET", "/personal_access_tokens/self")
         scopes = set((me or {}).get("scopes") or []) if code == 200 else None
         out["token"] = "personal"
-        out["expires"] = str((me or {}).get("expires_at") or "") if code == 200 else ""
+        out["expires"] = _shaped(EXPIRES, (me or {}).get("expires_at")) if code == 200 else ""
         if scopes is None:
             notes.append("GitLab did not say this token's scopes: what it may do is read off its role alone.")
             scopes = {"api"}
@@ -327,7 +359,7 @@ def measure(project, t=None):
     else:
         code, repo, _h2 = _call(t, "GET", f"/repos/{r}")
         if code != 200:
-            out["error"] = f"{t['forge']['name']} will not show {r} to this token ({code})"
+            out["error"] = _refused(t, code)
             _keep(project, out)
             return out
         role = (repo or {}).get("permissions") or {}
