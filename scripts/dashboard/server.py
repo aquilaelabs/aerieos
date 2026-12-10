@@ -6752,6 +6752,12 @@ def setup_finished():
 _landing_lock = threading.Lock()
 
 
+# The answers that say a post was refused, which the audit keeps no row of:
+# not signed in, not allowed, and no such space, which is what an account
+# that does not see a space is told of it.
+AUDIT_REFUSALS = (401, 403, 404)
+
+
 # How long a connection waits for a request's first byte, a kept one's next
 # among them.
 KEEP_IDLE_S = 30
@@ -10537,20 +10543,6 @@ class Handler(BaseHTTPRequestHandler):
         # drew the button, with the install's own sentence.
         if self._feature_off("POST", path, req):
             return None
-        # Door 2, at the one funnel every mutation passes: when, who, what,
-        # on what, with a parameter digest, never the parameters, which
-        # carry tokens and env text. The principal is the signed-in account
-        # (`user:<name>`), which is a string rather than a boolean precisely
-        # so it could become one: OIDC later is a new way to fill it in, not
-        # a new row shape. (Bug #16's caveat still applies, narrowed: anything
-        # holding an account's credential writes as that account, because the
-        # server cannot tell the person from the session they started.)
-        if not NODES_DOWN and not _quiet_post(path, req):
-            act = path + (":" + str(req["action"])[:40]
-                          if isinstance(req.get("action"), str) else "")
-            db.audit(self._principal(), act,
-                        str(req.get("project") or req.get("name")
-                            or req.get("id") or "")[:120], req)
         for how, route, name in POST_ROUTES:
             if (path == route) if how == "exact" else path.startswith(route):
                 if (why := self._work_refused(route, str(req.get("project") or ""))):
@@ -10584,10 +10576,34 @@ class Handler(BaseHTTPRequestHandler):
                             _mem_edited(field(req, "project"))
                 finally:
                     held, self._held = self._held, None
+                    self._audit_post(path, req, held)
                 for obj, code, cookie in held or ():
                     self._json(obj, code, cookie=cookie)
                 return out
         self._json({"error": "not found"}, 404)
+
+    def _audit_post(self, path, req, held):
+        """Door 2, at the one funnel every mutation passes: when, who, what,
+        on what, with a parameter digest, never the parameters, which carry
+        tokens and env text. The principal is the signed-in account
+        (`user:<name>`), a string so that another way of signing in is a new
+        way to fill it in and not a new row shape; anything holding an
+        account's credential writes as that account, since the server
+        cannot tell the person from the session they started.
+
+        Written once the route's handler has answered, and not for a post
+        it refused (AUDIT_REFUSALS): a path that is no route, a route the
+        dispatcher's gate refuses and one its handler does leave no row, so
+        an account that may not cannot fill the trail and push what was
+        done out of it. A handler that raised, or answered nothing, has its
+        row."""
+        if NODES_DOWN or _quiet_post(path, req):
+            return
+        code = held[-1][1] if held else (self._sent or {}).get("code", 0)
+        if code in AUDIT_REFUSALS:
+            return
+        act = path + (":" + str(req["action"])[:40] if isinstance(req.get("action"), str) else "")
+        db.audit(self._principal(), act, str(req.get("project") or req.get("name") or req.get("id") or "")[:120], req)
 
     def _reset(self, req):
         """POST /api/reset: start over at onboarding (settings.reset), and the
