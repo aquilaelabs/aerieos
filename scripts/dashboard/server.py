@@ -7720,14 +7720,30 @@ class Handler(BaseHTTPRequestHandler):
         and another origin of the same site, which the cookie is sent to,
         could have a signed-in browser ask for one. A page of this origin
         says same-origin, an address typed or a bookmark says none, and a
-        client with its own token is not a page."""
+        client with its own token is not a page. A browser sends
+        Sec-Fetch-Site only over https or to localhost: where it is not
+        sent, an Origin or a Referer that is there is held to the Host, as a
+        change's is."""
         # ...one the header itself signs in, that is: any other scheme falls
         # through to the cookie, and is a page's request like any.
         if self.headers.get("Authorization", "").startswith(("Bearer ", "Basic ")):
             return ""
-        if self.headers.get("Sec-Fetch-Site", "") in ("cross-site", "same-site"):
+        site = self.headers.get("Sec-Fetch-Site", "")
+        if site in ("cross-site", "same-site"):
+            return "this is read by this dashboard's own page, not by another site's"
+        if not site and (self._ws_cross_origin() or self._referer_elsewhere()):
             return "this is read by this dashboard's own page, not by another site's"
         return ""
+
+    def _referer_elsewhere(self):
+        """Whether the request names, as its Referer, a page that is not of
+        the Host it came to. No Referer says nothing either way: an address
+        typed, a bookmark, a tool."""
+        ref = self.headers.get("Referer", "")
+        if not ref:
+            return False
+        hosts = {self.headers.get("Host", ""), self.headers.get("X-Forwarded-Host", "")} - {""}
+        return urllib.parse.urlsplit(ref).netloc not in hosts
 
     def _logout(self):
         # The browser's sign-in is over: its row goes, so its
