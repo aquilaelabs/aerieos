@@ -53,6 +53,10 @@ META_NS = f"https://{names.ORIGIN}.dev/vm/1"
 # What a VM may be given, whatever is asked: the controller's limits are the
 # real ones; these keep a typo from asking for a terabyte.
 MAX_VCPUS, MAX_MEM_MB, MAX_DISK_GB = 64, 262144, 4096
+# What a VM's state reads as where libvirt did not say within its time: no
+# state's word, so it is neither off nor running to whoever asked, and never
+# taken for a VM that is not there.
+NO_ANSWER = "unanswered"
 
 
 def _state_word(s):
@@ -588,14 +592,28 @@ class VmsMixin:
     @staticmethod
     def _vm_state(name, who, timeout=15):
         """A VM's state in virsh's words ("running", "shut off", "paused"),
-        or None where virsh has none to say: it knows no such VM, or it did
-        not answer within `timeout` seconds."""
+        None where virsh knows no such VM, and NO_ANSWER where it did not
+        answer within `timeout` seconds, which says nothing of the VM."""
         try:
             r = subprocess.run(VIRSH + ["domstate", name], capture_output=True, text=True, check=False,
                                timeout=timeout, **who)
         except subprocess.TimeoutExpired:
-            return None
+            return NO_ANSWER
         return r.stdout.strip() if r.returncode == 0 else None
+
+    def _vm_off(self, job, name, who, why):
+        """Whether a VM is shut off. Where it is not, False with `why` said
+        for a VM in another state, and for a libvirt that did not answer
+        that it did not: the VM may be off already, and stopping it again
+        would change nothing."""
+        state = self._vm_state(name, who)
+        if state == NO_ANSWER:
+            job.say(f"refused: libvirt did not say what state {name} is in; try again in a moment\n")
+            return False
+        if "shut off" not in (state or ""):
+            job.say(why)
+            return False
+        return True
 
     def _vm_image(self, job, spec, who):
         """The cached base image for spec's OS, fetched and checked by the
@@ -842,8 +860,7 @@ class VmsMixin:
         if dev not in DISK_DEVS or not 2 <= gb <= MAX_DISK_GB:
             job.say("refused: a disk is vda to vdd and a size in GB\n")
             return "failed", 64
-        if "shut off" not in (self._vm_state(name, who) or ""):
-            job.say("refused: stop the VM first; a disk grows while it is off\n")
+        if not self._vm_off(job, name, who, "refused: stop the VM first; a disk grows while it is off\n"):
             return "failed", 75
         i = DISK_DEVS.index(dev)
         path = os.path.join(VM_DIR, "disks", name + (".qcow2" if i == 0 else f"-d{i}.qcow2"))
@@ -865,8 +882,7 @@ class VmsMixin:
         if not 1 <= gb <= MAX_DISK_GB:
             job.say("refused: a disk is 1 GB to 4 TB\n")
             return "failed", 64
-        if "shut off" not in (self._vm_state(name, who) or ""):
-            job.say("refused: stop the VM first; a disk is added while it is off\n")
+        if not self._vm_off(job, name, who, "refused: stop the VM first; a disk is added while it is off\n"):
             return "failed", 75
         ddir = os.path.join(VM_DIR, "disks")
         i = next((k for k in range(1, len(DISK_DEVS)) if not os.path.exists(os.path.join(ddir, f"{name}-d{k}.qcow2"))), 0)
@@ -944,8 +960,7 @@ class VmsMixin:
         if not self._vm_exists(name, who):
             job.say(f"{name} is not on this machine\n")
             return "failed", 66
-        if "shut off" not in (self._vm_state(name, who) or ""):
-            job.say("refused: stop the VM first; its hardware changes while it is off\n")
+        if not self._vm_off(job, name, who, "refused: stop the VM first; its hardware changes while it is off\n"):
             return "failed", 75
         xml = subprocess.run(VIRSH + ["dumpxml", name, "--inactive", "--security-info"], capture_output=True, text=True,
                              check=False, **who).stdout
@@ -1194,6 +1209,9 @@ class VmsMixin:
         if state is None:
             job.say(f"refused: {src} is not a VM on this node\n")
             return "failed", 66
+        if state == NO_ANSWER:
+            job.say(f"refused: libvirt did not say what state {src} is in; try again in a moment\n")
+            return "failed", 75
         if state not in ("shut off", "crashed"):
             job.say(f"refused: {src} is {state}: shut it down first, so its disks are copied whole\n")
             return "failed", 75
@@ -1314,9 +1332,9 @@ class VmsMixin:
         m = re.search(r"<nvram([^>]*)>([^<]+)</nvram>", xml)
         if not m or "qcow2" in m.group(1):
             return True
-        if "shut off" not in (self._vm_state(name, who) or ""):
-            job.say("refused: this VM boots by UEFI and was made before its firmware's variables were kept in qcow2, "
-                    "which a snapshot needs; stop it once and take the snapshot again, and they are moved while it is off\n")
+        if not self._vm_off(job, name, who,
+                            "refused: this VM boots by UEFI and was made before its firmware's variables were kept in qcow2, "
+                            "which a snapshot needs; stop it once and take the snapshot again, and they are moved while it is off\n"):
             return False
         raw = m.group(2).strip()
         new = os.path.join(VM_DIR, "disks", name + "_VARS.qcow2")

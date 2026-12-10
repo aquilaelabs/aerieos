@@ -448,10 +448,11 @@ class Agent(unittest.TestCase):
         self.agent = agentpkg.load("aerieos_agent_vms")
         self.av = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".vms"]
 
-    def test_a_vm_s_state_is_virsh_s_word_within_its_time_or_nothing(self):
-        # Nothing where virsh knows no such VM, and nothing where libvirt
+    def test_a_vm_s_state_is_virsh_s_word_within_its_time_or_no_answer(self):
+        # Nothing where virsh knows no such VM, and no answer where libvirt
         # holds the question past fifteen seconds: a check that the VM is
-        # off then reads it as not off, and a clone as no VM to copy.
+        # off then says libvirt did not answer, never to stop a VM that may
+        # be off, and a clone says the same, never that there is no such VM.
         from unittest import mock
         asked = []
 
@@ -472,11 +473,22 @@ class Agent(unittest.TestCase):
             state = self.av.VmsMixin._vm_state
             self.assertEqual(state("bbvm-web-db", {}), "shut off")
             self.assertIsNone(state("gone", {}))
-            self.assertIsNone(state("slow", {}))
+            self.assertEqual(state("slow", {}), self.av.NO_ANSWER)
             self.assertEqual(asked, [(["domstate", n], 15) for n in ("bbvm-web-db", "gone", "slow")])
             job = Job()
             got = self.av.VmsMixin._vm_disk_grow(self.av.VmsMixin(), job, {"disk": "vda", "gb": 20}, "slow", {})
+            self.assertEqual((got, job.t), (("failed", 75), ["refused: libvirt did not say what state slow is in; try again in a moment\n"]))
+            job = Job()
+            got = self.av.VmsMixin._vm_disk_grow(self.av.VmsMixin(), job, {"disk": "vda", "gb": 20}, "gone", {})
             self.assertEqual((got, job.t), (("failed", 75), ["refused: stop the VM first; a disk grows while it is off\n"]))
+            job = Job()
+            inner = self.av.VmsMixin()
+            inner._vm_exists = lambda name, who: False
+            got = inner._vm_clone(job, {"from": "slow", "project": "web"}, "bbvm-web-copy", {})
+            self.assertEqual((got, job.t), (("failed", 75), ["refused: libvirt did not say what state slow is in; try again in a moment\n"]))
+            job = Job()
+            got = inner._vm_clone(job, {"from": "gone", "project": "web"}, "bbvm-web-copy", {})
+            self.assertEqual((got, job.t), (("failed", 66), ["refused: gone is not a VM on this node\n"]))
 
     def test_a_clone_copies_each_disk_and_keeps_the_rest(self):
         # Each file disk copied as qcow2 (the original
