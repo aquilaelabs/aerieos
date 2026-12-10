@@ -3312,6 +3312,31 @@ apt_idle() {
     return 0
 }
 apt_get() { apt_idle; apt-get -o DPkg::Lock::Timeout=300 "$@"; }
+# The packages apt would take off as needed by nothing, one a line.
+apt_orphans() {
+    apt-get -s autoremove 2>/dev/null | awk '$1 == "Remv" {print $2}' | LC_ALL=C sort -u || true
+}
+# apt_purge_own PACKAGE...: purge them, then take off what that left needed
+# by nothing, and only that: a package nothing needed before is the
+# machine's own business, and a plain autoremove would take every one of them.
+apt_purge_own() {
+    local was left
+    was="$(apt_orphans)"
+    apt_get purge -y -qq "$@" || return 1
+    left="$(LC_ALL=C comm -13 <(printf '%s\n' "$was") <(apt_orphans) | tr '\n' ' ')"
+    # shellcheck disable=SC2086
+    [ -z "${left// /}" ] || apt_get remove -y -qq $left >/dev/null 2>&1 || true
+}
+# Every NVIDIA driver package on the machine, by name, whichever of the
+# distributions' layouts put it there: the kernel module's (dkms or Ubuntu's
+# prebuilt modules), the libraries, the X module. Not the container
+# toolkit's, which share the prefix and are a card of their own.
+gpu_driver_pkgs() {
+    # shellcheck disable=SC2016
+    dpkg-query -W -f='${Package} ${db:Status-Abbrev}\n' 2>/dev/null \
+        | awk '$2 ~ /^ii/ && $1 !~ /^(nvidia-container-|libnvidia-container|nvidia-docker)/ && $1 ~ /^(nvidia-|libnvidia-|linux-(modules|objects|signatures)-nvidia-|xserver-xorg-video-nvidia|libcuda1|libnvcuvid1|libegl-nvidia|libgl1-nvidia|libgles-nvidia|libglx-nvidia|glx-alternative-nvidia|firmware-nvidia-)/ {print $1}' \
+        | tr '\n' ' ' || true
+}
 # The distribution's NVIDIA driver, from apt: its card in the Library,
 # and nothing else installs it.
 gpu_install_driver() {
@@ -3652,21 +3677,14 @@ cmd_gpu_driver() {
             fi ;;
         remove)
             have dpkg-query || die "the driver was not installed from here on this family: remove it the way it was installed"
-            # Every NVIDIA driver package on the machine, by name, whichever
-            # of the distributions' layouts put it there: the kernel module's
-            # (dkms or Ubuntu's prebuilt modules), the libraries, the X module.
-            # shellcheck disable=SC2016
-            pkgs="$(dpkg-query -W -f='${Package} ${db:Status-Abbrev}\n' 2>/dev/null \
-                | awk '$2 ~ /^ii/ && $1 ~ /^(nvidia-|libnvidia-|linux-(modules|objects|signatures)-nvidia-|xserver-xorg-video-nvidia|libcuda1|libnvcuvid1|libegl-nvidia|libgl1-nvidia|libgles-nvidia|libglx-nvidia|glx-alternative-nvidia|firmware-nvidia-)/ {print $1}' \
-                | tr '\n' ' ')"
+            pkgs="$(gpu_driver_pkgs)"
             if [ -z "${pkgs// /}" ]; then
                 say "no NVIDIA driver packages are installed here"
             else
                 say "removing: $pkgs"
                 export DEBIAN_FRONTEND=noninteractive
                 # shellcheck disable=SC2086
-                apt_get purge -y -qq $pkgs || die "apt could not remove them; its output above says why"
-                apt_get autoremove -y -qq >/dev/null 2>&1 || true
+                apt_purge_own $pkgs || die "apt could not remove them; its output above says why"
             fi
             # The packages first and these after (30 Sep): a removal apt
             # refused used to leave the machine with its driver and without
@@ -3852,8 +3870,7 @@ cmd_gpu_container() {
                 say "removing: $pkgs"
                 export DEBIAN_FRONTEND=noninteractive
                 # shellcheck disable=SC2086
-                apt_get purge -y -qq $pkgs || die "apt could not remove them; its output above says why"
-                apt_get autoremove -y -qq >/dev/null 2>&1 || true
+                apt_purge_own $pkgs || die "apt could not remove them; its output above says why"
             else
                 say "the NVIDIA container toolkit is not installed here"
             fi
