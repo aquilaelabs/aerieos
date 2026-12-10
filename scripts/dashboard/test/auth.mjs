@@ -804,6 +804,50 @@ print(u.remove("second"))`], { encoding: 'utf8' });
       ok(await page.evaluate(() => { const l = document.querySelector('.chattab .chatlist'), r = l?.querySelector('.chatrow.on');
                                      return !!r && r.dataset.who === 'sharer' && getComputedStyle(l).display !== 'none'; }),
          '...and at a desk the list stays beside it, the open one marked');
+      // A read answers for the conversation it was asked about. The first
+      // conversation's read is held, a second picked meanwhile, and the
+      // first let go: the second's read is asked only once the first's
+      // answer has been taken, so what is drawn then is what that answer did.
+      {
+        let letFirst, letSecond;
+        const first = new Promise(go => { letFirst = go; }), second = new Promise(go => { letSecond = go; }), reads = [];
+        const answer = (route, text) => route.fulfill({ status: 200, contentType: 'application/json',
+          body: JSON.stringify({ messages: [{ who: 'sharer', text, at: 1000, kind: '' }], rev: 1 }) });
+        const gate = async route => {
+          const b = JSON.parse(route.request().postData() || '{}');
+          if (b.action !== 'read') return route.continue();
+          reads.push(b.who || b.project);
+          if (b.who === 'sharer'){ await first; return answer(route, 'a line of the first conversation'); }
+          await second;
+          return answer(route, 'a line of the second conversation');
+        };
+        const shown = () => page.evaluate(() => ({ open: chatKey(chatWith), msgs: chatMsgs.map(m => m.text).join(' | '),
+                                                   log: document.getElementById('chatlog')?.textContent || '' }));
+        await page.route('**/api/chat', gate);
+        await page.evaluate(() => { chatOpen({ who: 'sharer' }); });
+        await until(() => reads.length >= 1, 10000);
+        await page.evaluate(() => { chatOpen({ project: 'alpha' }); });
+        letFirst();
+        const asked = await until(() => reads.length >= 2, 10000);
+        const between = await shown();
+        letSecond();
+        await page.waitForFunction(() => /a line of the second conversation/.test(document.getElementById('chatlog')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+        const after = await shown();
+        await page.unroute('**/api/chat', gate);
+        ok(asked && reads.slice(0, 2).join() === 'sharer,alpha' && between.open === 'p:alpha' && between.msgs === '' && !/first conversation/.test(between.log),
+           `a read that lands after another conversation was picked is not drawn under it (${JSON.stringify({ reads, ...between }).slice(0, 220)})`);
+        ok(after.open === 'p:alpha' && after.msgs === 'a line of the second conversation' && /second conversation/.test(after.log) && !/first conversation/.test(after.log),
+           `...and the one picked draws its own when its read lands (${JSON.stringify(after).slice(0, 200)})`);
+        // ...and a read that never landed leaves the conversation open.
+        const kept = await page.evaluate(async () => {
+          const real = postJSON;
+          postJSON = (path, body, o) => path === '/api/chat' && body?.action === 'read'
+            ? Promise.resolve({ error: 'the controller did not answer', unreached: true }) : real(path, body, o);
+          try{ await loadChat(); }finally{ postJSON = real; }
+          return { open: chatKey(chatWith) };
+        });
+        ok(kept.open === 'p:alpha', `...and a read that never landed leaves the conversation open (${JSON.stringify(kept)})`);
+      }
       await page.evaluate(() => { chatWith = null; drawChat(); dockToggle(false); });
     }
 

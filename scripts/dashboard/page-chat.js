@@ -18,11 +18,18 @@ const chatKey = w => w?.project ? `p:${w.project}` : w?.who ? `dm:${w.who}` : ""
 function loadChat(){
   return reading("chat", async () => {
     if (!chatWith){ drawChat(); return; }
-    try{
-      const r = await postJSON("/api/chat", { action: "read", ...chatWith }, {read: true});
-      if (r.error){ notify(r.error, true); chatWith = null; }
-      else { chatMsgs = r.messages || []; chatSeenRev = r.rev; }
-    }catch(e){ /* the poll will come back to it */ }
+    // The answer is the conversation's it was asked for: one picked while
+    // the read was out has a read of its own behind this one, and is never
+    // drawn with these messages.
+    const key = chatKey(chatWith);
+    const r = await postJSON("/api/chat", { action: "read", ...chatWith }, {read: true});
+    if (chatKey(chatWith) !== key) return;
+    // A read that never landed leaves the conversation open as it was read
+    // last: the poll says the controller is away and comes back to it. A
+    // refusal is said, and shuts it.
+    if (r.unreached) return;
+    if (r.error){ notify(r.error, true); chatWith = null; }
+    else { chatMsgs = r.messages || []; chatSeenRev = r.rev; }
     drawChat();
     refreshSoon();                     // the unread counts move with it
   });
