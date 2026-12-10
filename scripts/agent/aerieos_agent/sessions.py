@@ -838,8 +838,13 @@ class SessionsMixin:
             argv = [str(a) for a in (op.get("argv") or [])][:12]
             if argv[:1] not in (["send-keys"], ["copy-mode"]) or "-t" not in argv:
                 continue
-            # The target is this op's session, whatever the argv says.
-            argv[argv.index("-t") + 1] = sess
+            # The target is this op's session, whatever the argv says. An
+            # argv that ends at its `-t` names no target and is passed over,
+            # so the ops after it in this poll are still typed.
+            at = argv.index("-t") + 1
+            if at >= len(argv):
+                continue
+            argv[at] = sess
             # A key for the program leaves copy mode first, as the
             # dashboard's own tmux does (macros.py): scrolled back, an arrow
             # moved tmux's cursor and the program heard nothing.
