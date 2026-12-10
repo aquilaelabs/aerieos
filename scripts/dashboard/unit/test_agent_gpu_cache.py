@@ -5,8 +5,10 @@ seconds on a node with the driver installed. The sample never waits on it,
 one reading is two calls, and a driver with no card is asked again only
 after GPU_GONE_S."""
 import os
+import shutil
 import subprocess
 import time
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,13 +31,17 @@ class GpuCache(unittest.TestCase):
             if "--query-gpu=utilization.gpu,memory.used,memory.total" in argv:
                 return subprocess.CompletedProcess(argv, 0, "40, 3072, 8192\n", "")
             return subprocess.CompletedProcess(argv, 0, TABLE, "")
-        self.saved = (gpu.subprocess.run, gpu.shutil.which, dict(gpu._gpu))
-        gpu.subprocess.run = run
-        gpu.shutil.which = lambda name: "/usr/bin/" + name
+        # The stand-ins are this copy of the agent's own names: the modules
+        # of a bucket share a process, and one put on subprocess or shutil
+        # themselves is called by any other module's thread still running,
+        # whose calls would be counted here.
+        self.saved = (gpu.subprocess, gpu.shutil, dict(gpu._gpu))
+        gpu.subprocess = types.SimpleNamespace(**{**vars(subprocess), "run": run})
+        gpu.shutil = types.SimpleNamespace(**{**vars(shutil), "which": lambda name: "/usr/bin/" + name})
         gpu._gpu.update(val={}, thread=None)
 
     def tearDown(self):
-        gpu.subprocess.run, gpu.shutil.which, was = self.saved
+        gpu.subprocess, gpu.shutil, was = self.saved
         gpu._gpu.update(was)
 
     def test_the_heartbeat_never_waits_on_nvidia_smi(self):
