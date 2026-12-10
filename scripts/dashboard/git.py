@@ -24,6 +24,7 @@ import contextlib
 import contextvars
 import os
 import signal
+import stat
 import sys
 import re
 import shutil
@@ -65,6 +66,7 @@ LOG_MAX = 100             # commits the history shows first, a page
 LOG_MOST = 2000           # ...and the most one read brings, paged a hundred at a time
 COUNT_MAX = 1 << 20       # an untracked file's lines are counted up to this size
 DIFF_MAX = 200_000        # bytes of diff the page is handed
+DIFF_FILE_MAX = 20_000_000  # bytes of a changed file git is asked to compare
 SHA_RE = re.compile(r"^[0-9a-f]{4,40}$")
 US = "\x1f"
 # git's id for a tree with nothing in it: the base of a branch with no shared history.
@@ -903,18 +905,47 @@ def diff(repo, path):
         return {"error": "not a file this repository reports"}
     if path in listed and path not in known:
         # Untracked: everything is new. Shown the way git would after `add -N`.
-        out = _git(repo, "diff", "--no-color", "--no-index", "--", "/dev/null", path) or ""
-        if not out:
-            try:
-                body = (Path(repo) / path).read_text(errors="replace")
-            except OSError:
-                body = ""
-            out = f"--- /dev/null\n+++ b/{path}\n" + "".join(f"+{ln}\n" for ln in body.splitlines())
-        return {"path": path, "diff": _cap(out)}
+        return {"path": path, "diff": _cap(_new_file(repo, path))}
+    # Git compares the two whole in its memory and this process holds the
+    # answer whole, so a file past what a page would ever show is not asked for.
+    try:
+        size = os.lstat(Path(repo) / path).st_size
+    except OSError:
+        size = 0
+    was = (_git(repo, "cat-file", "-s", f"HEAD:{path}") or "").strip()
+    if max(size, int(was) if was.isdigit() else 0) > DIFF_FILE_MAX:
+        return {"error": "that file is too large to show its change here"}
     out = _git(repo, "diff", "--no-color", "HEAD", "--", path)
     if out is None:
         out = _git(repo, "diff", "--no-color", "--", path) or ""
     return {"path": path, "diff": _cap(out)}
+
+
+def _new_file(repo, path):
+    """An untracked file as a diff that adds every line of it, from at most
+    DIFF_MAX bytes of it and a byte more (so _cap says it was cut), the way
+    `git diff --no-index /dev/null FILE` words it. Only a regular file is
+    opened, and never through a link: a link is named by where it points,
+    and a file with a zero byte in what was read is said to be binary."""
+    full = Path(repo) / path
+    head = f"diff --git a/{path} b/{path}\nnew file mode 100644\n"
+    try:
+        st = os.lstat(full)
+        if stat.S_ISLNK(st.st_mode):
+            return head + f"--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+{os.readlink(full)}\n"
+        if not stat.S_ISREG(st.st_mode):
+            return ""
+        fd = os.open(full, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            body = f.read(DIFF_MAX + 1)
+    except OSError:
+        return ""
+    if b"\0" in body:
+        return head + f"Binary files /dev/null and b/{path} differ\n"
+    lines = body.decode("utf-8", "replace").splitlines()
+    if not lines:
+        return head
+    return head + f"--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{len(lines)} @@\n" + "".join(f"+{ln}\n" for ln in lines)
 
 
 def branches(repo):
