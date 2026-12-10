@@ -78,6 +78,11 @@ MANIFEST_MAX = 64 * 1024
 # or SVG, kept under the state and served as an image alone (server.py's
 # /api/pack-icon), never drawn into the page as markup.
 ICON_MAX = 64 * 1024
+# A term's label is one line: a license's name, or a sentence its maker
+# asks to be shown as written (an attribution a logo is used under). Cut
+# here, never refused, so a release that reads fewer shows a longer one
+# cut short.
+TERM_MAX = 240
 ICON_TYPES = {"png": "image/png", "webp": "image/webp", "svg": "image/svg+xml"}
 # http too, for a git host on the LAN: what is installed is the commit an
 # administrator approved, and git checks every object against its hash, so a
@@ -876,7 +881,7 @@ def validate(m, shipped=(), official=False):
     if not isinstance(terms, list) or not all(isinstance(t, dict) and t.get("label") for t in terms):
         errors.append("terms lists what it is under, each {label, url}")
         terms = []
-    out["terms"] = [{"label": str(t["label"])[:120], "url": str(t.get("url") or "")[:300]} for t in terms]
+    out["terms"] = [{"label": str(t["label"])[:TERM_MAX], "url": str(t.get("url") or "")[:300]} for t in terms]
     # Who the tool is by, and each of them where it carries several makers'
     # (packformat.maker_of): said wrong is said, not dropped in silence.
     if m.get("maker") is not None and not packformat.maker_of(m):

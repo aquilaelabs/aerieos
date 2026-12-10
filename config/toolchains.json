@@ -323,9 +323,14 @@
           "label": "Google's Android SDK terms",
           "url": "https://developer.android.com/studio/terms",
           "accept": true
+        },
+        {
+          "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
+          "url": "https://creativecommons.org/licenses/by/3.0/"
         }
       ],
-      "rev": 2
+      "rev": 2,
+      "icon": "android.svg"
     },
     {
       "name": "android:cmake",
@@ -362,9 +367,14 @@
           "label": "Google's Android SDK terms",
           "url": "https://developer.android.com/studio/terms",
           "accept": true
+        },
+        {
+          "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
+          "url": "https://creativecommons.org/licenses/by/3.0/"
         }
       ],
-      "rev": 2
+      "rev": 2,
+      "icon": "android.svg"
     },
     {
       "name": "android:emulator",
@@ -446,9 +456,14 @@
           "label": "Google's Android SDK terms",
           "url": "https://developer.android.com/studio/terms",
           "accept": true
+        },
+        {
+          "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
+          "url": "https://creativecommons.org/licenses/by/3.0/"
         }
       ],
-      "rev": 2
+      "rev": 2,
+      "icon": "android.svg"
     },
     {
       "name": "android:platform-tools",
@@ -488,9 +503,14 @@
           "label": "Google's Android SDK terms",
           "url": "https://developer.android.com/studio/terms",
           "accept": true
+        },
+        {
+          "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
+          "url": "https://creativecommons.org/licenses/by/3.0/"
         }
       ],
-      "rev": 2
+      "rev": 2,
+      "icon": "android.svg"
     },
     {
       "name": "android:platforms",
@@ -527,9 +547,14 @@
           "label": "Google's Android SDK terms",
           "url": "https://developer.android.com/studio/terms",
           "accept": true
+        },
+        {
+          "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
+          "url": "https://creativecommons.org/licenses/by/3.0/"
         }
       ],
-      "rev": 2
+      "rev": 2,
+      "icon": "android.svg"
     },
     {
       "name": "android:build-tools",
@@ -566,9 +591,14 @@
           "label": "Google's Android SDK terms",
           "url": "https://developer.android.com/studio/terms",
           "accept": true
+        },
+        {
+          "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
+          "url": "https://creativecommons.org/licenses/by/3.0/"
         }
       ],
-      "rev": 2
+      "rev": 2,
+      "icon": "android.svg"
     },
     {
       "name": "android:ndk",
@@ -605,9 +635,14 @@
           "label": "Google's Android SDK terms",
           "url": "https://developer.android.com/studio/terms",
           "accept": true
+        },
+        {
+          "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
+          "url": "https://creativecommons.org/licenses/by/3.0/"
         }
       ],
-      "rev": 2
+      "rev": 2,
+      "icon": "android.svg"
     },
     {
       "name": "flutter",
@@ -992,9 +1027,14 @@
         {
           "label": "Python's license (PSF)",
           "url": "https://docs.python.org/3/license.html"
+        },
+        {
+          "label": "\"Python\" and the Python logos are trademarks or registered trademarks of the Python Software Foundation.",
+          "url": "https://www.python.org/psf/trademarks/"
         }
       ],
-      "rev": 3
+      "rev": 3,
+      "icon": "python.svg"
     },
     {
       "name": "playwright",
@@ -4461,9 +4501,14 @@
         {
           "label": "Zig (MIT)",
           "url": "https://github.com/ziglang/zig/blob/master/LICENSE"
+        },
+        {
+          "label": "The Zig logo is by the Zig Software Foundation, licensed under CC BY-SA 4.0.",
+          "url": "https://creativecommons.org/licenses/by-sa/4.0/"
         }
       ],
-      "rev": 2
+      "rev": 2,
+      "icon": "zig.svg"
     },
     {
       "name": "xcodes",

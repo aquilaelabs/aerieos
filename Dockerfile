@@ -325,6 +325,8 @@ COPY config/templates/ /opt/aerieos/templates/
 # here as it is in a checkout, which is what lets `aerie dashboard dev` and the
 # tests read it.
 COPY config/toolchains.json /opt/aerieos/config/toolchains.json
+# ...and the makers' own icons its rows name, served on their Library cards.
+COPY config/pack-icons/ /opt/aerieos/config/pack-icons/
 # ...and the coding agents this release carries, a pack's folder each: the
 # same manifests the catalog serves, kept as packs when the controller
 # starts, so an install with no network has them to install.

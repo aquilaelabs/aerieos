@@ -2,6 +2,7 @@
  "about": "The Android emulator. Its system images, one per API level, are added on the Emulator tab. Google ships it for x86_64 Linux only.",
  "format": 5,
  "framework": "5.1",
+ "icon": "android.svg",
  "label": "Android emulator",
  "layout": {
   "bin": [
@@ -83,6 +84,10 @@
    "accept": true,
    "label": "Google's Android SDK terms",
    "url": "https://developer.android.com/studio/terms"
+  },
+  {
+   "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
+   "url": "https://creativecommons.org/licenses/by/3.0/"
   }
  ],
  "tier": "official"

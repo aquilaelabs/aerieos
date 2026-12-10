@@ -81,6 +81,36 @@ def configure(*, run, write_json, state, project_nodes=None, workspace=None):
 # the agent's own STORE_TOOLS and STORE_PATHS. They have drifted (roadmap
 # #18).
 TOOLCHAINS_FILE = HERE.parent.parent / "config" / "toolchains.json"
+# A shipped row's icon: its maker's own, where that maker's terms allow it
+# on a card (config/pack-icons/README.md says which and why), a file beside
+# the catalog that the row names. One file serves every row that names it.
+ICONS_DIR = TOOLCHAINS_FILE.parent / "pack-icons"
+ICON_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}\.(png|webp|svg)$")
+# A term's label as a row carries it: toolpacks.TERM_MAX, the cut a pack's is read with.
+TERM_MAX = 240
+
+
+def _icon_bytes(file):
+    """A shipped icon's bytes, held to what a pack's icon is held to
+    (toolpacks.icon_refused), or None."""
+    import toolpacks  # noqa: PLC0415 (it loads after this module's table is read)
+    if not (isinstance(file, str) and ICON_NAME.fullmatch(file)):
+        return None
+    try:
+        raw = (ICONS_DIR / file).read_bytes()
+    except OSError:
+        return None
+    return None if toolpacks.icon_refused(raw, file.rsplit(".", 1)[-1]) else raw
+
+
+def icon_of(name):
+    """(bytes, content type) of the icon a shipped toolchain's row names,
+    or None: what /api/pack-icon answers for a row that is no kept pack."""
+    import toolpacks  # noqa: PLC0415
+    row = next((p for p in TOOLCHAINS if p["name"] == name and not p.get("pack")), None)
+    file = (row or {}).get("icon", {}).get("file")
+    raw = _icon_bytes(file)
+    return (raw, toolpacks.ICON_TYPES[file.rsplit(".", 1)[-1]]) if raw else None
 
 
 # What a receipt is written under: a commit, or a download's sha256.
@@ -157,11 +187,16 @@ def load_toolchains(packs=()):
         # What installing it is under: each license or
         # agreement with its link, drawn on the row, an agreement Install
         # accepts (Google's, NVIDIA's, Apple's) marked so the row says so.
-        terms = [{"label": str(t["label"])[:120], "url": str(t["url"]), "accept": bool(t.get("accept"))}
+        terms = [{"label": str(t["label"])[:TERM_MAX], "url": str(t["url"]), "accept": bool(t.get("accept"))}
                  for t in (r.get("terms") or []) if isinstance(t, dict)
                  and isinstance(t.get("label"), str) and str(t.get("url") or "").startswith("https://")]
         if terms:
             row["terms"] = terms[:8]
+        # Its icon, where a shipped row names a file that is here and is the
+        # image its name says: the file, and a stamp of its bytes for the
+        # address it is served at. A kept pack's icon is its record's.
+        if r.get("icon") and not r.get("pack") and (raw := _icon_bytes(r["icon"])):
+            row["icon"] = {"file": r["icon"], "v": hashlib.sha256(raw).hexdigest()[:12]}
         # Who it is by, and each tool's maker where it carries several.
         if packformat.maker_of(r):
             row["maker"] = packformat.maker_of(r)
@@ -612,6 +647,8 @@ def payload():
             origin = ""
         items.append({**{k: p[k] for k in ("name", "label", "about")},
                       "terms": p.get("terms") or [],
+                      # A shipped row's own icon, as the stamp of its bytes.
+                      "icon": (p.get("icon") or {}).get("v", ""),
                       "maker": p.get("maker") or "", "credits": p.get("credits") or [],
                       # The tool this recipe adds under `aerie tool`, one name
                       # per recipe, so a row says what installing it adds to
@@ -1525,6 +1562,8 @@ def payload_for_node(nid):
         kb = _tc_remembered.get(name)
         items.append({**{k: p[k] for k in ("name", "label", "about")},
                       "terms": p.get("terms") or [],
+                      # A shipped row's own icon, as the stamp of its bytes.
+                      "icon": (p.get("icon") or {}).get("v", ""),
                       "maker": p.get("maker") or "", "credits": p.get("credits") or [],
                       # The tool this recipe adds under `aerie tool`, one name
                       # per recipe, so a row says what installing it adds to

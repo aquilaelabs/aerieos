@@ -11,8 +11,10 @@ tables; their packs are those tables in the one format, and this script's
 --check holds the two to each other in aerie lint, and each agent's pack to
 the one reading of a pack's.
 
-    tools/packs-export.py --write     write packs/official/* and packs/services/* bbtool.json
-    tools/packs-export.py --check     fail when what is written is not what the tables say, or an agent's pack does not read
+    tools/packs-export.py --write     write packs/official/* and packs/services/* bbtool.json, and beside a
+                                      toolchain's the icon its row names (config/pack-icons)
+    tools/packs-export.py --check     fail when what is written is not what the tables say, an icon is not its
+                                      source's bytes or not the image its name says, or an agent's pack does not read
     tools/packs-export.py --catalog DIR          write the same folders under DIR/packs/ (the catalog's checkout)
     tools/packs-export.py --catalog DIR --only NAME...
                                                  write the folders named alone, the rest left as the catalog has them
@@ -100,6 +102,64 @@ def agent_files(folder):
     for base, _dirs, files in os.walk(folder):
         out += [os.path.relpath(os.path.join(base, f), folder) for f in files]
     return sorted(f for f in out if f not in CATALOGS_OWN)
+
+
+# Where a shipped toolchain's icon is kept: one file beside the table whose
+# rows name it, so the seven Android rows share one and the controller's
+# image, which carries config/ and not packs/official, has it to serve.
+ICONS = os.path.join(ROOT, "config", "pack-icons")
+
+
+def icon_files(packs):
+    """[(a pack's icon file, its source)] for every toolchain pack whose
+    manifest names an icon: the file the row names under config/pack-icons,
+    written beside the manifest under the same name. An agent's pack keeps
+    its own in its folder, and a service names none."""
+    return [(os.path.join(os.path.dirname(path), m["icon"]), os.path.join(ICONS, m["icon"]))
+            for path, m in packs if m.get("icon") and not _is_agent(path)]
+
+
+def icons_refused(packs):
+    """[(path, why)] for every icon a pack names that is not there to read
+    or is not the image its name says, as an install would refuse it
+    (toolpacks.icon_refused): a toolchain's at its source, an agent's in
+    its folder."""
+    out = []
+    named = [(src, src) for _dst, src in icon_files(packs)] \
+        + [(os.path.join(os.path.dirname(path), m["icon"]),) * 2 for path, m in packs if m.get("icon") and _is_agent(path)]
+    for path, _ in sorted(set(named)):
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+        except OSError:
+            out.append((path, "is named as an icon and is not there"))
+            continue
+        why = toolpacks.icon_refused(raw, path.rsplit(".", 1)[-1].lower())
+        if why:
+            out.append((path, why))
+    return out
+
+
+def stray_icons(packs):
+    """The image files in a written pack's folder that its manifest does
+    not name: an icon a row stopped naming, left behind."""
+    out = []
+    for path, m in packs:
+        if _is_agent(path):
+            continue
+        d = os.path.dirname(path)
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if f.rsplit(".", 1)[-1].lower() in toolpacks.ICON_TYPES and f != m.get("icon"):
+                out.append(os.path.join(d, f))
+    return out
+
+
+def _same(a, b):
+    try:
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            return fa.read() == fb.read()
+    except OSError:
+        return False
 
 
 def service_packs():
@@ -232,9 +292,14 @@ def catalog_write(root, only=()):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(text(m))
+        # A toolchain's icon beside its manifest, as this tree's pack has it.
+        for dst, src in icon_files([(path, m)]):
+            import shutil
+            shutil.copyfile(src, dst)
         if _is_agent(path):
             # An agent's pack is its whole folder: its install and verify
-            # scripts beside the manifest, each with the mode it has here.
+            # scripts and its icon beside the manifest, each with the mode
+            # it has here.
             import shutil
             src = os.path.join(agents.BUNDLED, m["name"])
             for rel in agent_files(src):
@@ -500,7 +565,7 @@ def main(argv):
             return catalog_entries(root, folders, (_values(argv, "--commit") or [""])[0], (_values(argv, "--tier") or [""])[0], drop, topics)
         if drop:
             return catalog_drop(root, drop)
-        bad = sum(1 for _p, m in want if toolpacks.validate(m, shipped=(), official=True)[1])
+        bad = sum(1 for _p, m in want if toolpacks.validate(m, shipped=(), official=True)[1]) + len(icons_refused(want))
         if bad:
             return 1
         only = _values(argv, "--only")
@@ -518,14 +583,24 @@ def main(argv):
         if errors:
             print(f"  [FAIL] {os.path.relpath(path, ROOT)}: " + "; ".join(errors))
             bad += 1
+    for path, why in icons_refused(want):
+        print(f"  [FAIL] {os.path.relpath(path, ROOT)}: {why}")
+        bad += 1
     if bad:
         return 1
     if "--write" in argv:
+        import shutil
         made = [(path, m) for path, m in want if not _is_agent(path)]
         for path, m in made:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text(m))
+        # Each icon a row names beside its manifest, and none a row no
+        # longer names: nothing else of a folder is touched.
+        for dst, src in icon_files(made):
+            shutil.copyfile(src, dst)
+        for path in stray_icons(made):
+            os.remove(path)
         print(f"  wrote {len(made)} pack(s) under packs/; the coding agents' packs are kept by hand")
         return 0
     wanted = {os.path.relpath(p, ROOT) for p, _ in want}
@@ -539,6 +614,13 @@ def main(argv):
             print(f"  [FAIL] {os.path.relpath(path, ROOT)} is not " + ("laid out as a manifest is kept (one space a level, its keys in order)"
                   if _is_agent(path) else "what the table says: tools/packs-export.py --write rewrites it"))
             bad += 1
+    for dst, src in icon_files(want):
+        if not _same(dst, src):
+            print(f"  [FAIL] {os.path.relpath(dst, ROOT)} is not {os.path.relpath(src, ROOT)}, the icon its row names: tools/packs-export.py --write copies it")
+            bad += 1
+    for path in stray_icons(want):
+        print(f"  [FAIL] {os.path.relpath(path, ROOT)} is an icon its manifest does not name: tools/packs-export.py --write removes it")
+        bad += 1
     for sub in ("official", "agents", "services"):
         d = os.path.join(PACKS, sub)
         for name in (os.listdir(d) if os.path.isdir(d) else []):

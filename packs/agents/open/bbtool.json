@@ -82,6 +82,7 @@
  },
  "format": 7,
  "framework": "7.5",
+ "icon": "icon.svg",
  "install": {
   "fetch": [
    {
@@ -208,6 +209,10 @@
   {
    "label": "OpenCode (MIT)",
    "url": "https://github.com/anomalyco/opencode/blob/dev/LICENSE"
+  },
+  {
+   "label": "OpenCode and the OpenCode logo are trademarks of Anomaly.",
+   "url": "https://opencode.ai/brand"
   }
  ],
  "tier": "official"

@@ -13845,8 +13845,8 @@ class Handler(BaseHTTPRequestHandler):
         return self._result(r)
 
     def _get_pack_icon(self):
-        """GET /api/pack-icon?name=PACK or ?app=ID: a pack's or an
-        app's own icon, as the image its file is and nothing else: its type
+        """GET /api/pack-icon?name=PACK or ?app=ID: a pack's, a shipped
+        toolchain's or an app's own icon, as the image its file is and nothing else: its type
         set here and never sniffed, and a policy that runs no script and
         sandboxes it, so an SVG opened by its address is still only a
         picture. A person's to read, never a session's; ?v= is the pin, so
@@ -13855,7 +13855,8 @@ class Handler(BaseHTTPRequestHandler):
         if not who:
             return self._json({"error": "a person's to read"}, 403)
         q = self._q()
-        got = nasapps.icon_of(q.get("app", [""])[0]) if q.get("app") else toolpacks.icon_of(q.get("name", [""])[0])
+        name = q.get("name", [""])[0]
+        got = nasapps.icon_of(q.get("app", [""])[0]) if q.get("app") else toolpacks.icon_of(name) or toolchains.icon_of(name)
         if not got:
             return self._json({"error": "no icon"}, 404)
         body, ctype = got

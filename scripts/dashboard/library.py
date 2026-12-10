@@ -188,8 +188,10 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     # agents, and why: one from a pack added here, where the
                     # install's own setting does not offer those to sessions.
                     **({"unoffered": UNOFFERED} if pack and kind == "agent" and not pack.get("agent") else {}),
-                    # Its own icon's address, the pin in it so an update is a new one.
-                    "icon": f"/api/pack-icon?name={i['name']}&v={str(pack.get('commit') or '')[:12]}" if pack and pack.get("icon") else "",
+                    # Its own icon's address, the pin in it so an update is a new one;
+                    # a shipped toolchain's by the stamp of the file its row names.
+                    "icon": f"/api/pack-icon?name={i['name']}&v={str(pack.get('commit') or '')[:12]}" if pack and pack.get("icon")
+                    else f"/api/pack-icon?name={i['name']}&v={i['icon']}" if not pack and i.get("icon") else "",
                     "verb": "update" if behind else ("" if i.get("installed") else "install")})
     for s in services or []:
         m, st = s.get("manifest") or {}, s.get("status") or {}

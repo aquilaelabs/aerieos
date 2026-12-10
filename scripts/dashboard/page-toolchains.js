@@ -135,11 +135,16 @@ function tcNeedsLine(p){
 // Oct): an agreement Install accepts said as one, then the licenses.
 function tcTermsLine(p){
   const link = t => `<a href="${esc(t.url)}" target="_blank" rel="noreferrer">${esc(t.label)}</a>`;
-  const acc = (p.terms || []).filter(t => t.accept), lic = (p.terms || []).filter(t => !t.accept);
-  if (!acc.length && !lic.length) return "";
-  return `<span class="sub tcterms">${acc.length ? `Installing it asks you to accept ${acc.map(link).join(" and ")}.` : ""}${
-    acc.length && lic.length ? " " : ""}${lic.length ? `Licensed: ${lic.map(link).join(", ")}.` : ""}</span>`;
+  const acc = (p.terms || []).filter(t => t.accept), rest = (p.terms || []).filter(t => !t.accept);
+  const lic = rest.filter(t => !tcTermSaid(t)), said = rest.filter(tcTermSaid);
+  if (!acc.length && !rest.length) return "";
+  return `<span class="sub tcterms">${[acc.length ? `Installing it asks you to accept ${acc.map(link).join(" and ")}.` : "",
+    lic.length ? `Licensed: ${lic.map(link).join(", ")}.` : "", ...said.map(link)].filter(Boolean).join(" ")}</span>`;
 }
+// A term that is a sentence of its own, ending in its period: what a maker
+// asks to be shown as written (the attribution its logo is used under),
+// said whole after the licenses and never as one of their list.
+function tcTermSaid(t){ return /\.$/.test(t.label || ""); }
 
 // How an installed toolchain's download was checked when it was installed:
 // against what its publisher states, or not, and why not. Nothing
@@ -414,7 +419,8 @@ function tpSeen(seen, was, offer = true){
     ${m.pack_agent ? `<div class="sub">It brings a coding agent, ${esc(m.pack_agent.name || m.name)} (<code>${esc(m.pack_agent.command || "")}</code>), handed the briefing and held by AerieOS's guards through its own hooks.${
       tpForm?.catalog ? "" : " A pack added here offers its agent only where Controller settings, under Vetted catalog, says to offer coding agents from packs added here: nobody vetted this one."}</div>` : ""}
     ${m.touches?.root ? `<div class="hint warn">It needs root on the node to install: only an administrator adds it.</div>` : ""}
-    ${(m.terms || []).length ? `<div class="sub">Under ${m.terms.map(t => t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>` : esc(t.label)).join(", ")}.</div>` : ""}
+    ${(m.terms || []).length ? `<div class="sub">${(link => [m.terms.some(t => !tcTermSaid(t)) ? `Under ${m.terms.filter(t => !tcTermSaid(t)).map(link).join(", ")}.` : "",
+      ...m.terms.filter(tcTermSaid).map(link)].filter(Boolean).join(" "))(t => t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>` : esc(t.label))}</div>` : ""}
     ${seen.guidance ? `<div class="sub">Comes with guidance a session reads as <code>aerie help tool-${esc(m.name)}</code>.</div>` : ""}
     ${seen.plain && offer ? `<div class="hint warn">Fetched over plain http: what Add keeps is this commit, checked by its hash, but read what it runs here before you add it.</div>` : ""}
   </div>`;
