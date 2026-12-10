@@ -50,10 +50,37 @@ class Reading(unittest.TestCase):
                 ("git config user.name x", "git config user.name")]:
             self.assertEqual(self.hit(line), want, line)
 
+    def test_a_hash_inside_a_word_hides_nothing_after_it(self):
+        for line, want in [
+                ("[ $# -gt 0 ] && pkill -f x", "pkill -f"),
+                ("echo a#b; apt install jq", "apt install"),
+                ("echo ${#names[@]} && apt install jq", "apt install"),
+                ("echo hi # a note\napt install jq", "apt install"),
+                ("# see <<EOF\npkill -f x", "pkill -f"),
+                ("cat <<EOF\nit's here\nEOF\npkill -f z", "pkill -f")]:
+            self.assertEqual(self.hit(line), want, line)
+
+    def test_a_backtick_and_a_redirection_are_read_through(self):
+        for line, want in [
+                ("echo `pkill -f x`", "pkill -f"),
+                ("x=`apt install y`", "apt install"),
+                ("2>/dev/null pkill -f x", "pkill -f"),
+                ("&>/dev/null pkill -f x", "pkill -f"),
+                (">out.txt 2>&1 pkill -f x", "pkill -f"),
+                ("pkill 2>/dev/null -f x", "pkill -f"),
+                ("ls 2>&1 | pkill -f y", "pkill -f")]:
+            self.assertEqual(self.hit(line), want, line)
+        self.assertEqual(cmdmatch.commands("grep -r foo 2>/dev/null >> out"), [["grep", "-r", "foo"]])
+        self.assertEqual(cmdmatch.commands("echo 2 > f"), [["echo", "2"]], "a number that is an argument stays one")
+        # A pattern that names a redirection still fits the command as typed.
+        self.assertIsNotNone(cmdmatch.first_match("echo x > /etc/hosts", ["echo * > /etc/*"]))
+        self.assertIsNone(cmdmatch.first_match("echo x > notes", ["echo * > /etc/*"]))
+
     def test_words_that_are_data_are_not_commands(self):
         for line in ['grep "apt install" notes.md', "pkill -x node", "apt list --installed",
                      'git commit -m "pkill -f is bad"', "cat <<EOF > f\napt install jq\nEOF\nls",
-                     "ls # pkill -f x", 'echo "unbalanced']:
+                     "ls # pkill -f x", 'echo "unbalanced', "echo '`pkill -f x`'",
+                     "# pkill -f x", "ls;# apt install jq", "echo \\# pkill -f x > f"]:
             self.assertIsNone(self.hit(line), line)
 
 
