@@ -17,7 +17,8 @@ namespace Companion;
 /// authorities), "sha256//" and the base64 of the sha256 of the key's public
 /// half (the controller's key, whatever certificate is over it), or
 /// "sha256:" and the hex of the certificate's own sha256 (the form from
-/// before); "" takes what is met and says it (SeenKey, SeenPin).
+/// before); "" takes what is met and says it (SeenKey, SeenPin), which the
+/// companion never does over https: its sign-in learns a pin first (Learn).
 /// </summary>
 public sealed class Door
 {
@@ -181,21 +182,45 @@ public sealed class Door
         }
     }
 
-    /// <summary>What this PC holds the controller to from the sign-in on: over
-    /// https, "ca" where the name's certificate is one the system's
-    /// authorities vouch for, else the key met at sign-in; "" over http.</summary>
-    public string KeptPin()
+    /// <summary>What this PC holds the controller at url to from now on, asked
+    /// before the password is sent and on connections that send nothing: over
+    /// https, "ca" where the system's authorities vouch for the name's
+    /// certificate, else the key the controller presents now, met here for
+    /// the first time; "" over http. Throws what the connection threw where
+    /// the controller did not answer a handshake at all.</summary>
+    public static string Learn(string url, int timeout = 15)
     {
-        if (_base.Scheme != "https") return "";
+        if (!Uri.TryCreate(url.TrimEnd('/'), UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https"))
+            throw new ArgumentException($"the controller's address is not http(s)://host[:port]: {url}");
+        if (u.Scheme != "https") return "";
         try
         {
-            using var h = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-            using var r = h.Send(new HttpRequestMessage(HttpMethod.Head, _base));
+            Handshake(u, timeout, null);
             return CaPin;
         }
-        catch (HttpRequestException)
+        catch (System.Security.Authentication.AuthenticationException)
         {
-            return SeenKey;
+            // Not by the authorities: a controller's own certificate.
         }
+        var seen = "";
+        Handshake(u, timeout, (_, cert, _, _) =>
+        {
+            seen = cert == null ? "" : KeyPinOf(cert);
+            return seen.Length > 0;
+        });
+        return seen;
+    }
+
+    /// <summary>One TLS handshake with the controller and nothing after it:
+    /// by the system's authorities and the name with no check given, else by
+    /// the check alone.</summary>
+    static void Handshake(Uri u, int timeout, RemoteCertificateValidationCallback? check)
+    {
+        using var tcp = new System.Net.Sockets.TcpClient();
+        if (!tcp.ConnectAsync(u.Host, u.Port).Wait(TimeSpan.FromSeconds(timeout)))
+            throw new IOException("the controller did not answer in time");
+        tcp.ReceiveTimeout = tcp.SendTimeout = timeout * 1000;
+        using var tls = new SslStream(tcp.GetStream(), false, check);
+        tls.AuthenticateAsClient(u.Host);
     }
 }

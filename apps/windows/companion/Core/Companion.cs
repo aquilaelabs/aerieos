@@ -208,20 +208,43 @@ public sealed class CompanionCore
     }
 
     /// <summary>Trade the person's name and password, once, for a device token:
-    /// {token, device, account, pin} or {error}.</summary>
+    /// {token, device, account, pin} or {error}. What the controller is held
+    /// to is learned first (Door.Learn), on connections that carry nothing,
+    /// and the one that carries the password is held to it.</summary>
     public static JsonObject SignIn(string url, string username, string password, string name, string pin = "")
     {
+        var https = url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        const string plain = "that address answers in plain HTTP, not HTTPS: use http:// in front of it (https:// is for an address behind nginx with a certificate)";
+        if (pin.Length == 0)
+        {
+            try
+            {
+                pin = Door.Learn(url);
+            }
+            catch (System.Security.Authentication.AuthenticationException)
+            {
+                // No handshake at all, where any key would have been taken:
+                // what answered does not speak TLS.
+                return new JsonObject { ["error"] = plain };
+            }
+            catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException or AggregateException)
+            {
+                var inner = e is AggregateException a ? a.InnerException ?? e : e;
+                return new JsonObject { ["error"] = $"{inner.GetType().Name}: {inner.Message}" };
+            }
+            if (https && pin.Length == 0)
+                return new JsonObject { ["error"] = "the controller's key could not be read, so nothing was sent to it" };
+        }
         var door = new Door(url, "", pin);
         foreach (var (k, v) in Update.Headers()) door.Headers[k] = v;
         var (st, r) = door.Call("signin", new JsonObject { ["username"] = username, ["password"] = password, ["name"] = name, ["kind"] = "pc" });
         if (st != 200)
         {
             var said = (string?)r["error"] ?? $"the controller answered {st}";
-            if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && st == 0 && said.Contains("SSL", StringComparison.OrdinalIgnoreCase))
-                said = "that address answers in plain HTTP, not HTTPS: use http:// in front of it (https:// is for an address behind nginx with a certificate)";
+            if (https && st == 0 && said.Contains("SSL", StringComparison.OrdinalIgnoreCase)) said = plain;
             return new JsonObject { ["error"] = said };
         }
-        r["pin"] = pin.Length > 0 ? pin : door.KeptPin();
+        r["pin"] = pin;
         return r;
     }
 }

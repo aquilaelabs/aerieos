@@ -251,34 +251,56 @@ class Companion:
 
 def sign_in(url, username, password, name, pin=""):
     """Trade the person's name and password, once, for a device token:
-    ({token, device, account} | {error})."""
-    ctl = _controller.Controller(url, "", pin, door="device")
-    ctl.headers.update(update.headers())
-    st, r = ctl.call("signin", {"username": username, "password": password, "name": name, "kind": "pc"})
-    if st != 200:
+    ({token, device, account, pin} | {error}). What the controller is held
+    to is learned first (learn_pin), on connections that carry nothing, and
+    the one that carries the password is held to it."""
+    said = ""
+    if not pin:
+        try:
+            pin = learn_pin(url)
+        except OSError as e:
+            said = f"{type(e).__name__}: {e}"
+        else:
+            if not pin and url.lower().startswith("https://"):
+                said = "the controller's key could not be read, so nothing was sent to it"
+    if not said:
+        ctl = _controller.Controller(url, "", pin, door="device")
+        ctl.headers.update(update.headers())
+        st, r = ctl.call("signin", {"username": username, "password": password, "name": name, "kind": "pc"})
+        if st == 200:
+            return {**r, "pin": pin}
         said = (r or {}).get("error") or f"the controller answered {st}"
-        # A TLS hello to a plain HTTP server, which each OpenSSL names its own way.
-        if url.lower().startswith("https://") and "SSL" in said and any(
-                w in said for w in ("WRONG_VERSION_NUMBER", "RECORD_LAYER_FAILURE", "HTTP_REQUEST")):
-            said = ("that address answers in plain HTTP, not HTTPS: use http:// in front of it "
-                    "(https:// is for an address behind nginx with a certificate)")
-        return {"error": said}
-    return {**r, "pin": pin or kept_pin(ctl)}
+    # A TLS hello to a plain HTTP server, which each OpenSSL names its own way.
+    if url.lower().startswith("https://") and "SSL" in said and any(
+            w in said for w in ("WRONG_VERSION_NUMBER", "RECORD_LAYER_FAILURE", "HTTP_REQUEST")):
+        said = ("that address answers in plain HTTP, not HTTPS: use http:// in front of it "
+                "(https:// is for an address behind nginx with a certificate)")
+    return {"error": said}
 
 
-def kept_pin(ctl):
-    """What this PC holds the controller to from now on,
-    from the sign-in's own connection: over https, the name's certificate
-    by the system's authorities where it is one (a Let's Encrypt name, an
-    edge in front), else the key the controller met at sign-in, so a
-    machine in the middle later is refused; "" over plain http."""
-    if ctl.scheme != "https":
-        return ""
+def learn_pin(url, timeout=15):
+    """What this PC holds the controller at `url` to from now on, asked
+    before the password is sent and on connections that send nothing: over
+    https, the name's certificate by the system's authorities where they
+    vouch for it (a Let's Encrypt name, an edge in front), else the key the
+    controller presents now, met here for the first time, so a machine in
+    the middle of any later connection, the sign-in's own among them, is
+    refused; "" over plain http. The key is asked for as a connection held
+    to it asks: with no server name."""
     import socket
     import ssl
+    ctl = _controller.Controller(url, "", "", door="device")
+    if ctl.scheme != "https":
+        return ""
     try:
-        with socket.create_connection((ctl.host, ctl.port), timeout=10) as raw, \
+        with socket.create_connection((ctl.host, ctl.port), timeout=timeout) as raw, \
                 ssl.create_default_context().wrap_socket(raw, server_hostname=ctl.host):
             return ctl.CA
-    except (OSError, ssl.SSLError):
-        return getattr(ctl, "seen_key", "") or ""
+    except ssl.SSLCertVerificationError:
+        pass        # not by the authorities: a controller's own certificate
+    c = _controller.Unnamed(ctl.host, ctl.port, timeout=timeout, context=_controller._context(False))
+    try:
+        c.connect()
+        return _controller.key_pin_of(c.sock.getpeercert(True))
+    finally:
+        c.close()
