@@ -106,6 +106,30 @@ class Links(unittest.TestCase):
                                                      "words": "A move lands on a stick", "by": "commit"}])
         self.assertEqual(bugs.set_status("p", self.bug, "open")["bug"].get("commits"), None, "reopened, it names none")
 
+    def test_a_fix_names_the_commit_of_the_workspace_configured_last(self):
+        # One process, two workspaces: the paths this module gave version.py
+        # for the first are replaced when it is configured for the second,
+        # and paths somebody else gave it are left as they are.
+        import version
+        self.addCleanup(setattr, version, "WORKSPACE", version.WORKSPACE)
+        self.addCleanup(setattr, version, "STATE", version.STATE)
+        self.addCleanup(setattr, bugs, "_stamped", bugs._stamped)
+        version.WORKSPACE = version.STATE = bugs._stamped = None
+        self.assertEqual(bugs.set_status("p", self.bug, "fixed")["bug"].get("commits"), [self.head])
+        ws = Path(self.tmp) / "ws2"
+        d = ws / "p"
+        d.mkdir(parents=True)
+        git(d, "init", "-q")
+        (d / "b.txt").write_text("two\n")
+        git(d, "add", "-A")
+        git(d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "two")
+        bugs.configure(write_json=write_json, state=self.tmp, workspace=str(ws))
+        self.assertEqual(bugs.set_status("p", self.other, "fixed")["bug"].get("commits"),
+                         [git(d, "rev-parse", "--short=7", "HEAD")], "the second workspace's own commit")
+        version.configure(workspace=str(self.ws), state=self.tmp, write_json=write_json)
+        bugs._stamp("p")
+        self.assertEqual(version.WORKSPACE, self.ws, "another's paths are not replaced")
+
     def test_a_line_added_for_a_bug_names_its_fix_not_the_newest_commit(self):
         # Two fixes committed, then logged one after the other: the first
         # line is about the first fix, whatever HEAD is when it is written.

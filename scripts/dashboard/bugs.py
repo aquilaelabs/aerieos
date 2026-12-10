@@ -67,6 +67,9 @@ WORKSPACE = None
 releases = None
 changelog_refs = None
 changelog_lines = None
+# The (workspace, state) _stamp gave version.py, when it was the one to
+# configure it.
+_stamped = None
 
 
 def configure(*, write_json, state, tell=None, tmux_name=None, workspace=None,
@@ -471,12 +474,17 @@ def _stamp(project):
     version.py is configured here only if nobody has: the dashboard
     configures it with the rest of its modules, bb has not, and configuring
     it twice with the same paths would only drop the callbacks the dashboard
-    gave it.
+    gave it. What this module handed it is kept, so a process that
+    configures this module again for other paths has version.py follow,
+    while paths somebody else gave it are left alone.
     """
+    global _stamped
     try:
         import version  # noqa: E402  (beside this file, on sys.path already)
-        if getattr(version, "WORKSPACE", None) is None:
+        has = (getattr(version, "WORKSPACE", None), getattr(version, "STATE", None))
+        if has[0] is None or (has == _stamped and has != (WORKSPACE, STATE)):
             version.configure(workspace=WORKSPACE, state=STATE, write_json=write_json)
+            _stamped = (version.WORKSPACE, version.STATE)
         v = version.render(project)
         return (v.get("forms") or {}).get("semver") or None
     except Exception as e:  # noqa: BLE001  (a stamp must never stop a report)
