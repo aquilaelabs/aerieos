@@ -138,7 +138,8 @@ function bootShell(){
     e.preventDefault();
     hashGo(a.getAttribute("href"));
   });
-  addEventListener("hashchange", () => { sectNewVisit(); shellCame(shellSeen, location.hash); shellSeen = location.hash; if (!openRoute(location.hash)) shellSync(); });
+  // A More menu left open goes with the page that is left.
+  addEventListener("hashchange", () => { closeMore(); sectNewVisit(); shellCame(shellSeen, location.hash); shellSeen = location.hash; if (!openRoute(location.hash)) shellSync(); });
   // The page the address names reads its own data now, on the read the head
   // began (preGets), so it is usually in hand when the first status read
   // draws the page, which then opens as itself rather than as a second

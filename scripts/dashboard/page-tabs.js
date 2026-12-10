@@ -494,8 +494,14 @@ let menuTimer = null;
 // ...and an action bar's More menu holds a redraw the same way: a
 // repaint while it is open drew the row again with the menu shut, under
 // the finger that had just opened it.
+// Only a menu on show: a page left with its menu open (Back, an address
+// typed) keeps the menu in its markup, drawn nowhere, and that one holds
+// nothing.
 function openPopup(){
-  return openMenu() || document.querySelector(".actmenu:not([hidden])");
+  return openMenu() || [...document.querySelectorAll(".actmenu:not([hidden])")].find(m => {
+    const page = m.closest(".pane .stack > *");
+    return !page || page.classList.contains("on");
+  }) || null;
 }
 // ...and so does a box being answered on a card's back (askInline, a pop-out):
 // it is not in the markup, so a redraw took it and what was typed

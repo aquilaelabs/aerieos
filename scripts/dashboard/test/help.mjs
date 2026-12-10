@@ -119,6 +119,27 @@ for (const [W, H] of [[1280, 900], [393, 852]]){
   ok(again.said === 'the controller did not answer' && again.read,
      `${at}: a doc whose read failed says so and is read again when it is opened again (${JSON.stringify(again)})`);
   ok(again.hitsKept, `${at}: a search that is not answered leaves what was found on show`);
+  // A More menu left open on a page that is left holds nothing: only a
+  // menu on show counts, and a change of address shuts whichever is open.
+  const menu = await page.evaluate(() => {
+    const make = into => { const d = document.createElement('div');
+      d.innerHTML = '<span class="more"><button type="button" aria-expanded="true">More</button><div class="actmenu"><button type="button">One</button></div></span>';
+      into.append(d); return d; };
+    const leftPage = document.createElement('div');
+    leftPage.className = 'doc';
+    document.querySelector('#pane0 .stack').append(leftPage);
+    make(leftPage);
+    const out = { left: !!openPopup(), holds: menuHolds(null) };
+    leftPage.remove();
+    window.__suiteMenu = make(document.body);
+    out.open = openPopup() === window.__suiteMenu.querySelector('.actmenu');
+    return out;
+  });
+  await page.evaluate(() => { location.hash = location.hash === '#/help/install' ? '#/help' : '#/help/install'; });
+  const shut = await page.waitForFunction(() => window.__suiteMenu.querySelector('.actmenu').hidden, null, { timeout: 10000 }).then(() => true, () => false);
+  await page.evaluate(() => { window.__suiteMenu.remove(); delete window.__suiteMenu; });
+  ok(!menu.left && !menu.holds && menu.open, `${at}: a More menu open on a page that was left holds no poll and no draw, while one on show does (${JSON.stringify(menu)})`);
+  ok(shut, `${at}: ...and a change of address shuts a More menu left open`);
   ok(page.errors.length === 0, `${at}: zero console errors (${page.errors.join(' | ').slice(0, 200)})`);
   await page.close();
 }
