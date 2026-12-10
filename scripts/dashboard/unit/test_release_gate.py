@@ -832,6 +832,16 @@ esac
         job = wf["jobs"]["dashboard"]
         self.assertLessEqual(int(job["timeout-minutes"]), 180)
         self.assertIn("scripts/dashboard/test/run.sh", runs(job))
+        # ...and they wait out a session's gate for the machine's test lock:
+        # longer than run.sh's own wait, which is about what one gate takes,
+        # and with the run itself inside the job's time.
+        step = next(s for s in job["steps"] if "scripts/dashboard/test/run.sh" in str(s.get("run") or ""))
+        wait = int(step["env"]["AERIE_TEST_WAIT_LOCK"])
+        with open(os.path.join(HERE, "..", "test", "run.sh"), encoding="utf-8") as f:
+            own = [int(n) for n in __import__("re").findall(r"\$\{AERIE_TEST_WAIT_LOCK:-(\d+)\}", f.read())]
+        self.assertTrue(own, "run.sh waits for the lock by AERIE_TEST_WAIT_LOCK")
+        self.assertGreaterEqual(wait, 2 * max(own))
+        self.assertLessEqual(wait // 60 + 100, int(job["timeout-minutes"]))
 
     def test_the_os_image_s_package_cache_is_taken_from_another_snapshot_s_where_its_own_is_missing(self):
         # A tag reads its own ref's caches and the default branch's, whose

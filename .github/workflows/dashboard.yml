@@ -134,8 +134,15 @@ jobs:
         # In every engine (R263): Chromium, Firefox and WebKit, each named,
         # so a store that has lost one fails here by name rather than
         # running the suites in fewer.
+        #
+        # An hour's wait for the machine's one test lock, where a run by
+        # hand waits a quarter of one: a session's whole gate on this
+        # machine holds the lock about that long, and a tag's suites that
+        # gave up behind it failed a release's run for nothing it tested.
+        # The wait and the run together stay inside the job's time.
         env:
           AERIE_TEST_ENGINES: chromium firefox webkit
+          AERIE_TEST_WAIT_LOCK: "3600"
         run: |
           set -o pipefail
           bash scripts/dashboard/test/run.sh 2>&1 | tee -a "$CI_LOG"
