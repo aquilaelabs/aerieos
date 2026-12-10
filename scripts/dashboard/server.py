@@ -9976,6 +9976,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Range", f"bytes {start}-{max(start, size - 1)}/{size}")
             self.send_header("Content-Length", str(length))
             self.end_headers()
+            # A stream the node ends short of the length promised ends this
+            # connection with it: kept, the client would wait on it for the
+            # rest and read the next reply as the file's.
+            kept, self.close_connection = self.close_connection, True
             if rest:
                 self.wfile.write(rest[:length])
             left = length - len(rest[:length])
@@ -9985,6 +9989,8 @@ class Handler(BaseHTTPRequestHandler):
                     break
                 self.wfile.write(got)
                 left -= len(got)
+            if left == 0:
+                self.close_connection = kept
         finally:
             up.close()
         return None
@@ -11227,9 +11233,8 @@ class Handler(BaseHTTPRequestHandler):
         for k, v in got["headers"].items():
             self.send_header(k, v)
         if "stream" in got:
-            # Written as it is made, ended by closing the connection: this
-            # server speaks HTTP/1.0, one request a connection (a synced
-            # project's first copy).
+            # Written as it is made, with no length said, so ended by
+            # closing the connection (a synced project's first copy).
             self.end_headers()
             got["stream"](self.wfile)
         elif "path" in got:
@@ -11238,7 +11243,10 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             # Exactly what was promised: a transcript may grow while it is
             # sent, and bytes past the length would be the next
-            # response's to a client that reuses nothing but reads them.
+            # response's to a client that reuses nothing but reads them. A
+            # file that shrank sends fewer, and ends the connection with
+            # them, which kept would leave the client waiting for the rest.
+            kept, self.close_connection = self.close_connection, True
             with open(got["path"], "rb") as f:
                 while size > 0:
                     chunk = f.read(min(1 << 20, size))
@@ -11246,6 +11254,8 @@ class Handler(BaseHTTPRequestHandler):
                         break
                     self.wfile.write(chunk)
                     size -= len(chunk)
+            if size == 0:
+                self.close_connection = kept
         else:
             self.send_header("Content-Length", str(len(got["body"])))
             self.end_headers()
