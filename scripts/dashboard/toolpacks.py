@@ -1440,13 +1440,16 @@ def _git_here(name, *args, work=None):
     return _git([*AUTHOR, *pre, *args])
 
 
-def add_staged(staged, by, shipped=(), may_root=False, official=False):
+def add_staged(staged, by, shipped=(), may_root=False, official=False, source=""):
     """Keep a pack made here, as the version that was looked at: committed
     to its repository on this controller, its bundle written for the nodes.
-    A pack of the same name made here is updated; one from a repository is
-    not replaced by it. `official` is validate's, the caller's word that
-    what is staged is one of AerieOS's own: the signed index's for a folder
-    of the catalog, this release's for a pack it carries (keep_bundled)."""
+    A pack of the same name from the same place is updated (`source`, the
+    address its record will name: none for one pasted or uploaded here);
+    one from anywhere else is not replaced by it, but for a pack this
+    release carries, which any other may take the place of. `official` is
+    validate's, the caller's word that what is staged is one of AerieOS's
+    own: the signed index's for a folder of the catalog, this release's
+    for a pack it carries (keep_bundled)."""
     if not STAGE_ID.fullmatch(str(staged or "")) or not (_staging() / staged).is_dir():
         return {"error": "that upload has gone (they are kept for thirty minutes); paste or upload it again"}
     d = _staging() / staged
@@ -1463,8 +1466,8 @@ def add_staged(staged, by, shipped=(), may_root=False, official=False):
         with _lock:
             data = _load()
             was = data["packs"].get(name)
-            if was and not was.get("hosted"):
-                return {"error": f"a pack called {name} is already here from {was.get('url')}; remove it first"}
+            if was and (not was.get("hosted") or (was.get("url") != (source or HERE + name) and not was.get("bundled"))):
+                return {"error": f"a pack called {name} is already here from {_from_said(was)}; remove it first"}
             repo = HOSTED / f"{name}.git"
             if not repo.is_dir():
                 r = _git(["init", "-q", "--bare", "-b", "main", str(repo)])
@@ -1523,6 +1526,12 @@ def packs():
 # families); the shape of a name is the format's (packformat.system_name_ok).
 SYSTEM_NAMES = ("apt", "dnf", "pacman", "zypper", "apk")
 SYSTEM_WORDS = {"apt": "Debian and Ubuntu", "dnf": "Fedora and Red Hat", "pacman": "Arch", "zypper": "openSUSE", "apk": "Alpine"}
+
+
+def _from_said(rec):
+    """Where a kept pack came from, as a refusal names it."""
+    url = str(rec.get("url") or "")
+    return "a paste or an upload" if url.startswith(HERE) else url
 
 
 ROOT_REFUSED = "it needs root on the node (its touches say so): an administrator adds it"
@@ -1604,7 +1613,7 @@ def add(url, commit, by, shipped=(), sha256="", tier="url", path="", may_root=Fa
     # One from the mirror is kept hosted, its folder or its whole tree, so
     # the nodes take it from the controller and need no network either.
     if path or (mirror_bundle and mirror_bundle(url, got["commit"])):
-        return _add_folder(url, got["commit"], path, by, shipped, sha256, tier, official)
+        return _add_folder(url, got["commit"], path, by, shipped, sha256, tier, official, may_root)
     m = got["manifest"]
     with _lock:
         d = _load()
@@ -1656,7 +1665,7 @@ def _folder_into(d, url, commit, path, sha256):
     return ""
 
 
-def _add_folder(url, commit, path, by, shipped, sha256, tier, official=False):
+def _add_folder(url, commit, path, by, shipped, sha256, tier, official=False, may_root=False):
     """A folder of a repository at a commit, staged as a pack made here and
     kept, its record naming where it came from. Nothing
     refused is left staged."""
@@ -1668,7 +1677,7 @@ def _add_folder(url, commit, path, by, shipped, sha256, tier, official=False):
     if why:
         shutil.rmtree(d, ignore_errors=True)
         return {"error": why}
-    out = add_staged(tok, by, shipped, official=official)
+    out = add_staged(tok, by, shipped, may_root=may_root, official=official, source=url)
     shutil.rmtree(d, ignore_errors=True)
     if out.get("error"):
         return out
@@ -1719,7 +1728,7 @@ def keep_bundled(folder, by=""):
     _staging().mkdir(parents=True, exist_ok=True)
     tok = secrets.token_hex(8)
     shutil.copytree(folder, _staging() / tok)
-    out = add_staged(tok, by or product.NAME, official=True)
+    out = add_staged(tok, by or product.NAME, may_root=True, official=True, source=BUNDLED + name)
     shutil.rmtree(_staging() / tok, ignore_errors=True)
     if out.get("error"):
         return out

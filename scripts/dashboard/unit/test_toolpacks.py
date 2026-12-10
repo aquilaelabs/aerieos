@@ -122,6 +122,50 @@ class Repository(unittest.TestCase):
         self.assertIn("dump", row["verbs"])
         self.assertEqual(json.loads(toolpacks.catalog_json())["toolchains"][0]["name"], "hexkit")
 
+    def mirrored(self):
+        """The add of a pack the mirror holds, which is kept here as a
+        folder's is: the mirror's word is stood in for, the fetch is the
+        repository's own."""
+        both = mock.patch.multiple(toolpacks, mirror_bundle=lambda url, c: True,
+                                   _source=lambda url, c: ["--depth", "1", url, c or "HEAD"])
+        return both
+
+    def test_a_pack_kept_from_the_mirror_that_needs_root_is_an_administrators(self):
+        commit = self.commit(dict(GOOD, touches={"root": True}), "Look before you leap.")
+        with self.mirrored():
+            self.assertIn(toolpacks.ROOT_REFUSED, toolpacks.add(self.url, commit, "cur").get("error", ""))
+            self.assertEqual(toolpacks.packs(), {})
+            r = toolpacks.add(self.url, commit, "ann", may_root=True)
+        self.assertTrue(r.get("ok"), r)
+        self.assertTrue(r["pack"]["hosted"] and r["pack"]["url"] == self.url)
+
+    def test_a_pack_kept_here_is_not_replaced_by_its_name_from_elsewhere(self):
+        commit = toolpacks.fetch(self.url)["commit"]
+        with self.mirrored():
+            self.assertTrue(toolpacks.add(self.url, commit, "ann").get("ok"))
+            # The same address again is an update of it.
+            newer = self.commit(dict(GOOD, label="Hex kit 2"), "Look before you leap.")
+            r = toolpacks.add(self.url, newer, "ann")
+            self.assertTrue(r.get("ok") and r["replaced"], r)
+            # Another repository's pack of that name is refused, as one pasted here is.
+            other = os.path.join(self.tmp.name, "other")
+            os.makedirs(other)
+            with open(os.path.join(other, "bbtool.json"), "w") as f:
+                json.dump(dict(GOOD, label="Not that kit"), f)
+            with open(os.path.join(other, "GUIDE.md"), "w") as f:
+                f.write("Another.")
+            git("init", "-q", cwd=other)
+            git("add", "-A", cwd=other)
+            git("commit", "-q", "-m", "another", cwd=other)
+            there = subprocess.run(["git", "rev-parse", "HEAD"], cwd=other, capture_output=True, text=True, check=True).stdout.strip()
+            said = f"a pack called hexkit is already here from {self.url}; remove it first"
+            self.assertEqual(toolpacks.add("file://" + other, there, "cur").get("error"), said)
+        m = json.loads(json.dumps(GOOD))
+        m.pop("guidance")
+        self.assertEqual(toolpacks.add_staged(toolpacks.stage(json.dumps(m))["staged"], "cur").get("error"), said)
+        rec = toolpacks.packs()["hexkit"]
+        self.assertEqual((rec["url"], rec["commit"], rec["manifest"]["label"]), (self.url, newer, "Hex kit 2"))
+
     def test_the_catalogs_sha256_pins_the_archive(self):
         # The index's sha256 of the archive at the commit is
         # checked on the way in; a different one refuses the pack.
