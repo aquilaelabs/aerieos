@@ -66,14 +66,36 @@ def _state_word(s):
             "crashed": "crashed", "pmsuspended": "suspended"}.get(s, s or "unknown")
 
 
+def _answered(argv, timeout):
+    """What a command printed where it ran and exited 0, else "": what it
+    said of its own failure is never read as its answer."""
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return p.stdout if p.returncode == 0 else ""
+
+
+def _guest_ip(text):
+    """An address a guest names for itself, as ipaddress writes it, or ""
+    for what is no address, the loopback, or a link-local one."""
+    try:
+        ip = ipaddress.ip_address(text.split("%", 1)[0])
+    except ValueError:
+        return ""
+    return "" if ip.is_loopback or ip.is_link_local or ip.is_unspecified else str(ip)
+
+
 def guest_facts(name):
     """What a running VM's QEMU guest agent says of it, the way VMware Tools
     would: {hostname, os, kernel, ips,
     users, fs: [[mount, used MB, total MB], ...]}, or {} where the agent does
-    not answer. One guestinfo call; libvirt's lines are key: value."""
+    not answer. One guestinfo call; libvirt's lines are key: value. The
+    guest wrote every word of it: an address is kept only where it reads
+    as one."""
     got = {}
-    for ln in _run(VIRSH + ["guestinfo", name, "--os", "--hostname", "--interface", "--user", "--filesystem"],
-                   timeout=10).splitlines():
+    for ln in _answered(VIRSH + ["guestinfo", name, "--os", "--hostname", "--interface", "--user", "--filesystem"],
+                        timeout=10).splitlines():
         k, _, v = ln.partition(":")
         if v:
             got[k.strip()] = v.strip()
@@ -84,8 +106,7 @@ def guest_facts(name):
         m = re.fullmatch(r"fs\.(\d+)\.(mountpoint|used-bytes|total-bytes)", k)
         if m:
             fs.setdefault(m.group(1), {})[m.group(2)] = v
-    ips = [v for k, v in got.items() if re.fullmatch(r"if\.\d+\.addr\.\d+\.addr", k)
-           and not v.startswith(("127.", "::1", "fe80"))]
+    ips = [ip for ip in (_guest_ip(v) for k, v in got.items() if re.fullmatch(r"if\.\d+\.addr\.\d+\.addr", k)) if ip]
     return {"hostname": got.get("hostname", "")[:64], "os": got.get("os.pretty-name", "")[:80],
             "kernel": got.get("os.kernel-release", "")[:64], "ips": ips[:8],
             "users": int(got["user.count"]) if got.get("user.count", "").isdigit() else 0,

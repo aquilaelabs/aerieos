@@ -654,10 +654,15 @@ class Agent(unittest.TestCase):
         said = ("fs.count             : 2\nfs.0.name            : vda15\nfs.0.mountpoint      : /boot/efi\n"
                 "fs.0.used-bytes      : 6\nfs.0.total-bytes     : 10\nfs.1.name            : vda1\n"
                 "fs.1.mountpoint      : /\nfs.1.used-bytes      : 3221225472\nfs.1.total-bytes     : 10737418240\n")
-        with mock.patch.object(self.av, "_run", return_value=said):
+        with mock.patch.object(self.av, "_answered", return_value=said):
             self.assertEqual(self.av.guest_facts("bbvm-web-db")["fs"], [["/boot/efi", 0, 0], ["/", 3072, 10240]])
-        with mock.patch.object(self.av, "_run", return_value="error: Guest agent is not responding"):
-            self.assertEqual(self.av.guest_facts("bbvm-web-db")["fs"], [])
+        # What virsh says of a guest agent that does not answer is on its
+        # error stream with a failed exit: no facts, never a fact named error.
+        silent = mock.Mock(returncode=1, stdout="", stderr="error: Guest agent is not responding: QEMU guest agent is not connected\n")
+        with mock.patch.object(self.av.subprocess, "run", return_value=silent):
+            self.assertEqual(self.av.guest_facts("bbvm-web-db"), {})
+        with mock.patch.object(self.av.subprocess, "run", side_effect=subprocess.TimeoutExpired(["virsh"], 10)):
+            self.assertEqual(self.av.guest_facts("bbvm-web-db"), {})
         self.assertFalse(hasattr(self.av, "guest_root"))
 
     def test_a_vm_s_guest_agent_facts_and_its_balloon_memory(self):
@@ -666,12 +671,17 @@ class Agent(unittest.TestCase):
                 "os.kernel-release    : 6.12.48-amd64\nuser.count           : 1\n"
                 "if.0.name            : lo\nif.0.addr.0.addr     : 127.0.0.1\n"
                 "if.1.name            : enp1s0\nif.1.addr.0.addr     : 10.232.0.12\nif.1.addr.1.addr     : fe80::1\n"
+                # What a guest may say in an address's place is kept only
+                # where it is an address, and none that is the guest's alone.
+                "if.1.addr.2.addr     : <img src=x>\nif.1.addr.3.addr     : 10.232.0.12; rm -rf /\n"
+                "if.1.addr.4.addr     : 2001:DB8::0012\nif.1.addr.5.addr     : 169.254.3.4\nif.1.addr.6.addr     : 0.0.0.0\n"
                 "fs.0.mountpoint      : /\nfs.0.used-bytes      : 3221225472\nfs.0.total-bytes     : 10737418240\n"
                 "fs.1.mountpoint      : /var/lib/data\nfs.1.used-bytes      : 1048576\nfs.1.total-bytes     : 2097152\n")
-        with mock.patch.object(self.av, "_run", return_value=said):
+        done = mock.Mock(returncode=0, stdout=said, stderr="warning: something libvirt said beside it : here\n")
+        with mock.patch.object(self.av.subprocess, "run", return_value=done):
             g = self.av.guest_facts("bbvm-web-db")
         self.assertEqual((g["hostname"], g["os"], g["kernel"], g["users"], g["ips"]),
-                         ("web-db", "Debian GNU/Linux 13 (trixie)", "6.12.48-amd64", 1, ["10.232.0.12"]))
+                         ("web-db", "Debian GNU/Linux 13 (trixie)", "6.12.48-amd64", 1, ["10.232.0.12", "2001:db8::12"]))
         self.assertEqual(g["fs"], [["/", 3072, 10240], ["/var/lib/data", 1, 2]])
         stats = ("Domain: 'bbvm-web-db'\n  balloon.current=2097152\n  balloon.usable=104857\n  balloon.available=2000000\n"
                  "Domain: 'bbvm-web-new'\n  balloon.current=1048576\n\nDomain: 'someone-else'\n  balloon.usable=1\n")
