@@ -7597,38 +7597,59 @@ def session_kill(node_id, name):
     # Written before the wake's lock is taken, never under it: a wake may
     # come from inside the store's lock, so the two are taken in that order.
     _exec("INSERT OR REPLACE INTO kills (node_id, name, at) VALUES (?, ?, ?)", (node_id, str(name)[:120], time.time()))
+    # Which session of that name it is: the one the node last listed, by
+    # the moment the node says it was made.
+    was = next((r for r in ((n.get("reported") or {}).get("sessions") or [])
+                if isinstance(r, dict) and r.get("name") == str(name)[:120]), None)
     with _wake:
         # Off the list from this moment: the heartbeat that stops carrying
         # it is up to a poll away, and a row that stays after ✕ for twenty
         # seconds reads as a button that did nothing.
-        _ended[(node_id, str(name)[:120])] = time.time()
+        now = time.time()
+        for k in [k for k, (at, _made) in _ended.items() if now - at > ENDING_S]:
+            del _ended[k]
+        _ended[(node_id, str(name)[:120])] = (now, _made_at(was) if was else None)
         _wake_gen[0] += 1
         _wake.notify_all()
     return {"ok": True, "queued": True}
 
 
-# (node id, session name) -> when the operator ended it, so the row goes
-# at once rather than at the next heartbeat; forgotten after a minute, by
-# which time the node has either dropped it or it is genuinely back. One
-# the node says was made after that is another session under the name,
-# which is what Restart starts, and is listed at once (still_ending).
+# (node id, session name) -> (when the operator ended it, when the node
+# said that session was made), so the row goes at once rather than at the
+# next heartbeat; forgotten after a minute (ENDING_S, at the next end), by
+# which time the node has either dropped it or it is genuinely back. A row
+# of that name the node says was made at another moment is another
+# session, which is what Restart starts, and is listed at once
+# (still_ending).
 _ended = {}
+ENDING_S = 60
+
+
+def _made_at(row):
+    """When the node says a session was made, by its own clock, or 0."""
+    try:
+        return float((row or {}).get("created") or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def still_ending(node_id, row, now=None):
     """Whether a node's session row is one a person just ended, to keep off
-    the lists until the node drops it: ended within the minute, and not made
-    since. A Restart's new session has the old one's name, and for that
-    minute the space's card said Start agent with the session running.
+    the lists until the node drops it: ended within the minute, and the
+    session that was ended. A Restart's new session has the old one's name,
+    and for that minute the space's card said Start agent with the session
+    running. Which session a row is, is the moment the node says it was
+    made, compared with what the node said of the one ended and never
+    with this controller's clock: a node a few seconds behind hid a
+    Restart's new session for the minute, and one ahead listed a session
+    just ended. Only where the node had not listed the session before it
+    was ended are the two clocks compared.
     """
-    at = _ended.get((node_id, str((row or {}).get("name") or "")), 0)
-    if (time.time() if now is None else now) - at > 60:
+    at, was = _ended.get((node_id, str((row or {}).get("name") or "")), (0, None))
+    if (time.time() if now is None else now) - at > ENDING_S:
         return False
-    try:
-        made = float((row or {}).get("created") or 0)
-    except (TypeError, ValueError):
-        made = 0
-    return made <= at
+    made = _made_at(row)
+    return made == was if was else made <= at
 # ...when the agent's poll took that kill, and when each node's heartbeat
 # last listed its sessions: a heartbeat after the kill was taken that no
 # longer lists it says it has ended (session_gone).
