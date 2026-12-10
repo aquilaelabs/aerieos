@@ -7,7 +7,7 @@
 // offers Take back, the controllers are listed with what hangs off each and
 // what shares their IOMMU group, the Features section offers the IOMMU with
 // Install, and a session's aerie vm usb is held for a person whatever the dial.
-import { URL, launch, newPage, ok, done, ready, until, openSection, DIR, saveDialog, refreshUntil, OWNER as H, asSession, REPO } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, until, openSection, DIR, saveDialog, refreshUntil, holdNodes, freePoll, OWNER as H, asSession, REPO } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -86,8 +86,20 @@ ok(drawn.ctls.length === 2 && /0000:00:14\.0/.test(drawn.ctls[0]) && /SanDisk Ul
    && /0000:03:00\.0/.test(drawn.ctls[1]) && /Shares IOMMU group 12 with 0000:03:00\.1/.test(drawn.ctls[1]) && /LAN/.test(drawn.ctls[1]),
    `the controllers say what hangs off each, and the one sharing its group with the LAN says it stays (${drawn.ctls[1].slice(0, 140)})`);
 
+// A press on a row of the section, made on a page at rest: the node's
+// check-in moves the registry, the read it brings draws the rows again, and
+// a button replaced between the pointer going down and coming up is never
+// clicked. So the status poll and the nodes' read are held, with every read
+// already out landed and drawn, for as long as the press takes.
+const press = async sel => {
+  await holdNodes(page);
+  try {
+    await page.waitForSelector(sel, { timeout: 15000 });
+    await page.click(sel);
+  } finally { await freePoll(page); }
+};
 // Give to a VM queues the node's usb-give job with the device named whole.
-await page.click(`${ROW} .ndusb[data-usb="0x0781:0x5583"] [data-usbgive]`);
+await press(`${ROW} .ndusb[data-usb="0x0781:0x5583"] [data-usbgive]`);
 // Looked for among the recent jobs whatever their state: one the node took
 // and ended before the first look was not on the active queue.
 const job = await until(async () => ((await call('/api/v1/jobs')).jobs || [])
@@ -113,8 +125,7 @@ ok(true, "the VM's row on the VMs page names the device it holds");
 // Take back queues usb-take.
 await page.evaluate(id => openNodesTab(id, 'usb'), minted.id);
 await openSection(page, 'nodes:usb', ROW);
-await page.waitForSelector(`${ROW} .ndusb[data-usb="0x0781:0x5583"] [data-usbtake]`, { timeout: 15000 });
-await page.click(`${ROW} .ndusb[data-usb="0x0781:0x5583"] [data-usbtake]`);
+await press(`${ROW} .ndusb[data-usb="0x0781:0x5583"] [data-usbtake]`);
 const back = await until(async () => ((await call('/api/v1/jobs?active=1')).jobs || [])
   .find(x => x.type === 'vm' && x.spec?.action === 'usb-take'), 15000, 250);
 ok(back && back.spec.usb.serial === '4C53', `Take back queues the node's usb-take job for that device (${JSON.stringify(back?.spec?.usb)})`);
