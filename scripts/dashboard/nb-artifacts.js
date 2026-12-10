@@ -967,8 +967,14 @@ function nbArtWireUnbump(av, box, all){
     if (!await askYes(`Take ${comp ? comp + "'s" : "this space's"} version back `
                  + `from ${blk?.target} to ${blk?.prev}?\n\n`
                  + `The code stays; ${blk?.target}'s changelog lines return to Unreleased.`)) return;
-    box.querySelectorAll("button,select").forEach(x => x.disabled = true);
-    await nbArtPostVersion(av, {action: "unbump", component: comp});
+    // Every live control of the section is held while it is asked, and
+    // given back when the answer and the read after it are in: as the
+    // markup has each now (pressBack), since a refusal draws the same
+    // markup again and a draw of the same markup writes nothing.
+    const held = [...box.querySelectorAll("button,select")].filter(x => !x.disabled);
+    held.forEach(x => { x.disabled = true; });
+    try{ await nbArtPostVersion(av, {action: "unbump", component: comp}); }
+    finally{ held.forEach(pressBack); }
   });
 }
 

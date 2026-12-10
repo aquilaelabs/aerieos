@@ -1045,6 +1045,30 @@ ok(!/staged:/.test(await page.$eval(`${NB} #verBox`, e => e.textContent)),
 await page.click(`${NB} #verBox [data-verbump="minor"]`);
 await page.click(`${NB} [data-ssave="artifacts:version"]`);
 await waitTarget('0.5.0');
+// The take-back of that bump, refused by the server: every control of the
+// section is live again as it was, where a fast refusal used to leave the
+// section's buttons and selects dead.
+{
+  const sel = `${NB} #verBox [data-verunbump]`, all = `${NB} #verBox :is(button, select)`;
+  await page.waitForSelector(sel, { state: 'attached', timeout: 15000 }).catch(() => {});
+  const offered = !!await page.$(sel);
+  ok(offered, 'a version just bumped offers to take it back');
+  if (offered){
+    const was = await page.$$eval(all, xs => xs.map(x => x.disabled));
+    await page.route('**/api/version', r => /"unbump"/.test(r.request().postData() || '')
+      ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the take-back is refused here' }) }) : r.continue());
+    await page.$eval(sel, b => b.click());
+    await page.waitForFunction(s => /the take-back is refused here/.test(document.body.textContent)
+      && document.querySelector(s)?.disabled === false, sel, { timeout: 15000 }).catch(() => {});
+    const now = await page.$$eval(all, xs => xs.map(x => x.disabled));
+    await page.unroute('**/api/version');
+    // No more of them dead than before the press: a redraw in between may
+    // have given one back, and never takes one away.
+    const dead = xs => xs.filter(Boolean).length;
+    ok(was.length > 1 && now.length > 1 && dead(now) <= dead(was) && await page.$eval(sel, b => b.disabled === false),
+       `a take-back the server refuses leaves the Version section's controls as live as they were (${JSON.stringify({ was, now })})`);
+  }
+}
 ok((await rows())['building towards'] === '0.5.0',
    'Save commits the staged bump: the operator can, whatever the policy');
 ok(execFileSync('git', ['-C', A, 'log', '-1', '--format=%s'], { env }).toString().trim()
