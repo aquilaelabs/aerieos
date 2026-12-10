@@ -905,6 +905,28 @@ class OsImageMixin:
         """Once a minute, and nothing once it is done (pin_hostid)."""
         pin_hostid()
 
+    def trial_pass(self):
+        """Once a minute while this boot's slot is on trial, and nothing
+        once it is not: the image's state rides the census, and the first
+        one after a start is taken before the health check has marked a new
+        slot good, so the controller went on saying on trial until the next
+        census, minutes later. The slot tool is asked again while the last
+        answer was a trial, and the hello is said afresh when it is over."""
+        if getattr(self, "os_trial", None) is False:
+            return
+        tool = env_or("AERIE_OS_SLOT", SLOT_TOOL)
+        if not os.path.isfile(tool):
+            self.os_trial = False
+            return
+        try:
+            st = subprocess.run(["bash", tool, "status"], capture_output=True, text=True, timeout=10, check=False).stdout
+        except (OSError, subprocess.SubprocessError):
+            return
+        trial = "\ntrial:" in "\n" + st
+        if getattr(self, "os_trial", None) and not trial:
+            self.hello_again("the slot on trial is marked good")
+        self.os_trial = trial
+
     """Agent's AerieOS update: one of the parts class Agent (agent.py)
     is made of."""
 

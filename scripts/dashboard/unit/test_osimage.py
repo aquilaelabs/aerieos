@@ -480,6 +480,34 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(state, "succeeded", text)
         self.assertFalse(os.path.exists(os.path.join(w.work, "fell-back")))
 
+    def test_a_trial_marked_good_is_said_at_once_and_then_asked_no_more(self):
+        # The census that said on trial was taken before the health check
+        # passed: the minute pass sees the trial end and asks for a hello.
+        w = World(slot="b")
+        a = self.A()
+        with mock.patch.dict(os.environ, w.env):
+            with open(w.trialf, "w") as f:
+                f.write("prev=a ver=0.9.2\n")
+            a.trial_pass()
+            self.assertTrue(a.os_trial)
+            self.assertFalse(hasattr(a, "said"), "a trial still on is nothing to say")
+            os.unlink(w.trialf)
+            a.trial_pass()
+            self.assertEqual(a.said, "the slot on trial is marked good")
+            self.assertIs(a.os_trial, False)
+            # Over: the tool is not asked again, whatever it would say.
+            del a.said
+            with open(w.trialf, "w") as f:
+                f.write("prev=a ver=0.9.3\n")
+            a.trial_pass()
+            self.assertFalse(hasattr(a, "said"))
+        # A boot that was never on trial says nothing either.
+        b = self.A()
+        with mock.patch.dict(os.environ, World(slot="a").env):
+            b.trial_pass()
+        self.assertIs(b.os_trial, False)
+        self.assertFalse(hasattr(b, "said"))
+
     def test_an_image_that_does_not_match_its_sha256_writes_nothing(self):
         w = World(slot="a")
         w.publish("0.9.1", bad=True)

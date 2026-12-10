@@ -1126,6 +1126,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             timed("array", self.array_pass)
             timed("adopted", self.adopt_pass)
             timed("hostid", self.hostid_pass)
+            timed("os-trial", self.trial_pass)
             timed("pools-imported", self.pools_pass)
             timed("backup-dirs", self.backup_dirs_pass)
             timed("spindown", self.spindown_pass)
