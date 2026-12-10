@@ -289,7 +289,7 @@ def render_snapraid(rec):
     for d in rec.get("data") or []:
         out.append(f"data d{int(d['slot'])} {slot_mount('d', d)}/\n")
     out.append(f"exclude *.unrecoverable\nexclude /lost+found/\nexclude .snapraid.content\nexclude /{CONTENT_DIR}/\nexclude /.Trash*/\nexclude .DS_Store\n"
-               "blocksize 256\nhashsize 16\nautosave 500\n")
+               f"blocksize {BLOCK_KIB}\nhashsize 16\nautosave 500\n")
     return "".join(out)
 
 
@@ -332,6 +332,29 @@ def _df(path):
         return st.f_frsize * st.f_blocks // 1048576, st.f_frsize * (st.f_blocks - st.f_bavail) // 1048576
     except OSError:
         return 0, 0
+
+
+# SnapRAID's block, in KiB: a file's last block is whole in the parity.
+BLOCK_KIB = 256
+
+
+def parity_need_mb(where):
+    """About what SnapRAID's parity file takes for the data disk mounted at
+    `where`: what its files hold, and half a block more for each, the
+    average its last block rounds up by; 0 where the disk does not answer."""
+    used = _df(where)[1]
+    try:
+        st = os.statvfs(where)
+        files = max(0, st.f_files - st.f_ffree)
+    except OSError:
+        files = 0
+    return used + files * BLOCK_KIB // 2048
+
+
+def parity_room_mb(size_mb):
+    """About what a partition of `size_mb` holds once it is XFS: a hundredth
+    goes to the filesystem's own log and tables."""
+    return size_mb - size_mb // 100
 
 
 # The SnapRAID run going in the background (background_run): one at a time,
@@ -732,6 +755,7 @@ class ArrayMixin:
                 "before the array is taken over\n")
             return "failed", 66
         biggest = max(_df(m["where"])[0] for m in datas)
+        need = max(parity_need_mb(m["where"]) for m in datas)
         parity, slot = [], 0
         for d in pars:
             slot += 1
@@ -752,6 +776,16 @@ class ArrayMixin:
                 return "failed", 65
             if d.get("size_mb", 0) < biggest:
                 say(f"refused: {d['name']} is smaller than the largest data disk, so it cannot hold SnapRAID's parity\n")
+                return "failed", 64
+            # ...and what the fullest data disk holds has to fit in the
+            # parity partition as a file on a filesystem of its own: a
+            # disk of the same size as a full data disk is short by the
+            # filesystem's overhead and by each file's last block, and the
+            # first sync would end out of parity with the old one gone.
+            room = parity_room_mb(parts[0].get("size_mb") or d.get("size_mb", 0))
+            if need > room:
+                say(f"refused: {part} holds about {room // 1024} GB as a parity disk and the fullest data disk needs about "
+                    f"{need // 1024} GB of parity: free about {(need - room) // 1024 + 1} GB on it, or use a larger parity disk\n")
                 return "failed", 64
             parity.append({"slot": slot, "dev": d["name"], "part": part, "again": again})
         say("Taking the array over, as SnapRAID's: " + "; ".join(f"{os.path.basename(m['where'])} at {m['where']}, made writable where it is" for m in datas) + "\n")

@@ -399,6 +399,27 @@ class Takeover(unittest.TestCase):
         st, _c, text, _r, _a = self.take({"array": "replace", "which": "d1", "new": "sdd"})
         self.assertIn("not done on it yet", text)
 
+    def test_a_parity_disk_too_small_for_what_the_fullest_data_disk_holds_is_refused(self):
+        # A parity disk the size of a full data disk: the filesystem's own
+        # overhead and each file's last block do not fit, and the first
+        # sync would end out of parity with the old parity gone.
+        self.adopt()
+        self.disks[2]["size_mb"] = 3815447
+        self.disks[2]["parts"] = [{"name": "sdd1", "holds": "nothing", "size_mb": 3815446}]
+        with mock.patch.object(self.am, "parity_need_mb", return_value=3800000):
+            state, code, text, rec, _a = self.take({"array": "takeover", "confirm": "parity"})
+        self.assertEqual((state, code, rec), ("failed", 64, {}), text)
+        self.assertIn("needs about", text)
+        self.assertEqual([a for a in self.ran if a[0].startswith(("mkfs", "umount", "mount"))], [])
+        with mock.patch.object(self.am, "parity_need_mb", return_value=3700000):
+            state, code, text, rec, _a = self.take({"array": "takeover", "confirm": "parity", "dry": True})
+        self.assertEqual(state, "succeeded", text)
+        # What a disk needs: what its files hold and half a block a file.
+        full = mock.Mock(f_files=1000000, f_ffree=600000)
+        with mock.patch.object(self.am, "_df", return_value=(4000, 3000)), mock.patch.object(self.am.os, "statvfs", return_value=full):
+            self.assertEqual(self.am.parity_need_mb("/mnt/disk1"), 3000 + 400000 * 128 // 1024)
+        self.assertIn("blocksize 256\n", self.am.render_snapraid(REC))
+
     def test_a_parity_disk_with_no_partition_or_holding_a_filesystem_is_refused(self):
         self.adopt()
         self.disks[2]["parts"] = []
