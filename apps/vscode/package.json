@@ -24,11 +24,13 @@
         "aerieos.url": {
           "type": "string",
           "default": "",
+          "scope": "application",
           "description": "AerieOS's address, as you open the dashboard. Sign In sets it."
         },
         "aerieos.allowSelfSignedCertificate": {
           "type": "boolean",
           "default": false,
+          "scope": "application",
           "description": "Accept the controller's own certificate, which no authority signed: its key is pinned at your first sign-in and any other key is refused. Only for a controller you reach on your own network."
         }
       }

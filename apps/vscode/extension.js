@@ -20,18 +20,28 @@ const PIN = 'aerieos.pin';
 let client = null;
 let fsp = null;
 
+// A setting of this extension as the person set it for themselves: the
+// two say where the sign-in is sent and what is trusted there, so they are
+// the person's alone (application scope in package.json), and what a folder's
+// own settings file says of them is never read.
+function mine(name) {
+  const got = vscode.workspace.getConfiguration('aerieos').inspect(name) || {};
+  return got.globalValue !== undefined ? got.globalValue : got.defaultValue;
+}
+
 function base() {
-  return (vscode.workspace.getConfiguration('aerieos').get('url') || '').replace(/\/+$/, '');
+  return (mine('url') || '').replace(/\/+$/, '');
 }
 
 // How this editor trusts the controller at `url`: by the authorities, or,
-// with the controller's own certificate allowed, by the key it pinned there
-// (pinned on the first call where none is yet, and kept).
-async function tls(context, url) {
-  const own = vscode.workspace.getConfiguration('aerieos').get('allowSelfSignedCertificate');
-  if (!own) return { rejectUnauthorized: true };
+// with the controller's own certificate allowed, by the key it pinned there.
+// A key is pinned by a sign-in (`signingIn`) and at no other moment: with
+// none kept, a call that would carry the editor's token is refused.
+async function tls(context, url, signingIn = false) {
+  if (!mine('allowSelfSignedCertificate')) return { rejectUnauthorized: true };
   const pin = (await context.secrets.get(`${PIN}:${url}`)) || '';
-  return { rejectUnauthorized: false, pin, onPin: p => context.secrets.store(`${PIN}:${url}`, p) };
+  if (!pin && !signingIn) throw new Refused(401, 'No key is kept for AerieOS at this address: run AerieOS: Sign In.');
+  return { rejectUnauthorized: false, pin, ...(signingIn ? { onPin: p => context.secrets.store(`${PIN}:${url}`, p) } : {}) };
 }
 
 async function connect(context) {
@@ -258,7 +268,7 @@ async function pickAgent(project, running, agents = AGENTS) {
 // sign in without the input boxes. The editor's token is what is kept.
 async function signInWith(context, url, name, password, code = '') {
   const clean = url.replace(/\/+$/, '');
-  const token = await signIn(clean, name, password, { ...(await tls(context, clean)), code, device: `${vscode.env.appName || 'Editor'} on ${require('os').hostname()}` });
+  const token = await signIn(clean, name, password, { ...(await tls(context, clean, true)), code, device: `${vscode.env.appName || 'Editor'} on ${require('os').hostname()}` });
   await vscode.workspace.getConfiguration('aerieos').update('url', clean, vscode.ConfigurationTarget.Global);
   await context.secrets.store(`${SECRET}:${clean}`, token);
   client = null;

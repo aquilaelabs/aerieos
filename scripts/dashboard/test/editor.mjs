@@ -242,7 +242,8 @@ await section("the extension itself, under a stand-in for VS Code", async () => 
     Uri: { from: o => ({ ...o, toString() { return `${o.scheme}://${o.authority}${o.path}`; } }) },
     ConfigurationTarget: { Global: 1 },
     workspace: {
-      getConfiguration: () => ({ get: k => settings[k], update: async (k, v) => { settings[k] = v; } }),
+      getConfiguration: () => ({ get: k => settings[k], inspect: k => ({ globalValue: settings[k] }),
+                                 update: async (k, v) => { settings[k] = v; } }),
       registerFileSystemProvider: (s, p) => { provider = p; return { dispose() {} }; },
       onDidChangeConfiguration: () => ({ dispose() {} }),
       workspaceFolders: [],
