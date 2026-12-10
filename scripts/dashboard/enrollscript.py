@@ -217,7 +217,9 @@ def check(answers, again=False):
         return {"error": f"no such way to reach the controller: {reach}"}
     url = str(answers.get("controller") or "").strip().rstrip("/")
     host = controller_host(url)
-    if not host:
+    # A URL is read past a line break or a tab inside it, so one that
+    # carries any is refused here: the address is written into the script.
+    if not host or not url.isprintable() or re.search(r"\s", url):
         return {"error": "the controller's address is a URL the node dials, like http://192.168.1.10:7680"}
     out = {"reach": reach, "controller": url, "sessions": answers.get("sessions") is not False}
     # The machine's system: the built script carries that system's
@@ -375,7 +377,7 @@ def build(ans, *, name, user, token, expires, provisioner, family=b"", again=Fal
     when = time.strftime("%d %b %Y %H:%M UTC", time.gmtime(expires))
     lines = [
         "#!/usr/bin/env bash",
-        f"# AerieOS: enroll {name} {'again ' if again else ''}as a node of {ans['controller']}.",
+        f"# AerieOS: enroll {_one_line(name)} {'again ' if again else ''}as a node of {_one_line(ans['controller'])}.",
         *(["# Made for the machine it enrolled from: it refuses to run on another, and",
            "# so does the controller. The node keeps its own secrets; none is in here.",
            "# Running it is the repair: every step checks before it acts, puts back what",
@@ -456,6 +458,13 @@ def build(ans, *, name, user, token, expires, provisioner, family=b"", again=Fal
 def _q(s):
     """A word for the script's command line, single-quoted."""
     return "'" + str(s).replace("'", "'\\''") + "'"
+
+
+def _one_line(s):
+    """Words for a comment in the script: whatever would end the line, or
+    is not a character a person reads, is a space, so nothing written
+    after it is ever a line of its own."""
+    return "".join(ch if ch.isprintable() else " " for ch in str(s))
 
 
 def home_rules(ans, port):

@@ -608,6 +608,9 @@ def node_add(principal, name, ssh_addr, capabilities=None, pool="default"):
                      "takes every kind of job, docker included."}
 
 
+NODE_NAME_SAID = "a node name is letters, digits, dots, dashes and underscores, starting with a letter or digit"
+
+
 def node_update(principal, node_id, fields):
     """Rename, re-pool, relabel, set concurrency, and (for a deliberately
     restricted node, which nothing in the UI makes) capabilities:
@@ -628,8 +631,7 @@ def node_update(principal, node_id, fields):
         if n["kind"] == "local":
             return {"error": "this container is not a node to rename"}
         if not names.PROJECT_NAME.fullmatch(name):
-            return {"error": "a node name is letters, digits, dots, dashes and underscores, "
-                             "starting with a letter or digit"}
+            return {"error": NODE_NAME_SAID}
         if any(o["id"] != node_id and o["state"] != "retired"
                and o["name"].lower() == name.lower() for o in node_list()):
             return {"error": f"another node is already called {name}"}
@@ -1250,6 +1252,10 @@ def enroll_mint(principal, name, capabilities=None, user="bb", tunnel=None, host
     meets needs one.
     """
     name = (name or "").strip()[:60] or "node"
+    # A new row's name is held to what a rename takes (node_update): it is
+    # written into the enroll script, a metrics label and every picker.
+    if not existing and not names.PROJECT_NAME.fullmatch(name):
+        return {"error": NODE_NAME_SAID}
     caps = [c for c in (capabilities or CAPABILITIES) if c in CAPABILITIES]
     if own and not existing:
         if any(own_machine(o) and o.get("state") != "retired" for o in node_list()):

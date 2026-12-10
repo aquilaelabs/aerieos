@@ -425,6 +425,13 @@ def healthz():
             "runner": _started[0]}, 200
 
 
+def _label(v):
+    """A label's value as the exposition format writes it: a backslash, a
+    quote and a line break escaped, so a name never ends its label or its
+    line."""
+    return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", " ")
+
+
 def metrics_text():
     """Prometheus exposition, from the same counts. Authenticated: a queue
     depth is not a secret, but a node list is a map of the operator's
@@ -440,7 +447,7 @@ def metrics_text():
     out += [f"# HELP {M}_node_running Jobs running on a node.",
             f"# TYPE {M}_node_running gauge"]
     for n in nodes.node_list():
-        name = n["name"].replace('"', "'")
+        name = _label(n["name"])
         out.append(f'{M}_node_running{{node="{name}",kind="{n["kind"]}"}} '
                    f'{nodes.job_running(n["id"])}')
         s = (n.get("reported") or {}).get("sample") or {}
