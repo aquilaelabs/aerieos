@@ -51,8 +51,10 @@ const dmPollSays = () => {
 // drew "the daemon is not answering" on every row through every build. The
 // pill says "as last seen" for it instead, and the actions stay live: they
 // go through the agent, which is not what is busy.
-const dmBlind = () =>
-  !!(dockerList?.blind || dockerList?.error || dmPollSays());
+// `list` is the listing asked about: the page's own, which the status poll
+// also speaks for, or the one a notebook read of its space's node.
+const dmBlind = (list = dockerList) =>
+  !!(list?.blind || list?.error || (list === dockerList ? dmPollSays() : list?.on === false));
 
 // Applied to the DOM after a list draws rather than woven into each renderer,
 // four places render one of these controls, and one function that switches
@@ -909,8 +911,8 @@ const dmNginxDraft = {};
 // the container's published ports. A port routed already is offered again
 // for another hostname (the site at its domain and
 // at www); the same hostname and port again is what the server refuses.
-function dmNginxLine(d){
-  const ng = dockerList?.nginx;
+function dmNginxLine(d, list = dockerList){
+  const ng = list?.nginx;
   if (!ng?.deployed || d.owner === "System" || !mayDocker()) return "";
   const ports = [...new Set((d.ports || []).map(p => /:(\d+)->/.exec(p)?.[1] || /^(\d+)->/.exec(p)?.[1]).filter(Boolean).map(Number))];
   const routed = ng.routed || [];
@@ -932,9 +934,9 @@ function dmNginxLine(d){
       + "certificate's domain), or at any hostname on 80 alone with no certificate. A port routed already takes another hostname; the rest of a route is changed on the nginx page."});
 }
 
-function dmRefLine(d){
+function dmRefLine(d, list = dockerList){
   if (d.source === "file" || !mayDocker()) return "";
-  const refs = dockerList?.refs?.[d.project] || [];
+  const refs = list?.refs?.[d.project] || [];
   if (!refs.length) return "";
   const key = `${d.project}|${d.instance}`;
   const saved = d.ref || "";
@@ -952,10 +954,10 @@ function dmRefLine(d){
 // compose file in its tree but the one it is built from, or none; staged
 // and written by the grid's Apply, taken by the next build.
 const dmOvDraft = {};
-function dmOverrideLine(d){
+function dmOverrideLine(d, list = dockerList){
   if (d.source === "file" || !mayDocker()) return "";
   const key = `${d.project}|${d.instance}`;
-  const files = (dockerList?.overrides?.[d.project] || []).filter(f => f !== (d.compose_path || "") && !(d.compose_path === "" && /^(docker-)?compose\.ya?ml$/.test(f)));
+  const files = (list?.overrides?.[d.project] || []).filter(f => f !== (d.compose_path || "") && !(d.compose_path === "" && /^(docker-)?compose\.ya?ml$/.test(f)));
   const saved = d.override || "";
   if (!files.length && !saved) return "";
   const pick = dmOvDraft[key] ?? saved;
@@ -1126,11 +1128,11 @@ function dmSetPills(pills){
 // An instance's settings as pills: whose it is, what it is built from when
 // that is another project, its branch, where it is reached, whether it
 // starts on boot, what an agent may do and where tests run.
-function dmInstPills(d, managed){
+function dmInstPills(d, managed, list = dockerList){
   const r = d.route;
   const mode = {lan: "LAN", funnel: "public link", public: "public"}[r?.mode] || "";
   const url = r?.url ? `<a href="${esc(r.url)}" target="_blank" rel="noreferrer"${r.ready ? "" : ' class="dim"'}>${esc(r.url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</a>` : "";
-  const refs = dockerList?.refs?.[d.project] || [];
+  const refs = list?.refs?.[d.project] || [];
   return [
     ["Space", esc(dmOwnerSaid(d.owner))],
     d.source !== "file" && d.owner && d.project !== d.owner ? ["Built from", esc(projLabel(d.project))] : null,
@@ -1138,15 +1140,15 @@ function dmInstPills(d, managed){
     d.override ? ["Override", esc(d.override)] : null,
     d.gpu ? ["GPU", d.gpu === "nvidia" ? "NVIDIA card" : "AMD card or APU"] : null,
     r && (mode || url) ? ["Reached via", [esc(mode), url].filter(Boolean).join(" · ")] : null,
-    dmRoutesOf(d).length ? ["nginx", dmRoutesOf(d).map(dmRouteLink).join(" · ")] : null,
+    dmRoutesOf(d, list).length ? ["nginx", dmRoutesOf(d, list).map(dmRouteLink).join(" · ")] : null,
     d.exists && !managed ? ["", d.boot ? "✓ Starts on boot" : "not on boot", d.boot ? "ok" : ""] : null,
     ["Agent", dmClaudeSaid(d)],
     ["Tests", dmTestSaid(d)],
   ];
 }
 
-function dockerJob(){
-  const j = dockerList?.job;
+function dockerJob(list = dockerList){
+  const j = list?.job;
   // While it runs, and while it has something to say about how it ended. The
   // running-only rule meant a build that failed, or one stopped on purpose,
   // which ends a job with no other trace: vanished the instant it finished,
@@ -1175,9 +1177,10 @@ async function dmJobSettle(){
 
 // What a confirm or a notice calls a container: the name its row shows,
 // else its project's shown name and the instance, never the project's
-// directory, which a name reused after a delete has numbered.
-function dmCalled(project, instance){
-  const d = (dockerList?.instances || []).find(i => i.project === project && i.instance === instance);
+// directory, which a name reused after a delete has numbered. `list` is
+// the listing its row was drawn from.
+function dmCalled(project, instance, list = dockerList){
+  const d = (list?.instances || []).find(i => i.project === project && i.instance === instance);
   return d?.name || `${projLabel(project)}/${instance}`;
 }
 
@@ -1185,7 +1188,12 @@ function dmCalled(project, instance){
 // confirmations come with it: taking something down and handing a compose
 // file more than its own directory are both decisions, and moving a button
 // is not a reason to stop asking.
-async function dmAction(project, instance, act, btn){
+// `at.list` is the listing the pressed row was drawn from, which names the
+// node the press is about: a notebook's rows may be another node's than
+// the one the Containers page shows.
+async function dmAction(project, instance, act, btn, at = {}){
+  const list = at.list || dockerList;
+  const called = () => dmCalled(project, instance, list);
   if (act === "env"){ openDevEnv(project, instance); return; }
 
   if (act === "edit"){
@@ -1210,7 +1218,7 @@ async function dmAction(project, instance, act, btn){
   // started again. The row already knows both, so nothing is asked of the
   // server for it; no notes are kept for an image yet.
   if (act === "update" || act === "nginx-update"){
-    const d = (dockerList?.instances || []).find(i => i.project === project && i.instance === instance);
+    const d = (list?.instances || []).find(i => i.project === project && i.instance === instance);
     const nginx = act === "nginx-update";
     // What is pulled is what the button pressed was drawn with: the list
     // may have been read again since, and say nothing of it for a moment.
@@ -1219,14 +1227,14 @@ async function dmAction(project, instance, act, btn){
                     ? "Every site this machine's nginx answers for is down while it pulls the new image and starts again."
                     : "It is down while its newer image is pulled and it is started again."},
                   changes: [], more: false, link: ""};
-    if (!await updateAsk(dockerList?.node || dockerNode, {label: dmCalled(project, instance)}, () => plan)) return;
+    if (!await updateAsk(list?.node || dockerNode, {label: called()}, () => plan)) return;
   }
   // A node's nginx behind the newest line: the nginx tab's verb,
   // from the row it is about.
   if (act === "nginx-update"){
     if (btn) busy(btn, "Updating");
     try{
-      const j = await postJSON("/api/nginx", {action: "update", node: dockerList?.node || dockerNode});
+      const j = await postJSON("/api/nginx", {action: "update", node: list?.node || dockerNode});
       if (j.error) notify(j.error, true);
       else if (j.note) notify(j.note, true);
       else notify(`updating nginx to ${j.to}: this row has the build`);
@@ -1239,12 +1247,12 @@ async function dmAction(project, instance, act, btn){
   // the press started. An update, an image's or nginx's, opened the Update
   // dialog above, as every update does.
   if (act === "remove" && !await askYes(
-      `Remove ${dmCalled(project, instance)}?\n\n`
+      `Remove ${called()}?\n\n`
       // Which of the two halves is actually going to happen. A row whose
       // daemon is not answering loses the down, and somebody removing one
       // should be told that before they press it rather than read it
       // afterwards.
-      + (dmBlind()
+      + (dmBlind(list)
           ? `Docker is not answering, so it is not taken down; only the row goes. `
           : `It is taken down first. `)
       + `Its env file and data stay for a remake.`)) return;
@@ -1260,7 +1268,7 @@ async function dmAction(project, instance, act, btn){
       st = j.state || {};
     }catch(e){ notify("could not read its state: " + failWords(e), true); return; }
     if ((st.problems || []).length){
-      notify(`${dmCalled(project, instance)} will not work as written: `
+      notify(`${called()} will not work as written: `
              + st.problems.join("; "), true);
       return;
     }
@@ -1288,7 +1296,7 @@ async function dmAction(project, instance, act, btn){
     if (reach.length || fresh.length){
       const verb = act === "up" ? "Start" : st.built_rev ? "Rebuild" : "Build";
       if (!await askYes(fresh.length ? "If a new one is not part of the app, cancel and give it a container of its own with New container." : "", {
-        title: `${verb} ${dmCalled(project, instance)}?`, verb,
+        title: `${verb} ${called()}?`, verb,
         parts: [{head: "Its compose file asks for more than its own directory", lines: reach},
                 {head: "New beside the app, which its last build did not ship", lines: fresh}]})) return;
       if (reach.length) ack = st.risks_digest || "";
@@ -1298,19 +1306,19 @@ async function dmAction(project, instance, act, btn){
   if (btn) btn.disabled = true;
   // A press while a job is at work on it is queued behind that one, never
   // refused (nodes.job_waits): said on the press and on its row.
-  const ahead = dmAhead(project, instance);
+  const ahead = dmAhead(project, instance, list);
   const j = await dmGo(project, instance, act, () => postJSON("/api/devapp", {project, instance, action:act, ack, beside}), ahead);
   // What was done instead of what was asked: a remove whose daemon could
   // not be reached took the record and nothing else. Said, because the row
   // vanishing looks identical either way.
   if (!j.error && j.note) notify(j.note);
   else if (!j.error && ahead && j.job !== ahead.id)
-    notify(queuedSaid(`${DM_VERB[act] || act} on ${dmCalled(project, instance)}${j.already ? ", already" : ""}`, `${DM_JOB_NOUN[ahead.action] || "the job"} running on it`));
+    notify(queuedSaid(`${DM_VERB[act] || act} on ${called()}${j.already ? ", already" : ""}`, `${DM_JOB_NOUN[ahead.action] || "the job"} running on it`));
 }
 
 // The job at work on an instance, as the list has it, or null.
-function dmAhead(project, instance){
-  const jb = dockerJob();
+function dmAhead(project, instance, list = dockerList){
+  const jb = dockerJob(list);
   return jb?.running && jb.project === project && jb.instance === instance ? jb : null;
 }
 // What a press is called, and what a job is, in the queued line.
@@ -2200,22 +2208,22 @@ function dmState(d, job, mine, busy, blind){
 // stay on it) and no nginx route points at: the container answers nowhere
 // until one does, which is the step a first move to a VPS missed.
 // Said under the row, with the way to the nginx tab.
-function dmUnrouted(d){
-  if (!dockerList?.ports_local || d.owner === "System" || !d.running) return "";
-  const routed = new Set(dockerList.nginx_ports || []);
+function dmUnrouted(d, list = dockerList){
+  if (!list?.ports_local || d.owner === "System" || !d.running) return "";
+  const routed = new Set(list.nginx_ports || []);
   const loop = (d.ports || []).map(p => /^127\.0\.0\.1:(\d+)->/.exec(p)?.[1]).filter(Boolean).map(Number)
     .filter(p => !routed.has(p));
   if (!loop.length) return "";
   return `<div class="sub dmunrouted">${loop.join(", ")} ${loop.length === 1 ? "is" : "are"} reachable only through this node's nginx, and no route points ${
-    loop.length === 1 ? "at it" : "at them"} yet: <a href="#" data-dmnginx="${esc(dockerList.node || "")}">add a route on the nginx page</a></div>`;
+    loop.length === 1 ? "at it" : "at them"} yet: <a href="#" data-dmnginx="${esc(list.node || "")}">add a route on the nginx page</a></div>`;
 }
 
 // A hosting-only node runs no terminal, so its containers draw no Shell, and
 // the page says so once on its status line rather than under every row: it
 // is the node's policy, not a fault. The controller's
 // own machine is the same, its container terminal being the job account's.
-function dmHostOnly(){
-  const n = (nodesList || []).find(x => x.id === (dockerList?.node || dockerNode));
+function dmHostOnly(list = dockerList){
+  const n = (nodesList || []).find(x => x.id === (list?.node || dockerNode));
   return n?.config?.host_only || n?.config?.own ? n : null;
 }
 // A shell inside one of the instance's running containers, in the dock:
@@ -2237,7 +2245,9 @@ const DM_JOB_WORD = {rebuild: "rebuilding", up: "starting", down: "stopping", up
                      rename: "renaming", unpack: "unpacking", "relocate-unpack": "unpacking",
                      "relocate-out": "sending", "relocate-in": "arriving"};
 
-function dmRowsHtml(ins, job, blind){
+// `list` is the listing the rows are of: its node's nginx, branches,
+// compose files and ports are what each row's lines offer and say.
+function dmRowsHtml(ins, job, blind, list = dockerList){
   return ins.map(d => {
     // Explicitly running: dockerJob() keeps a finished job around now so the
     // row can say how it ended, and "busy" must not follow it there: a
@@ -2285,7 +2295,7 @@ function dmRowsHtml(ins, job, blind){
       : d.running ? ["running", "ok"] : d.exists ? ["stopped", "off"] : ["down", "off"];
     // Its running containers, for the Shell, and why one
     // cannot open, said under the row.
-    const shellAt = !blind && mayShell() && mayDocker() && !dmHostOnly() && (d.services || []).filter(c => c.state === "running").length
+    const shellAt = !blind && mayShell() && mayDocker() && !dmHostOnly(list) && (d.services || []).filter(c => c.state === "running").length
       ? (d.services || []).filter(c => c.state === "running") : null;
     const shellWhy = shellAt ? dmShellWhy(d) : "";
     const key = `inst:${d.project}|${d.instance}`;
@@ -2313,7 +2323,7 @@ function dmRowsHtml(ins, job, blind){
         <div class="dmid">
         <div class="name">${esc(d.name)}<span class="pill stat dmpill${st[1] ? " " + st[1] : ""}${
             !blind && d.running && st[1] === "ok" ? " live" : ""}">${
-            esc(st[0])}${dockerList?.stale && !blind ? ", as last seen" : ""}</span>${
+            esc(st[0])}${list?.stale && !blind ? ", as last seen" : ""}</span>${
             meta ? `<span class="dmmeta state">${esc(meta)}</span>` : ""}</div>
         ${origin ? `<div class="sub data dmorigin">${origin}</div>` : ""}
         ${said ? `<div class="sub dmstate state${
@@ -2401,21 +2411,21 @@ function dmRowsHtml(ins, job, blind){
           : (d.missing_env || []).length ? `<div class="sub warn dmenv">the env is missing ${esc(d.missing_env.join(", "))}: press Env</div>` : ""}
         ${d.nginx_to ? `<div class="sub warn dmnginx">${esc(d.nginx_to)} is out: Update pins it and rebuilds</div>` : ""}
         ${shellWhy ? `<div class="sub warn dmshellwhy">No shell here: ${esc(shellWhy)}</div>` : ""}
-        ${dockerList?.ports_local && (d.open_ports || []).length ? `<div class="sub bad dmopen">${esc(d.open_ports.join(", "))} ${
+        ${list?.ports_local && (d.open_ports || []).length ? `<div class="sub bad dmopen">${esc(d.open_ports.join(", "))} ${
           d.open_ports.length === 1 ? "is" : "are"} published on every address of this node, so the internet reaches ${
           d.open_ports.length === 1 ? "it" : "them"} past nginx: ${dmOpenWhy(d, d.open_ports.length === 1 ? "it" : "them")}</div>`
-          : dockerList?.ports_local && d.open_from && !d.exists ? `<div class="sub warn dmopen">${dmOpenSoon(d)}</div>` : ""}
-        ${dmUnrouted(d)}
+          : list?.ports_local && d.open_from && !d.exists ? `<div class="sub warn dmopen">${dmOpenSoon(d)}</div>` : ""}
+        ${dmUnrouted(d, list)}
         ${(d.images_behind || []).length ? `<div class="sub warn dmimages">a newer ${esc(d.images_behind.join(", "))} is out: Update pulls it and starts it again</div>` : ""}
         ${(d.images_said || []).map(s => `<div class="sub warn" data-imagesaid>${esc(s)}</div>`).join("")}
         ${
         // Its settings, read as pills; Edit settings, behind ⋯, opens them
         // in a dialog with Cancel and Apply; a row
         // with a setting staged keeps it open.
-        dmSetPills(dmInstPills(d, managed))}
+        dmSetPills(dmInstPills(d, managed, list))}
         ${dmEditing.has(key) || dmRowDirty(key)
-          ? dmSetDialog(d.name, key, [dmOwnerLine(d, key), dmMoveLine(d, busy), dmRefLine(d), dmOverrideLine(d), dmGpuLine(d), dmRouteLine(d),
-                       dmNginxLine(d), d.exists ? dmBootLine(d.name, !!d.boot) : "", d.exists ? dmLanLine(d.name, !!d.lan) : ""]) : ""}
+          ? dmSetDialog(d.name, key, [dmOwnerLine(d, key), dmMoveLine(d, busy), dmRefLine(d, list), dmOverrideLine(d, list), dmGpuLine(d), dmRouteLine(d),
+                       dmNginxLine(d, list), d.exists ? dmBootLine(d.name, !!d.boot) : "", d.exists ? dmLanLine(d.name, !!d.lan) : ""]) : ""}
       </div>
       ${docSection("docker", `wire:${d.project}|${d.instance}`,
                    "Ports and mounts", dmPortsSaid(d),
@@ -2452,18 +2462,18 @@ function dmRowWrap(d, st, inner, blind){
   const key = `${d.project}|${d.instance}`;
   if (dmView !== "list")
     return `<div class="row stack2${blind ? " off" : ""}" data-inst="${esc(key)}">${inner}</div>`;
-  return dmLineWrap(`data-inst="${esc(key)}"`, blind ? " off" : "", dmLineCells(d, st), inner);
+  return dmLineWrap(`data-inst="${esc(key)}"`, blind ? " off" : "", dmLineCells(d, st, list), inner);
 }
 
 // The line's cells: whose it is, where it answers and its image.
-function dmLineCells(d, st){
+function dmLineCells(d, st, list = dockerList){
   const who = d.owner || d.project;
   const imgs = [...new Set((d.services || []).map(c => (c.image || "").replace(/@sha256:.*$/, "")).filter(Boolean))];
   return [`<span class="name">${esc(d.name)}</span>`,
           `<span class="pill stat dmpill${st[1] ? " " + st[1] : ""}">${esc(st[0])}</span>`,
           who ? esc(dmOwnerSaid(who)) : "",
           dmPorts(d).map(p => dmPortLink(p.pub)).join(" "),
-          dmRoutesOf(d).map(dmRouteLink).join(" "),
+          dmRoutesOf(d, list).map(dmRouteLink).join(" "),
           imgs.map(dmImage).join(", ")];
 }
 
@@ -2506,9 +2516,9 @@ function dmOpenSoon(d){
 
 // The nginx routes on this node that point at one of the row's published
 // ports (manager_view's nginx.routes), and each as a link.
-function dmRoutesOf(d){
+function dmRoutesOf(d, list = dockerList){
   const mine = new Set(dmPorts(d).map(p => +p.pub));
-  return (dockerList?.nginx?.routes || []).filter(r => mine.has(+r.port));
+  return (list?.nginx?.routes || []).filter(r => mine.has(+r.port));
 }
 const dmRouteLink = r => {
   const host = r.host && r.host !== "*" ? r.host : daemonHost();
@@ -2640,6 +2650,9 @@ function dmSyncDialogs(el){
 }
 
 function dmWireRows(el, list = dockerList){
+  // The node the LIST is about: the notebook reads its space's nodes, which
+  // need not be the one picked on the Containers page.
+  const node = list?.node || dockerNode || "";
   // Another project's containers, for an administrator not on it:
   // read, never acted on; the server refuses the same.
   el.querySelectorAll(".dmcard.notmine :is(button, input, select, textarea)").forEach(c => { c.disabled = true; });
@@ -2673,7 +2686,7 @@ function dmWireRows(el, list = dockerList){
   // the read after it.
   el.querySelectorAll("[data-dm]").forEach(btn => btn.onclick = () => {
     const [project, instance] = btn.closest("[data-inst]").dataset.inst.split("|");
-    return dmAction(project, instance, btn.dataset.dm, btn);
+    return dmAction(project, instance, btn.dataset.dm, btn, {list});
   });
   el.querySelectorAll("[data-dmshell]").forEach(btn => btn.onclick = () => {
     const [project, instance] = btn.closest("[data-inst]").dataset.inst.split("|");
@@ -2718,7 +2731,7 @@ function dmWireRows(el, list = dockerList){
     const host = el.querySelector(`[data-dmnghost="${CSS.escape(key)}"]`)?.value.trim() || "";
     const port = el.querySelector(`[data-dmngport="${CSS.escape(key)}"]`)?.value || "";
     busy(b, "Adding");
-    const j = await postJSON("/api/nginx", {action: "route-add", node: dockerList?.node || dockerNode || "", cert, host, port});
+    const j = await postJSON("/api/nginx", {action: "route-add", node, cert, host, port});
     if (j.error) notify(j.error, true);
     else { delete dmNginxDraft[key]; notify(`routed ${j.route?.host || "*"} to ${port} on this node's nginx${j.deployed === false ? " (applied once it is deployed)" : ""}`); }
     dockerList = null; readMoved("docker"); loadDocker();
@@ -2730,9 +2743,6 @@ function dmWireRows(el, list = dockerList){
   // including the ones AerieOS did not create. The
   // name goes back to the server, which looks it up in a fresh listing
   // before it acts: the rule every executing surface here follows.
-  // The node the LIST is about: the notebook reads its project's node, which
-  // need not be the one picked on this tab.
-  const node = list?.node || dockerNode;
   el.querySelectorAll("[data-ctl]").forEach(b => b.onclick = async () => {
     const what = b.dataset.ctl, ctr = b.dataset.ctr;
     busy(b, {start: "Starting", stop: "Stopping", restart: "Restarting"}[what]);
@@ -2752,7 +2762,7 @@ function dmWireRows(el, list = dockerList){
     const row = b.closest("[data-inst]"), name = b.dataset.dmlog;
     const [project, instance] = (row?.dataset.inst || "").split("|");
     openLogTab(row && b.dataset.up === "1" ? `log:ctr:${project}:${instance}:${name}`
-                 : `log:dm:${list?.node || dockerNode || ""}:${name}`, `Log: ${name}`);
+                 : `log:dm:${node}:${name}`, `Log: ${name}`);
   });
   // The words on the row are a way in to where the setting lives now.
   el.querySelectorAll("[data-dmtestgo]").forEach(a => a.onclick = e => {
@@ -2846,13 +2856,18 @@ function dmOwnerSaid(o){
   return k !== o && repo !== space && (state?.repos?.[k]?.members || []).length > 1 ? `${space} · ${repo}` : space;
 }
 
-// `on` is the node these are on, {id, name}, where a space's containers are
-// drawn a node at a time (the notebook's Docker view): its card is marked
-// with the node, and its heading says which when a name is given. `only`
+// `on` is the node these are on, {id, name, list}, where a space's containers
+// are drawn a node at a time (the notebook's Docker view): its card is marked
+// with the node, its heading says which when a name is given, and its rows
+// are drawn from that node's listing. `only`
 // narrows to one group: a chip's space, "none", the ones with an update due
 // (DM_UPDATES), or a repository's own containers by its name (the
 // notebook's).
 function dmGroupsHtml(ins, cs, job, blind, only = "", on = null){
+  // The listing the rows are of: the page's own, or for one node's card the
+  // one handed with it (`on.list`), else what was last read of that node,
+  // else nothing but its name, so a row never offers another node's nginx.
+  const list = on ? on.list || dockerSeen[on.id] || {node: on.id} : dockerList;
   // A space's heading wears its own color when it has one; `null` is
   // the No space heading, which wears none.
   const head = (t, sub, tone) => `<div class="field dmgroup${tone === null ? " none" : ""}"${
@@ -2877,7 +2892,7 @@ function dmGroupsHtml(ins, cs, job, blind, only = "", on = null){
   const keys = [...new Set([...ins, ...cs].map(dmKeyOf))].filter(Boolean)
     .sort((a, b) => rank(a) - rank(b) || byName(dmSpaceLabel(a), dmSpaceLabel(b)));
   const rowsOf = k =>
-    dmRowsHtml(ins.filter(d => dmKeyOf(d) === k).sort((a, b) => byName(a.name, b.name)), job, blind)
+    dmRowsHtml(ins.filter(d => dmKeyOf(d) === k).sort((a, b) => byName(a.name, b.name)), job, blind, list)
     + dmOtherRowsHtml(cs.filter(c => dmKeyOf(c) === k)
         .sort((a, b) => byName(a.name || a.id, b.name || b.id)));
   const group = k => dmView === "list" ? tblWrap(DM_COLS, rowsOf(k), "dmtbl") : rowsOf(k);

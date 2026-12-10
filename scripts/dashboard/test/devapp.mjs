@@ -5178,6 +5178,48 @@ await section("the project a container belongs to", async () => {
   // the checks above ending), and that one read is the re-read wanted.
   ok(dkIdle <= 1, `the space's Docker view, left alone for 8 s, reads the manager ${dkIdle} time${dkIdle === 1 ? '' : 's'} (at most 1: it re-reads on the devapp token, never on the status poll)`);
 
+  // A row in the notebook is its own listing's: the certificates its route
+  // line offers and the node its Add route writes to are the ones of the
+  // node the notebook read, whatever node the Containers page last showed.
+  {
+    const routed = await page.evaluate(async () => {
+      const nb = getNotebook('ep.silon').nb, key = 'helper-for-eps|main';
+      const keptGot = nb.dkGot, keptList = dockerList, realFetch = window.fetch;
+      const got = JSON.parse(JSON.stringify(nb.dkGot));
+      got.nginx = { deployed: true, certs: ['own.example'], routed: [], routes: [] };
+      got.instances = got.instances.map(d => `${d.project}|${d.instance}` === key ? { ...d, ports: ['0.0.0.0:8080->80/tcp'] } : d);
+      nb.dkGot = got; dockerSeen[got.node] = got;
+      dockerList = { node: 'n_elsewhere', instances: [], containers: [], nginx: { deployed: true, certs: ['elsewhere.example'], routed: [], routes: [] } };
+      let sent = null;
+      const asked = new Promise(res => {
+        window.fetch = async (u, o) => {
+          if (!/\/api\/nginx$/.test(String(u)) || !/"route-add"/.test(o?.body || '')) return realFetch(u, o);
+          sent = JSON.parse(o.body); res();
+          return new Response(JSON.stringify({ ok: true, route: { host: '*' } }), { headers: { 'Content-Type': 'application/json' } });
+        };
+      });
+      dmEditing.add('inst:' + key);
+      let certs = [];
+      try{
+        nbCoreDrawDocker(nb);
+        const v = document.querySelector('.pane .nb [data-view="docker"]');
+        certs = [...v.querySelectorAll(`#dkList [data-dmngcert="${key}"] option`)].map(o => o.value).filter(Boolean);
+        v.querySelector(`#dkList [data-dmngadd="${key}"]`)?.click();
+        await Promise.race([asked, new Promise(res => setTimeout(res, 5000))]);
+      }finally{
+        window.fetch = realFetch;
+        dmEditing.delete('inst:' + key); delete dmNginxDraft[key];
+        nb.dkGot = keptGot; dockerSeen[keptGot.node] = keptGot; dockerList = keptList;
+        nbCoreDrawDocker(nb);
+      }
+      return { certs, node: sent?.node, own: got.node, port: sent?.port };
+    });
+    ok(JSON.stringify(routed.certs) === '["own.example"]',
+       `a row in a notebook's Docker view offers the certificates of the node it is on (${JSON.stringify(routed.certs)})`);
+    ok(routed.node && routed.node === routed.own && String(routed.port) === '8080',
+       `...and its Add route writes to that node's nginx, not the one the Containers page last showed (${JSON.stringify(routed)})`);
+  }
+
   // ---- what its session can reach ------------------------------------------------
   const tok = execFileSync('bash', [`${fileURLToPath(new globalThis.URL('../../../', import.meta.url))}scripts/aerie`,
                                     'users', 'token', 'ep.silon', 'test'],
