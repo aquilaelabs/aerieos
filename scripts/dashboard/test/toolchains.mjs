@@ -1034,6 +1034,17 @@ await section("tool packs (R77)", async () => {
   await page.waitForFunction(() => { const m = document.getElementById('tpmodal'), b = m?.querySelector('.box');
     return !!b && b.getBoundingClientRect().height > 0 && !m.getAnimations({ subtree: true }).some(a => a.playState === 'running'
       && Number.isFinite(a.effect?.getComputedTiming().endTime)); }, null, { timeout: 10000 }).catch(() => {});
+  // Its three sources are read whole in the room a phone's dialog gives
+  // them: held to that width, none is cut to an ellipsis.
+  {
+    const cut = await page.$eval('#tpmodal .pseg.tpfrom', seg => {
+      seg.style.width = '300px';
+      const out = [...seg.querySelectorAll('button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent.trim());
+      seg.style.width = '';
+      return out;
+    });
+    ok(cut.length === 0, `Add your own's three sources are read whole at a phone's width, none cut short (${cut.join(', ') || 'none cut'})`);
+  }
   const repoH = await tpH();
   await page.click('#tpmodal [data-tpfrom="paste"]');
   ok(Math.abs(await tpH() - repoH) <= 1, `the tool pack dialog keeps its size from A repository to Paste (${repoH} then ${await tpH()})`);

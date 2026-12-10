@@ -826,6 +826,10 @@ button.caution[disabled]{background:color-mix(in srgb, var(--warn) 7%, var(--gro
 }
 .modal .pseg{display:flex}
 .modal .pseg button{flex:1;min-height:var(--tap)}
+/* Add your own's three sources are named in full: each is as wide as its
+   words ask, and one a phone still has no room for breaks onto a second
+   line, never cut to an ellipsis. */
+.modal .pseg.tpfrom button{flex:1 1 auto;white-space:normal}
 /* pre-wrap: a failed clone reports with git's own message, which has lines. */
 .hint.bad{color:var(--bad);white-space:pre-wrap;margin-top:0}
 /* What to know before the press, in the warning's color (Copy or move's
