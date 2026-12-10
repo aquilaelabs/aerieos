@@ -56,6 +56,11 @@ ANNOTATED = set()
 # The workflow files on the default branch, by name: GitHub starts a
 # workflow only from there.
 MAIN = {}
+# The workflow files a tag's commit carries, by name, where they are not
+# the tree's own (None: that commit has no such file), and the tree itself.
+# "*" set makes GitHub answer 502 for any of them.
+AT = {}
+TREE = []
 C7, C8 = "7" * 40, "8" * 40
 # The workflow that builds the APK: started by a release, and called as a
 # job of the tag's own run, which is how a release that makes itself in CI
@@ -172,6 +177,15 @@ class GitHub(BaseHTTPRequestHandler):
                 return self.answer({"message": "Not Found"}, 404)
             return self.answer({"name": m.group(1), "encoding": "base64",
                                 "content": base64.b64encode(MAIN[m.group(1)].encode()).decode()})
+        if m := re.fullmatch(r"/repos/o/app/contents/\.github/workflows/([A-Za-z0-9._-]+)\?ref=[0-9a-f]{40}", p):
+            if "*" in AT:
+                return self.answer({"message": "Bad Gateway"}, 502)
+            f = TREE[0] / ".github" / "workflows" / m.group(1)
+            text = AT[m.group(1)] if m.group(1) in AT else f.read_text() if f.is_file() else None
+            if text is None:
+                return self.answer({"message": "Not Found"}, 404)
+            return self.answer({"name": m.group(1), "type": "file", "encoding": "base64",
+                                "content": base64.b64encode(text.encode()).decode()})
         return self.answer({"message": "Not Found"}, 404)
 
     def do_POST(self):
@@ -208,6 +222,7 @@ class GitHub(BaseHTTPRequestHandler):
 class Base(unittest.TestCase):
     def setUp(self):
         SEEN.clear(); REL.clear(); MORE.clear(); ARTS.clear(); TAGS.clear(); ANNOTATED.clear(); MAIN.clear(); APPROVALS.clear()
+        AT.clear(); TREE.clear()
         releasesign._bare.clear()
         TAGS.update({"v0.7.0": C7, "v0.8.0": C8, "v0.1.0": "1" * 40})
         ARTS.update({19: handed("v0.6.0"), 31: handed("v0.8.0"),
@@ -221,6 +236,7 @@ class Base(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         app = self.tmp / "ws" / "app"
+        TREE.append(app)
         (app / ".github" / "workflows").mkdir(parents=True)
         (app / ".github" / "workflows" / "android.yml").write_text(FLOW)
         (app / ".github" / "workflows" / "release.yml").write_text(TAGRUN)
@@ -622,10 +638,64 @@ class Own(Base):
         flow = self.tmp / "ws" / "app" / ".github" / "workflows" / "android.yml"
         flow.write_text(flow.read_text().replace("    runs-on: ubuntu-24.04\n", "    runs-on: ubuntu-24.04\n    environment: release\n", 1))
         self.other()
-        self.refused("no release approval was given on this run")
+        self.refused("no approval of the environment release was given on this run")
+        # Another environment's approval is not the release's, and neither is a rejection of it.
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "windows-signing"}]},
+                         {"state": "rejected", "environments": [{"name": "release"}]}]
+        SEEN.clear()
+        self.refused("no approval of the environment release was given on this run")
         APPROVALS[41] = [{"state": "approved", "environments": [{"name": "release"}]}]
         r = releasesign.check("app", force=True)
         self.assertEqual(r["signed"], ["v0.7.0"], r)
+
+    GATED = "    runs-on: ubuntu-24.04\n    environment: release\n"
+
+    def test_a_tree_that_lost_the_line_does_not_take_the_approval_away(self):
+        # The tree alone decided: one on another branch, or an edit that
+        # dropped the line, and a look signed a run nobody had approved.
+        AT["android.yml"] = FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1)
+        self.other()
+        self.refused("no approval of the environment release was given on this run")
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "release"}]}]
+        self.assertEqual(releasesign.check("app", force=True)["signed"], ["v0.7.0"])
+
+    def test_a_tag_whose_workflow_names_no_environment_does_not_either(self):
+        # Whoever may push a tag writes its workflow: the tree's gate stands.
+        flow = self.tmp / "ws" / "app" / ".github" / "workflows" / "android.yml"
+        flow.write_text(FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1))
+        AT["android.yml"] = FLOW
+        self.other()
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "release"}]}]
+        self.refused("gate a release on the environment release", "the workflow the tag's commit carries names none")
+        # ...nor one that names another, whatever was approved there.
+        AT["android.yml"] = FLOW.replace("    runs-on: ubuntu-24.04\n", "    runs-on: ubuntu-24.04\n    environment:\n      name: staging\n", 1)
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "staging"}]}]
+        SEEN.clear()
+        self.refused("the workflow the tag's commit carries names staging", "an approval of another environment is not the release's")
+
+    def test_a_gate_that_could_not_be_read_at_the_tag_s_commit_signs_nothing(self):
+        self.other()
+        AT["*"] = ""
+        self.refused("whether this run's workflow asks for a release approval could not be read at the tag's commit")
+        AT.clear()
+        AT["release.yml"] = None
+        SEEN.clear()
+        self.refused("GitHub has no .github/workflows/release.yml at the tag's commit 777777777777")
+
+    def test_the_environments_a_workflow_names_are_read_in_each_way_it_writes_one(self):
+        for text, names in (("jobs:\n  a:\n    environment: release\n", {"release"}),
+                            ("jobs:\n  a:\n    environment: 'release'   # where the key is\n", {"release"}),
+                            ("jobs:\n  a:\n    environment:\n      name: release\n      url: https://x\n", {"release"}),
+                            ("jobs:\n  a:\n    environment: {name: release, url: x}\n", {"release"}),
+                            ("jobs:\n  a:\n    environment: ${{ inputs.where }}\n", {releasesign.ANY}),
+                            ("jobs:\n  a:\n    environment: release\n  b:\n    environment: windows-signing\n", {"release", "windows-signing"}),
+                            ("jobs:\n  a:\n    # environment: release\n    runs-on: x\n", set()),
+                            ("environment: release\n", set())):
+            self.assertEqual(releasesign._environments(text), names, text)
+        # A run's are its workflow's and those of each workflow it calls as a job.
+        files = {RELEASES: TAGRUN, BUILDS: FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1)}
+        self.assertEqual(releasesign._run_environments(RELEASES, files.get), {"release"})
+        self.assertEqual(releasesign._run_environments(BUILDS, {BUILDS: FLOW}.get), set())
 
     def test_a_run_by_hand_is_refused_and_says_what_to_run(self):
         self.other(event="workflow_dispatch")

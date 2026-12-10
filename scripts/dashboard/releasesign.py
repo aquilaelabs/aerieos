@@ -29,7 +29,11 @@ for a released tag replaced the published file). A run is a tag's own when
 the tag itself started it (its push, or its release), it ran on that tag and
 on the commit the tag names on GitHub, it is a run of a workflow in the
 project's tree that hands an APK over, and its commit came from the
-repository and not a fork (_own). And a release that carries its signed APK
+repository and not a fork (_own). Where a job of that run is gated by an
+environment, a person approved that environment on the run: which
+environments is read from the workflow in the project's tree and from the
+one the tag's commit carries on GitHub, and neither copy alone can take the
+approval away (_gate). And a release that carries its signed APK
 is signed once: a later run for its tag is left alone until a person asks
 for that tag again (check's `again`, aerie sign release --again TAG, the
 owner's answer whatever the dial). Each run left alone is a line of what the
@@ -115,9 +119,16 @@ TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,79}")
 # signed from (any tag name a branch's workflow could upload for was):
 # vX.Y.Z or a component's COMP-vX.Y.Z, a pre-release's -LABEL.N after it.
 RELEASE_TAG = re.compile(r"(?:[a-z0-9][a-z0-9-]{0,40}-)?v\d{1,4}\.\d{1,5}\.\d{1,6}(?:-[a-z][a-z0-9]{0,15}\.\d{1,9})?")
-# A job of a handing workflow gated by an environment: its run is signed from
-# only once a person approved that environment's deployment there.
-GATED = re.compile(r"^\s+environment\s*:", re.M)
+# A job gated by an environment, with what follows the key on its line: a
+# run of the workflow is signed from only once a person approved that
+# environment's deployment there.
+GATED = re.compile(r"^(\s+)environment\s*:(.*)$")
+# An environment whose name the file does not say in so many words (an
+# expression): any environment's approval stands for it.
+ANY = "*"
+# How many workflow files one run's gate is read from: the workflow the
+# tag started and the ones it calls as jobs.
+GATE_FILES = 16
 # What starts a release's own run: the push of its tag, or its release
 # published (a workflow `on: release`). Neither can be started from a fork,
 # and a run by hand, a pull request's and a schedule's are nobody's release.
@@ -516,11 +527,121 @@ def _tag_commit(repo, token, tag):
     return "", f"the tag {tag} names no commit on GitHub, so no run is its own"
 
 
-def gated(project):
-    """Whether the workflows that hand over an APK gate a job on an
-    environment, whose approval a run must then have been given."""
-    flows = _workflows(project)
-    return any(GATED.search(flows.get(p, "")) for p in handing(project))
+def _environments(text):
+    """The environments the jobs of a workflow's text name, {name}: one given
+    on the key's own line, or as the name of the mapping under it; ANY for
+    one whose name is an expression or is not said."""
+    out, lines = set(), _live(text).splitlines()
+    for i, ln in enumerate(lines):
+        m = GATED.match(ln)
+        if not m:
+            continue
+        val = m.group(2).split(" #", 1)[0].strip()
+        if not val:
+            # The mapping under it: its name, among the lines set deeper.
+            for nxt in lines[i + 1:i + 8]:
+                if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= len(m.group(1)):
+                    break
+                if n := re.match(r"\s+name\s*:(.*)$", nxt):
+                    val = n.group(1).split(" #", 1)[0].strip()
+                    break
+        elif val.startswith("{"):
+            n = re.search(r"\bname\s*:\s*([^,}]+)", val)
+            val = n.group(1).strip() if n else ""
+        val = val.strip("'\"")
+        out.add(val if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._ -]{0,254}", val) else ANY)
+    return out
+
+
+def _run_environments(path, read):
+    """The environments a run of the workflow at `path` can be gated on:
+    the ones that file's jobs name and the ones of every workflow it calls
+    as a job, however deep. `read(path)` is a file's text, or None where it
+    is not there; a called file that is not there names none."""
+    out, seen, todo = set(), set(), [path]
+    while todo and len(seen) < GATE_FILES:
+        p = todo.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        text = read(p)
+        if text is None:
+            continue
+        out |= _environments(text)
+        todo += CALLS.findall(_live(text))
+    return out
+
+
+def _at_commit(repo, token, sha):
+    """read(path) for _run_environments: a workflow file's text as the
+    commit `sha` carries it on GitHub, None where that commit has none.
+    Raises forgerelease.Refused where GitHub could not be asked."""
+    def read(path):
+        got = forgerelease._req("GET", f"{forgerelease.API}/repos/{repo}/contents/{urllib.parse.quote(path)}"
+                                       f"?ref={urllib.parse.quote(sha, safe='')}", token)
+        if not isinstance(got, dict) or got.get("type", "file") != "file":
+            return None
+        try:
+            return base64.b64decode(got.get("content") or "").decode(errors="replace")
+        except ValueError as e:
+            raise forgerelease.Refused(f"GitHub's copy of {path} could not be read") from e
+    return read
+
+
+def _gate(tree, repo, token, path, sha):
+    """Which environments' approval the run of the workflow `path` on the
+    commit `sha` must carry before anything of it is signed: (names, "") with
+    names None where neither copy of its workflows gates a job, or (None,
+    why it is refused).
+
+    Two copies are read and each can only add to what is asked: the one in
+    this space's tree (`tree`, {path: text}), and the one the tag's commit
+    carries on GitHub, which is the file the run ran. The tree alone
+    decided, so a tree on a branch without the line, or an edit to it that
+    was never committed, took the approval away, and a look signed a run
+    nobody had approved. And the tag's own copy alone would let whoever may
+    push a tag write the gate out of it. So a run is gated when either
+    names an environment, the approval is held to the names both give
+    (to the one side's where the other gives none), and a tag whose copy
+    names none of the tree's is refused."""
+    mine = _run_environments(path, tree.get)
+    try:
+        read = _at_commit(repo, token, sha)
+        if read(path) is None:
+            return None, (f"GitHub has no {path} at the tag's commit {sha[:12]}, so whether its run asks for a release "
+                          "approval could not be read")
+        theirs = _run_environments(path, read)
+    except forgerelease.Refused as e:
+        return None, f"whether this run's workflow asks for a release approval could not be read at the tag's commit ({e})"
+    if not mine and not theirs:
+        return None, ""
+    if mine and not theirs:
+        return None, (f"this space's workflows gate a release on the environment {_named(mine)}, and the workflow the tag's "
+                      "commit carries names none: a run that asks for no approval is not signed from")
+    if ANY in mine or not mine:
+        return theirs, ""
+    if ANY in theirs:
+        return mine, ""
+    if not mine & theirs:
+        return None, (f"this space's workflows gate a release on the environment {_named(mine)}, and the workflow the tag's "
+                      f"commit carries names {_named(theirs)}: an approval of another environment is not the release's")
+    return mine & theirs, ""
+
+
+def _named(names):
+    return " or ".join(sorted(n for n in names if n != ANY)) or "it names by an expression"
+
+
+def _approved(rows, names):
+    """Whether GitHub's review history of a run (`rows`) holds an approval
+    of one of the environments `names`."""
+    for a in rows if isinstance(rows, list) else []:
+        if not isinstance(a, dict) or str(a.get("state") or "") != "approved":
+            continue
+        of = {str(e.get("name") or "") for e in a.get("environments") or [] if isinstance(e, dict)}
+        if ANY in names or of & names:
+            return True
+    return False
 
 
 def _own(r, repo, tag, flows, commit_of, approved_of=None):
@@ -570,7 +691,7 @@ def _own(r, repo, tag, flows, commit_of, approved_of=None):
     # this run's deployment there: a run nobody approved, or one the
     # approval could not be read for, is not signed from.
     if approved_of is not None:
-        ok, why = approved_of(int(r.get("id") or 0))
+        ok, why = approved_of(r)
         if not ok:
             return why or "no release approval was given on this run, and an APK is signed only from an approved one"
     return ""
@@ -748,27 +869,37 @@ def check(project, force=False, again=""):
     last = {"at": now, "error": done["error"], "asked": seen.get("asked", 0),
             "known_bare": seen.get("known_bare", 0), "runs": []}
     flows, commits = handing(project), {}
-    needs_ok = gated(project)
+    tree, gates = _workflows(project), {}
 
     def commit_of(tag):
         if tag not in commits:
             commits[tag] = _tag_commit(repo, token, tag)
         return commits[tag]
-    # The run's approval, where the handing workflows gate a job on an
-    # environment: read from GitHub per run, once a look.
+    # The run's approval, where its workflows gate a job on an environment
+    # (_gate, read once a look for a workflow and a commit): read from
+    # GitHub per run, once a look, and held to the environments named.
     approvals = {}
 
-    def approved_of(rid):
+    def approved_of(run):
+        rid = int(run.get("id") or 0)
         if rid not in approvals:
-            try:
-                got = cilogs._get(f"/repos/{repo}/actions/runs/{rid}/approvals", token)
-            except cilogs.Refused as e:
-                approvals[rid] = (False, f"whether a person approved this run could not be read ({e})")
+            key = (str(run.get("path") or "").split("@", 1)[0], str(run.get("head_sha") or "").lower())
+            if key not in gates:
+                gates[key] = _gate(tree, repo, token, *key)
+            names, why = gates[key]
+            if why:
+                approvals[rid] = (False, why)
+            elif names is None:
+                approvals[rid] = (True, "")
             else:
-                rows = got if isinstance(got, list) else []
-                ok = any(str(a.get("state") or "") == "approved" for a in rows if isinstance(a, dict))
-                approvals[rid] = (ok, "" if ok else "no release approval was given on this run, and an APK is signed "
-                                                    "only from a run a person approved")
+                try:
+                    got = cilogs._get(f"/repos/{repo}/actions/runs/{rid}/approvals", token)
+                except cilogs.Refused as e:
+                    approvals[rid] = (False, f"whether a person approved this run could not be read ({e})")
+                else:
+                    ok = _approved(got, names)
+                    approvals[rid] = (ok, "" if ok else f"no approval of the environment {_named(names)} was given on "
+                                                        "this run, and an APK is signed only from a run a person approved")
         return approvals[rid]
     # By tag: the newest run that handed an APK over and was refused, the
     # tags a run of their own was found for, and the ones whose release
@@ -784,7 +915,7 @@ def check(project, force=False, again=""):
             continue
         # Whose run it is, before anything of it is fetched: said, and
         # asked again at the next look, since a tag can be pushed after.
-        if why := _own(run, repo, tag, flows, commit_of, approved_of if needs_ok else None):
+        if why := _own(run, repo, tag, flows, commit_of, approved_of):
             last["runs"].append({"run": rid, "tag": tag, "state": "refused", "why": why})
             refused.setdefault(tag, (rid, why))
             continue
