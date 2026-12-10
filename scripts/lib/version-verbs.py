@@ -445,6 +445,12 @@ if v["ordinal"] is not None:
 if v["sha"]:
     print(f"  commit            {v['sha']}"
           + ("  (working tree dirty)" if v["dirty"] else ""))
+    if v["dirty"] and v.get("dirty_files"):
+        # Which files, and whose copy: relayed, this is the controller's copy
+        # of the space, which can hold a file the node's tree does not.
+        more = int(v.get("dirty_count") or 0) - len(v["dirty_files"])
+        print("  uncommitted       " + ", ".join(v["dirty_files"]) + (f" and {more} more" if more > 0 else "")
+              + (", in the controller's copy of this space" if os.environ.get("AERIE_RELAYED") else ""))
     lands_line("  branch            ")
 
 # What this container is running, but only where that is a comparison rather

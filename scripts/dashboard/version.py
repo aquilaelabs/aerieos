@@ -482,6 +482,18 @@ def no_history(project):
     return "not a git repository: Init on the Git view makes one"
 
 
+# How many of the files that make a tree dirty are named.
+DIRTY_NAMED = 6
+
+
+def _held_word(line):
+    """One line of git status --porcelain as words: what the file is, then
+    its path."""
+    code, _, path = line.strip().partition(" ")
+    what = "not in git" if code == "??" else "deleted" if "D" in code else "added" if "A" in code else "changed"
+    return f"{path.strip()} ({what})"
+
+
 def _repo(project):
     """The repo-wide facts, gathered once. None where there is no repo.
 
@@ -493,8 +505,14 @@ def _repo(project):
     sha = _git(project, "rev-parse", "--short=7", "HEAD")
     if sha is None:
         return None
+    held = [ln for ln in (_git(project, "status", "--porcelain") or "").splitlines() if ln.strip()]
     return {"sha": sha,
-            "dirty": bool(_git(project, "status", "--porcelain")),
+            "dirty": bool(held),
+            # What makes it so, a few by name: a file nobody added counts as
+            # much as an edit, and a tree called dirty with nothing to show
+            # for it had to be searched.
+            "dirty_files": [_held_word(ln) for ln in held[:DIRTY_NAMED]],
+            "dirty_count": len(held),
             "describe": _git(project, "describe", "--tags", "--always", "--dirty"),
             # Every tag on HEAD, not describe --exact-match's single pick:
             # release detection has to ask "is THIS thing's tag here", and a
@@ -708,6 +726,7 @@ def parts(project, comp="", repo=None):
     return {"target": tgt, "error": err,
             "ordinal": int(ordinal) if (ordinal or "").isdigit() else None,
             "sha": repo["sha"], "tag": tag, "dirty": repo["dirty"],
+            "dirty_files": repo.get("dirty_files") or [], "dirty_count": repo.get("dirty_count") or 0,
             "describe": repo["describe"], "released": bool(tag),
             "pre": "" if tag else pre_on_head(repo["tags"], tgt, comp)}
 
