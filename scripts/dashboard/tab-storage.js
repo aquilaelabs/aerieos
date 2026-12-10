@@ -364,7 +364,10 @@ function storagePools(n){
     : !n.live ? ND_UNREACHED : "";
   const pools = n.pools || [];
   const free = (n.disks || []).filter(d => !d.system && !(d.parts || []).some(p => p.holds && p.holds !== "nothing") && (!d.holds || d.holds === "nothing"));
-  const used = (n.disks || []).filter(d => !d.system && !free.includes(d));
+  // A disk with something mounted on it is in use: the machine refuses it
+  // for a pool whatever is ticked, so it is counted and never offered.
+  const busy = (n.disks || []).filter(d => !d.system && d.mounted);
+  const used = (n.disks || []).filter(d => !d.system && !d.mounted && !free.includes(d));
   const diskLine = d => `${esc(d.name)}: ${esc(d.model || "unnamed")}, ${esc(humanBytes((d.size_mb || 0) * 1048576))}, serial ${esc(d.serial || "none")}`;
   const rows = pools.map(p => {
     const pct = p.size_mb ? (p.alloc_mb || 0) / p.size_mb * 100 : 0;
@@ -386,7 +389,7 @@ function storagePools(n){
         `<button type="button" class="danger" data-stpool="destroy" data-name="${esc(p.name)}" title="everything on it is gone">Destroy</button>`])}</span>` : ""}</div>`;
   }).join("");
   const form = !admin || why ? "" : `<div class="field stnewpool">${formBox({groups: [
-      {head: "A new pool", says: `Each of its disks is erased. ${free.length ? `${free.length} disk${free.length === 1 ? " is" : "s are"} free` : "No disk is free"}${used.length ? `; ${used.length} hold${used.length === 1 ? "s" : ""} something and need${used.length === 1 ? "s" : ""} a tick to erase` : ""}.`, fields: [
+      {head: "A new pool", says: `Each of its disks is erased. ${free.length ? `${free.length} disk${free.length === 1 ? " is" : "s are"} free` : "No disk is free"}${used.length ? `; ${used.length} hold${used.length === 1 ? "s" : ""} something and need${used.length === 1 ? "s" : ""} a tick to erase` : ""}${busy.length ? `; ${busy.length} ${busy.length === 1 ? "is" : "are"} in use (something on ${busy.length === 1 ? "it" : "them"} is mounted) and not offered` : ""}.`, fields: [
         formField("stPoolName", "Name", `<input type="text" id="stPoolName" placeholder="tank" maxlength="31" autocomplete="off" spellcheck="false">`),
         formField("stPoolLayout", "Layout", `<select id="stPoolLayout">
           <option value="mirror">mirror: two or more disks, one may fail</option>

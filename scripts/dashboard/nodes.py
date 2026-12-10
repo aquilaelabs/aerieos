@@ -1935,7 +1935,8 @@ def _c_disks(c, out):
                                  "size_mb": int(dsk["size_mb"]) if isinstance(dsk.get("size_mb"), int) else 0,
                                  "ssd": dsk.get("ssd") is True, "tran": word(dsk.get("tran"), 16), "removable": dsk.get("removable") is True,
                                  "by_id": re.sub(r"[^A-Za-z0-9_.:-]", "", str(dsk.get("by_id") or ""))[:120],
-                                 "system": dsk.get("system") is True, "holds": word(dsk.get("holds"), 80),
+                                 "system": dsk.get("system") is True, "mounted": dsk.get("mounted") is True,
+                                 "holds": word(dsk.get("holds"), 80),
                                  "parts": [{"name": word(p.get("name"), 32), "size_mb": int(p["size_mb"]) if isinstance(p.get("size_mb"), int) else 0,
                                             "holds": word(p.get("holds"), 80)}
                                            for p in (dsk.get("parts") or [])[:16] if isinstance(p, dict)],
