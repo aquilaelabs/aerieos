@@ -179,6 +179,49 @@ class HardRules(unittest.TestCase):
                 self.assertNotIn(word, code, f"{word} has no place in {name}")
 
 
+class Release(unittest.TestCase):
+    """Release forgets the adoption only once every disk is unmounted and
+    every pool exported."""
+
+    def setUp(self):
+        from unittest import mock
+        self.d = tempfile.mkdtemp()
+        self.env = {"AERIE_ADOPT_RECORD": os.path.join(self.d, "adopt.json"), "AERIE_ADOPT_FSTAB": os.path.join(self.d, "fstab")}
+        with open(self.env["AERIE_ADOPT_FSTAB"], "w") as f:
+            f.write("UUID=root / ext4 defaults 0 1\n")
+        self.rec = {"plan": {"zfs": [{"pool": "tank"}], "mounts": [], "merged": {}}}
+        for p in (mock.patch.dict(os.environ, self.env), mock.patch.object(adopt.os, "geteuid", return_value=0)):
+            p.start()
+            self.addCleanup(p.stop)
+        adopt.write_record(self.rec)
+
+    def release(self, rcs):
+        ran, said = [], []
+
+        class A(adopt.AdoptMixin):
+            def _sh(self, job, argv, timeout=0, **kw):
+                ran.append(argv)
+                return rcs.get(argv[1], 0)
+
+        class Job:
+            def say(self, s):
+                said.append(s)
+        return A()._apply_storage_adopt(Job(), {"adopt": "release"}), ran, "".join(said)
+
+    def test_a_pool_that_would_not_export_is_not_forgotten(self):
+        (state, _code), ran, text = self.release({"export": 1, "list": 0})
+        self.assertEqual(state, "failed", text)
+        self.assertIn("the pool tank", text)
+        self.assertEqual(adopt.read_record(), self.rec)
+
+    def test_a_pool_already_gone_or_exported_is_forgotten(self):
+        for rcs in ({"export": 1, "list": 1}, {"export": 0}):
+            adopt.write_record(self.rec)
+            (state, _code), ran, text = self.release(rcs)
+            self.assertEqual(state, "succeeded", text)
+            self.assertEqual(adopt.read_record(), {})
+
+
 if __name__ == "__main__":
     unittest.main()
 

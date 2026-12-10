@@ -1299,11 +1299,15 @@ class AdoptMixin:
             for m in p.get("mounts") or []:
                 if os.path.ismount(m["where"]):
                     self._sh(job, ["umount", m["where"]], timeout=60)
-            for z in p.get("zfs") or []:
-                self._sh(job, ["zpool", "export", z["pool"]], timeout=120)
+            # A pool whose export failed and that is still imported is still
+            # in use: forgetting it would leave it here with no record of it.
+            held = [z["pool"] for z in p.get("zfs") or []
+                    if self._sh(job, ["zpool", "export", z["pool"]], timeout=120) != 0
+                    and self._sh(job, ["zpool", "list", "-H", "-o", "name", z["pool"]], timeout=60) == 0]
             busy = [w for w in [*(p.get("merged") or {}), *(m["where"] for m in p.get("mounts") or [])] if os.path.ismount(w)]
-            if busy:
-                say(f"still mounted, so nothing was forgotten: {', '.join(busy)} (something has a file open there)\n")
+            if busy or held:
+                still = [*busy, *(f"the pool {n}" for n in held)]
+                say(f"still in use, so nothing was forgotten: {', '.join(still)} (something has a file open there)\n")
                 return "failed", 1
             write_fstab({})
             write_record({})
