@@ -318,8 +318,8 @@ function renderInstalledInto(i){
   const head = pageHead({line: [
     {value: rows.filter(r => r.installed).length, label: "installed"},
     due ? {value: due, label: due === 1 ? "update due" : "updates due", tone: "warn"} : null,
-    unsaid ? {value: unsaid, label: "not reported yet"} : null,
-  ]}) + (unsaid ? `<div class="field"><div class="hint instunsaid">${esc(inst.name || "This node")} has not reported what its store holds: each row says so until it does.</div></div>` : "");
+    unsaid ? {value: unsaid, label: `not reported by ${inst.name || "this node"} yet`} : null,
+  ]});
   // Where it is all kept, at the foot of what is kept there.
   const where = inst.store?.root ? `<div class="field"><div class="hint">Kept in <code>${esc(inst.store.root)}</code>${
     inst.store.free_mb ? `, ${esc(humanBytes(inst.store.free_mb * 1048576))} free` : ""}.</div></div>` : "";

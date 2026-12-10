@@ -275,9 +275,9 @@ await section("Destroy on a pool asks for its name typed", async () => {
   const got = await page.evaluate(async () => {
     const keepPost = postJSON, posted = [];
     postJSON = async (url, body) => { if (body?.action === 'storage-pool'){ posted.push(body); return { ok: true }; } return keepPost(url, body); };
-    const n = (storageList || []).find(x => x.name === 'diskbox');
-    // Laid over the record each time: the page's poll reads the list again.
-    const lay = () => { Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
+    // Laid over the record each time, found each time: the page's poll reads
+    // the list again, and its rows are new ones.
+    const lay = () => { const n = (storageList || []).find(x => x.name === 'diskbox'); if (!n) return; Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
       pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }] }); readMoved('storage'); drawPanes(); };
     const press = async () => {
       let b = null;

@@ -2448,7 +2448,7 @@ function dmRowsHtml(ins, job, blind, list = dockerList){
                    "Ports and mounts", dmPortsSaid(d),
                    `<div class="wire" data-own>${skel("rows", 2, "reading…")}</div>`, {open: false})}
 `;
-    return dmRowWrap(d, st, inner, blind);
+    return dmRowWrap(d, st, inner, blind, list);
   }).join("");
 }
 
@@ -2475,7 +2475,7 @@ function dmLineWrap(key, cls, cells, inner){
     ${tblLine(DM_COLS, cells, "summary", "dmsum")}
     <div class="dmbody">${inner}</div></details>`;
 }
-function dmRowWrap(d, st, inner, blind){
+function dmRowWrap(d, st, inner, blind, list = dockerList){
   const key = `${d.project}|${d.instance}`;
   if (dmView !== "list")
     return `<div class="row stack2${blind ? " off" : ""}" data-inst="${esc(key)}">${inner}</div>`;

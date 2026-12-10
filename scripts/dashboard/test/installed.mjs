@@ -43,11 +43,10 @@ await section('rows with nothing to say of their versions', async () => {
       readMoved('installed'); drawPanes();
       const tab = document.querySelector('.doc .installedtab');
       return { head: tab?.querySelector('.pghead')?.textContent.replace(/\s+/g, ' ').trim() || '',
-               hint: tab?.querySelector('.instunsaid')?.textContent || '',
                states: [...(tab?.querySelectorAll('.irow[data-irow^="toolchain:zz-"] .state') || [])].map(s => s.textContent.trim()) };
     }finally{ inst = kept; readMoved('installed'); drawPanes(); }
   });
-  ok(/\b0 installed/.test(unsaid.head) && /\b2 not reported yet/.test(unsaid.head) && /quietbox has not reported/.test(unsaid.hint)
+  ok(/\b0 installed/.test(unsaid.head) && /\b2 not reported by quietbox yet/.test(unsaid.head)
      && unsaid.states.length === 2 && unsaid.states.every(s => /not reported by the node yet/.test(s) && !/installed/.test(s)),
      `a node that has not listed its store draws its rows as not reported, never as installed, and its head counts them apart (${JSON.stringify(unsaid)})`);
 });
