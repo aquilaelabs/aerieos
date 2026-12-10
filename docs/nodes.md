@@ -779,7 +779,11 @@ controller is.
   space's nodes: one the controller has comes down, and one a
   session made on a node goes up, the controller writing its `.git` line as
   git does (a node never sends a `.git` file). A session on a node waits for
-  its account's worktree as it waits for the space.
+  its account's worktree as it waits for the space. A worktree is a unit
+  while git has it: one removed on a node takes its record out of the
+  space's `.git`, and from then no node is handed its folder; what the
+  removal left on the controller is deleted a minute later, or set aside
+  beside it as `.removed-NAME-TIME` where it still holds a file.
 - **Not synced:** what a node rebuilds (`node_modules`, `.gradle`, virtualenvs,
   caches), git's lock files, and a symlink pointing out of the space.
   `.git` and `dist/` are synced: a session commits on the node, and a build

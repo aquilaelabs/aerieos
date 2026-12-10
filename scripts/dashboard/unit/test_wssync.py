@@ -314,6 +314,7 @@ class Sync(unittest.TestCase):
         # side's own, never sent.
         wt = f"{self.ws}/.worktrees/alpha/u_12345678"
         write(f"{wt}/.git", f"gitdir: {self.ws}/alpha/.git/worktrees/u_12345678\n")
+        write(f"{self.ws}/alpha/.git/worktrees/u_12345678/HEAD", "ref: refs/heads/claude/dev\n")
         write(f"{wt}/notes.txt", "from the controller\n")
         self.assertIn(".worktrees/alpha/u_12345678", ctl_sync.projects("n1")["projects"])
         self.turn("n1")
@@ -333,6 +334,50 @@ class Sync(unittest.TestCase):
                          "the controller writes git's own line; the node's is never taken")
         self.assertIn("is not a space", ctl_sync.may("n9", ".worktrees/alpha/u_87654321"),
                       "a worktree is its space's nodes' alone")
+
+    def test_a_worktree_removed_on_a_node_is_no_unit_and_what_it_left_here_goes(self):
+        # Removed with git on a node, its record leaves the project's .git
+        # and reaches here; the folder kept here, with the .git line no
+        # node sends, was still handed to the node, which made it again
+        # as a folder git has no worktree for.
+        unit, wt = ".worktrees/alpha/u_12345678", f"{self.ws}/.worktrees/alpha/u_12345678"
+        reg = f"{self.ws}/alpha/.git/worktrees/u_12345678"
+        write(f"{wt}/.git", f"gitdir: {reg}\n")
+        write(f"{reg}/HEAD", "ref: refs/heads/claude/dev\n")
+        os.makedirs(f"{wt}/src/empty")
+        self.assertIn(unit, ctl_sync.projects("n1")["projects"])
+        self.assertIn(unit, ctl_sync.held())
+        self.assertEqual(ctl_sync.worktree_unit("alpha", "u_12345678"), unit)
+        os.remove(f"{reg}/HEAD")                     # the record's files gone, its folder left
+        self.assertEqual(ctl_sync.worktree_unit("alpha", "u_12345678"), "", "no session waits for it to be copied")
+        self.assertNotIn(unit, ctl_sync.projects("n1")["projects"])
+        self.assertNotIn(unit, ctl_sync.held())
+        out, code = ctl_sync.put("n1", unit, {"path": ["a.txt"], "base": [""]}, io.BytesIO(b"x"), 1)
+        self.assertEqual((code, out), (404, {"error": "no such worktree"}), "nothing is written into what was left")
+        # Left alone for its minute, then taken away: nothing but the line and empty folders.
+        ctl_sync._unregistered.clear()
+        self.assertEqual(ctl_sync.sweep_removed(now=1000.0), [])
+        self.assertTrue(os.path.isdir(wt))
+        self.assertEqual(ctl_sync.sweep_removed(now=1000.0 + ctl_sync.REMOVED_AFTER), [unit])
+        self.assertFalse(os.path.exists(wt))
+        self.assertEqual(ctl_sync._unregistered, {})
+        # One that still holds a file is set aside, never deleted, and is no unit.
+        write(f"{wt}/.git", f"gitdir: {reg}\n")
+        write(f"{wt}/src/work.py", "x = 1\n")
+        ctl_sync.sweep_removed(now=2000.0)
+        self.assertEqual(ctl_sync.sweep_removed(now=2100.0), [unit])
+        aside = [f for f in os.listdir(f"{self.ws}/.worktrees/alpha") if f.startswith(".removed-u_12345678-")]
+        self.assertEqual(len(aside), 1, os.listdir(f"{self.ws}/.worktrees/alpha"))
+        self.assertEqual(read(f"{self.ws}/.worktrees/alpha/{aside[0]}/src/work.py"), "x = 1\n")
+        self.assertEqual(ctl_sync.worktrees_of("alpha"), [])
+        # A worktree git has is never touched, however long, and neither is one whose record came back in time.
+        write(f"{wt}/.git", f"gitdir: {reg}\n")
+        write(f"{wt}/keep.txt", "kept\n")
+        ctl_sync.sweep_removed(now=3000.0)
+        write(f"{reg}/HEAD", "ref: refs/heads/claude/dev\n")
+        self.assertEqual(ctl_sync.sweep_removed(now=9000.0), [])
+        self.assertEqual(read(f"{wt}/keep.txt"), "kept\n")
+        self.assertEqual(ctl_sync._unregistered, {})
 
     def test_a_nodes_index_wins_over_one_refreshed_here(self):
         # Git status on the controller rewrote .git/index; the node's

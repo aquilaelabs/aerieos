@@ -156,21 +156,96 @@ def worktree_of(unit):
     return (m.group(1), m.group(2), unit.rsplit("/", 1)[1]) if m else None
 
 
+WT_FOLDER = re.compile(r"u_[0-9a-f]{8}(?:-[a-z]+)?(?:-[2-9])?")
+
+
+def _registered(project, folder):
+    """Whether git still has the worktree `folder` of the project: its
+    record in the project's own .git, which git writes when the worktree is
+    made and takes away when it is removed, on whichever machine that was,
+    and which reaches here with the project. The record's files and never
+    its folder alone, since a removal carried here file by file leaves the
+    folder."""
+    reg = WORKSPACE / project / ".git" / "worktrees" / folder
+    return (reg / "HEAD").is_file() or (reg / "gitdir").is_file()
+
+
 def worktrees_of(project):
-    """The unit names of a project's worktrees here."""
+    """The unit names of a project's worktrees here: the folders git still
+    has a worktree for. One removed on a node is no unit from the moment
+    its record is gone, so no node is handed the folder that is left here
+    to make again."""
     d = _worktrees() / project
     try:
         return sorted(f".worktrees/{project}/{u.name}" for u in d.iterdir()
-                      if u.is_dir() and not u.is_symlink() and re.fullmatch(r"u_[0-9a-f]{8}(?:-[a-z]+)?(?:-[2-9])?", u.name))
+                      if u.is_dir() and not u.is_symlink() and WT_FOLDER.fullmatch(u.name) and _registered(project, u.name))
     except OSError:
         return []
 
 
+# A worktree's folder that git has no worktree for, by when it was first
+# seen so: what a removal on a node left here, taken away after
+# REMOVED_AFTER seconds of staying that way.
+_unregistered = {}
+REMOVED_AFTER = 60
+
+
+def sweep_removed(now=None):
+    """Finish here the removal of a worktree that was removed on a node:
+    git's record of it went from the project's .git, and its folder here is
+    what the sync did not carry (its .git line, which no node sends, and
+    whatever was still on its way when the folder went there). A folder
+    that holds nothing but that line and empty folders is deleted; one
+    that still holds a file is set aside beside it as
+    .removed-NAME-TIME, which is no unit, so nothing of it reaches a
+    worktree made under the name again and nothing a person had is lost.
+    Only in a project whose .git is here to say so, and only once the
+    folder has been without its record for REMOVED_AFTER seconds. The
+    units taken away."""
+    import shutil
+    now = time.time() if now is None else now
+    out, seen = [], set()
+    for project in _all_projects():
+        if not (WORKSPACE / project / ".git").is_dir():
+            continue
+        d = _worktrees() / project
+        try:
+            folders = [u for u in d.iterdir() if u.is_dir() and not u.is_symlink() and WT_FOLDER.fullmatch(u.name)]
+        except OSError:
+            continue
+        for u in folders:
+            unit = f".worktrees/{project}/{u.name}"
+            if _registered(project, u.name):
+                continue
+            seen.add(unit)
+            if now - _unregistered.setdefault(unit, now) < REMOVED_AFTER:
+                continue
+            with _lock(unit):
+                if _registered(project, u.name):
+                    continue
+                try:
+                    holds = any(files and (Path(base) != u or set(files) - {".git"}) for base, _dirs, files in os.walk(u))
+                    if holds:
+                        u.rename(d / f".removed-{u.name}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}")
+                    else:
+                        shutil.rmtree(u)
+                except OSError as e:
+                    print(f"[wssync] {unit}: what its removal left could not be taken away: {type(e).__name__}: {e}", flush=True)
+                    continue
+            print(f"[wssync] {unit}: git has no worktree for it any more, so its folder here was "
+                  + ("set aside with the files it still held" if holds else "removed"), flush=True)
+            out.append(unit)
+    for unit in [k for k in _unregistered if k not in seen or k in out]:
+        del _unregistered[unit]
+    return out
+
+
 def worktree_unit(project, uid):
     """The unit of this account's worktree of the project, when the
-    controller holds one: the session gate waits for it on a node."""
+    controller holds one: the session gate waits for it on a node. A
+    folder git has no worktree for is none, and nothing waits for it."""
     unit = f".worktrees/{project}/{uid}"
-    return unit if worktree_of(unit) and (_worktrees() / project / uid).is_dir() else ""
+    return unit if worktree_of(unit) and (_worktrees() / project / uid).is_dir() and _registered(project, uid) else ""
 
 
 def _root(project, make=False):
@@ -183,9 +258,12 @@ def _root(project, make=False):
             raise ValueError(refusals.NO_SPACE)
         r = _worktrees() / wt[0] / wt[2]
         if not r.is_dir():
-            if not make or not (WORKSPACE / wt[0] / ".git" / "worktrees" / wt[2]).is_dir():
+            if not make or not _registered(wt[0], wt[2]):
                 raise ValueError("no such worktree")
             r.mkdir(parents=True, exist_ok=True)
+        elif make and not _registered(wt[0], wt[2]):
+            # What a removal left: nothing is written into it.
+            raise ValueError("no such worktree")
         dot = r / ".git"
         if make and not dot.exists():
             dot.write_text(f"gitdir: {WORKSPACE / wt[0] / '.git' / 'worktrees' / wt[2]}\n")
@@ -493,6 +571,7 @@ def look_loop():
     while True:
         time.sleep(LOOK_EVERY)
         try:
+            sweep_removed()
             units = held()
         except Exception as e:   # noqa: BLE001 (the loop outlives one bad pass)
             print(f"[wssync] look: {type(e).__name__}: {e}", flush=True)
