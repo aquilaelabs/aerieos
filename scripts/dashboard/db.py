@@ -149,18 +149,34 @@ def script(text, version=None, name=""):
     schema_migrations in that same transaction, as the first ten are, so
     the database says by itself which schema it holds, whatever became of
     the stamp beside it."""
-    with _lock:
-        try:
-            for stmt in _statements(text):
-                _db.execute(stmt)
-            if version is not None:
-                _db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied INTEGER NOT NULL)")
-                _db.execute("INSERT OR REPLACE INTO schema_migrations (version, name, applied) VALUES (?, ?, ?)",
-                            (int(version), str(name), int(time.time())))
-            _db.commit()
-        except sqlite3.Error:
-            _db.rollback()
-            raise
+    with _lock, _whole():
+        for stmt in _statements(text):
+            _db.execute(stmt)
+        if version is not None:
+            _db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied INTEGER NOT NULL)")
+            _db.execute("INSERT OR REPLACE INTO schema_migrations (version, name, applied) VALUES (?, ?, ?)",
+                        (int(version), str(name), int(time.time())))
+
+
+@contextlib.contextmanager
+def _whole():
+    """One migration as one transaction, its CREATE and ALTER statements
+    with its rows. The connection opens a transaction by itself only before
+    a statement that changes rows, so one that changes the schema would
+    otherwise be committed as it ran and stay behind a later statement's
+    failure, for the next start to stop on as a table that already exists.
+    Begun here by name, SQLite holds the schema's changes in the transaction
+    too: whatever raises takes all of it back, and a process killed inside
+    one leaves nothing of it in the file."""
+    if _db.in_transaction:
+        _db.commit()
+    _db.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        _db.rollback()
+        raise
+    _db.commit()
 
 
 def migrate():
@@ -186,16 +202,13 @@ def migrate():
             version = int(f.name[:4])
             if version in done:
                 continue
-            try:
-                for stmt in _statements(f.read_text(encoding="utf-8")):
+            text = f.read_text(encoding="utf-8")
+            with _whole():
+                for stmt in _statements(text):
                     _db.execute(stmt)
                 _db.execute(
                     "INSERT INTO schema_migrations (version, name, applied) "
                     "VALUES (?, ?, ?)", (version, f.name, int(time.time())))
-                _db.commit()
-            except sqlite3.Error:
-                _db.rollback()
-                raise
 
 
 def checkpoint():
