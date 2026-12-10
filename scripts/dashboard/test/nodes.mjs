@@ -1476,6 +1476,15 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
   // out from under whatever is using it is not a thing to do on one click.
   const oldAt = await page.$$eval(`${ROW} .ndmounts .ndmount[data-i]`, rs => rs.find(r => /\/mnt\/old/.test(r.textContent))?.dataset.i);
   await page.click(`${ROW} .ndmount[data-i="${oldAt}"] [data-medit]`);
+  // Its Delete asks first, naming the mount: a no leaves the record open.
+  {
+    const asked = page.dialogs.length;
+    page.answers.push(-1);
+    await page.click(`${ROW} .ndmount.open [data-mdel]`);
+    for (let i = 0; i < 100 && page.dialogs.length <= asked; i++) await new Promise(r => setTimeout(r, 100));
+    ok(/Delete the mount \/mnt\/old\?/.test(page.dialogs[asked] || '') && !!(await page.$(`${ROW} .ndmount.open [data-mdel]`)),
+       `a mount's Delete asks first, and a no leaves its record (${(page.dialogs[asked] || 'nothing asked').replace(/\n+/g, ' ')})`);
+  }
   await page.click(`${ROW} .ndmount.open [data-mdel]`);
   await page.waitForFunction(sel => !document.querySelector(sel + ' [data-napply="storage"]')?.disabled,
                              ROW, { timeout: 10000 });
@@ -3209,6 +3218,18 @@ await section("a node's path mapping", async () => {
   const shut = !(await page.$(`${PM} .ndpath.open`));
   ok(moved && shut, `...Edit opens a pair in place, and its Save writes the mapping at once and folds the row back (${JSON.stringify({ moved: !!moved, shut,
     paths: await sbPaths() })})`);
+  // A pair's Delete asks first, naming it: a no leaves the mapping as it is.
+  {
+    const asked = page.dialogs.length;
+    page.answers.push(-1);
+    await page.click(editAt, { timeout: 15000 });
+    await page.click(`${PM} .ndpath.open [data-pdel]`);
+    for (let i = 0; i < 100 && page.dialogs.length <= asked; i++) await new Promise(r => setTimeout(r, 100));
+    ok(/Delete the path mapping of \/devdata\?/.test(page.dialogs[asked] || '') && (await sbPaths())?.['/devdata'] === '/mnt/user/bb-dev2',
+       `a path mapping's Delete asks first, and a no leaves the pair (${page.dialogs[asked] || 'nothing asked'})`);
+    await page.click(`${PM} .ndpath.open [data-pcancel]`);
+    await page.waitForFunction(sel => !document.querySelector(sel + ' .ndpath.open'), PM, { timeout: 10000 }).catch(() => {});
+  }
   ok(await page.$('.nodestab .ndrow[data-node="local"] .ndpaths') === null,
      '...while the controller, whose paths are its own, is not a row here at all');
 

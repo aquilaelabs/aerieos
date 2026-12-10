@@ -3184,9 +3184,11 @@ function wireNodePaths(box, id){
     if (i < 0) list.push(pair); else list[i] = pair;
     return save(list, b);
   }));
-  box.querySelectorAll("[data-pdel]").forEach(b => b.onclick = () => pressing(b, () => {
+  // Delete writes the mapping without the pair at once, so it asks first.
+  box.querySelectorAll("[data-pdel]").forEach(b => b.onclick = () => pressing(b, async () => {
     const i = c.pathEdit?.i;
     if (!(i >= 0)) return;
+    if (!await askYes(`Delete the path mapping of ${pairs()[i]?.[0] || "this path"}?`)) return;
     return save(pairs().filter((_, j) => j !== i), b);
   }));
 }
@@ -3267,9 +3269,13 @@ function wireNodeConf(row, id){
     if (i < 0) mounts.push(m); else mounts[i] = m;
     return nodeMountsSave(id, c, mounts, b);
   }));
-  fold.querySelectorAll("[data-mdel]").forEach(b => b.onclick = () => pressing(b, () => {
+  // Delete takes the record away at once, so it asks first; the node keeps
+  // the mount until Apply storage, which asks again for what it unmounts.
+  fold.querySelectorAll("[data-mdel]").forEach(b => b.onclick = () => pressing(b, async () => {
     const i = c.mountEdit?.i;
     if (!(i >= 0)) return;
+    const gone = c.draft.mounts[i];
+    if (!await askYes(`Delete the mount ${gone?.path || gone?.source || ""}?\n\nIts record goes now; the node keeps it mounted until Apply storage.`)) return;
     return nodeMountsSave(id, c, c.draft.mounts.filter((_, j) => j !== i).map(x => ({...x})), b);
   }));
   // A runner's record: Edit opens it in place, one at a time, what is typed

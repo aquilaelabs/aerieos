@@ -388,11 +388,11 @@ function nbArtCaptures(av, art, caps){
             </span>
           </div>`).join("")));
     wireSections(capBox);
-    // Gone from the list on the press, and back saying why if the server
-    // refuses (nbArtNow).
+    // Asked first, as a file's Remove is; then gone from the list on the
+    // press, and back saying why if the server refuses (nbArtNow).
     capBox.querySelectorAll("[data-artcap]").forEach(b => b.onclick = async () => {
       const c = caps[+b.dataset.artcap];
-      if (!c) return;
+      if (!c || !await askYes(`Remove ${c.name} from dist/?\n\nIt is gone for everybody.`)) return;
       const j = await drawNow(nbArtNow(av, "captures", x => x.name === c.name),
                               () => postJSON("/api/artifacts", {project, action: "forget-capture", name: c.name}));
       if (!j.error) nbArtLoad(av);

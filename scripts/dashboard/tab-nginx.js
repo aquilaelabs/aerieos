@@ -536,11 +536,13 @@ function wireNginxTab(root){
   if (hostNew) hostNew.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); hostAdd.click(); } };
   // Kept as it is typed, so a redraw from anywhere draws the box as it was.
   if (hostNew) hostNew.oninput = () => { nginxHostTyped = hostNew.value; };
-  // A hostname deleted leaves the list on the press;
-  // the answer's list replaces it, and a refusal puts it back saying why.
+  // A hostname's Delete asks first, as a route's does; then it leaves the
+  // list on the press, the answer's list replaces it, and a refusal puts it
+  // back saying why.
   sect.querySelectorAll("[data-nghostrm]").forEach(b => b.onclick = async () => {
     nginxReadDraft(sect, n);
     const name = b.dataset.nghostrm, body = {action: "host-remove", name};
+    if (!await askYes(`Delete the hostname ${name}?`)) return;
     const ahead = nginxBuilding(nid);
     const j = await drawNow(() => {
       const was = nginxHostnames;

@@ -287,6 +287,16 @@ await section("the captures", async () => {
   ok(dl.some(h => /path=dist%2Freel%2Fwalk%2Fsheet\.png/.test(h)), 'Download hands over the sheet');
   ok(await page.$eval('#artCaptures .artrow:has(b:text-is("loose.png")) [data-artcap]', b => b.classList.contains('danger')),
      "a capture's Remove reads as destructive, as a file's does");
+  // Asked first, as a file's Remove is: a no leaves the capture where it is.
+  {
+    const asked = page.dialogs.length;
+    page.answers.push(-1);
+    await page.click('#artCaptures .artrow:has(b:text-is("loose.png")) [data-artcap]');
+    for (let i = 0; i < 100 && page.dialogs.length <= asked; i++) await new Promise(r => setTimeout(r, 100));
+    ok(/Remove loose\.png from dist\/\?/.test(page.dialogs[asked] || '') && existsSync(`${DIR}/ws/alpha/dist/emu/loose.png`)
+       && await page.$$eval('#artCaptures .artrow b', bs => bs.some(b => b.textContent === 'loose.png')),
+       `a capture's Remove asks first, and a no leaves it (${(page.dialogs[asked] || 'nothing asked').replace(/\n+/g, ' ')})`);
+  }
   await page.click('#artCaptures .artrow:has(b:text-is("loose.png")) [data-artcap]');
   await page.waitForFunction(() => !document.querySelector('#artCaptures .artrow b')
     || ![...document.querySelectorAll('#artCaptures .artrow b')].some(b => b.textContent === 'loose.png'), null, { timeout: 15000 });

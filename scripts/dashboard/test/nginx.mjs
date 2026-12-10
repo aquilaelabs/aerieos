@@ -215,6 +215,16 @@ await page.waitForSelector(`${sect} .nghost [data-nghostrm="api.example.com"]`, 
 await page.waitForFunction(s => document.querySelector(s + ' [data-nghostnew]')?.value === '', sect, { timeout: 5000 }).catch(() => {});
 ok(await page.$eval(`${sect} [data-nghostnew]`, b => b.value === ''),
    'a hostname added to the list is on it, with Delete while nothing routes it, and the box is empty for the next');
+// Its Delete asks first, as a route's does: a no leaves it on the list.
+{
+  const asked = page.dialogs.length;
+  page.answers.push(-1);
+  await page.click(`${sect} .nghost [data-nghostrm="api.example.com"]`);
+  for (let i = 0; i < 100 && page.dialogs.length <= asked; i++) await new Promise(r => setTimeout(r, 100));
+  ok(/Delete the hostname api\.example\.com\?/.test(page.dialogs[asked] || '')
+     && await page.evaluate(() => (nginxHostnames || []).some(h => h.name === 'api.example.com')),
+     `a hostname's Delete asks first, and a no leaves it on the list (${page.dialogs[asked] || 'nothing asked'})`);
+}
 await page.click(`${sect} [data-ngadd]`);
 const fresh = `${sect} .ngform[data-i="-1"]`;
 await page.waitForSelector(fresh, { timeout: 5000 });
