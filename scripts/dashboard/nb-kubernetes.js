@@ -65,6 +65,8 @@ function nbKubeDraw(nb){
   nbKubeWire(nb);
 }
 
+// What the cluster reported is another machine's words: every value of it
+// is escaped on its way into the markup, its counts too.
 function nbKubeEnvHtml(project, e, st, may){
   const wl = st.workloads || [];
   const ok = wl.filter(w => w.desired > 0 && w.ready >= w.desired).length;
@@ -77,16 +79,16 @@ function nbKubeEnvHtml(project, e, st, may){
     : !wl.length ? `<div class="hint">Nothing runs in ${esc(e.namespace)} yet: Deploy sends the repository's chart or manifests there.</div>`
     : tblWrap(KB_WL_COLS, wl.map(w => tblLine(KB_WL_COLS, [
         `${esc(w.name)} <span class="dim">${esc(w.kind)}</span>`,
-        `<span class="${w.desired > 0 && w.ready < w.desired ? "warn" : ""}">${w.ready} of ${w.desired}</span>`,
+        `<span class="${w.desired > 0 && w.ready < w.desired ? "warn" : ""}">${esc(w.ready)} of ${esc(w.desired)}</span>`,
         esc(w.version || ""),
         esc((w.addresses || []).join(", ")),
         may ? `<button type="button" data-kbrestart="${esc(e.name)}:${esc(w.kind)}:${esc(w.name)}">Restart</button>${
-          w.scales ? `<button type="button" data-kbscale="${esc(e.name)}:${esc(w.kind)}:${esc(w.name)}:${w.desired}">Scale</button>` : ""}` : ""],
+          w.scales ? `<button type="button" data-kbscale="${esc(e.name)}:${esc(w.kind)}:${esc(w.name)}:${esc(w.desired)}">Scale</button>` : ""}` : ""],
         "div", "row")).join(""), "kbwl")
       + (wl.some(w => (w.pods || []).length) ? `<h4 class="kbsub">Pods</h4>` + tblWrap(KB_POD_COLS, wl.flatMap(w => (w.pods || []).map(p => tblLine(KB_POD_COLS, [
         esc(p.name),
-        `<span class="${/Running|Succeeded/.test(p.state) && p.ready === p.of ? "" : "warn"}">${esc(p.state)}${p.of ? ` <span class="dim">${p.ready}/${p.of}</span>` : ""}</span>`,
-        `<span class="${p.restarts ? "warn" : ""}">${p.restarts}</span>`,
+        `<span class="${/Running|Succeeded/.test(p.state) && p.ready === p.of ? "" : "warn"}">${esc(p.state)}${p.of ? ` <span class="dim">${esc(p.ready)}/${esc(p.of)}</span>` : ""}</span>`,
+        `<span class="${p.restarts ? "warn" : ""}">${esc(p.restarts)}</span>`,
         esc(p.node || ""),
         `<button type="button" data-kblogs="${esc(e.name)}:${esc(p.name)}">Logs</button>${
           may && /Running/.test(p.state) ? `<button type="button" data-kbshell="${esc(e.name)}:${esc(p.name)}">Shell</button>` : ""}`], "div", "row"))).join(""), "kbpods") : "");

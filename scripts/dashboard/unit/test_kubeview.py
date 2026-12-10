@@ -27,6 +27,13 @@ class View(unittest.TestCase):
         p["metadata"]["deletionTimestamp"] = "2026-11-26T00:00:00Z"
         self.assertEqual(kubeview._pod(p)["state"], "Terminating")
 
+    def test_a_count_the_cluster_reports_is_a_whole_number(self):
+        self.assertEqual([kubeview._count(v) for v in (3, "4", None, "<img>", -2, [1], 2.9)], [3, 4, 0, 0, 0, 0, 2])
+        self.assertEqual(kubeview._count("<img>", 1), 1, "a replica count that is no number is the default")
+        p = {"metadata": {"name": "web-1"}, "spec": {"containers": [{"name": "web"}]},
+             "status": {"phase": "Running", "containerStatuses": [{"name": "web", "ready": True, "restartCount": "<img src=x>"}]}}
+        self.assertEqual(kubeview._pod(p)["restarts"], 0)
+
     def test_where_a_workload_answers(self):
         labels = {"app": "web"}
         svc = {"metadata": {"name": "web"}, "spec": {"selector": {"app": "web"}, "ports": [{"port": 8080}]}}

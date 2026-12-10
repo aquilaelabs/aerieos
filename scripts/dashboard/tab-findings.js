@@ -127,6 +127,9 @@ function fxRemember(e){
   if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("rule") || !d.dataset.key) return;
   if (d.open) fxOpen.add(d.dataset.key); else fxOpen.delete(d.dataset.key);
 }
+// A report is a scanner's words, and a node may have sent it up: every
+// value is escaped, and a rule's link is followed only to http or https.
+const fxLink = u => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
 function findingsRulesHtml(rows, limit = Infinity){
   const by = (xs, k) => xs.reduce((m, x) => ((m[x[k] ?? "none"] ??= []).push(x), m), {});
   const rules = by(rows, "rule");
@@ -149,15 +152,15 @@ function findingsRulesHtml(rows, limit = Infinity){
     html += `<details class="rule chev" data-key="${esc(rid)}"${fxOpen.has(rid) ? " open" : ""}>
       <summary class="rid">
         <span class="pill ${levelClass(f.level)}">${esc(f.level)}</span>
-        <span class="rname">${f.uri ? `<a href="${esc(f.uri)}" target="_blank" rel="noopener">${esc(rid)}</a>`
+        <span class="rname">${fxLink(f.uri) ? `<a href="${esc(fxLink(f.uri))}" target="_blank" rel="noopener">${esc(rid)}</a>`
                 : esc(rid)}</span>
-        <span class="loc">${esc(f.path)}:${f.line}${hits.length > 1 ? ` <span class="dim">and ${hits.length - 1} more</span>` : ""}</span>
+        <span class="loc">${esc(f.path)}:${esc(f.line)}${hits.length > 1 ? ` <span class="dim">and ${hits.length - 1} more</span>` : ""}</span>
       </summary>
       <div class="rbody">
         <div class="desc">${esc(f.desc || "(no description)")}</div>
         ${cves.map(c => `<a class="cve" target="_blank" rel="noopener"
             href="https://nvd.nist.gov/vuln/detail/${esc(c)}">${esc(c)}</a>`).join("")}
-        ${hits.length > 1 ? `<div>${hits.map(h => `<div class="loc">${esc(h.path)}:${h.line}</div>`).join("")}</div>` : ""}
+        ${hits.length > 1 ? `<div>${hits.map(h => `<div class="loc">${esc(h.path)}:${esc(h.line)}</div>`).join("")}</div>` : ""}
         ${f.message && f.message !== f.desc
             ? `<div class="msg">${esc(f.message)}</div>` : ""}
       </div>

@@ -380,6 +380,21 @@ def nonproject_dirs(valid):
     return out
 
 
+def _line(v):
+    """A result's line as a whole number, 0 for none: a report is a
+    scanner's words, sent up by a node, and the page draws it."""
+    try:
+        return max(0, int(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _link(v):
+    """A rule's help link, kept only where it is one a browser opens as a
+    page: http or https."""
+    return v if isinstance(v, str) and re.match(r"https?://", v, re.I) else ""
+
+
 def _parse_run(runinfo, known, nonproject=frozenset()):
     """One SARIF run -> (tool name, rows)."""
     driver = (runinfo.get("tool") or {}).get("driver") or {}
@@ -389,7 +404,7 @@ def _parse_run(runinfo, known, nonproject=frozenset()):
             "desc": ((r.get("shortDescription") or {}).get("text")
                      or (r.get("fullDescription") or {}).get("text") or ""),
             "help": ((r.get("help") or {}).get("text") or ""),
-            "uri": r.get("helpUri") or "",
+            "uri": _link(r.get("helpUri")),
             "level": ((r.get("defaultConfiguration") or {}).get("level") or "warning"),
         }
     rows = []
@@ -407,7 +422,7 @@ def _parse_run(runinfo, known, nonproject=frozenset()):
         msg = ((res.get("message") or {}).get("text") or "")
         loc = ((res.get("locations") or [{}])[0].get("physicalLocation") or {})
         uri = ((loc.get("artifactLocation") or {}).get("uri") or "?")
-        line = ((loc.get("region") or {}).get("startLine") or 0)
+        line = _line((loc.get("region") or {}).get("startLine"))
         proj, rel = _project_of(uri, known, nonproject)
         # CVEs turn up in the rule id (Trivy) or the prose (most others).
         cves = sorted(set(CVE_RE.findall(" ".join([rid, msg, meta.get("desc", ""),

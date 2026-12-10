@@ -58,6 +58,21 @@ const after = await until(async () => { const v = await api('/api/scanners'); co
 ok(!!after && after.last.state === 'succeeded', `the node's section has its three reports and the run as done (${after ? Object.keys(after.reports).join(', ') : ''})`);
 const found = await until(async () => { const f = await api('/api/findings'); return f.available && (f.reports || []).some(r => r.findings.some(x => x.project === node.projects[0])) ? f : null; });
 ok(!!found, `the Analysis page reads what was sent up, by space (${found ? found.reports.map(r => r.tool).join(', ') : 'nothing'})`);
+// A report's values are drawn as words, and a rule's link only where it is
+// http or https: a line that carries markup draws no element, and a link of
+// another scheme is the rule's name alone.
+{
+  const drawnAs = await page.evaluate(() => {
+    const box = document.createElement('div');
+    const row = (rule, uri, line) => ({ rule, uri, line, level: 'error', path: 'x.py', desc: 'd', message: 'm', cves: [] });
+    box.innerHTML = findingsRulesHtml([row('r-script', 'javascript:alert(1)', '<img data-fxx="1">'), row('r-script', '', '<img data-fxx="2">'),
+                                       row('r-data', 'data:text/html,x', 3), row('r-web', 'https://example.com/r', 4)]);
+    return { made: box.querySelectorAll('[data-fxx]').length, links: [...box.querySelectorAll('.rname a')].map(a => a.getAttribute('href')),
+             rules: box.querySelectorAll('.rule').length, said: /x\.py:<img data-fxx="1">/.test(box.textContent) };
+  });
+  ok(drawnAs.made === 0 && drawnAs.said && drawnAs.rules === 3 && JSON.stringify(drawnAs.links) === '["https://example.com/r"]',
+     `a finding's line is drawn as its words and its link only where it is http or https (${JSON.stringify(drawnAs)})`);
+}
 await page.evaluate(() => loadScanners());
 await page.waitForFunction(id => /done|succeeded/.test(document.querySelector(`.scannerstab details[data-sect="scanners:node-${id}"]`)?.textContent || ''), node.node, { timeout: patience(15000) });
 ok(true, 'the node\'s section says its last run');

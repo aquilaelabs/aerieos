@@ -155,6 +155,19 @@ await section("the Kubernetes view: what runs, Scale, Restart and a pod's log, t
   ok(/web/.test(wl) && /1 of 2/.test(wl) && /abc123def456/.test(wl) && /web:8080 inside the cluster/.test(wl) && /0 of 1 ready/.test(head),
      `a workload says ready of desired, its version and where it answers, and the section how many are ready (${head} | ${wl})`);
   ok(/web-1/.test(pod) && /Running/.test(pod) && /2/.test(pod) && /lab-1/.test(pod), `its pod says its state, restarts and node (${pod})`);
+  // What a cluster answers is drawn as words: a count that carries markup
+  // draws no element and stays inside its button's attribute.
+  const drawnAs = await page.evaluate(() => {
+    const mark = n => `"><img data-kbx="${n}">`;
+    const box = document.createElement('div');
+    box.innerHTML = nbKubeEnvHtml('alpha', { name: 'qa', namespace: 'alpha-qa', deploys: [] }, { workloads: [
+      { kind: 'deployment', name: 'web', ready: mark(1), desired: mark(2), scales: true,
+        pods: [{ name: 'web-1', state: 'Running', ready: mark(3), of: mark(4), restarts: mark(5) }] }] }, true);
+    return { made: box.querySelectorAll('[data-kbx]').length, said: /<img data-kbx="1">/.test(box.querySelector('.kbwl .row')?.textContent || ''),
+             scale: box.querySelector('[data-kbscale]')?.dataset.kbscale || '' };
+  });
+  ok(drawnAs.made === 0 && drawnAs.said && drawnAs.scale.startsWith('qa:deployment:web:'),
+     `a count the cluster reports is drawn as its words, never as markup (${JSON.stringify(drawnAs)})`);
   const minted = [...api.deployers.values()];
   ok(minted.length && minted.every(n => n === 'alpha-qa') && !api.calls.some(c => /namespaces\/(?!alpha-qa)[^/]+\/(deployments|pods)/.test(c)),
      `read with a deployer token made for alpha-qa, asking nothing outside it (${minted.join(',')})`);

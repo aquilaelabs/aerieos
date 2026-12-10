@@ -81,6 +81,15 @@ def _tag(image):
     return last.split(":", 1)[1] if ":" in last else "latest"
 
 
+def _count(v, default=0):
+    """A count the cluster reported, as a whole number: its API is another
+    machine's, and what it answers is drawn on the page."""
+    try:
+        return max(0, int(v))
+    except (TypeError, ValueError):
+        return default
+
+
 def _pod(p):
     st = p.get("status") or {}
     cs = st.get("containerStatuses") or []
@@ -88,7 +97,7 @@ def _pod(p):
     gone = (p.get("metadata") or {}).get("deletionTimestamp")
     return {"name": (p.get("metadata") or {}).get("name", ""), "state": "Terminating" if gone else waiting or st.get("phase") or "Unknown",
             "ready": sum(1 for c in cs if c.get("ready")), "of": len(cs) or len((p.get("spec") or {}).get("containers") or []),
-            "restarts": sum(int(c.get("restartCount") or 0) for c in cs), "node": (p.get("spec") or {}).get("nodeName") or "",
+            "restarts": sum(_count(c.get("restartCount")) for c in cs), "node": (p.get("spec") or {}).get("nodeName") or "",
             "containers": [c.get("name") for c in (p.get("spec") or {}).get("containers") or []],
             "started": st.get("startTime") or ""}
 
@@ -141,9 +150,9 @@ def status(space, env_name):
                 tpl = ((spec.get("template") or {}).get("metadata") or {}).get("labels") or {}
                 ctrs = ((spec.get("template") or {}).get("spec") or {}).get("containers") or []
                 if kind == "daemonset":
-                    ready, want = st.get("numberReady") or 0, st.get("desiredNumberScheduled") or 0
+                    ready, want = _count(st.get("numberReady")), _count(st.get("desiredNumberScheduled"))
                 else:
-                    ready, want = st.get("readyReplicas") or 0, spec.get("replicas") if spec.get("replicas") is not None else 1
+                    ready, want = _count(st.get("readyReplicas")), _count(spec.get("replicas"), 1) if spec.get("replicas") is not None else 1
                 rows.append({"kind": kind, "name": meta.get("name", ""), "ready": ready, "desired": want,
                              "version": _tag(ctrs[0].get("image")) if ctrs else "", "image": ctrs[0].get("image", "") if ctrs else "",
                              "pods": [_pod(p) for p in pods if _matches(spec.get("selector"), (p.get("metadata") or {}).get("labels"))],
