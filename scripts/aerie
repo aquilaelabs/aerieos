@@ -3304,7 +3304,7 @@ cmd_tests() {
             # next command depends on, and a verdict printed before three
             # screens of ingest output is a verdict nobody reads.
             echo
-            tests_verdict "$log" || rc="${rc:-1}"
+            tests_verdict "$log" || { [ "$rc" != 0 ] || rc=1; }
         else
             echo "nothing timed, so nothing recorded. \`aerie tests run\` runs this" >&2
             echo "space's own test command with AERIE_TEST_TIMING=1 in front of it;" >&2
