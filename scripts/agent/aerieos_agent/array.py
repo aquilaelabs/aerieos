@@ -78,10 +78,62 @@ def _state():
     return read_json(env_or("AERIE_ARRAY_STATE", STATE), {})
 
 
+def _started(pid):
+    """When the process `pid` started, as the kernel counts it: "" where
+    that cannot be read of one that is there, None where there is none."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
+            return f.read().rsplit(")", 1)[-1].split()[19]
+    except (OSError, IndexError):
+        pass
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return None
+    except OSError:
+        pass
+    return ""
+
+
+# This process from its start to its end (its number, when it started, and
+# a word of its own that a restart in place changes): what a run is stamped
+# with, so one whose runner is gone (the agent killed or restarted, the
+# power cut) is told from one going now, by this process or by another.
+_OWNER = f"{os.getpid()}.{_started(os.getpid()) or ''}.{time.time_ns()}"
+
+
+def _runner_gone(st):
+    """Whether the run the state names has nothing behind it."""
+    own = str(st.get("owner") or "")
+    if own == _OWNER:
+        return bool(st.get("bg")) and not bg_alive()
+    pid, _, rest = own.partition(".")
+    if not pid.isdigit() or int(pid) == os.getpid():
+        return True
+    return _started(int(pid)) != rest.partition(".")[0]
+
+
 def _state_set(**kw):
     s = _state()
     s.update(kw)
+    if "running" in kw:
+        s["owner"] = _OWNER if kw["running"] else ""
     write_json(env_or("AERIE_ARRAY_STATE", STATE), s, makedirs=True)
+
+
+def _live():
+    """The array's state, a run that ended with its runner taken out of it
+    first: one in the background with no thread behind it, or one whose
+    process is gone. Said once in the status, and nothing after it is
+    refused as one at a time for a run that is not going. A run another
+    process has going (the agent's, read by a command beside it) stays."""
+    st = _state()
+    run = st.get("running")
+    if not run or not _runner_gone(st):
+        return st
+    more = "; Sync now resumes it" if run in ("sync", "scrub") else ""
+    _state_set(running="", progress="", bg=False, status=f"the {run} stopped with the agent{more}")
+    return _state()
 
 
 def mount_of(kind, slot):
@@ -375,13 +427,10 @@ def array_now():
     rec = read_record()
     if not rec:
         return {}
-    st = _state()
-    # A run the state says is going with no thread behind it stopped with
-    # the agent (a restart, an update): said once, and Sync now resumes it
-    # from the content files SnapRAID saved as it went.
-    if st.get("running") in ("sync", "scrub") and not bg_alive() and st.get("bg"):
-        _state_set(running="", progress="", bg=False, status=f"the {st['running']} stopped with the agent; Sync now resumes it")
-        st = _state()
+    # A run the state says is going with nothing behind it stopped with
+    # the agent (a restart, an update, a power cut): said once, and Sync
+    # now resumes a sync from the content files SnapRAID saved as it went.
+    st = _live()
 
     def row(kind, x):
         m = slot_mount(kind, x)
@@ -433,11 +482,19 @@ def scrub_log(path):
     return counts_, files[:1000]
 
 
-def run_watched(argv, say, progress, timeout=172800):
+def run_watched(argv, say, progress, timeout=172800, job=None):
     """A SnapRAID run whose lines go to the job and whose progress line
     ("45%, 1234 MB, 120 MB/s ...", redrawn with a carriage return) is handed
-    to `progress` as it moves: (exit code, all it said)."""
-    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    to `progress` as it moves: (exit code, all it said). It runs in a group
+    of its own, and `job` holds it as its process while it runs, so a job
+    canceled ends the run with it."""
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    if job is not None:
+        with contextlib.suppress(AttributeError):
+            job.proc = proc
+        if getattr(job, "canceled", False):      # asked to stop while it was starting
+            with contextlib.suppress(OSError):
+                os.killpg(proc.pid, 15)
     said, buf, end = [], b"", time.time() + timeout
     while True:
         chunk = proc.stdout.read1(4096) if hasattr(proc.stdout, "read1") else proc.stdout.read(4096)
@@ -456,13 +513,18 @@ def run_watched(argv, say, progress, timeout=172800):
                 said.append(line)
                 say(line + "\n")
         if time.time() > end:
-            proc.kill()
+            with contextlib.suppress(OSError):
+                os.killpg(proc.pid, 9)
             say("stopped: it ran past its time\n")
             break
     if buf.strip():
         said.append(buf.decode("utf-8", "replace"))
         say(said[-1] + "\n")
-    return proc.wait(), "\n".join(said)
+    rc = proc.wait()
+    if job is not None:
+        with contextlib.suppress(AttributeError):
+            job.proc = None
+    return rc, "\n".join(said)
 
 
 def _close(fds):
@@ -870,16 +932,19 @@ class ArrayMixin:
         self.hello_again("the array was taken over")
         return "succeeded", 0
 
-    def background_run(self, what, argv, key=None, rec=None, timeout=172800):
+    def background_run(self, what, argv, key=None, rec=None, timeout=172800, then=None):
         """A long SnapRAID run (a sync, a scrub) on a thread of its own, the
         job that asked for it ending at once: its progress in the array's
         state every ten seconds for the census, the lines it says in the
-        agent's journal, and last_* and status set when it ends. "" when it
-        started, else why not (one at a time; a disk not mounted)."""
+        agent's journal, and last_* and status set when it ends, `then`
+        called when it ended well. "" when it started, else why not (one at
+        a time; a disk not mounted; a disk not rebuilt yet)."""
         rec = rec if rec is not None else read_record()
-        st = _state()
+        st = _live()
         if st.get("running"):
             return f"a {st['running']} is running on the array already; one at a time"
+        if what == "sync" and rec.get("rebuilding"):
+            return f"{rec['rebuilding']} is not rebuilt from parity yet, and a sync would drop from the parity every file not back on it"
         missing = unmounted_slots(rec)
         if missing:
             return (f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not mounted, and SnapRAID run without "
@@ -903,6 +968,8 @@ class ArrayMixin:
             took = int(time.time() - began)
             tail = " ".join(text.splitlines()[-3:])[:400]
             if rc == 0:
+                if then:
+                    then()
                 _state_set(running="", progress="", bg=False, status="", **({key: int(time.time())} if key else {}))
                 log(f"array: {what} finished in {took} s")
             else:
@@ -995,6 +1062,9 @@ class ArrayMixin:
             write_record(rec)
 
         def run_snapraid(what, *extra, key=None, timeout=86400):
+            if what == "sync" and rec.get("rebuilding"):
+                say(f"refused: {rec['rebuilding']} is not rebuilt from parity yet, and a sync would drop from the parity every file not back on it\n")
+                return 65
             missing = unmounted_slots(rec)
             if missing:
                 say(f"refused: {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not mounted, and SnapRAID run without "
@@ -1011,6 +1081,16 @@ class ArrayMixin:
                 _state_set(**{key: int(time.time())})
             return rc
 
+        # Nothing is formatted, added or swapped under a run, and no disk
+        # joins or leaves while another's rebuild is unfinished: only that
+        # disk's own slot may be replaced again.
+        if action in ("create", "add", "replace"):
+            if _live().get("running"):
+                say(f"refused: a {_state()['running']} is running on the array already; one at a time\n")
+                return "failed", 75
+            if rec.get("rebuilding") and not (action == "replace" and str(cfg.get("which") or "") == rec["rebuilding"]):
+                say(f"refused: {rec['rebuilding']} is not rebuilt from parity yet; Sync now goes on with it, and the array changes after it ends\n")
+                return "failed", 75
         fs = str(cfg.get("fs") or "xfs")
         if action == "create":
             data = [str(x) for x in (cfg.get("data") or []) if isinstance(x, str)]
@@ -1097,7 +1177,7 @@ class ArrayMixin:
             if not rec.get("adopted"):
                 say("refused: the mover is for an array taken over, whose pools take new files first\n")
                 return "failed", 66
-            if _state().get("running"):
+            if _live().get("running"):
                 say(f"refused: a {_state()['running']} is running on the array already; one at a time\n")
                 return "failed", 75
             _state_set(running="mover")
@@ -1166,6 +1246,12 @@ class ArrayMixin:
             if not uuid:
                 return "failed", 1
             old.update(id=by_id(n), uuid=uuid)
+            # The record names the new disk from here on, and says its
+            # files are not back yet until the rebuild ends well: a sync
+            # before then would take every file not yet rebuilt out of the
+            # parity, so none is run while it is said.
+            if kind == "d":
+                rec["rebuilding"] = f"d{slot}"
             settle()
             if not mount_all():
                 return "failed", 1
@@ -1173,7 +1259,11 @@ class ArrayMixin:
                 say(f"rebuilding d{slot} from parity: the array is readable meanwhile, slower\n")
                 rc = run_snapraid("fix", "-d", f"d{slot}")
                 if rc == 0:
+                    rec.pop("rebuilding", None)
+                    write_record(rec)
                     rc = run_snapraid("sync", key="last_sync")
+                else:
+                    _state_set(status=f"d{slot} is not rebuilt from parity yet; Sync now goes on with it")
             else:
                 say(f"rebuilding parity on p{slot}: the array is unprotected until this ends\n")
                 rc = run_snapraid("sync", "-F", key="last_sync")
@@ -1184,7 +1274,7 @@ class ArrayMixin:
             if not rec:
                 say("refused: no array here yet\n")
                 return "failed", 66
-            if _state().get("running"):
+            if _live().get("running"):
                 say(f"refused: a {_state()['running']} is running on the array already; one at a time\n")
                 return "failed", 75
             missing = unmounted_slots(rec)
@@ -1204,7 +1294,10 @@ class ArrayMixin:
                 say("reading every block of every data disk back against the parity: hours for a large array\n")
                 with tempfile.TemporaryDirectory() as td:
                     log1 = os.path.join(td, "scrub.log")
-                    rc, _text = run_watched([snapraid, "scrub", "-p", "full", "-l", log1], say, progressed)
+                    rc, _text = run_watched([snapraid, "scrub", "-p", "full", "-l", log1], say, progressed, job=job)
+                    if getattr(job, "canceled", False):
+                        say("stopped\n")
+                        return "failed", 130
                     c, files = scrub_log(log1)
                     found = c.get("data", 0) + c.get("io", 0) + c.get("file", 0)
                     fixed = unfixed = 0
@@ -1222,7 +1315,10 @@ class ArrayMixin:
                             runs.append([snapraid, "fix"])
                         for k, argv in enumerate(runs):
                             logk = os.path.join(td, f"fix{k}.log")
-                            run_watched([*argv[:1], "-l", logk, *argv[1:]], say, progressed)
+                            run_watched([*argv[:1], "-l", logk, *argv[1:]], say, progressed, job=job)
+                            if getattr(job, "canceled", False):
+                                say("stopped\n")
+                                return "failed", 130
                             ck, _f = scrub_log(logk)
                             fixed += ck.get("recovered", 0)
                             unfixed += ck.get("unrecoverable", 0)
@@ -1240,9 +1336,25 @@ class ArrayMixin:
             if not rec:
                 say("refused: no array here yet\n")
                 return "failed", 66
-            if _state().get("running"):
+            if _live().get("running"):
                 say(f"refused: a {_state()['running']} is running on the array already; one at a time\n")
                 return "failed", 75
+            if action == "sync" and SLOT_RE.fullmatch(str(rec.get("rebuilding") or "")):
+                # A rebuild that stopped half-way goes on before any sync.
+                which = rec["rebuilding"]
+
+                def rebuilt():
+                    now = read_record()
+                    if now.pop("rebuilding", None):
+                        write_record(now)
+                why = self.background_run("fix", [snapraid, "fix", "-d", which], rec=rec, then=rebuilt)
+                if why:
+                    say(f"refused: {why}\n")
+                    return "failed", 75
+                say(f"{which} was not rebuilt from parity to its end, so its rebuild goes on in the background before anything is synced: "
+                    "its progress is on the Storage page; sync once it ends\n")
+                self.hello_again("the array's rebuild went on")
+                return "succeeded", 0
             if action == "check":
                 rc = run_snapraid("status", key="last_check", timeout=3600)
                 _state_set(status=" ".join(job.text().splitlines()[-3:])[:400] if hasattr(job, "text") else "")

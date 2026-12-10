@@ -246,7 +246,7 @@ class TheAgent(unittest.TestCase):
                 "-f": "fixed:1:d1:TV Shows/a.bin: Fixed\nsummary:error_recovered:0\nsummary:error_unrecoverable:1\n"}
         calls = []
 
-        def watched(argv, say, progress, timeout=0):
+        def watched(argv, say, progress, timeout=0, job=None):
             calls.append(argv[1:])
             log = argv[argv.index("-l") + 1]
             kind = "scrub" if "scrub" in argv else "-e" if "-e" in argv else "-f"
@@ -271,6 +271,109 @@ class TheAgent(unittest.TestCase):
                 v = self.am.array_now()["verify"]
             self.assertEqual((v["found"], v["fixed"], v["unfixed"], v["corrected"], v["ok"]), (3, 2, 1, True, True))
         self.assertEqual(self.am.counts("  0 data errors\n  12 io errors"), {"data": 0, "io": 12})
+
+    def test_a_run_whose_runner_is_gone_holds_nothing_back(self):
+        # A power cut or a killed agent during a run a job waited on left
+        # the array saying it ran, and every later run refused for good.
+        for what in ("verify", "mover", "fix", "sync"):
+            with mock.patch.dict(os.environ, self.env):
+                self.am.write_record(REC)
+                self.am._state_set(running=what, progress="40%")
+                self.assertEqual(self.am._live().get("running"), what, "this process's own run is going")
+                with mock.patch.object(self.am, "_OWNER", "another process"):
+                    with mock.patch.object(self.am, "_mounted", return_value=True), mock.patch.object(self.am, "_df", return_value=(100, 10)):
+                        now = self.am.array_now()
+                    self.assertEqual((now["running"], now["progress"]), ("", ""), what)
+                    self.assertIn(f"the {what} stopped with the agent", now["status"])
+        with mock.patch.dict(os.environ, self.env):
+            self.am._state_set(running="verify")
+        with mock.patch.object(self.am, "_OWNER", "another process"), mock.patch.object(self.am, "run_watched", return_value=(0, "")):
+            state, code, text, _ = self.run_job({"array": "verify"}, REC)
+        self.assertEqual(state, "succeeded", text)
+        # A run another process has going is its own: a command beside the
+        # agent reads the array and takes nothing out of it.
+        import subprocess
+        other = subprocess.Popen(["sleep", "30"])
+        try:
+            theirs = f"{other.pid}.{self.am._started(other.pid)}.1"
+            with mock.patch.dict(os.environ, self.env):
+                with mock.patch.object(self.am, "_OWNER", theirs):
+                    self.am._state_set(running="sync", bg=True)
+                self.assertEqual(self.am._live().get("running"), "sync")
+                other.kill()
+                other.wait()
+                self.assertEqual(self.am._live().get("running"), "")
+        finally:
+            other.kill()
+
+    def test_nothing_is_added_or_replaced_under_a_run(self):
+        for cfg in ({"array": "add", "disk": "sdb"}, {"array": "replace", "which": "d2", "new": "sdb", "wipe": True}):
+            with mock.patch.dict(os.environ, self.env):
+                self.am._state_set(running="scrub")
+            self.ran.clear()
+            state, code, text, _ = self.run_job(cfg, REC)
+            self.assertEqual((state, code, self.ran), ("failed", 75, []), text)
+            self.assertIn("one at a time", text)
+
+    def test_a_rebuild_that_stopped_is_kept_and_goes_on_before_any_sync(self):
+        # The new disk is in the record before its files are back: a sync
+        # then would drop from the parity every file not rebuilt yet.
+        class A(self.A):
+            def _sh(inner, job, argv, timeout=0, **kw):
+                self.ran.append(argv)
+                return 130 if argv[1:2] == ["fix"] else 0
+        whole, self.A = self.A, A
+        state, code, text, rec = self.run_job({"array": "replace", "which": "d2", "new": "sdb", "wipe": True}, REC)
+        self.assertEqual((state, rec.get("rebuilding")), ("failed", "d2"), text)
+        self.assertFalse([a for a in self.ran if a[1:2] == ["sync"]])
+        with mock.patch.dict(os.environ, self.env):
+            self.assertIn("d2 is not rebuilt from parity yet", self.am._state().get("status", ""))
+        self.ran.clear()
+        state, code, text, rec2 = self.run_job({"array": "add", "disk": "sda"}, rec)
+        self.assertEqual((state, code, self.ran), ("failed", 75, []), text)
+        with mock.patch.dict(os.environ, self.env):
+            self.assertIn("not rebuilt", self.A().background_run("sync", ["/usr/bin/snapraid", "sync"], rec=rec))
+        # Sync now goes on with the rebuild, and the record says it is whole
+        # only once that ended well.
+        bg, ends = [], [1, 0]
+
+        def watched(argv, say, progress, timeout=0, job=None):
+            bg.append(argv)
+            return ends.pop(0), "said"
+        for left in ("d2", None):
+            with mock.patch.dict(os.environ, self.env), mock.patch.object(self.am, "run_watched", watched):
+                state, code, text, _ = self.run_job({"array": "sync"}, rec)
+                self.am._BG["thread"].join(5)
+                self.assertEqual((state, self.am.read_record().get("rebuilding")), ("succeeded", left), text)
+        self.assertEqual(bg, [["/usr/bin/snapraid", "fix", "-d", "d2"]] * 2)
+        # A rebuild that ends well in the job leaves nothing said.
+        self.A = whole
+        state, code, text, rec = self.run_job({"array": "replace", "which": "d2", "new": "sdb", "wipe": True}, REC)
+        self.assertEqual((state, "rebuilding" in rec), ("succeeded", False), text)
+
+    def test_a_canceled_job_ends_the_run_it_watches(self):
+        class Canceled(Job):
+            canceled = False
+            proc = None
+        job, said = Canceled(), []
+
+        def progress(pct, rate):
+            # The run is the job's process while it runs, in a group of its own.
+            self.assertEqual(os.getpgid(job.proc.pid), job.proc.pid)
+            job.canceled = True
+            os.killpg(job.proc.pid, 15)
+        rc, _text = self.am.run_watched(["sh", "-c", "printf '10%%, 100 MB\\r'; sleep 30"], said.append, progress, job=job)
+        self.assertEqual((rc, job.proc), (-15, None))
+        with mock.patch.object(self.am, "run_watched", return_value=(-15, "")):
+            job.log = []
+            with mock.patch.dict(os.environ, self.env):
+                self.am.write_record(REC)
+                with mock.patch.object(self.am.shutil, "which", side_effect=lambda t: f"/usr/bin/{t}"), mock.patch.object(self.am.os, "geteuid", return_value=0), \
+                        mock.patch.object(self.am, "disks_now", return_value=DISKS), mock.patch.object(self.am, "_mounted", return_value=True), \
+                        mock.patch.object(self.am.os, "makedirs"):
+                    got = self.A()._apply_storage_array(job, {"array": "verify", "correct": True})
+                st = self.am._state()
+        self.assertEqual((got, st.get("running"), "verify" in st), (("failed", 130), "", False), job.text())
 
     def test_progress_is_read_off_snapraids_redrawn_line(self):
         seen, said = [], []
