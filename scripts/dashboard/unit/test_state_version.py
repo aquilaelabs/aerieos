@@ -150,12 +150,17 @@ class Gate(unittest.TestCase):
 
     def test_a_newer_config_is_refused_naming_the_copy_to_restore(self):
         (self.state / "users.json").write_text("{}")
+        self.stamp(self.cur, "0.5.0")
         sv.backup(self.state, "0.9.0")
         self.stamp(self.cur + 1, "0.9.0")
         why = sv.refusal(self.state, "0.5.0")
         self.assertIn("Downgrades are not supported", why)
         self.assertIn("0.9.0", why)
         self.assertIn(str(self.state / "backups" / "before-0.9.0"), why)
+        # Never told to copy the folder over /config: the copy holds no
+        # install key, and the command named does the swap whole.
+        self.assertNotIn(f"over {self.state}", why)
+        self.assertIn(f"stateversion.py back {self.state}", why)
         self.assertNotIn("—", why)
         err = io.StringIO()
         with mock.patch.object(sys, "stderr", err), self.assertRaises(SystemExit) as cm:
@@ -197,11 +202,80 @@ class Gate(unittest.TestCase):
         self.assertIn(f"restore {self.state} from your own backup", why)
         kept = self.state / sv.BACKUPS / "before-0.9.0-dev.7000"
         kept.mkdir(parents=True)
-        self.assertIn(f"restore {kept} over {self.state} with the controller stopped", sv.refusal(self.state, "0.9.0"))
+        self.assertIn(f"restore {self.state} from your own backup", sv.refusal(self.state, "0.9.0"),
+                      "a copy that holds no state this build reads is not named")
+        (kept / "state.json").write_text(json.dumps({"state": self.cur, "by": "0.9.0"}))
+        self.assertIn(f"put back {kept}, the copy kept from before the update", sv.refusal(self.state, "0.9.0"))
+        self.assertNotIn(f"over {self.state}", sv.refusal(self.state, "0.9.0"))
         self.assertEqual(sv.refusal(self.state, "0.9.0").count(". "), 0, "one sentence")
         shutil.rmtree(self.state / sv.BACKUPS)
         with mock.patch.object(sv, "SUPPORTED_FROM", 0):
             self.assertEqual(sv.refusal(self.state, "0.5.0"), "", "a build with no floor migrates from 0")
+
+    def copy(self, name, n, by, at):
+        d = self.state / sv.BACKUPS / name
+        d.mkdir(parents=True)
+        (d / "state.json").write_text(json.dumps({"state": n, "by": by}))
+        (d / "users.json").write_text(json.dumps({"from": name}))
+        os.utime(d, (at, at))
+        return d
+
+    def test_the_copy_named_is_the_one_this_build_reads_not_the_newest(self):
+        (self.state / "users.json").write_text('{"from": "now"}')
+        self.stamp(self.cur + 2, "0.9.2")
+        mine = self.copy("before-0.9.1", self.cur, "0.9.0", 1000)
+        newest = self.copy("before-0.9.2", self.cur + 1, "0.9.1", 2000)
+        self.assertEqual(sv.copy_for(self.state, "0.9.0"), mine, "the newest holds a state this build refuses too")
+        why = sv.refusal(self.state, "0.9.0")
+        self.assertIn(str(mine), why)
+        self.assertNotIn(str(newest), why)
+        # Of two it reads, the one this very build wrote; else the higher state.
+        older = self.copy("before-0.9.0", self.cur, "0.8.9", 3000)
+        self.assertEqual(sv.copy_for(self.state, "0.9.0"), mine)
+        self.assertEqual(sv.copy_for(self.state, "0.8.8"), older, "equals: the newest")
+        # None it reads: none is named.
+        with mock.patch.object(sv, "current", lambda: sv.SUPPORTED_FROM - 1):
+            self.assertIsNone(sv.copy_for(self.state, "0.1.0"))
+
+    def test_back_puts_the_matching_copy_back_and_leaves_the_install_key(self):
+        (self.state / "users.json").write_text('{"from": "now"}')
+        (self.state / ".install-key").write_text("the key\n")
+        (self.state / "logs").mkdir()
+        self.stamp(self.cur + 1, "0.9.1")
+        mine = self.copy("before-0.9.1", self.cur, "0.9.0", 1000)
+        with mock.patch.object(sv, "build_version", lambda: "0.9.0"):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(sv.main(["back", str(self.state)]), 0)
+            self.assertIn("is back to before-0.9.1", out.getvalue())
+            self.assertIn("The install key was not in the copy and stays where it is", out.getvalue())
+            self.assertEqual(sv.refusal(self.state), "", "the build starts on it now")
+            self.assertEqual(json.loads((self.state / "users.json").read_text()), {"from": "before-0.9.1"})
+            self.assertEqual((self.state / ".install-key").read_text(), "the key\n", "the key is where it was")
+            self.assertTrue((self.state / "logs").is_dir())
+            self.assertFalse(mine.exists(), "the copy is used once")
+            aside = [d for d in (self.state / sv.BACKUPS).iterdir() if d.name.startswith("rolled-back-")]
+            self.assertEqual(json.loads((aside[0] / "users.json").read_text()), {"from": "now"}, "what it held is kept")
+            # Nothing to put back now, and it says so.
+            err = io.StringIO()
+            with mock.patch.object(sys, "stderr", err):
+                self.assertEqual(sv.main(["back", str(self.state)]), 1)
+            self.assertIn("nothing to put back", err.getvalue())
+
+    def test_back_refuses_while_a_controller_runs_and_with_no_copy(self):
+        import fcntl
+        (self.state / "users.json").write_text("{}")
+        self.stamp(self.cur + 1, "0.9.1")
+        with self.assertRaises(ValueError) as e:
+            sv.back(self.state, "0.9.0")
+        self.assertIn("there is no copy", str(e.exception))
+        self.copy("before-0.9.1", self.cur, "0.9.0", 1000)
+        with open(self.state / ".server.lock", "a+") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            with self.assertRaises(ValueError) as e:
+                sv.back(self.state, "0.9.0")
+            self.assertIn("a controller is running", str(e.exception))
+        self.assertEqual(sv.read(self.state)[0], self.cur + 1, "nothing moved")
 
     def test_an_unreadable_stamp_is_refused_rather_than_guessed(self):
         (self.state / "state.json").write_text("{nope")
@@ -310,7 +384,8 @@ class Migrate(unittest.TestCase):
         self.assertIn("its migration 0003_m.py failed (ValueError: no)", note)
         self.assertIn("the 1 migration(s) before it were undone with it", note)
         self.assertIn("AerieOS 0.6.0 will not start", err.getvalue())
-        self.assertIn("Start the release this /config ran before", err.getvalue())
+        self.assertIn("Start the release this /config ran before, AerieOS 0.5.0.", err.getvalue())
+        self.assertIn("Start the release this /config ran before, AerieOS 0.5.0, or,", sv.wont_start(self.state, "0.6.0"))
         # What the failed start left is kept aside, never deleted.
         aside = [d for d in (self.state / "backups").iterdir() if d.name.startswith("rolled-back-")]
         self.assertEqual(len(aside), 1)

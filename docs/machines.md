@@ -820,7 +820,8 @@ entrypoint and again in the dashboard:
   and `/config/update-did-not-land.txt` says which build, which migration
   and why. The container stops with that sentence, and the same build
   started again stops again without trying. Start the release that
-  `/config` ran before, which finds it as it left it. To try this build
+  `/config` ran before, which the sentence names and which finds it as it
+  left it. To try this build
   again once the cause is mended (a full disk, a file it could not read),
   remove the note and start it. A later build is not held by the note, and
   one that migrates clean removes it.
@@ -844,8 +845,8 @@ entrypoint and again in the dashboard:
   builds cannot be read, no build is cleared from a space's `dist/`.
 - **A `/config` whose stamp is gone**: one that has been used and has lost
   `state.json` is not told to start over. The refusal names the copy kept
-  before its last update (`/config/backups/before-VERSION`), or your own
-  backup, as what to put back.
+  before an update that this build reads (`/config/backups/before-VERSION`),
+  or your own backup, as what to put back.
 - **Two servers on one `/config`**: the server holds a lock on
   `/config/.server.lock` for its whole life, taken before the copy and the
   migrations. A second one started on the same folder waits half a minute
@@ -857,8 +858,12 @@ entrypoint and again in the dashboard:
   release that old.
 - **A newer state** (a rollback past an upgrade): the container stops, saying
   that downgrades are not supported. Start the newer build again, or stop
-  the container and put the copy back: the contents of
-  `/config/backups/before-VERSION` in place of the rest of `/config`.
+  the container and put the copy back with `stateversion.py back`
+  ([install.md](install.md#upgrading), Rolling back), which swaps in the
+  copy this build reads and leaves the install key, the logs and the rest a
+  copy does not hold where they are. The refusal names that copy: the one
+  holding a state this build reads, written by this build where there is
+  one, never merely the newest.
 
 A fresh `/config` is stamped with this build's state at the first start.
 Which upgrades are supported, and how to roll one back, is

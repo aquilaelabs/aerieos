@@ -256,8 +256,30 @@ earlier builds kept for the ones before them, and its notes' Upgrading line
 says what that asks of you.
 
 **Rolling back.** Stop the container, put the image back to the release you
-came from, replace `/config` with `/config/backups/before-VERSION`, and start
-it.
+came from, and put the copy back with the command that does the swap, run
+from that older image while the container is stopped:
+
+```bash
+docker compose run --rm --no-deps --entrypoint python3 aerie-workshop \
+    /opt/aerieos/scripts/dashboard/stateversion.py back
+```
+
+Then start the container. Without compose it is the same command under
+`docker run --rm --entrypoint python3` with your `/config` mounted as the
+container has it. It picks the copy
+that holds the state the older image reads, moves what `/config` holds now
+into `/config/backups/rolled-back-TIME` (nothing is deleted), and puts the
+copy's files in its place. It refuses while a controller runs on that
+`/config`.
+
+Do not copy `/config/backups/before-VERSION` over `/config` by hand, and do
+not empty `/config` first. A copy holds the records, the database, the
+signing keys, the git credentials and the wikis. It does not hold the
+install key (`/config/.install-key`, where you mount no `/secrets` folder),
+the logs, the snapshots or the earlier copies: the key opens every sealed
+secret the copy holds, so it is never written into a copy, and a `/config`
+replaced by one has secrets nothing can open. The command leaves all of
+those where they are.
 
 ## Bare metal
 

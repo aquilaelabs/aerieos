@@ -271,8 +271,9 @@ the same, and what a patch, a minor and a major release may each change.
   sessions wait until it has it. The controller keeps what an older agent
   needs to take that update, and sends it no other job until it has.
 
-There is no downgrade. A container goes back by restoring the copy the
-upgrade took (`backups/before-VERSION`) under the older image. A bare-metal
+There is no downgrade. A container goes back by putting back the copy the
+upgrade took (`backups/before-VERSION`) under the older image, with the
+command [install.md](install.md#upgrading) gives under Rolling back. A bare-metal
 install goes back by itself only when a new release does not answer after an
 update. A node that holds AerieOS's release key never takes an agent older
 than the one it runs (its age floor), so after going back across an
