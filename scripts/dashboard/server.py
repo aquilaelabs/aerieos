@@ -16373,6 +16373,8 @@ def wire():
                          signin_cannot=lambda n, aid: signin.cannot(n, aid))
     devapp.configure(workspace=WORKSPACE, state=STATE, write_json=write_json,
                      log_dir=logs.log_dir, field=field,
+                     # The repositories of the space a repository is in.
+                     siblings=lambda p: repos.members(repos.project_of(p)),
                      node_for=nodes.node_for if not NODES_DOWN else None,
                      # A hosting-only node has no docker address here: the controller
                      # holds no key to a VPS, and every `docker compose config` and

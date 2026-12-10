@@ -63,6 +63,11 @@ class More(unittest.TestCase):
                           f"{ws}/.worktrees", f"{ws}/web-gone-build", f"{ws}/webshop"):
                 self.assertIn("files of another space, not this one's", self.said({"volumes": [f"{other}:/x:ro"]}), other)
         self.assertIn(f"app mounts {ws}/shop: files of another space", self.said({"volumes": [{"type": "bind", "source": f"{ws}/shop", "target": "/x"}]}))
+        # A repository of the same space is this space's own, its worktrees too.
+        with mock.patch.object(devapp, "siblings", lambda p: ["web", "shop"]):
+            for own in (f"{ws}/shop", f"{ws}/shop/secrets", f"{ws}/.worktrees/shop/u_1"):
+                self.assertEqual(self.said({"volumes": [f"{own}:/x"]}), "", own)
+            self.assertIn("files of another space", self.said({"volumes": [f"{ws}/bank:/x"]}))
         # A folder that holds the workspace holds every space's tree.
         self.assertIn("files of another space", self.said({"volumes": [f"{os.path.dirname(ws)}:/x"]}))
         # By another name: a link in the tree, a named volume, an env file, a build's folder, a secret.

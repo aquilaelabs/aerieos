@@ -141,6 +141,7 @@ DEVDATA = os.environ.get("AERIE_DEV_DATA_DIR", "/devdata")
 log_dir = None
 project_node = None   # the project's own node, from prefs (docs/nodes.md §13)
 node_reported = None  # a node's reported facts by id (nodes.node), for AERIE_DOCKER_GID
+siblings = None       # the repositories of the space a repository is in (repos.members)
 project_nodes = None  # ...and the set it works on, primary first
 all_project_nodes = None  # () -> {project: [node ids]}, every project's set
 reads_of = None           # project -> [projects it reads] (prefs.reads), set by the server
@@ -647,9 +648,9 @@ def latest_job():
 
 def configure(*, workspace, state, write_json, log_dir=None, node_for=None,
               node_addr=None, queue=None, runner=None, project_node=None, project_nodes=None,
-              node_paths=None, field=None, node_reported=None):
+              node_paths=None, field=None, node_reported=None, siblings=None):
     globals().update(WORKSPACE=Path(workspace), STATE=Path(state), node_reported=node_reported,
-                     write_json=write_json, log_dir=log_dir, field=field,
+                     write_json=write_json, log_dir=log_dir, field=field, siblings=siblings,
                      node_for=node_for, node_addr=node_addr, project_node=project_node,
                      project_nodes=project_nodes,
                      node_paths=node_paths,
@@ -4283,7 +4284,8 @@ def _others_tree(host, project):
     another space's tree or worktrees, the workspace whole, or a folder
     that holds it. This space's own are its tree, the tree an instance of
     it pinned to a ref is built from (work_tree) and its sessions'
-    worktrees. The workspace is at one path on the controller and on a
+    worktrees, and the same of each repository the space holds beside
+    this one (siblings), which its sessions already work in. The workspace is at one path on the controller and on a
     node, so the answer is the same wherever the container runs."""
     path = os.path.normpath(str(host))
     ws = os.path.normpath(str(WORKSPACE))
@@ -4294,10 +4296,11 @@ def _others_tree(host, project):
     parts = [p for p in path[len(ws):].split("/") if p]
     if not parts:
         return True
-    if parts[0] == project:
+    own = {project, *((siblings(project) if siblings else None) or ())}
+    if parts[0] in own:
         return False
     if parts[0] == ".worktrees":
-        return len(parts) < 2 or parts[1] != project
+        return len(parts) < 2 or parts[1] not in own
     if parts[0].endswith("-build") and parts[0].startswith(_slug(project) + "-"):
         return parts[0] not in {f"{_slug(project)}-{_slug(i)}-build" for i in instances(project)}
     return True
