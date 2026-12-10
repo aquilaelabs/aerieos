@@ -1101,6 +1101,22 @@ function dmTestSaid(d){
     mode === "only" ? "in its container only" : mode === "up" ? "in its container when up" : "on the node"}</a>`;
 }
 
+// Where a drawing of the rows lives: what draws it again from what the page
+// holds (`redraw`) and what reads its listing again (`reload`). The
+// Containers page's is DM_PAGE; a notebook's Docker view has its own, since
+// the Containers page's draw never reaches the rows a notebook drew. Every
+// handler on a row answers through the host of the drawing it was pressed in.
+const DM_PAGE = {
+  redraw(){ readMoved("docker"); drawPanes(); },
+  reload(){ dockerList = null; readMoved("docker"); return loadDocker(); },
+};
+function dmHostOf(el){
+  for (const h of notebooks.values())
+    if (el && h.root?.contains(el))
+      return {redraw: () => nbCoreDrawDocker(h.nb), reload: () => nbCoreLoadDocker(h.nb)};
+  return DM_PAGE;
+}
+
 // Which rows have their settings open: read
 // as pills until Edit settings swaps the fields in; Apply and Cancel put them
 // away; a row with a setting staged stays open whatever this says.
@@ -1108,9 +1124,9 @@ const dmEditing = new Set();
 // A container's settings hold Back as every dialog does (backHold): Back
 // puts them away as Cancel does.
 const dmBack = new Map();
-function dmBackHold(key){
+function dmBackHold(key, host = DM_PAGE){
   if (dmBack.has(key)) return;
-  dmBack.set(key, backHold(() => { dmBack.delete(key); dmDropDrafts(key); dmEditing.delete(key); readMoved("docker"); drawPanes(); }));
+  dmBack.set(key, backHold(() => { dmBack.delete(key); dmDropDrafts(key); dmEditing.delete(key); host.redraw(); }));
 }
 function dmBackLet(key){
   const t = dmBack.get(key);
@@ -1190,9 +1206,10 @@ function dmCalled(project, instance, list = dockerList){
 // is not a reason to stop asking.
 // `at.list` is the listing the pressed row was drawn from, which names the
 // node the press is about: a notebook's rows may be another node's than
-// the one the Containers page shows.
+// the one the Containers page shows. `at.host` is the drawing it was
+// pressed in (dmHostOf), which is what the press redraws and reads again.
 async function dmAction(project, instance, act, btn, at = {}){
-  const list = at.list || dockerList;
+  const list = at.list || dockerList, host = at.host || DM_PAGE;
   const called = () => dmCalled(project, instance, list);
   if (act === "env"){ openDevEnv(project, instance); return; }
 
@@ -1210,7 +1227,7 @@ async function dmAction(project, instance, act, btn, at = {}){
   // and Abort again with the reason if the server refuses.
   if (act === "abort"){
     if (btn) btn.disabled = true;
-    await dmGo(project, instance, "abort", () => postJSON("/api/devapp", {project, instance, action: "abort"}));
+    await dmGo(project, instance, "abort", () => postJSON("/api/devapp", {project, instance, action: "abort"}), null, host);
     return;
   }
   // Update on a row opens the dialog every update opens (page-update.js):
@@ -1240,7 +1257,7 @@ async function dmAction(project, instance, act, btn, at = {}){
       else notify(`updating nginx to ${j.to}: this row has the build`);
     }
     catch(e){ notify("could not update it: " + failWords(e), true); }
-    readMoved("docker"); drawPanes(); loadDocker();
+    host.redraw(); host.reload();
     return;
   }
   // Up, Down and Rebuild lose nothing and ask nothing: the row says what
@@ -1307,7 +1324,7 @@ async function dmAction(project, instance, act, btn, at = {}){
   // A press while a job is at work on it is queued behind that one, never
   // refused (nodes.job_waits): said on the press and on its row.
   const ahead = dmAhead(project, instance, list);
-  const j = await dmGo(project, instance, act, () => postJSON("/api/devapp", {project, instance, action:act, ack, beside}), ahead);
+  const j = await dmGo(project, instance, act, () => postJSON("/api/devapp", {project, instance, action:act, ack, beside}), ahead, host);
   // What was done instead of what was asked: a remove whose daemon could
   // not be reached took the record and nothing else. Said, because the row
   // vanishing looks identical either way.
@@ -1333,19 +1350,19 @@ const DM_JOB_NOUN = {rebuild: "the rebuild", up: "the Up", down: "the Down", upd
 // row back and says why (drawNow). The answer comes back.
 // One pressed behind a job at work (`ahead`) is said on the row as queued
 // behind it from the click until that job has ended (dmQueued), which a read
-// of the list says.
+// of the list says. `host` is the drawing the press was made in: its
+// redraw draws the word and its reload is the read after the answer.
 const dmGoing = new Map(), dmQueued = new Map();
-async function dmGo(project, instance, act, send, ahead = null){
+async function dmGo(project, instance, act, send, ahead = null, host = DM_PAGE){
   const key = `${project}|${instance}`;
-  const redraw = () => { readMoved("docker"); drawPanes(); };
+  const redraw = () => host.redraw();
   const j = await drawNow(() => {
     dmGoing.set(key, act);
     if (ahead && DM_VERB[act]) dmQueued.set(key, {act, behind: ahead.id});
     redraw();
     return () => { dmGoing.delete(key); dmQueued.delete(key); redraw(); };
   }, send);
-  dockerList = null; readMoved("docker");
-  try{ await loadDocker(); }catch(e){ /* the read says its own failure */ }
+  try{ await host.reload(); }catch(e){ /* the read says its own failure */ }
   if (dmGoing.get(key) === act){ dmGoing.delete(key); redraw(); }
   return j;
 }
@@ -2621,7 +2638,7 @@ async function dockerPrune(kind, node, nodeName, b){
 // one per row, after every draw and after a draw skipped for having
 // nothing new: a dialog closed while its page was out of sight is shown
 // again when the page comes back. Escape is its Cancel.
-function dmSyncDialogs(el){
+function dmSyncDialogs(el, host = dmHostOf(el)){
   const onShow = !!el.offsetParent || (el.checkVisibility?.() ?? false);
   // Out of sight with a dialog waiting (a phone's pane behind another): shown
   // once the page comes into sight, which no redraw may bring now that one
@@ -2630,7 +2647,7 @@ function dmSyncDialogs(el){
     el.__dmWatch = new ResizeObserver(() => {
       if (!(el.offsetParent || el.checkVisibility?.())) return;
       el.__dmWatch.disconnect(); el.__dmWatch = null;
-      dmSyncDialogs(el);
+      dmSyncDialogs(el, host);
     });
     el.__dmWatch.observe(el);
   }
@@ -2644,12 +2661,14 @@ function dmSyncDialogs(el){
     }catch(e){ /* detached mid-draw */ }
     dlg.oncancel = e => {
       e.preventDefault();
-      dmBackLet(dlg.dataset.dmdlg); dmDropDrafts(dlg.dataset.dmdlg); dmEditing.delete(dlg.dataset.dmdlg); readMoved("docker"); drawPanes();
+      dmBackLet(dlg.dataset.dmdlg); dmDropDrafts(dlg.dataset.dmdlg); dmEditing.delete(dlg.dataset.dmdlg); host.redraw();
     };
   });
 }
 
-function dmWireRows(el, list = dockerList){
+// `host` is the drawing they are in, which every press here redraws and
+// reads again: found from the element where the caller hands none.
+function dmWireRows(el, list = dockerList, host = dmHostOf(el)){
   // The node the LIST is about: the notebook reads its space's nodes, which
   // need not be the one picked on the Containers page.
   const node = list?.node || dockerNode || "";
@@ -2686,7 +2705,7 @@ function dmWireRows(el, list = dockerList){
   // the read after it.
   el.querySelectorAll("[data-dm]").forEach(btn => btn.onclick = () => {
     const [project, instance] = btn.closest("[data-inst]").dataset.inst.split("|");
-    return dmAction(project, instance, btn.dataset.dm, btn, {list});
+    return dmAction(project, instance, btn.dataset.dm, btn, {list, host});
   });
   el.querySelectorAll("[data-dmshell]").forEach(btn => btn.onclick = () => {
     const [project, instance] = btn.closest("[data-inst]").dataset.inst.split("|");
@@ -2703,7 +2722,7 @@ function dmWireRows(el, list = dockerList){
     e.preventDefault();
     const [project, instance] = a.closest("[data-inst]").dataset.inst.split("|");
     if (!await askYes("Unpack its data into its volumes? It stops, the archive is written in over anything already in them, and it starts again.")) return;
-    const j = await dmGo(project, instance, "unpack", () => postJSON("/api/devapp", {project, instance, action: "unpack"}));
+    const j = await dmGo(project, instance, "unpack", () => postJSON("/api/devapp", {project, instance, action: "unpack"}), null, host);
     if (!j.error) notify(`unpacking ${j.name}: its row says when it is done`);
   });
   // Whose Rebuild it is. Written at once, like the row's other controls, and
@@ -2734,7 +2753,7 @@ function dmWireRows(el, list = dockerList){
     const j = await postJSON("/api/nginx", {action: "route-add", node, cert, host, port});
     if (j.error) notify(j.error, true);
     else { delete dmNginxDraft[key]; notify(`routed ${j.route?.host || "*"} to ${port} on this node's nginx${j.deployed === false ? " (applied once it is deployed)" : ""}`); }
-    dockerList = null; readMoved("docker"); loadDocker();
+    host.reload();
   });
   // Every setting on a row is staged by its control and written by the
   // grid's one Apply: DM_STAGED says which, and how each is written.
@@ -2750,7 +2769,7 @@ function dmWireRows(el, list = dockerList){
       const j = await postJSON("/api/dockerctl", {action: what, container: ctr, node});
       if (j.error) notify(j.error, true); else notify(j.out || `${what} sent`);
     }catch(e){ notify(`${what} ${ctr}: ` + e, true); }
-    dockerList = null; loadDocker();
+    host.reload();
   });
   // A container's log opens in a tab of the dock: streamed from its node
   // while it runs in an instance (log:ctr:), else read by the controller
@@ -2779,12 +2798,12 @@ function dmWireRows(el, list = dockerList){
   // Docker view draws the same rows in a page out of sight, and its dialog,
   // shown modal on top, left the one on screen inert, every keystroke typed
   // into it going nowhere.
-  dmSyncDialogs(el);
+  dmSyncDialogs(el, host);
   el.querySelectorAll("[data-dmedit]").forEach(b => b.onclick = () => {
-    closeMore(); dmEditing.add(b.dataset.dmedit); dmBackHold(b.dataset.dmedit); readMoved("docker"); drawPanes();
+    closeMore(); dmEditing.add(b.dataset.dmedit); dmBackHold(b.dataset.dmedit, host); host.redraw();
   });
   el.querySelectorAll("[data-dmcancel]").forEach(b => b.onclick = () => {
-    dmBackLet(b.dataset.dmcancel); dmDropDrafts(b.dataset.dmcancel); dmEditing.delete(b.dataset.dmcancel); readMoved("docker"); drawPanes();
+    dmBackLet(b.dataset.dmcancel); dmDropDrafts(b.dataset.dmcancel); dmEditing.delete(b.dataset.dmcancel); host.redraw();
   });
   el.querySelectorAll("[data-dmapply]").forEach(btn => btn.onclick = async () => {
     const key = btn.dataset.dmapply, row = btn.closest(".row");
@@ -2793,7 +2812,7 @@ function dmWireRows(el, list = dockerList){
     try{ await dmApplyStaged(key, row, {list, node}); }
     catch(e){ notify("apply: " + failWords(e), true); }
     finally{ if (btn.isConnected) unbusy(btn, "Apply"); }
-    dockerList = null; readMoved("docker"); loadDocker();
+    host.reload();
   });
   wireMore(el);
 }

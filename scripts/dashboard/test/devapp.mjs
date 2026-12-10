@@ -5220,6 +5220,42 @@ await section("the project a container belongs to", async () => {
        `...and its Add route writes to that node's nginx, not the one the Containers page last showed (${JSON.stringify(routed)})`);
   }
 
+  // A press on a row in the notebook answers in the notebook: its handlers
+  // redraw and read again the drawing they were pressed in, where they used
+  // to redraw the Containers page alone and leave these rows as they were.
+  {
+    const pressed = await page.evaluate(async () => {
+      const key = 'helper-for-eps|main', realFetch = window.fetch;
+      const v = document.querySelector('.pane .nb [data-view="docker"]');
+      const dlg = () => v.querySelector(`#dkList dialog.dmsetdlg[data-dmdlg="inst:${key}"]`);
+      closeMore();
+      v.querySelector(`#dkList [data-dmedit="inst:${key}"]`)?.click();
+      const opened = !!dlg()?.open;
+      dlg()?.querySelector('[data-dmcancel]')?.click();
+      const shut = !dlg();
+      // An Up the server refuses: the state it asks first is stood in, and
+      // the refusal is the answer to the press itself.
+      let asked = 0;
+      window.fetch = async (u, o) => {
+        if (!/\/api\/devapp$/.test(String(u)) || !o?.body) return realFetch(u, o);
+        const b = JSON.parse(o.body);
+        if (b.action === 'state') return new Response(JSON.stringify({ state: {} }), { headers: { 'Content-Type': 'application/json' } });
+        if (b.action !== 'up') return realFetch(u, o);
+        asked++;
+        return new Response(JSON.stringify({ error: 'refused for the check' }), { headers: { 'Content-Type': 'application/json' } });
+      };
+      const up = () => v.querySelector(`#dkList .row[data-inst="${key}"] [data-dm="up"]`);
+      try{ await up()?.onclick(); }
+      finally{ window.fetch = realFetch; }
+      return { opened, shut, asked, dead: up()?.disabled ?? null, going: dmGoing.has(key),
+               word: !!v.querySelector(`#dkList .row[data-inst="${key}"] .dmstate .dots`) };
+    });
+    ok(pressed.opened && pressed.shut,
+       `Edit settings on a row in a notebook's Docker view opens its dialog there at once, and Cancel shuts it (${JSON.stringify(pressed)})`);
+    ok(pressed.asked === 1 && pressed.dead === false && !pressed.going,
+       `...and an Up the server refuses gives the row's button back in the notebook (${JSON.stringify(pressed)})`);
+  }
+
   // ---- what its session can reach ------------------------------------------------
   const tok = execFileSync('bash', [`${fileURLToPath(new globalThis.URL('../../../', import.meta.url))}scripts/aerie`,
                                     'users', 'token', 'ep.silon', 'test'],
