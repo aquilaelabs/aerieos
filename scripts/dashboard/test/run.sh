@@ -667,13 +667,15 @@ load_line() {
         "$(nproc 2>/dev/null || echo 1)"
 }
 # A run's flaky suites kept on record (lib/flakes.py): WORKERS, the logs
-# their first failures are read from (may be none), then the suites.
+# their first failures are read from (may be none), then the suites. The
+# load on record is the one the suites failed under, FLAKE_LOAD where the
+# caller measured it, and the machine's as this is called where it did not.
 flakes_record() {
     local n="$1" logs="$2"; shift 2
     [ -n "${SUITE_TIMES:-}" ] || return 0
     # shellcheck disable=SC2086  # the logs are a list of paths with no spaces of their own
     python3 "$DASH/../lib/flakes.py" record --file "$(dirname "$SUITE_TIMES")/flakes.tsv" --workers "$n" \
-        --load "$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?')" ${logs:+--logs $logs} --suites "$@" 2>/dev/null || true
+        --load "${FLAKE_LOAD:-$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?')}" ${logs:+--logs $logs} --suites "$@" 2>/dev/null || true
 }
 run_workers() {
     local n="$1"; shift
@@ -794,6 +796,11 @@ QUEUE
         failed+=("${never[@]}")
     fi
     t_phase="$(date +%s)"
+    # The load the workers ran under, the mean of its samples, taken as they
+    # end: the reruns that follow run on a machine the run has left, and
+    # the load read after them is not the one a suite failed under.
+    local run_load
+    run_load="$(awk '{ s += $1; n++ } END { if (n) printf "%.2f", s / n }' "$S/load.samples" 2>/dev/null || true)"
     read -r tp tf < <(cat "${logs[@]}" \
         | awk '/^[0-9]+ passed, [0-9]+ failed/ { p += $1; f += $3 } END { print p + 0, f + 0 }')
     log "workers: $tp passed, $tf failed across $n workers, ${#names[@]} suites${failed[*]:+; failed in the run: ${failed[*]}}"
@@ -852,7 +859,7 @@ QUEUE
         # ...and remembered: a line each beside the suites'
         # timings, with the first check that failed in the run, which
         # aerie tests flakes counts.
-        flakes_record "$n" "${logs[*]}" "${flaky[@]}"
+        FLAKE_LOAD="$run_load" flakes_record "$n" "${logs[*]}" "${flaky[@]}"
     fi
     # ...and named, the ones that failed again: a suite that ends before its
     # first check (an uncaught timeout in its set-up) prints no FAIL line and

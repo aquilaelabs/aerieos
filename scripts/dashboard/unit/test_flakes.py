@@ -91,7 +91,8 @@ class Record(unittest.TestCase):
         rows = flakes.read_causes(self.file)
         self.assertEqual(rows[0][4:], ("every view's first band starts at one height",
                                        '[wait] timed out; the page at that moment: {"tabs":[]}'))
-        self.assertEqual(rows[1][4:], ("", "route.fulfill: Route is already handled!"))
+        self.assertEqual(rows[1][4:], ("", "route.fulfill: Route is already handled! "
+                                           "(after 1 checks passed, the last 'a node enrolls')"))
         self.assertEqual(flakes.read(self.file)[1], (1794700000, "nodes", "8", "9.1", ""), "read keeps its five")
         bugs = ["  [ ] B927  (low)  uniform-b's 'every view's first band starts at one height' finds ...",
                 "  [ ] B924  (low)  test/nodes.mjs stops in busyList with 'route.fulfill ...",
@@ -105,8 +106,55 @@ class Record(unittest.TestCase):
         self.assertEqual(flakes.bug_for("agent", bugs), "", "a common word in a sentence is not the suite")
         said = flakes.said(rows, "nodes", "35117c1")
         self.assertIn("flaked again in a gate at 35117c1 (8 workers, load 9.1), 1 sightings on record", said)
-        self.assertIn("failed 'before its first check', having waited: route.fulfill: Route is already handled!", said)
+        self.assertIn("it stopped with no check failed: route.fulfill: Route is already handled! "
+                      "(after 1 checks passed, the last 'a node enrolls'); passed when run again alone", said)
+        self.assertIn("it failed 'every view's first band starts at one height', having waited: [wait] timed out",
+                      flakes.said(rows, "uniform-b"))
         self.assertEqual(flakes.said(rows, "cards"), "")
+
+    def test_no_flake_is_on_record_with_nothing_of_how_it_failed(self):
+        # A part with no FAIL line and no error the reader knows by shape
+        # says the last line it printed; a part that ended with every check
+        # passed (an engine before the one that failed) says nothing.
+        p = os.path.join(self.d, "worker-3.log")
+        with open(p, "w") as f:
+            f.write("[dashboard-test] == keys.mjs [chromium] ==\nPASS  a key is listed\n1 passed, 0 failed\n"
+                    "[dashboard-test] == keys.mjs [firefox] ==\nPASS  a key is listed\n"
+                    "the browser went away with nothing said\n\n"
+                    "[dashboard-test] == veil.mjs ==\nelementHandle.click: Target closed\n"
+                    "[dashboard-test] == sessions.mjs ==\nPASS  one\n"
+                    f"{product.said} ERROR: sessions.mjs took longer than its limit and was ended\n"
+                    "[dashboard-test] == home.mjs ==\nPASS  one\n1 passed, 0 failed\n")
+        got = flakes.fails_and_causes([p])
+        self.assertEqual(got["keys"], ("", "its last line: the browser went away with nothing said"))
+        self.assertEqual(got["veil"], ("", "elementHandle.click: Target closed (before its first check)"))
+        self.assertIn("ERROR: sessions.mjs took longer than its limit", got["sessions"][1])
+        self.assertIn("(after 1 checks passed, the last 'one')", got["sessions"][1])
+        self.assertNotIn("home", got)
+        flakes.record(self.file, ["keys.mjs"], 8, "9.1", [p], now=1794700000)
+        self.assertIn("it stopped with no check failed: its last line: the browser went away",
+                      flakes.said(flakes.read_causes(self.file), "keys"))
+        self.assertIn("the run's log kept nothing of how it failed",
+                      flakes.said([(1794700000, "x", "8", "1", "", "")], "x"))
+
+    def test_the_load_on_record_is_the_one_the_workers_ran_under(self):
+        # Measured as the workers end, before the reruns, and handed to the
+        # record: read at the end of the run it was the load of a machine
+        # the run had left.
+        with open(os.path.join(ROOT, "scripts", "dashboard", "test", "run.sh"), encoding="utf-8") as f:
+            src = f.read()
+        measured = src.index('run_load="$(awk')
+        reruns = src.index("local again_failed=()")
+        recorded = src.index('FLAKE_LOAD="$run_load" flakes_record "$n" "${logs[*]}" "${flaky[@]}"')
+        self.assertLess(measured, reruns)
+        self.assertLess(reruns, recorded)
+        self.assertIn('--load "${FLAKE_LOAD:-$(cut', src)
+        with open(os.path.join(self.d, "load.samples"), "w") as f:
+            f.write("14.0\n16.5\n15.1\n")
+        awk = src[measured:].split("$(", 1)[1].split(' "$S/load.samples"', 1)[0]
+        out = subprocess.run(["bash", "-c", f'{awk} "$1"', "bash", os.path.join(self.d, "load.samples")],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out, "15.20")
 
     def test_one_with_no_log_to_read_is_still_recorded_and_a_name_that_is_not_one_is_not(self):
         flakes.record(self.file, ["sessions.mjs", "../../etc/passwd\tx"], 1, "0.4", [], now=1794700000)

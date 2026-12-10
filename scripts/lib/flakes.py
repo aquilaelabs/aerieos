@@ -31,7 +31,10 @@ BANNER = re.compile(rf"(?:\[dashboard-test\]|{product.SAID_RE}) == (\S+?)(?:\.mj
 # What a failure waited for: the harness's own diagnosis under a FAIL, or
 # the error a suite stopped on (a timeout, a route handled twice).
 WAITED = re.compile(r"^\[wait\] ")
-STOPPED = re.compile(r"^(?:page|route|locator|frame|browser)\.\w+: |^(?:\w*Error|TimeoutError): ")
+STOPPED = re.compile(r"^[a-z][A-Za-z]*\.\w+: |^(?:\w*Error|TimeoutError)(?: \[\w+\])?: "
+                     rf"|^(?:\[dashboard-test\]|{product.SAID_RE}) ERROR: ")
+# A part of a log that ended with every check passed.
+CLEAN = re.compile(r"^\d+ passed, 0 failed\b")
 FLAKY = re.compile(r"WARN: flaky: (.+?) failed in the whole run and passed again alone")
 
 
@@ -44,30 +47,54 @@ def first_fails(logs):
 def fails_and_causes(logs):
     """{suite: (its first FAIL line, what it waited for)} from a run's logs:
     the [wait] line under that FAIL, or the error the suite stopped on when
-    it stopped before any FAIL or after it, whichever comes first."""
-    out = {}
+    it stopped before any FAIL or after it, whichever comes first. One that
+    stopped with no check failed says how many had passed and the last of
+    them; one whose part shows neither a failed check nor an error it knows,
+    and did not end with every check passed, says the last line it printed,
+    so no flake is on record with nothing of how it failed."""
+    out, lasts = {}, {}
+
+    def close(suite, check, cause, passed, last, tail, clean):
+        if not suite or suite in out:
+            return
+        if check is None and cause:
+            cause += (f" (after {passed} checks passed, the last '{last}')" if passed
+                      else " (before its first check)")
+        if check is None and not cause and not clean and tail:
+            # Kept aside: a part of the same suite that names its failure
+            # (another engine's) is the better word.
+            lasts[suite] = ("", f"its last line: {tail}")
+        if check or cause:
+            out[suite] = (check or "", cause[:400] if cause else "")
+
     for path in logs:
         try:
             with open(path, encoding="utf-8", errors="replace") as f:
-                suite, check, cause = "", None, None
+                suite, check, cause, passed, last, tail, clean = "", None, None, 0, "", "", False
                 for line in f:
                     m = BANNER.search(line)
                     if m:
-                        if suite and suite not in out and (check or cause):
-                            out[suite] = (check or "", cause or "")
+                        close(suite, check, cause, passed, last, tail, clean)
                         suite = "" if " again ==" in line else m.group(1)
-                        check, cause = None, None
+                        check, cause, passed, last, tail, clean = None, None, 0, "", "", False
                         continue
                     if not suite or suite in out:
                         continue
+                    if CLEAN.match(line):
+                        clean = True
+                    elif line.strip():
+                        tail = " ".join(line.split())[:200]
                     if line.startswith("FAIL") and check is None:
                         check = " ".join(line[4:].split())[:200]
                     elif cause is None and (WAITED.match(line) and check is not None or STOPPED.match(line)):
                         cause = " ".join(line.split())[:240]
-                if suite and suite not in out and (check or cause):
-                    out[suite] = (check or "", cause or "")
+                    elif line.startswith("PASS") and check is None and cause is None:
+                        passed, last = passed + 1, " ".join(line[4:].split())[:80]
+                close(suite, check, cause, passed, last, tail, clean)
         except OSError:
             continue
+    for suite, kept in lasts.items():
+        out.setdefault(suite, kept)
     return out
 
 
@@ -132,8 +159,11 @@ def said(rows, suite, commit=""):
     at, _s, workers, load, check, cause = mine[-1]
     when = time.strftime("%d %b %H:%M", time.localtime(at))
     return (f"{when}: flaked again in a gate{f' at {commit}' if commit else ''} ({workers} workers, load {load}), "
-            f"{len(mine)} sightings on record; it failed '{check or 'before its first check'}'"
-            + (f", having waited: {cause}" if cause else "") + "; passed when run again alone")
+            f"{len(mine)} sightings on record; "
+            + (f"it failed '{check}'" + (f", having waited: {cause}" if cause else "") if check
+               else f"it stopped with no check failed: {cause}" if cause
+               else "the run's log kept nothing of how it failed")
+            + "; passed when run again alone")
 
 
 def counted(rows, days=30, now=None):
