@@ -7976,9 +7976,10 @@ class Handler(BaseHTTPRequestHandler):
         return (f"your roles give no {label} Read" + (f" on {project}" if project else "")
                 + ": an administrator gives a role that holds it")
 
-    def _term_refused(self, rest, me=None):
+    def _term_refused(self, rest, me=None, opened=False):
         """A sentence when this account may not have the terminal it is asking
-        for, and "" when it may.
+        for, and "" when it may. `opened` is the question about a terminal
+        that is open already: who may, and nothing of where it runs.
 
         Two rules, and they apply to different people.
 
@@ -8004,7 +8005,7 @@ class Handler(BaseHTTPRequestHandler):
         if arg.startswith("log:ctr:"):
             return self._ctr_log_refused(arg, me)
         if arg.startswith("vm:"):
-            return self._vm_con_refused(arg, me)
+            return self._vm_con_refused(arg, me, placed=opened)
         if agents.of_arg(arg)[0]:
             project = agents.project_of_arg(arg)
             # An agent the project's settings switched off starts nothing
@@ -8038,13 +8039,15 @@ class Handler(BaseHTTPRequestHandler):
         project = _arg_project(arg)
         return bool(users.may(me, "terminal", project) if project else users.may(me, "terminal-any"))
 
-    def _vm_con_refused(self, arg, me, screen=False):
+    def _vm_con_refused(self, arg, me, screen=False, placed=False):
         """A sentence when this account may not open the console of the VM a
         vm: argument names, "" when it may: a person with a shell and
         VMs Write on its project, or an administrator; an administrator alone
         when the project's Make VMs is deny; the VM running now. Its Screen
         (`screen`) asks the same of the account, and nothing of the node's
-        terminal, which it does not open."""
+        terminal, which it does not open; neither does the question about a
+        console that is open already (`placed`), whose relay ends it when
+        the VM or its node goes."""
         m = _ARG_VM.match(arg)
         if not m:
             return "not a VM's console: vm:PROJECT:NAME"
@@ -8059,7 +8062,7 @@ class Handler(BaseHTTPRequestHandler):
             if (prefs.get(project) or {}).get("makevms") == "deny":
                 return (f"{project}'s Make VMs is deny, so its VMs' {'screens' if screen else 'consoles'} "
                         "are an administrator's")
-        if screen:
+        if screen or placed:
             return ""
         t = vm_target(project, name)
         return t["why"] if t["where"] == "refused" else ""
@@ -8187,9 +8190,11 @@ class Handler(BaseHTTPRequestHandler):
             return f"{ctr} is not a running container of {devapp.pname(name, inst)} now"
         return ""
 
-    def _claude_held(self, rest, me=None):
+    def _claude_held(self, rest, me=None, opened=False):
         """A sentence when this account may not open the Claude session it is
-        asking for, and "" when it may.
+        asking for, and "" when it may. `opened` is the question about a
+        terminal that is open already: what holds a start (its slot, its
+        node's agent) is not asked of a session that has started.
 
         More than one conversation per project is allowed now (roadmap #24),
         and each works in a tree of its own, so they cannot overwrite each
@@ -8237,7 +8242,7 @@ class Handler(BaseHTTPRequestHandler):
         # button carries the same sentence, and this is the check behind it.
         if mapping.held(project):
             return mapping.held(project)
-        if not uid or not project:
+        if not uid or not project or opened:
             return ""                     # not an account: nothing to scope
         why = slot_held(project, uid, arg)
         if why:
@@ -8418,14 +8423,19 @@ class Handler(BaseHTTPRequestHandler):
             vms.gone(here)
             up.close()
 
-    def _term_decide(self, rest0):
+    def _term_decide(self, rest0, opened=None):
         """Whether this terminal may open and where it runs:
         (target, vm match, None), or (None, None,
-        (why, status)). `rest0` is the path after the prefix, ?arg= and all."""
-        refused = self._term_refused(rest0)
+        (why, status)). `rest0` is the path after the prefix, ?arg= and all.
+        `opened` is the target of a terminal that is open already, asked
+        again while it lasts: who may have it is asked, and where it runs
+        is the place it opened, so a node's late heartbeat, a sync or an
+        update's hold ends no terminal whose relay is up, and nothing is
+        asked of tmux."""
+        refused = self._term_refused(rest0, opened=bool(opened))
         if refused:
             return None, None, (refused, 403)
-        held = self._claude_held(rest0)
+        held = self._claude_held(rest0, opened=bool(opened))
         if held:
             # 409, not 403: nothing is wrong with the credential, the thing
             # asked for is taken. The name is the whole value of the record:
@@ -8444,11 +8454,12 @@ class Handler(BaseHTTPRequestHandler):
         # ...and a container's shell is where its container is.
         ctr = _ARG_CTR.match(arg0)
         vmm = _ARG_VM.match(arg0)
-        target = ctr_target(ctr.group(1), ctr.group(2)) if ctr else vm_target(*vmm.groups()) if vmm else \
+        target = opened or (
+            ctr_target(ctr.group(1), ctr.group(2)) if ctr else vm_target(*vmm.groups()) if vmm else
             session_target(_arg_project(arg0),
                            claude=agents.of_arg(arg0)[0] is not None,
                            node=_arg_node(arg0),
-                           uid=users.uid_of(self._who() or {}) or "")
+                           uid=users.uid_of(self._who() or {}) or ""))
         if target["where"] == "refused":
             return None, None, (target["why"], 503)
         # A VM's Console is one person's at a time:
@@ -8521,7 +8532,7 @@ class Handler(BaseHTTPRequestHandler):
         def alive():
             if kept_out(who_raw):
                 return "the controller is in maintenance mode"
-            return (self._term_decide(args)[2] or ("",))[0]
+            return (self._term_decide(args, opened=target)[2] or ("",))[0]
         here = None
         if vmm:
             here = vms.present(f"{vmm.group(1)}/{vmm.group(2)}", "console",
