@@ -2625,10 +2625,14 @@ async function dockerPrune(kind, node, nodeName, b){
   if (!await askYes(`Prune ${kind === "cache" ? "the build cache" : kind === "unused" ? "unused images" : kind} on ${nodeName || "this node"}?\n\n${DOCKER_PRUNE_SAID[kind]}`,
                     {verb: "Prune", danger: kind === "unused" || kind === "volumes"})) return false;
   busy(b, "Pruning");
-  const r = await postJSON("/api/dockerctl", {action: "prune", container: kind, node});
-  if (r.error) notify(r.error, true);
-  else notify(`pruned ${kind}: ${(r.out || "").split("\n").filter(l => /reclaimed/i.test(l)).join(" ") || "nothing to remove"}`);
-  return !r.error;
+  // Given back here: the box its button is in keeps its own contents
+  // through the page's draws, so a refused prune brings no redraw to it.
+  try{
+    const r = await postJSON("/api/dockerctl", {action: "prune", container: kind, node});
+    if (r.error) notify(r.error, true);
+    else notify(`pruned ${kind}: ${(r.out || "").split("\n").filter(l => /reclaimed/i.test(l)).join(" ") || "nothing to remove"}`);
+    return !r.error;
+  }finally{ unbusy(b); }
 }
 
 // ...and the handlers those rows need, wired onto whichever element holds

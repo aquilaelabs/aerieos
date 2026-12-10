@@ -417,6 +417,16 @@ await section("global rules", async () => {
   await page.click('.nb #grAddHere');
   await page.fill('.nb .grule.editing .grName', 'no-secrets');
   await page.fill('.nb .grule.editing .grText', 'Never write credentials into a repository.');
+  // A save the server refuses gives the press back: the row stays as
+  // typed, and its Save is live again with its word.
+  await page.route('**/api/global-rules', r => r.request().method() === 'POST' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'refused for the check' }) }) : r.continue());
+  await page.click('.nb .grule.editing .grSave');
+  await page.waitForFunction(() => /refused for the check/.test(document.body.textContent)
+    && document.querySelector('.nb .grule.editing .grSave')?.disabled === false, null, { timeout: 15000 }).catch(() => {});
+  const grBack = await page.$eval('.nb .grule.editing .grSave', b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working') }));
+  await page.unroute('**/api/global-rules');
+  ok(grBack.dead === false && !grBack.busy && !grBack.ring,
+     `a global rule the server refuses to save keeps its row open with Save given back (${JSON.stringify(grBack)})`);
   await page.click('.nb .grule.editing .grSave');
   await page.waitForFunction(() => [...document.querySelectorAll('.nb #rlGlobal .grule .btitle')].some(e => e.textContent.trim() === 'no-secrets'),
     null, { timeout: 15000 });

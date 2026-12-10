@@ -371,10 +371,14 @@ function nbRulesView({$, nb, project}){
         const r = nb.globalEditing.r;
         if (!(r.text || "").trim()){ notify("a rule needs its words", true); return; }
         busy(ev.target, "Saving");
-        await saveGlobal(own => {
-          if (i === -1) own.push(r);
-          else { const k = own.findIndex(x => x.name === g.name); if (k >= 0) own[k] = r; }
-        });
+        // A save the server refuses draws nothing, so the press is given
+        // back here; one written has redrawn the list without this button.
+        try{
+          await saveGlobal(own => {
+            if (i === -1) own.push(r);
+            else { const k = own.findIndex(x => x.name === g.name); if (k >= 0) own[k] = r; }
+          });
+        }finally{ if (ev.target.isConnected) unbusy(ev.target); }
       });
     });
     const addG = $("grAddHere");

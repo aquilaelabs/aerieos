@@ -731,6 +731,19 @@ print(json.dumps(g._done(said, "fetched", ${JSON.stringify(`${DIR}/ws/beta`)})))
      && /not yet in/.test(grouped.words) && !/level with/.test(grouped.words)
      && grouped.oneLine && grouped.shown.every(k => k === 'active'),
      `branches are a table a line a branch, Active chosen until another chip is pressed: work not yet in main offers Merge into main, branches already in main are one Delete, and a remote row mirroring a local branch is not repeated (${JSON.stringify(grouped).slice(0, 240)})`);
+  // The one Delete of the branches already in main, with every delete
+  // refused: nothing redraws the view, so the press gives the button back.
+  {
+    const sel = '.nb .nbview[data-view="git"] [data-gitdeletemerged]';
+    await page.route('**/api/git', r => /"action":\s*"delete"/.test(r.request().postData() || '') ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the delete is refused here' }) }) : r.continue());
+    await page.$eval(sel, b => b.click());
+    await page.waitForFunction(s => /the delete is refused here/.test(document.body.textContent)
+      && document.querySelector(s)?.disabled === false, sel, { timeout: 15000 }).catch(() => {});
+    const delBack = await page.$eval(sel, b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working') }));
+    await page.unroute('**/api/git');
+    ok(delBack.dead === false && !delBack.busy && !delBack.ring,
+       `Delete of the branches already in ${main}, refused for each, says why and gives the button back (${JSON.stringify(delBack)})`);
+  }
   // A branch with nothing of its own (level with main) has nothing to
   // merge, rebase or review, so its ⋯ offers none of it.
   git('branch', 'level-b80', main);

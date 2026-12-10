@@ -303,6 +303,17 @@ ok(/Not described yet/.test(await page.$eval(box, e => e.textContent))
 await page.click(`${box} .tstEdit`);
 await page.waitForSelector(`${box} .tstP`);
 await page.fill(`${box} .tstP`, 'the daemon address is parsed, not guessed');
+// A description the server refuses keeps the fields with the typing, and
+// gives Save back with its word.
+await page.route('**/api/tests', r => r.request().method() === 'POST' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'refused for the check' }) }) : r.continue());
+await page.click(`${box} .tstSave`);
+await page.waitForFunction(s => /refused for the check/.test(document.body.textContent)
+  && document.querySelector(s + ' .tstSave')?.disabled === false, box, { timeout: 15000 }).catch(() => {});
+const tstBack = await page.$eval(`${box} .tstSave`, b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working') }));
+await page.unroute('**/api/tests');
+ok(tstBack.dead === false && !tstBack.busy && !tstBack.ring
+   && await page.$eval(`${box} .tstP`, f => f.value) === 'the daemon address is parsed, not guessed',
+   `a description the server refuses keeps what was typed and gives Save back (${JSON.stringify(tstBack)})`);
 await page.click(`${box} .tstSave`);
 // Written, the row reads again: waiting for the fields to go is waiting for
 // the write to have landed and been drawn.

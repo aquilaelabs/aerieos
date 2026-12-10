@@ -3330,6 +3330,16 @@ await section("The tab at a glance", async () => {
      && imgs.vols.includes('orphan-vol') && /2 images, 2 volumes/.test(imgs.status || '') && imgs.prunes === 4
      && imgs.heads[0] === 'Image State ID Size Created' && imgs.heads[1] === 'Volume Driver' && imgs.off === 0,
      `the Images and volumes section lists the daemon's images in use or not and its volumes, as two tables, and offers the four prunes (R110: unused images and the build cache too) (${JSON.stringify(imgs)})`);
+  // A prune the server refuses gives its button back: the box it is in is
+  // not redrawn by a refusal, so the press itself lets go.
+  await page.route('**/api/dockerctl', r => /"prune"/.test(r.request().postData() || '') ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the prune is refused here' }) }) : r.continue());
+  await page.click(`${imgSect} [data-dmprune="images"]`);
+  await page.waitForFunction(s => /the prune is refused here/.test(document.body.textContent) && !document.querySelector(s)?.disabled,
+                             `${imgSect} [data-dmprune="images"]`, { timeout: 15000 }).catch(() => {});
+  const pruneBack = await page.$eval(`${imgSect} [data-dmprune="images"]`, b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working') }));
+  await page.unroute('**/api/dockerctl');
+  ok(pruneBack.dead === false && !pruneBack.busy && !pruneBack.ring,
+     `a prune the server refuses says why and gives its button back, live and with its word (${JSON.stringify(pruneBack)})`);
   // The confirmation is accepted by the page's own dialog handler (lib.mjs).
   await page.click(`${imgSect} [data-dmprune="volumes"]`);
   await page.waitForFunction(() => /pruned volumes/.test(document.body.textContent), null, { timeout: 15000 });

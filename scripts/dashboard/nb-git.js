@@ -532,7 +532,10 @@ function nbGitView({$, nb, project}){
       if (!await askYes(`Delete ${names.length === 1 ? names[0] : names.length + " branches"}? Everything on ${
           names.length === 1 ? "it" : "them"} is in ${git.main || "main"} already.`)) return;
       busy(b, "Deleting");
-      for (const name of names) await gitAct("delete", {name});
+      // Each delete that goes through redraws the view; where every one is
+      // refused nothing does, so the press is given back here.
+      try{ for (const name of names) await gitAct("delete", {name}); }
+      finally{ if (b.isConnected) unbusy(b); }
     });
     body.querySelectorAll("[data-gitaskfile]").forEach(b => b.onclick = () =>
       gitAsk("diff", {path: b.dataset.gitaskfile}, gitBusy(b)));

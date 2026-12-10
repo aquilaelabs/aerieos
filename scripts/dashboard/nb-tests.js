@@ -305,10 +305,14 @@ function nbTestsView({$, nb, project}){
         tstEditing.delete(t.key);          // written: back to reading it
         // The mark goes first: describe redraws from its answer, and a
         // second post after that would draw the row twice.
-        if (acc && (why !== (t.accepted || "")) && !await postTests({action: "accept", key: t.key, why}))
-          tstEditing.add(t.key);
-        else if (!await postTests({action: "describe", key: t.key, protects, notes}))
-          tstEditing.add(t.key);           // refused: the fields stay, with the typing
+        // A refusal draws nothing and the fields stay, so the press is
+        // given back here.
+        try{
+          if (acc && (why !== (t.accepted || "")) && !await postTests({action: "accept", key: t.key, why}))
+            tstEditing.add(t.key);
+          else if (!await postTests({action: "describe", key: t.key, protects, notes}))
+            tstEditing.add(t.key);           // refused: the fields stay, with the typing
+        }finally{ if (e.target.isConnected) unbusy(e.target); }
       });
     };
     $("tstList").querySelectorAll(".tst > summary").forEach(sum => {
