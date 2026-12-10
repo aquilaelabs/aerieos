@@ -22,6 +22,11 @@
  "service": {
   "kind": "nginx"
  },
- "terms": [],
+ "terms": [
+  {
+   "label": "nginx (2-clause BSD)",
+   "url": "https://nginx.org/LICENSE"
+  }
+ ],
  "tier": "official"
 }

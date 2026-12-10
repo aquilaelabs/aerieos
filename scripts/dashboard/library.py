@@ -196,7 +196,7 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
         deployed = bool(st.get("deployed"))
         out.append({"kind": "service", "tier": "official", "name": m.get("name", ""), "label": m.get("label") or m.get("name", ""),
                     "maker": packformat.maker_of(m) or said.get(m.get("name", ""), ""), "credits": packformat.credits_of(m),
-                    "about": m.get("about") or "", "platforms": m.get("platforms") or [], "terms": [],
+                    "about": m.get("about") or "", "platforms": m.get("platforms") or [], "terms": m.get("terms") or [],
                     "installed": deployed, "unknown": False, "version": "", "latest": "", "update": False,
                     "running": bool(st.get("job")), "doing": "deploy" if st.get("job") else "",
                     "service": (m.get("service") or {}).get("kind", ""), "config": m.get("config") or [],

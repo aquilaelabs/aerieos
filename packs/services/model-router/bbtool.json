@@ -95,6 +95,19 @@
  "service": {
   "kind": "router"
  },
- "terms": [],
+ "terms": [
+  {
+   "label": "LiteLLM (MIT, its enterprise folder under its own license)",
+   "url": "https://github.com/BerriAI/litellm/blob/main/LICENSE"
+  },
+  {
+   "label": "Ollama (MIT)",
+   "url": "https://github.com/ollama/ollama/blob/main/LICENSE"
+  },
+  {
+   "label": "PostgreSQL (the PostgreSQL License)",
+   "url": "https://www.postgresql.org/about/licence/"
+  }
+ ],
  "tier": "official"
 }

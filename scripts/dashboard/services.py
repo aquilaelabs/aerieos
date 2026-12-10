@@ -42,16 +42,27 @@ import seams
 
 # kind (a pack's service.kind) -> the module that is the service; the grant
 # on a node that its Library row comes to (the server's Install and Remove
-# name the same one in their own gates); and whether its settings are a
-# page of its own, so the Library only installs and removes it. The order
-# is the one every list of them keeps.
+# name the same one in their own gates); whether its settings are a
+# page of its own, so the Library only installs and removes it; and what
+# the programs it runs are licensed under, each with its link at its
+# maker's own repository or site, as a shipped toolchain's row says its
+# terms (entry, below, writes them into its pack). The order is the one
+# every list of them keeps.
 TABLE = {
-    "router": {"module": "router", "grant": "configure", "page": False},
-    "nginx": {"module": "nginxproxy", "grant": "configure", "page": True},
-    "scanners": {"module": "scanners", "grant": "configure", "page": True},
+    "router": {"module": "router", "grant": "configure", "page": False,
+               "terms": [{"label": "LiteLLM (MIT, its enterprise folder under its own license)", "url": "https://github.com/BerriAI/litellm/blob/main/LICENSE"},
+                         {"label": "Ollama (MIT)", "url": "https://github.com/ollama/ollama/blob/main/LICENSE"},
+                         {"label": "PostgreSQL (the PostgreSQL License)", "url": "https://www.postgresql.org/about/licence/"}]},
+    "nginx": {"module": "nginxproxy", "grant": "configure", "page": True,
+              "terms": [{"label": "nginx (2-clause BSD)", "url": "https://nginx.org/LICENSE"}]},
+    "scanners": {"module": "scanners", "grant": "configure", "page": True,
+                 "terms": [{"label": "Semgrep (LGPL 2.1)", "url": "https://github.com/semgrep/semgrep/blob/develop/LICENSE"},
+                           {"label": "Trivy (Apache 2.0)", "url": "https://github.com/aquasecurity/trivy/blob/main/LICENSE"},
+                           {"label": "mobsfscan (LGPL 3.0)", "url": "https://github.com/MobSF/mobsfscan/blob/main/LICENSE"}]},
     # A one-node Kubernetes cluster: installed and removed from its
     # card, and added to the Clusters page from there.
-    "k3s": {"module": "k3s", "grant": "configure", "page": False},
+    "k3s": {"module": "k3s", "grant": "configure", "page": False,
+            "terms": [{"label": "k3s (Apache 2.0)", "url": "https://github.com/k3s-io/k3s/blob/main/LICENSE"}]},
 }
 KINDS = tuple(TABLE)
 
@@ -86,8 +97,13 @@ def images(name):
 
 
 def entry(m):
-    """A service's Library entry `m` with the images it runs, as its row
-    of the file names them: pack format 5's, which the entry then says."""
+    """A service's Library entry `m` with what the table says of it: the
+    licenses of the programs it runs, by its service's kind, and the
+    images it runs, as its row of the file names them: pack format 5's,
+    which the entry then says."""
+    kind = (m.get("service") or {}).get("kind")
+    if kind in TABLE:
+        m = {**m, "terms": [dict(t) for t in TABLE[kind]["terms"]]}
     refs = images(m.get("name", ""))
     if not refs:
         return m
