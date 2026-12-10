@@ -17,6 +17,12 @@ public sealed class DeviceDoor
     public Dictionary<string, string> Access { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, Dictionary<string, string>> LeftOut { get; } = new(StringComparer.Ordinal);
     public string Error { get; private set; } = "";
+    /// <summary>The paths a space's copy holds here already (the sync's records
+    /// and what waits to go up), which a path coming down is held against.</summary>
+    public Func<string, IEnumerable<string>> Kept { get; set; } = _ => Array.Empty<string>();
+
+    // What was left out, row by row, to try again: space -> path -> its row.
+    readonly Dictionary<string, Dictionary<string, JsonArray>> _leftRows = new(StringComparer.Ordinal);
 
     public DeviceDoor(string url, string token, string pin, Dictionary<string, string> picked)
     {
@@ -77,16 +83,59 @@ public sealed class DeviceDoor
         var project = (string?)body["project"] ?? "";
         var key = r.ContainsKey("files") ? "files" : r.ContainsKey("changes") ? "changes" : "";
         if (key.Length == 0 || r[key] is not JsonArray rows) return (st, r);
-        var paths = rows.OfType<JsonArray>().Select(a => (string?)a[0] ?? "").ToList();
-        var (kept, left) = Names.Held(paths);
-        if (key == "files") LeftOut[project] = left;
-        else
+        var all = rows.OfType<JsonArray>().Where(x => x.Count >= 6).ToList();
+        if (key == "changes")
         {
-            if (!LeftOut.TryGetValue(project, out var had)) LeftOut[project] = had = new(StringComparer.Ordinal);
-            foreach (var (k, v) in left) had[k] = v;
+            r[key] = Changes(project, all);
+            return (st, r);
         }
-        r[key] = new JsonArray(rows.OfType<JsonArray>().Where(a => kept.Contains((string?)a[0] ?? "")).Select(a => (JsonNode)a.DeepClone()).ToArray());
+        var (kept, left) = Names.Held(all.Select(Rel));
+        LeftOut[project] = left;
+        var was = new Dictionary<string, JsonArray>(StringComparer.Ordinal);
+        _leftRows[project] = was;
+        foreach (var row in all)
+            if (left.ContainsKey(Rel(row))) was[Rel(row)] = (JsonArray)row.DeepClone();
+        r[key] = new JsonArray(all.Where(x => kept.Contains(Rel(x))).Select(x => (JsonNode)x.DeepClone()).ToArray());
         return (st, r);
+    }
+
+    static string Rel(JsonArray a) => (string?)a[0] ?? "";
+
+    /// <summary>A since answer's rows as this machine takes them. A removal
+    /// comes first, so a name that changed only its case leaves before it
+    /// arrives, and one of a path left out here is no removal of the path
+    /// kept in its place. What arrives is held against what the copy has
+    /// (Names.Held), and what was left out before is tried again with it: the
+    /// path that stood in its way may be the one leaving now.</summary>
+    JsonArray Changes(string project, List<JsonArray> rows)
+    {
+        var have = new HashSet<string>(Kept(project), StringComparer.Ordinal);
+        if (!LeftOut.TryGetValue(project, out var said)) LeftOut[project] = said = new(StringComparer.Ordinal);
+        if (!_leftRows.TryGetValue(project, out var was)) _leftRows[project] = was = new(StringComparer.Ordinal);
+        var gone = rows.Where(x => Json.Truthy(x[5])).ToList();
+        foreach (var row in gone)
+        {
+            said.Remove(Rel(row));
+            was.Remove(Rel(row));
+        }
+        var low = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var h in have) low[h.ToLowerInvariant()] = h;
+        gone = gone.Where(x => !low.TryGetValue(Rel(x).ToLowerInvariant(), out var held) || held == Rel(x)).ToList();
+        var fresh = new Dictionary<string, JsonArray>(was, StringComparer.Ordinal);
+        foreach (var row in rows.Where(x => !Json.Truthy(x[5]))) fresh[Rel(row)] = row;
+        var (kept, left) = Names.Held(fresh.Keys, have, gone.Select(Rel).ToHashSet(StringComparer.Ordinal));
+        foreach (var rel in kept)
+        {
+            said.Remove(rel);
+            was.Remove(rel);
+        }
+        foreach (var (rel, why) in left)
+        {
+            said[rel] = why;
+            was[rel] = (JsonArray)fresh[rel].DeepClone();
+        }
+        return new JsonArray(gone.Concat(kept.OrderBy(x => x, StringComparer.Ordinal).Select(rel => fresh[rel]))
+                                 .Select(x => (JsonNode)x.DeepClone()).ToArray());
     }
 
     /// <summary>One more path left out of a space's copy, with why.</summary>

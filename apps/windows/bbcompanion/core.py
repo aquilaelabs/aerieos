@@ -18,6 +18,7 @@ import os
 import sys
 import tarfile
 import threading
+import time
 
 try:
     from aerieos_agent import controller as _controller, wssync as _wssync
@@ -30,6 +31,7 @@ except ImportError:                                   # a checkout: the agent be
 from . import names, pc, update
 
 POLL_WAIT = 25          # seconds the device door holds a long poll
+POLL_HELD = 10          # seconds before a change the sync has not taken is asked for again
 UPDATE_EVERY = 24 * 3600
 
 
@@ -45,6 +47,10 @@ class DeviceDoor:
         self.too_old = False      # the controller's door is past this app's (426)
         self.access = {}          # project -> "rw" | "r", from the door
         self.left_out = {}        # project -> {path: why}: what Windows cannot hold
+        self.left_rows = {}       # project -> {path: its row}: the same, to try again
+        # The paths a project's copy holds here already (the sync's records
+        # and what waits to go up), which a path coming down is held against.
+        self.kept = lambda project: ()
         self.error = ""
 
     def call(self, verb, body=None, timeout=30, method="POST", raw=False):
@@ -57,14 +63,40 @@ class DeviceDoor:
         if verb == "sync" and st == 200 and isinstance(r, dict):
             project = (body or {}).get("project", "")
             key = "files" if "files" in r else "changes" if "changes" in r else ""
-            if key:
-                kept, out = names.held([row[0] for row in r[key]])
-                if key == "files":
-                    self.left_out[project] = out
-                else:
-                    self.left_out.setdefault(project, {}).update(out)
+            if key == "files":
+                rows = {row[0]: row for row in r[key]}
+                kept, out = names.held(rows)
+                self.left_out[project] = out
+                self.left_rows[project] = {rel: rows[rel] for rel in out}
                 r[key] = [row for row in r[key] if row[0] in kept]
+            elif key:
+                r[key] = self._changes(project, r[key])
         return st, r
+
+    def _changes(self, project, rows):
+        """A since answer's rows as this machine takes them. A removal comes
+        first, so a name that changed only its case leaves before it
+        arrives, and one of a path left out here is no removal of the path
+        kept in its place. What arrives is held against what the copy has
+        (names.held), and what was left out before is tried again with it:
+        the path that stood in its way may be the one leaving now."""
+        have = set(self.kept(project))
+        said = self.left_out.setdefault(project, {})
+        was = self.left_rows.setdefault(project, {})
+        gone = [row for row in rows if row[5]]
+        for row in gone:
+            said.pop(row[0], None)
+            was.pop(row[0], None)
+        low = {h.lower(): h for h in have}
+        gone = [row for row in gone if low.get(row[0].lower(), row[0]) == row[0]]
+        new = {**was, **{row[0]: row for row in rows if not row[5]}}
+        kept, out = names.held(new, have=have, gone={row[0] for row in gone})
+        for rel in kept:
+            said.pop(rel, None)
+            was.pop(rel, None)
+        said.update(out)
+        was.update({rel: new[rel] for rel in out})
+        return gone + [new[rel] for rel in sorted(kept)]
 
     def _projects(self):
         """The agent's question, which projects this machine holds: the
@@ -189,6 +221,7 @@ class Companion:
         self.lent_log = []        # the last uses, for the window
         self.door = DeviceDoor(url, token, pin, picked)
         self.sync = FolderSync(DeviceAgent(self.door, data_dir), picked)
+        self.door.kept = self._kept
         self.picked = dict(picked)
         self.stopped = threading.Event()
         self.polls = []
@@ -205,17 +238,30 @@ class Companion:
             t.start()
             self.polls.append(t)
 
+    def _kept(self, name):
+        p = self.sync.projects.get(name)
+        return set(p.files) | set(p.moving) if p else set()
+
+    def _rev(self, name):
+        p = self.sync.projects.get(name)
+        return p.rev if p and p.ready else 0
+
     def _poll(self, name):
         """Hold a long poll on the project and nudge the sync when it moves.
         The revision is the sync's own, so a change this machine made and
-        the sync has already taken in does not wake it again."""
+        the sync has already taken in does not wake it again; and once it
+        has nudged, it asks again when the sync has moved, or after
+        POLL_HELD where the sync holds a change (one changed here too, a
+        file it cannot write), so a held change is not asked for in a spin."""
         while not self.stopped.is_set():
-            p = self.sync.projects.get(name)
-            rev = p.rev if p and p.ready else 0
+            rev = self._rev(name)
             st, r = self.door.ctl.call("sync", {"action": "since", "project": name, "rev": rev,
                                                 "wait": POLL_WAIT}, timeout=POLL_WAIT + 15)
             if st == 200 and (r.get("changes") or r.get("reset")):
                 self.sync.nudge({name: r.get("rev")})
+                end = time.monotonic() + POLL_HELD
+                while self._rev(name) == rev and time.monotonic() < end and not self.stopped.wait(0.2):
+                    pass
             elif st != 200:
                 self.stopped.wait(10)      # down or refused: try again, not in a spin
 

@@ -127,6 +127,21 @@ public sealed class FolderSync
         _wake.Set();
     }
 
+    /// <summary>The revision a space's copy has caught up to, 0 before its first copy.</summary>
+    public long RevOf(string name)
+    {
+        lock (_lock) return Projects.TryGetValue(name, out var p) && p.Ready ? p.Rev : 0;
+    }
+
+    /// <summary>The paths a space's copy holds: its records and what waits to
+    /// go up. Asked by the door on the sync's own thread.</summary>
+    public IEnumerable<string> Kept(string name)
+    {
+        SyncProject? p;
+        lock (_lock) Projects.TryGetValue(name, out p);
+        return p == null ? new List<string>() : p.Files.Keys.Concat(p.Moving.Keys).ToList();
+    }
+
     public Dictionary<string, (bool Ready, long Rev, int Copying, int Pending, string Error)> Status()
     {
         lock (_lock)

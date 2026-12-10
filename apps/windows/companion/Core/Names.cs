@@ -45,12 +45,32 @@ public static partial class Names
         return "";
     }
 
-    /// <summary>Of a space's paths: the ones kept, and the ones left out with why.</summary>
-    public static (HashSet<string> Kept, Dictionary<string, string> Out) Held(IEnumerable<string> paths)
+    static IEnumerable<string> Above(string rel)
+    {
+        for (var i = rel.IndexOf('/'); i >= 0; i = rel.IndexOf('/', i + 1)) yield return rel[..i];
+    }
+
+    /// <summary>Of a space's paths: the ones kept, and the ones left out with
+    /// why. A path differing only by case from one kept, or lying in a folder
+    /// that differs only by case from one kept, is left out. What is kept
+    /// already counts first: have is the paths this copy holds, less gone, the
+    /// ones leaving in the same answer, so a name that changed only its case
+    /// is kept under the new one. Among the paths themselves the first in
+    /// sorted order is kept.</summary>
+    public static (HashSet<string> Kept, Dictionary<string, string> Out) Held(
+        IEnumerable<string> paths, IEnumerable<string>? have = null, ICollection<string>? gone = null)
     {
         var kept = new HashSet<string>(StringComparer.Ordinal);
         var left = new Dictionary<string, string>(StringComparer.Ordinal);
-        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var dirs = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Note(string rel)
+        {
+            files[rel.ToLowerInvariant()] = rel;
+            foreach (var d in Above(rel)) dirs.TryAdd(d.ToLowerInvariant(), d);
+        }
+        foreach (var rel in have ?? Enumerable.Empty<string>())
+            if (gone == null || !gone.Contains(rel)) Note(rel);
         foreach (var rel in paths.OrderBy(p => p, StringComparer.Ordinal))
         {
             var why = PathWhy(rel);
@@ -59,13 +79,19 @@ public static partial class Names
                 left[rel] = why;
                 continue;
             }
-            var low = rel.ToLowerInvariant();
-            if (seen.TryGetValue(low, out var first))
+            if (files.TryGetValue(rel.ToLowerInvariant(), out var first) && first != rel)
             {
                 left[rel] = $"Windows holds it and {first} as one file: only {first} is kept";
                 continue;
             }
-            seen[low] = rel;
+            var other = Above(rel).Select(d => dirs.TryGetValue(d.ToLowerInvariant(), out var had) && had != d ? had : "")
+                                  .FirstOrDefault(x => x.Length > 0) ?? "";
+            if (other.Length > 0)
+            {
+                left[rel] = $"Windows holds its folder and {other} as one: only what is under {other} is kept";
+                continue;
+            }
+            Note(rel);
             kept.Add(rel);
         }
         return (kept, left);

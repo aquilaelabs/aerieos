@@ -11,6 +11,7 @@ namespace Companion;
 public sealed class CompanionCore
 {
     const int PollWait = 25;
+    const int PollHeld = 10;        // seconds before a change the sync has not taken is asked for again
     static readonly TimeSpan UpdateEvery = TimeSpan.FromHours(24);
 
     public DeviceDoor Door { get; }
@@ -37,6 +38,7 @@ public sealed class CompanionCore
         Lend = (lend ?? new()).Where(kv => Picked.ContainsKey(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
         Door = new DeviceDoor(url, token, pin, Picked);
         Sync = new FolderSync(Door, dataDir, Picked) { Log = s => Said?.Invoke(s) };
+        Door.Kept = Sync.Kept;
     }
 
     public void Start()
@@ -57,14 +59,22 @@ public sealed class CompanionCore
         _look.Set();
     }
 
-    /// <summary>A long poll on the space, nudging the sync when it moves.</summary>
+    /// <summary>A long poll on the space, nudging the sync when it moves. Once
+    /// it has nudged, it asks again when the sync has moved, or after PollHeld
+    /// where the sync holds a change (one changed here too, a file it cannot
+    /// write), so a held change is not asked for in a spin.</summary>
     void Poll(string name)
     {
         while (!_stop.IsCancellationRequested)
         {
-            var rev = Sync.Projects.TryGetValue(name, out var p) && p.Ready ? p.Rev : 0;
+            var rev = Sync.RevOf(name);
             var (st, r) = Door.Door.Call("sync", new JsonObject { ["action"] = "since", ["project"] = name, ["rev"] = rev, ["wait"] = PollWait }, PollWait + 15);
-            if (st == 200 && ((r["changes"] is JsonArray a && a.Count > 0) || Json.Truthy(r["reset"]))) Sync.Nudge([name]);
+            if (st == 200 && ((r["changes"] is JsonArray a && a.Count > 0) || Json.Truthy(r["reset"])))
+            {
+                Sync.Nudge([name]);
+                var end = Environment.TickCount64 + PollHeld * 1000;
+                while (Sync.RevOf(name) == rev && Environment.TickCount64 < end && !_stop.Token.WaitHandle.WaitOne(200)) { }
+            }
             else if (st != 200) _stop.Token.WaitHandle.WaitOne(10_000);
         }
     }
