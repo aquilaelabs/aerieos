@@ -205,8 +205,8 @@ def configure_apps(mod):
 
 def verb(name, auth, req):
     """A JSON verb: whoami, signout, projects, sync (state, since with an
-    optional wait), apps (what this controller holds for the apps to update
-    from)."""
+    optional wait, gone for several removals at once), apps (what this
+    controller holds for the apps to update from)."""
     if auth.get("error"):
         return {"error": auth["error"]}, 401
     if name == "pc-work" and PC:
@@ -281,6 +281,13 @@ def verb(name, auth, req):
             if wait > 0:
                 wssync.wait_moved(project, rev, wait)
             return wssync.since(_nid(auth), project, rev)
+        if act == "gone":
+            # Several removals in one call, as the agent's door takes them
+            # and as a device's sync sends them: each is a sync-put's gone,
+            # so it is the same right, the person's to edit the space.
+            if _access(auth, project) != "rw":
+                return {"error": f"{project or 'that space'} is read-only for this account"}, 403
+            return wssync.gone(_nid(auth), project, req.get("paths"))
         return {"error": f"no such sync action: {act}"}, 400
     return {"error": f"no such verb: {name}"}, 404
 

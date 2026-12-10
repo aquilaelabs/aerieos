@@ -47,6 +47,8 @@
         {"method": "GET", "path": "/api/v1/device/sync-tar?project=", "binary": true},
         {"method": "POST", "path": "/api/v1/device/sync-put?project=&path=&base=", "sends": "the file's bytes; gone=1, link= or mode= in the query",
          "reads": {"error?": "string", "conflict?": "boolean", "kept_as?": "string", "sha?": "string", "link?": "string|null"}},
+        {"method": "POST", "path": "/api/v1/device/sync", "sends": {"action": "gone", "project": "string", "paths": "array"},
+         "reads": {"results": "array", "results[].code": "number"}},
         {"method": "POST", "path": "/api/v1/device/pc-work", "sends": {"projects": "object", "wait": "number"},
          "reads": {"work": "array", "work[].id": "string", "work[].project": "string", "work[].verb": "string",
                    "work[].mode": "string", "work[].args": "object", "work[].why": "string"}},

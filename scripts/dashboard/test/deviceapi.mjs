@@ -86,6 +86,9 @@ const COMPANION = {
   // carries every field the app reads off sync-put.
   'POST /api/v1/device/sync-put?project=&path=&base=': () => dev('sync-put', undefined,
     { query: `?project=alpha&path=pin-probe.txt&base=${'0'.repeat(64)}`, raw: 'the PC\'s version\n' }),
+  // Several removals in one call: a row an asked path, each with its own code.
+  'POST /api/v1/device/sync gone': () => dev('sync', { action: 'gone', project: 'alpha',
+    paths: [['pin-never-here.txt', '0'.repeat(64)], ['pin-nor-this.txt', '0'.repeat(64)]] }),
   'POST /api/v1/device/pc-work': async () => {
     // Lent, then a session's ask under Auto, then the PC's poll hands it over.
     await dev('pc-work', { projects: { alpha: ['build'] }, wait: 0 });
