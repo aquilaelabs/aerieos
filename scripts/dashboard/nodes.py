@@ -8065,12 +8065,14 @@ def _update_gate(node_id):
     if time.time() - int(j.get("queued") or 0) > wait:
         what = ", ".join([f"{b['n']} {b['type']}" for b in busy]
                          + ([f"{turning} session{'' if turning == 1 else 's'} working"] if turning else []))
-        _exec("UPDATE jobs SET state = 'failed', ended = ?, step = '', error = ? WHERE id = ?",
-              (int(time.time()), f"the node never went quiet for the {'store move' if store else 'update'} in "
-                                 f"{wait // 60} minutes: still running {what}; press "
-                                 f"{'Apply' if store else 'Update agent'} again when they finish",
-               j["id"]))
-        _jstate_bump()
+        # Guarded on the state: one canceled since the read above stays canceled.
+        cur = _exec("UPDATE jobs SET state = 'failed', ended = ?, step = '', error = ? WHERE id = ? AND state = 'queued'",
+                    (int(time.time()), f"the node never went quiet for the {'store move' if store else 'update'} in "
+                                       f"{wait // 60} minutes: still running {what}; press "
+                                       f"{'Apply' if store else 'Update agent'} again when they finish",
+                     j["id"]))
+        if cur.rowcount:
+            _jstate_bump()
         return None
     return {}
 
@@ -8651,9 +8653,14 @@ def jobs_lost():
         nd = node(j["node"])
         seen = max((nd.get("agent") or {}).get("last_seen") or 0, _BOOT)
         if now - seen > LOST_S:
-            _exec("UPDATE jobs SET state = 'failed', ended = ?, step = '', "
-                  "error = 'node lost: the agent stopped answering' WHERE "
-                  "id = ?", (now, j["id"]))
+            # Guarded on the state: a result that landed since the read
+            # above is the job's end, and is neither written over nor
+            # followed by a second run of its hook.
+            cur = _exec("UPDATE jobs SET state = 'failed', ended = ?, step = '', "
+                        "error = 'node lost: the agent stopped answering' WHERE "
+                        "id = ? AND state IN ('assigned', 'running')", (now, j["id"]))
+            if cur.rowcount == 0:
+                continue
             audit("system", "job-lost", j["id"], {"node": j["node"]})
             _lost_done(j["id"])
             n += 1
@@ -8683,18 +8690,24 @@ def jobs_reconcile(node_id, running):
         "SELECT id FROM jobs WHERE node = ? AND state IN ('assigned', "
         "'running')", (node_id,))}
     gone = have - set(running)
+    lost = 0
     for jid in gone:
         # A compose job on an agent node is the controller's, and the agent
         # never had it: only what the agent RUNS is reconciled against it.
         j = job(jid, with_log=False)
-        if runner_of(j["type"], "agent") != "node":
+        if not j or runner_of(j["type"], "agent") != "node":
             continue
-        _exec("UPDATE jobs SET state = 'failed', ended = ?, step = '', error "
-              "= 'lost: the agent restarted without it' WHERE id = ?",
-              (int(time.time()), jid))
+        # Guarded on the state, as jobs_lost's: one that ended since the
+        # read above keeps its end.
+        cur = _exec("UPDATE jobs SET state = 'failed', ended = ?, step = '', error "
+                    "= 'lost: the agent restarted without it' WHERE id = ? "
+                    "AND state IN ('assigned', 'running')", (int(time.time()), jid))
+        if cur.rowcount == 0:
+            continue
+        lost += 1
         audit("system", "job-lost", jid, {"node": node_id, "why": "restart"})
         _lost_done(jid)
-    if gone:
+    if lost:
         _jstate_bump()
 
 
