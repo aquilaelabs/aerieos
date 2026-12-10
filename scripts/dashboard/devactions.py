@@ -471,8 +471,12 @@ def _ship_submit(project, instance, target):
                         + ". Use a named volume, or the instance's data directory"))
                     return
                 if devapp.queue.job_release(r["job"], _ship_build_spec(project, instance, r["job"])):
-                    with devapp.edit_rec(project, instance, create=True) as rec:
-                        rec["building_since"] = int(time.time())
+                    # Only on a record still there, as _submit's marker is:
+                    # a Remove while the build node parsed the file forgot
+                    # it, and the marker must not make its row again.
+                    with devapp.edit_rec(project, instance) as rec:
+                        if rec is not None:
+                            rec["building_since"] = int(time.time())
         except Exception as e:                                       # noqa: BLE001
             print(f"[devapp] preparing the shipped build of {project}/{instance}: {type(e).__name__}: {e}",
                   flush=True)
@@ -1472,9 +1476,13 @@ def _job_rebuild(project, instance, run):
         if devapp.missing_env(project, instance):
             # The gate: new settings exist that the env does not answer.
             # Rewrite the env with the old values in comments and leave Up
-            # to the operator; see the module docstring.
+            # to the operator; see the module docstring. On a record still
+            # there: one removed during the pull or the down is not made
+            # again as a row that only waits, and its env file is not
+            # written back.
+            if not devapp.set_field(project, instance, "await_env", True):
+                return {"state": "failed", "error": "removed from the Containers page while it was building: the image is built, nothing started"}
             devapp._gate_env(project, instance)
-            devapp.set_field(project, instance, "await_env", True, create=True)
             return {"state": "succeeded"}
         run.step("starting")
         devapp.ensure_dirs(project, instance, sink=run.line)
