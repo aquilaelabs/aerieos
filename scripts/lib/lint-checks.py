@@ -6,7 +6,9 @@ well-formed, and whether the container's settings agree across compose,
 The first argument is the check. `runner` takes nodes.py's path and the
 project's node, with DASHBOARD_STATE saying where the store is; `xml`
 takes the file; `settings` takes nothing and reads the four files from the
-current directory. Each prints its lines and exits non-zero on a failure.
+repository's top, which is where every check runs from, wherever inside the
+repository it was started. Each prints its lines and exits non-zero on a
+failure.
 """
 import json
 import os
@@ -1221,7 +1223,26 @@ CHECKS = {"oldname": oldname, "contracts": contracts, "held": held, "runner": ru
           "channels": channels, "shipped": shipped, "formats": formats, "packs": packs, "unraid": unraid,
           "changelog": changelog, "dupes": dupes, "releasekey": releasekey, "releasesigners": releasesigners}
 
+def to_top():
+    """Run from the repository's top, wherever inside it the check was
+    started: every check names its files from there, and started from a
+    folder below it each glob matched nothing and the check passed without
+    reading a file. A path among the arguments is kept as the one it named.
+    Outside a repository nothing moves."""
+    import subprocess
+    try:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                             timeout=30, check=False).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return
+    if not top or os.path.realpath(top) == os.path.realpath(os.getcwd()):
+        return
+    args[:] = [os.path.abspath(a) if os.path.exists(a) else a for a in args]
+    os.chdir(top)
+
+
 if __name__ == "__main__":
+    to_top()
     # What a check returns is its verdict: layout answered 1 for a tracked
     # file its page does not name and this line dropped it, so the check
     # printed FAIL and lint was clean (the audit of 13 Nov).

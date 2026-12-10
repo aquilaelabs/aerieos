@@ -33,6 +33,53 @@ class NewestRelease(unittest.TestCase):
         self.assertEqual(f([]), "")
 
 
+class FromBelowTheTop(unittest.TestCase):
+    """A check started in a folder below the repository's top reads the same
+    files as one started at the top: its globs are from the top, and from
+    below they matched nothing, so the check passed without reading a file."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        os.makedirs(os.path.join(self.d, "scripts", "dashboard"))
+        subprocess.run(["git", "init", "--quiet", self.d], check=True, timeout=60)
+        with open(os.path.join(self.d, "broken.xml"), "w", encoding="utf-8") as f:
+            f.write("<a><b></a>")
+        with open(os.path.join(self.d, "scripts", "dashboard", "fine.xml"), "w", encoding="utf-8") as f:
+            f.write("<a><b/></a>")
+
+    def moved(self, cwd, *argv):
+        code = ("import importlib.util, os, sys\n"
+                f"sys.path.insert(0, {LIB!r})\n"
+                f"sys.argv = ['lint-checks.py', *{list(argv)!r}]\n"
+                f"spec = importlib.util.spec_from_file_location('lc', {TOOL!r})\n"
+                "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+                "m.to_top()\n"
+                "print(os.getcwd()); print('\\n'.join(m.args))\n")
+        p = subprocess.run([sys.executable, "-c", code], cwd=cwd, capture_output=True, text=True, timeout=60, check=True)
+        return [ln for ln in p.stdout.split("\n") if ln]
+
+    def test_it_runs_from_the_top(self):
+        below = os.path.join(self.d, "scripts", "dashboard")
+        self.assertEqual(self.moved(below, "forms"), [os.path.realpath(self.d)])
+        self.assertEqual(self.moved(self.d, "forms"), [os.path.realpath(self.d)])
+
+    def test_a_file_named_from_below_is_still_that_file(self):
+        below = os.path.join(self.d, "scripts", "dashboard")
+        top, arg = self.moved(below, "xml", "fine.xml")
+        self.assertEqual(os.path.realpath(arg), os.path.realpath(os.path.join(below, "fine.xml")))
+        p = subprocess.run([sys.executable, TOOL, "xml", "../../broken.xml"], cwd=below, capture_output=True,
+                           text=True, timeout=60, check=False)
+        self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_outside_a_repository_nothing_moves(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        env_d = os.path.realpath(d)
+        code_out = self.moved(d, "forms")
+        self.assertEqual(code_out, [env_d])
+
+
 class Verdicts(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
