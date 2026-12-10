@@ -7913,11 +7913,13 @@ class Handler(BaseHTTPRequestHandler):
         project = _arg_project(arg)
         return bool(users.may(me, "terminal", project) if project else users.may(me, "terminal-any"))
 
-    def _vm_con_refused(self, arg, me):
+    def _vm_con_refused(self, arg, me, screen=False):
         """A sentence when this account may not open the console of the VM a
         vm: argument names, "" when it may: a person with a shell and
         VMs Write on its project, or an administrator; an administrator alone
-        when the project's Make VMs is deny; the VM running now."""
+        when the project's Make VMs is deny; the VM running now. Its Screen
+        (`screen`) asks the same of the account, and nothing of the node's
+        terminal, which it does not open."""
         m = _ARG_VM.match(arg)
         if not m:
             return "not a VM's console: vm:PROJECT:NAME"
@@ -7930,7 +7932,10 @@ class Handler(BaseHTTPRequestHandler):
             if why:
                 return why
             if (prefs.get(project) or {}).get("makevms") == "deny":
-                return f"{project}'s Make VMs is deny, so its VMs' consoles are an administrator's"
+                return (f"{project}'s Make VMs is deny, so its VMs' {'screens' if screen else 'consoles'} "
+                        "are an administrator's")
+        if screen:
+            return ""
         t = vm_target(project, name)
         return t["why"] if t["where"] == "refused" else ""
 
@@ -8213,9 +8218,11 @@ class Handler(BaseHTTPRequestHandler):
     def _screen_proxy(self):
         """/screen/ws?vm=PROJECT/NAME: the browser's noVNC relayed to
         the VM's node, whose agent opens the VM's VNC on its loopback. Seeing
-        a screen is driving the machine, so it takes VMs Write on the VM's
-        project; the request upstream carries this controller's signature for
-        that VM and this minute, keyed with the node's token hash."""
+        a screen is driving the machine, so it takes what the VM's Console
+        takes of the account (_vm_con_refused), asked again every few
+        seconds, and a screen no longer allowed is ended as a terminal is;
+        the request upstream carries this controller's signature for that VM
+        and this minute, keyed with the node's token hash."""
         if self._ws_refused():
             return None
         q = self._q()
@@ -8227,6 +8234,13 @@ class Handler(BaseHTTPRequestHandler):
         rec = next((v for v in vms.view([project]) if v.get("name") == name), None)
         if not rec:
             return self._json({"error": f"{project} has no VM called {name}"}, 404)
+        arg = f"vm:{project}:{name}"
+        if (why := self._vm_con_refused(arg, self._who(), screen=True)):
+            return self._json({"error": why}, 403)
+        who_raw = self._who_raw()
+
+        def ended():
+            return kept_out(who_raw) or bool(self._vm_con_refused(arg, self._who(), screen=True))
         host, key = nodes.route_host(rec["node"]), nodes.screen_key(rec["node"])
         if host and not key:
             return self._json({"error": nodes.relay_unheard(rec.get("node_name"))}, 503)
@@ -8262,12 +8276,17 @@ class Handler(BaseHTTPRequestHandler):
             sel = selectors.DefaultSelector()
             sel.register(up, selectors.EVENT_READ, down)
             sel.register(down, selectors.EVENT_READ, up)
+            check = time.monotonic() + termws.CHECK_S
             while True:
-                for k, _ in sel.select():
+                for k, _ in sel.select(timeout=termws.CHECK_S):
                     data = k.fileobj.recv(65536)
                     if not data:
                         return None
                     k.data.sendall(data)
+                if time.monotonic() >= check:
+                    check = time.monotonic() + termws.CHECK_S
+                    if ended():
+                        return None
         except OSError:
             return None
         finally:
