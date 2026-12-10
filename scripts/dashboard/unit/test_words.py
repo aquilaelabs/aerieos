@@ -57,6 +57,15 @@ class Words(unittest.TestCase):
                     bad.append(f"{p.name}:{src[:m.start()].count(chr(10)) + 1}: {plain[:80]}")
         self.assertEqual(bad, [], "one sentence: a colon or a semicolon joins what a second one said")
 
+    def test_no_sentence_the_server_or_the_agent_says_names_a_tracker_id(self):
+        # A refusal, a job's line or a word written to somebody's DNS is read
+        # by a person who has no tracker: the number means nothing there.
+        said = re.compile(r"""(?:"error":|say\(|"comment":)\s*f?"[^"\n]*\b[BR]\d{2,4}\b""")
+        bad = [f"{p.parent.name}/{p.name}:{n}: {line.strip()[:90]}"
+               for p in sorted(HERE.glob("*.py")) + sorted((HERE.parent / "agent" / "aerieos_agent").glob("*.py"))
+               for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if said.search(line)]
+        self.assertEqual(bad, [], "what a person reads carries no tracker id")
+
     def test_a_hint_is_a_line(self):
         bad = []
         for p in PAGE:

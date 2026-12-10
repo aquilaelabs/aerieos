@@ -799,8 +799,8 @@ function wireUpdates(root){
   }));
   root.querySelectorAll("[data-osfrom]").forEach(b => b.onclick = () => pressing(b, async () => {
     const from = ($("osFrom")?.value || "").trim();
-    if (!from){ notify("name the folder on this machine that holds the release's ISO with its .sha256 and .attestation.jsonl", true); return; }
-    if (!await askYes(`Write the ISO in ${from} into the other slot?\n\nThe ISO is checked against the sha256 beside it; the slot not in use takes it and boots next; nothing running changes until you restart.`, {title: "Update from a folder?", verb: "Write the slot"})) return;
+    if (!from){ notify("name the folder on this machine that holds the release's image, its .sha256 and attestation, and the signed list of its files", true); return; }
+    if (!await askYes(`Write the ISO in ${from} into the other slot?\n\nThe image is checked against the release's signed list and the sha256 beside it; the slot not in use takes it and boots next; nothing running changes until you restart.`, {title: "Update from a folder?", verb: "Write the slot"})) return;
     const ahead = await sysJobAhead(b.dataset.osfrom);
     await sayPost(b, "Updating", "/api/v1/nodes", {action: "os-update", id: b.dataset.osfrom, from},
       sysSaid(ahead, "updating: the job writes the other slot, and Restart here finishes it once it is done"));
@@ -907,7 +907,7 @@ const SETTING_GROUPS = [
   // The apps this controller offers its people (apps.py): each
   // one on is fetched from the release matching this controller, checked
   // against its sha256 and offered on its card in the Library (under Build); Check for updates asks the
-  // release again rather than waiting for the daily look.
+  // release again rather than waiting for the next look.
   // Update checks on one clock (checks.py): each check AerieOS
   // makes by itself, how often, when it last ran, and Check for updates. A node's
   // own version check is its page's.

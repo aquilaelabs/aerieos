@@ -437,6 +437,19 @@ class TheAgent(unittest.TestCase):
         with open(w.dev["b"], "rb") as f:
             self.assertEqual(f.read(), b"\0" * 4096)
 
+    def test_an_offline_folder_without_the_signed_list_is_the_folder_s_fault(self):
+        # The folder is short of two of its five files: said of the folder,
+        # never of the release, which carries them.
+        w = World(slot="a")
+        d, _ = w.publish("0.9.2")
+        os.unlink(os.path.join(d, "SHA256SUMS.sig"))
+        state, code, text = self.run_update(w, {"from": d})
+        self.assertEqual((state, code), ("failed", 69), text)
+        self.assertIn(f"{d} does not hold the signed list", text)
+        self.assertNotIn("before releases were signed", text)
+        with open(w.dev["b"], "rb") as f:
+            self.assertEqual(f.read(), b"\0" * 4096)
+
     def test_github_with_no_attestation_for_the_image_writes_nothing(self):
         w = World(slot="a")
         w.publish("0.9.1")

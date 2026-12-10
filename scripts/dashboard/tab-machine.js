@@ -175,7 +175,7 @@ function wireOlderVersions(root){
     if (verb !== "next" && !await askYes(`Remove ${version} from this machine?\n\nIt goes from the boot menu and its files are deleted. A release can be installed again by updating to it.`,
         {title: "Remove it?", verb: "Remove", danger: true})) return;
     await sayPost(b, verb === "next" ? "Setting" : "Removing", "/api/v1/nodes", {action: "os-kept", id: ownMachine()?.id || "", verb, version},
-      machineSaid(verb === "next" ? `${version} boots next, once: restart from Advanced` : `removing ${version}`), () => loadNodes());
+      machineSaid(verb === "next" ? `${version} boots next, once: Reboot under Advanced on the Nodes page starts it` : `removing ${version}`), () => loadNodes());
   }));
 }
 

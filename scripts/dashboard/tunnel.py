@@ -305,7 +305,7 @@ def publish(api_token):
     if err:
         return {"error": err}
     rec = {"type": "CNAME", "name": host, "content": target, "proxied": True, "ttl": 1,
-           "comment": "AerieOS: the controller's public hostname (R176)"}
+           "comment": "AerieOS: the controller's public hostname"}
     have = next((r for r in recs or [] if r.get("type") == "CNAME"), None)
     if have and have.get("content") == target and have.get("proxied"):
         did.append(f"DNS: {host} already points at the tunnel")

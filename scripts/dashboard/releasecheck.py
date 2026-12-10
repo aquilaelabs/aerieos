@@ -1,6 +1,6 @@
 """A newer AerieOS release, for a controller installed bare metal:
 the newest published release asked of GitHub a while after the
-start and then daily, kept in memory, said on the bell and under Controller
+start and then on its cadence (weekly unless set), kept in memory, said on the bell and under Controller
 settings when it is newer than the build running, and applied when pressed
 as a system job on the controller's own node (its root agent runs the
 installer's --update; the controller's account never does).
@@ -39,7 +39,6 @@ import seams  # noqa: E402
 RELEASES_FAR = addresses.RELEASES[1].partition("?")[0]
 RELEASES_URL = seams.get("AERIE_APPS_RELEASES_URL") or RELEASES_FAR
 BOOT_DELAY = float(os.environ.get("AERIE_RELEASE_BOOT_DELAY") or 120)
-EVERY = 24 * 3600
 TIMEOUT = 30
 VER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 # A dev build's tag: the release it heads for and its ordinal.

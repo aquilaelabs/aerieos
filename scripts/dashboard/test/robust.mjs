@@ -211,10 +211,10 @@ ok(waiting.shapes > 0 && waiting.words.length === 0 && waiting.said === 'loading
 await page.evaluate(() => refresh());
 await page.evaluate(() => refresh());
 await page.waitForFunction(() => { const l = [...document.querySelectorAll('main .loading')];
-  return l.length > 0 && l.every(e => /not reaching the container/.test(e.textContent)); }, null, { timeout: 10000 }).catch(() => {});
+  return l.length > 0 && l.every(e => /not reaching AerieOS/.test(e.textContent)); }, null, { timeout: 10000 }).catch(() => {});
 const cold = await page.evaluate(() =>
   [...document.querySelectorAll('main .loading')].map(e => e.textContent));
-ok(cold.length > 0 && cold.every(t => /not reaching the container/.test(t)),
+ok(cold.length > 0 && cold.every(t => /not reaching AerieOS/.test(t)),
    `...and on a page whose first poll never landed, every placeholder says why rather than "loading…" (${
      cold.length}: ${JSON.stringify(cold[0] || '')})`);
 const coldShape = await page.evaluate(() => [...document.querySelectorAll('main .loading.warn')]
@@ -309,7 +309,7 @@ const tripped = await page.evaluate(() => ({
 }));
 ok(/fails on its answer/.test(tripped.title) && /layout boom/.test(tripped.title)
    && tripped.loading.length > 0 && tripped.loading.every(t => /could not read the server's answer/.test(t)),
-   `a page that fails on the container's answer says that, not "not reaching the container" (${
+   `a page that fails on the server's answer says that, not "not reaching AerieOS" (${
      tripped.title.slice(0, 160)}; ${tripped.loading.length} placeholders${
      tripped.loading.length ? ': ' + JSON.stringify(tripped.loading.slice(0, 2).map(t => t.slice(0, 60))) : ''})`);
 page.errors = [];

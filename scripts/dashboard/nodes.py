@@ -5526,7 +5526,7 @@ def node_os_update(principal, node_id, release="", from_dir=""):
     tag = str(release or "").strip()
     src = str(from_dir or "").strip()
     if tag and not re.fullmatch(r"v?\d+\.\d+\.\d+(?:-[a-z][a-z0-9]*\.\d+)?", tag):
-        return {"error": "a release is named as its tag, vX.Y.Z or vX.Y.Z-dev.N (a dev build, B589)"}
+        return {"error": "a release is named as its tag, vX.Y.Z or a dev build's vX.Y.Z-dev.N"}
     if src and (not src.startswith("/") or ".." in src.split("/") or len(src) > 300):
         return {"error": "the folder is a path on the machine, from /"}
     if not tag and not src:
@@ -5692,7 +5692,7 @@ def node_controller_update(principal, node_id, release=""):
         return {"error": why}
     tag = str(release or "").strip()
     if tag and not re.fullmatch(r"v?\d+\.\d+\.\d+(?:-[a-z][a-z0-9]*\.\d+)?", tag):
-        return {"error": "a release is named as its tag, vX.Y.Z or vX.Y.Z-dev.N (a dev build, B589)"}
+        return {"error": "a release is named as its tag, vX.Y.Z or a dev build's vX.Y.Z-dev.N"}
     if tag:
         d = draft_update(principal, node_id, tag, False)
         if d is not None:

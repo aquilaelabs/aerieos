@@ -777,7 +777,7 @@ def _cf_txt(token, name, value, delete=False):
         return ""
     _, err = tunnel._api("POST", f"/zones/{zone['id']}/dns_records", token,
                          {"type": "TXT", "name": name, "content": value, "ttl": 60,
-                          "comment": "AerieOS: an ACME challenge (R150), taken off when it is answered"})
+                          "comment": "AerieOS: an ACME challenge, taken off when it is answered"})
     return err
 
 

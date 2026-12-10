@@ -424,19 +424,33 @@ await section("the controller away for a restart", async () => {
   await page.evaluate(() => refresh());
   const calm = await page.evaluate(() => {
     const b = document.querySelector('#panes .pane button:not(.help)');
+    // A picker in a pane and a dialog's two presses, stood in: the picker
+    // and the confirming press are dead with the buttons, Cancel is not.
+    const box = document.createElement('div');
+    box.innerHTML = '<select><option>one</option></select>';
+    document.querySelector('#panes .pane').appendChild(box);
+    const dlg = document.createElement('div');
+    dlg.className = 'modal';
+    dlg.innerHTML = '<div class="foot"><button type="button" class="primary">Yes</button><button type="button">Cancel</button></div>';
+    document.body.appendChild(dlg);
+    const pe = el => getComputedStyle(el).pointerEvents;
+    const others = { pick: pe(box.querySelector('select')), yes: pe(dlg.querySelector('.primary')), cancel: pe(dlg.querySelector('button:not(.primary)')) };
+    box.remove(); dlg.remove();
     return { away: document.body.classList.contains('away'), band: !$('awayBand').hidden ? $('awayBand').textContent : '',
              why: !$('pollWhy').hidden, red: $('dot').classList.contains('off'), quiet: $('dot').classList.contains('away'),
-             dead: b ? getComputedStyle(b).pointerEvents === 'none' : null, next: awaySince > 0 };
+             dead: b ? getComputedStyle(b).pointerEvents === 'none' : null, next: awaySince > 0, others };
   });
   ok(calm.away && /^AerieOS is restarting, \d+ seconds? so far/.test(calm.band) && !calm.why && !calm.red && calm.quiet && calm.dead === true && calm.next,
      `a read that does not land after the page had been reading says AerieOS is restarting, calmly, and the page's presses are dead (${JSON.stringify(calm)})`);
+  ok(calm.others.pick === 'none' && calm.others.yes === 'none' && calm.others.cancel !== 'none',
+     `...a pane's picker and a dialog's confirming press are dead with them, and the dialog's Cancel is not (${JSON.stringify(calm.others)})`);
   const asked = await page.evaluate(async () => { const n0 = pollFails; await new Promise(r => setTimeout(r, 4500)); return pollFails - n0; });
   ok(asked >= 1, `...and it asks again every two seconds meanwhile (${asked} more in 4.5 seconds)`);
   await page.evaluate(() => { awaySince = Date.now() - 91000; return refresh(); });
   const red = await page.evaluate(() => ({ away: document.body.classList.contains('away'), band: !$('awayBand').hidden,
                                            red: $('dot').classList.contains('off'), why: !$('pollWhy').hidden ? $('pollWhy').textContent : '' }));
-  ok(!red.away && !red.band && red.red && /not talking to the container/.test(red.why),
-     `...past the time a restart takes it is the red line with its reason, as before (${red.why})`);
+  ok(!red.away && !red.band && red.red && /^AerieOS is not answering: \d+ polls? failed in a row\.$/.test(red.why),
+     `...past the time a restart takes it is the red line, naming AerieOS and no browser's word for a fetch that did not land (${red.why})`);
   await page.unroute('**/api/status*');
   await page.evaluate(() => refresh());
   const back = await page.evaluate(() => ({ away: document.body.classList.contains('away'), band: !$('awayBand').hidden,

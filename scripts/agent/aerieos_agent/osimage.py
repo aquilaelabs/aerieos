@@ -1219,6 +1219,11 @@ class OsImageMixin:
                     _fetch_first(at, f"{rtag}/SHA256SUMS", sums, say)
                     _fetch_first(at, f"{rtag}/SHA256SUMS.sig", sig, say)
             except OSError as e:
+                if src:
+                    # A folder short of the list is the folder's, not the release's.
+                    say(f"refused: {src} does not hold the signed list of the release's files (SHA256SUMS and "
+                        "SHA256SUMS.sig, from the same release as the image); nothing written\n")
+                    return "failed", 69
                 say(f"refused: {rtag} carries no signed list of its files (SHA256SUMS and SHA256SUMS.sig: {e}): it was made "
                     "before releases were signed, or its key's holder has not signed it yet; nothing written\n")
                 return "failed", 69
@@ -1401,7 +1406,7 @@ class OsImageMixin:
             return "failed", 73
         with contextlib.suppress(OSError):
             os.unlink(os.path.join(os_work(), "fell-back"))
-        say(f"slot {other} holds AerieOS {ver}, and the next boot starts it: restart this machine to finish (Reboot under Advanced on the Nodes page). "
+        say(f"slot {other} holds AerieOS {ver}, and the next boot starts it: restart this machine to finish (Restart under Updates on This controller). "
             f"Slot {cur} keeps {rel.get('version') or 'the image running now'} to fall back to.\n")
         self.hello_again(f"AerieOS {ver} written to slot {other}")
         return "succeeded", 0

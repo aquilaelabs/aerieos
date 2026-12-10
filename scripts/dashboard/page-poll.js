@@ -374,15 +374,17 @@ async function refresh(){
     // Two different failures end up here, and they want different words: a
     // fetch that never landed is the box or the network, a payload that
     // arrived and then broke this page is a bug in this file. Calling the
-    // second "not reaching the container" sends whoever reads it to check
-    // the wrong machine.
+    // second "not reaching AerieOS" sends whoever reads it to check the
+    // wrong machine. The first carries no reason: a browser's word for a
+    // fetch that did not land says nothing a person can act on, and the
+    // console has it. The words name AerieOS, which every edition is.
     const n = `${pollFails} poll${pollFails === 1 ? "" : "s"} failed in a row`;
     const why = `Last reason: ${e && e.message ? e.message : e}`;
     // Said under the header from the second failure on (the light alone was
     // a tooltip, 11 Oct): one failed poll is a blip, two is a state.
     const said = fetched
-      ? `the container answers, but this page fails on its answer: ${n}. ${why}`
-      : `not talking to the container: ${n}. ${why}`;
+      ? `AerieOS answers, but this page fails on its answer: ${n}. ${why}`
+      : `AerieOS is not answering: ${n}.`;
     $("dot").setAttribute("aria-label", said);
     const pw = $("pollWhy");
     if (pw && pollFails > 1){ pw.textContent = said; pw.hidden = false; }
@@ -391,7 +393,7 @@ async function refresh(){
       document.querySelectorAll("main .loading").forEach(el => {
         el.textContent = fetched
           ? "not drawn: the page could not read the server's answer (the line under the header says why)"
-          : "not loaded: the page is not reaching the container";
+          : "not loaded: the page is not reaching AerieOS";
         el.classList.add("warn");
       });
   }finally{
@@ -672,8 +674,9 @@ function restartScrollBack(){
 // landing after the page had been reading are a restart until they have
 // been away longer than one takes. Meanwhile the page stays drawn as it
 // was, one band in the note voice says AerieOS is restarting and for how
-// long, the brand and the doctor's dot go quiet, the presses that would fail
-// are dead, and the status is asked for every two seconds. The red line
+// long (or that this device is offline, where the browser says so), the
+// brand and the doctor's dot go quiet, the presses that would fail are dead,
+// and the status is asked for every two seconds. The red line
 // with its reason is kept for a controller away past the grace, for one
 // that never answered this page, and for a page failing on an answer.
 const AWAY_GRACE_MS = 90000, AWAY_POLL_MS = 2000;
@@ -693,7 +696,9 @@ function awaySay(){
   const band = $("awayBand");
   if (!band) return;
   const s = Math.max(0, Math.round((Date.now() - awaySince) / 1000));
-  band.textContent = `AerieOS is restarting, ${s} second${s === 1 ? "" : "s"} so far: this page carries on where it is when it is back.`;
+  // A device the browser says has no network is offline, and says so: the
+  // controller did not go anywhere.
+  band.textContent = `${navigator.onLine === false ? "This device is offline" : "AerieOS is restarting"}, ${s} second${s === 1 ? "" : "s"} so far: this page carries on where it is when it is back.`;
   band.hidden = false;
 }
 // The calm look on or off: the band, the body's class the dead presses and

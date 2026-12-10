@@ -37,7 +37,7 @@ _moving = {}              # name -> {"to", "started", "error"}
 # name -> (directory under STATE by default, what it holds, as the page says it)
 KINDS = {
     "project-snapshots": ("project-snapshots",
-                          "each space's daily snapshots (R165): one copy of every file that changed"),
+                          "each space's daily snapshots: one copy of every file that changed"),
     "job-snapshots": ("snapshots", "the trees jobs are run from, kept a few per space"),
     "images": ("images", "dev-instance images on their way from the node that built them to the one they run on"),
     "gitrelay": ("gitrelay", "a bare repository per space, through which a node pushes and fetches"),
