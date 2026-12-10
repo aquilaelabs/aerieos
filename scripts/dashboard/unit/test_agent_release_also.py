@@ -114,12 +114,24 @@ class Trusted(Case):
         self.assertFalse(ok)
         self.assertIn(f"the release key it pinned ({self.pub[:16]}…) or its spare ({self.spare[:16]}…) or one of the keys added "
                       f"at its console ({self.mine[:16]}…, {second[:16]}…)", said)
-        # What is so, and the two things a person at the console can do.
+        # The three things a person at the console can do, in one sentence:
+        # pin the release key (the Enroll script again, or the verb), trust
+        # a builder's own key, allow unsigned builds.
         self.assertNotIn("built from a branch", said)
-        self.assertIn("unsigned unless its builder signs it with a key of their own", said)
-        self.assertRegex(said, r"sudo [a-z]+-agent release-key add HEX trusts that builder's key")
-        self.assertRegex(said, r"sudo [a-z]+-agent unsigned on allows unsigned builds")
-        # A node with the release key alone is told the same two.
+        can = said.split(". At this machine's own console: ", 1)[1]
+        self.assertRegex(can, r"^its controller's Enroll script run again, or sudo [a-z]+-agent release-key HEX, pins the release key "
+                              r"that controller's builds are signed under; ")
+        self.assertIn("signed with a key of their own", can)
+        self.assertRegex(can, r"sudo [a-z]+-agent release-key add HEX trusts that builder's key")
+        self.assertRegex(can, r"sudo [a-z]+-agent unsigned on allows unsigned builds$")
+        self.assertNotIn(". ", can, "one sentence")
+        self.assertNotIn("—", can)
+        # A node that trusts only a key added at its console is told the
+        # same three: the release key is the one it never pinned.
+        ok, only = self.release.may_install({"release_also": [self.mine]}, DIGEST, self.sign(other))
+        self.assertFalse(ok)
+        self.assertRegex(only, r"Enroll script run again, or sudo [a-z]+-agent release-key HEX, pins the release key")
+        # A node with the release key alone is told the same.
         ok, said = self.release.may_install({"release_key": self.pub}, DIGEST, "")
         self.assertFalse(ok)
         self.assertNotIn("built from a branch", said)

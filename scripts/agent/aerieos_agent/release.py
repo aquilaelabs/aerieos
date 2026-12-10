@@ -275,10 +275,16 @@ def _named(state):
 
 
 def _console_can():
-    """What a person at the machine can do about a refusal: the two verbs."""
-    return ("A build made outside AerieOS's release builds is unsigned unless its builder signs it with a key of their "
-            f"own. At this machine's own console: sudo {names.command()} release-key add HEX trusts that builder's key, "
-            f"sudo {names.command()} unsigned on allows unsigned builds")
+    """What a person at the machine can do about a refusal, in one
+    sentence: pin the release key its controller's builds are signed under
+    (the controller's Enroll script run again does, keeping the keys added
+    here, and so does release-key), trust a builder's own key beside it, or
+    allow unsigned builds."""
+    cmd = names.command()
+    return ("At this machine's own console: its controller's Enroll script run again, or "
+            f"sudo {cmd} release-key HEX, pins the release key that controller's builds are signed under; "
+            f"for a controller somebody built and signed with a key of their own, sudo {cmd} release-key add HEX "
+            f"trusts that builder's key, and sudo {cmd} unsigned on allows unsigned builds")
 
 
 
