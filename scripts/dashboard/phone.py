@@ -814,8 +814,9 @@ def _for(r, uid, admin):
                          "release-sign"):
         return r["to"] == uid
     # A held push is the asking account's to answer, and an
-    # administrator's, since what it would send is the project's.
-    if r.get("kind") in ("push", "schedule"):
+    # administrator's, since what it would send is the project's; a deploy
+    # and a Discord apply are the space's owner's, and an administrator's.
+    if r.get("kind") in ("push", "schedule", "deploy", "discord"):
         return admin or r["to"] == uid
     if r["to"] == "admins":
         return bool(admin)

@@ -72,6 +72,19 @@ class PushAsk(unittest.TestCase):
         self.assertFalse([x for x in phone.requests_open("u_00000002", False) if x["id"] in ended], "none of them waits any more")
         self.assertFalse([x for x in phone.requests_ended("u_00000009", False) if x["id"] in ended], "another user's list has none")
 
+    def test_a_deploy_and_a_discord_apply_wait_on_the_owner_and_any_administrator(self):
+        asks = (phone.ask_deploy("the fix for testers", "alpha", "deploy", {"name": "staging"}, "v1", "u_00000002", "ada"),
+                phone.ask_discord("the channels for the launch", "alpha", "layout", [{"said": "add #launch", "asks": True}], "u_00000002", "ada"))
+        for r in asks:
+            self.assertTrue(r.get("ok"), r)
+            self.addCleanup(phone.decide, r["id"], False, "u_00000002", "ada")
+            self.assertTrue([x for x in phone.requests_open("u_00000002", False) if x["id"] == r["id"]], "the owner")
+            self.assertTrue([x for x in phone.requests_open("u_00000009", True) if x["id"] == r["id"]], "an administrator")
+            self.assertFalse([x for x in phone.requests_open("u_00000007", False) if x["id"] == r["id"]], "nobody else")
+            with phone._lock:
+                rec = phone._find(r["id"])
+            self.assertTrue(phone._for(rec, "u_00000009", True) and not phone._for(rec, "u_00000007", False))
+
     def test_nothing_to_ask_about_is_refused(self):
         self.assertIn("nothing", phone.ask_push("alpha", "/w", [], [], asker_uid="u_1")["error"])
 
