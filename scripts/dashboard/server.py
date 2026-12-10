@@ -6333,7 +6333,9 @@ def _snapshot(who):
 #   seconds, and a session's hooks keeping their own books on every edit,
 #   prompt and turn. They were most of the audit's rows, 5,760 a day for one
 #   open notebook, and pushed real history out of the 200,000 kept. True for
-#   the whole route, or the hook kinds or actions by name; a hook's asked and
+#   the whole route, or the one field of the request the route's handler
+#   reads its word from (a hook's kind, the phone's action) with the words
+#   left out, and no other field is looked at; a hook's asked and
 #   started are kept, since each says something to people, and so is an
 #   ask's asking and answering, where the outcome a waiting session reads
 #   every second is not (an hour of waiting was 3,600 rows). Asked of
@@ -6477,7 +6479,7 @@ ROUTES = (
     Route("POST", "exact", "/api/v1/bb", "_bb_relay", ("handler", "bb"), session=True),
     Route("POST", "exact", "/api/v1/claude-login", "_claude_login", ("handler", "seen"), session=True),
     Route("POST", "exact", "/api/v1/hook", "_hook", ("handler", "seen"), session=True,
-          quiet=("note", "seen", "asking", "guards", "recall", "alive", "turn", "turn-done")),
+          quiet=("kind", ("note", "seen", "asking", "guards", "recall", "alive", "turn", "turn-done"))),
     Route("POST", "exact", "/api/v1/tty-grant", "_tty_grant", ("handler", "admin", "write", "terminal", "vms-write", "claude", "terminal-any", "own"), session=True),
     Route("POST", "prefix", "/api/lock", "_lock", ("handler", "space", "admin")),
     Route("POST", "prefix", "/api/archive", "_archive", ("handler", "space")),
@@ -6615,7 +6617,7 @@ ROUTES = (
     Route("POST", "exact", "/api/v1/files", "_files",
           ("person", "a session has its space's tree already: this is a person's editor's"), max_body=28 * 1024 * 1024, asks=("space",)),
     Route("POST", "prefix", "/api/phone", "_phone", ("handler", "admin", "node", "space"), session=("ask", "outcome", "use"),
-          instead="a session asks; a person answers", quiet=("outcome",)),
+          instead="a session asks; a person answers", quiet=("action", ("outcome",))),
     Route("POST", "prefix", "/api/findings", "_findings_log", ("handler", "space"), needs_repo=True),
     Route("POST", "prefix", "/api/tests", "_tests", ("handler", "space", "unlocked"), session=True, needs_repo=True),
     Route("POST", "prefix", "/api/presence", "_presence", ("handler", "space"), quiet=True),
@@ -6663,9 +6665,9 @@ MAX_BODY_FOR.update({r.path: r.max_body for r in ROUTES if r.max_body is not Non
 OWN_WRITE_ROUTES = tuple(r.path for r in ROUTES if r.own_write)
 # The paths a project with no repository is refused.
 WORK_REFUSED = {r.path for r in ROUTES if r.needs_repo}
-# The POSTs the audit leaves out, by path: None for every one, or the hook
-# kinds it leaves out.
-QUIET_POSTS = {r.path: None if r.quiet is True else set(r.quiet) for r in ROUTES if r.quiet}
+# The POSTs the audit leaves out, by path: None for every one, or the field
+# of the request the handler reads its word from and the words left out.
+QUIET_POSTS = {r.path: None if r.quiet is True else (r.quiet[0], frozenset(r.quiet[1])) for r in ROUTES if r.quiet}
 
 
 # The API a session's command speaks: the `aerie` a session runs is the
@@ -15646,8 +15648,10 @@ def _quiet_post(path, req):
     """Whether this POST is one QUIET_POSTS leaves out of the audit."""
     if path not in QUIET_POSTS:
         return False
-    kinds = QUIET_POSTS[path]
-    return kinds is None or (isinstance(req, dict) and (req.get("kind") in kinds or req.get("action") in kinds))
+    if QUIET_POSTS[path] is None:
+        return True
+    word, left_out = QUIET_POSTS[path]
+    return isinstance(req, dict) and isinstance(req.get(word), str) and req[word] in left_out
 
 
 class Server(tls.WrapOnItsThread, ThreadingHTTPServer):

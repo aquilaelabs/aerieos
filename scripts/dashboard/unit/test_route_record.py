@@ -81,7 +81,8 @@ class Record(unittest.TestCase):
                 self.assertEqual((r.streamed, r.max_body, r.own_write, r.quiet), (False, None, False, False), r)
             self.assertEqual(r.streamed, r.how == "door", r)
             self.assertTrue(r.max_body is None or r.max_body > 64 * 1024, r)
-            self.assertTrue(r.quiet in (False, True) or (isinstance(r.quiet, tuple) and r.quiet), r)
+            self.assertTrue(r.quiet in (False, True) or (isinstance(r.quiet, tuple) and len(r.quiet) == 2
+                                                         and isinstance(r.quiet[0], str) and r.quiet[1]), r)
             if r.how == "door":
                 self.assertEqual((r.gate[0], r.session), ("handler", False), r)
 
@@ -131,6 +132,15 @@ class Quiet(unittest.TestCase):
         self.assertTrue(quiet("/api/v1/hook", {"kind": "turn"}))
         self.assertFalse(quiet("/api/v1/hook", {"kind": "asked"}))
         self.assertTrue(quiet("/api/presence", {}))
+
+    def test_the_word_is_read_from_the_field_the_handler_reads(self):
+        # The phone's handler acts on `action` and a hook's on `kind`: a
+        # quiet word in the other field leaves nothing out.
+        quiet = self.quiet_post()
+        self.assertFalse(quiet("/api/phone", {"action": "pair", "kind": "outcome"}))
+        self.assertFalse(quiet("/api/v1/hook", {"kind": "asked", "action": "turn"}))
+        self.assertFalse(quiet("/api/phone", {"action": ["outcome"]}))
+        self.assertFalse(quiet("/api/phone", None))
 
 
 if __name__ == "__main__":
