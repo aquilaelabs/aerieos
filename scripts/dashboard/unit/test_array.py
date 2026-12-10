@@ -623,6 +623,30 @@ class Takeover(unittest.TestCase):
                          "and its empty folders on the pools removed")
         self.assertFalse(os.path.exists(os.path.join(root, "nowhere")), "nothing made where no pool is mounted")
 
+    def test_a_shares_folder_swapped_for_a_link_as_it_is_made_changes_nothing_of_the_links(self):
+        # A pool's root may be anybody's to write: the folder's mode and
+        # owner are set on the folder made, never on what its name says next.
+        root = tempfile.mkdtemp()
+        for d in ("cache", "user/TV Shows", "victim"):
+            os.makedirs(os.path.join(root, d))
+        os.chmod(os.path.join(root, "user", "TV Shows"), 0o2775)
+        os.chmod(os.path.join(root, "victim"), 0o700)
+        here, real = os.path.join(root, "cache", "TV Shows"), os.mkdir
+
+        def swapped(name, mode=0o777, dir_fd=None):
+            real(name, mode, dir_fd=dir_fd)
+            os.rename(here, here + ".made")
+            os.symlink(os.path.join(root, "victim"), here)
+        said = []
+        with mock.patch.object(self.am.os.path, "ismount", side_effect=lambda p: p == os.path.join(root, "cache")), \
+                mock.patch.object(self.am.os, "mkdir", side_effect=swapped), \
+                mock.patch.object(self.am.os, "chown") as by_path, mock.patch.object(self.am.os, "chmod") as mode_by_path:
+            self.A()._landing(said.append, [{"share": "TV Shows", "land": "cache", "from": "cache", "to": "array"}], ["cache"], root=root)
+        self.assertEqual(os.stat(os.path.join(root, "victim")).st_mode & 0o7777, 0o700)
+        self.assertIn("could not be made on cache", "".join(said))
+        by_path.assert_not_called()
+        mode_by_path.assert_not_called()
+
     def test_a_shares_places_change_one_at_a_time(self):
         self.adopt(taken=True)
         with mock.patch.dict(os.environ, self.env):

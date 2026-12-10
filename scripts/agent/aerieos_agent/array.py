@@ -134,6 +134,31 @@ def place_of(root, place, share):
     return os.path.join(root, "user0" if place == "array" else place, share)
 
 
+def _make_as(here, st):
+    """The folder `here` made, with the mode and the owner `st` says where
+    there is one. Its parent may be anybody's to write, so the folder is
+    made closed, opened by its name under a descriptor on the parent with
+    no link followed, and changed through that opening alone, and only
+    when it is the one made here: a name swapped for a link or for
+    somebody else's folder is an OSError, and nothing of its is changed."""
+    name = os.path.basename(here)
+    pfd = os.open(os.path.dirname(here), os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.mkdir(name, 0o700 if st else 0o777, dir_fd=pfd)
+        if not st:
+            return
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=pfd)
+        try:
+            if os.fstat(fd).st_uid != os.geteuid():
+                raise PermissionError(1, "it was replaced as it was made")
+            os.fchown(fd, st.st_uid, st.st_gid)
+            os.fchmod(fd, st.st_mode & 0o7777)
+        finally:
+            os.close(fd)
+    finally:
+        os.close(pfd)
+
+
 def _mounted(path):
     """Whether something is mounted at `path`: what the mover and SnapRAID
     ask before they write under it."""
@@ -636,10 +661,7 @@ class ArrayMixin:
                 except OSError:
                     st = None
                 try:
-                    os.mkdir(here, 0o777)
-                    if st:
-                        os.chmod(here, st.st_mode & 0o7777)
-                        os.chown(here, st.st_uid, st.st_gid)
+                    _make_as(here, st)
                 except OSError as e:
                     say(f"{s}: its folder could not be made on {land} ({e.strerror}), so its new files land where its folder already is\n")
                     continue
