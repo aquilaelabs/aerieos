@@ -1129,6 +1129,20 @@ await page.waitForFunction(() => {
 }, { timeout: 15000 });
 ok(true, '...and says how long it has been going');
 
+// A read of the job that is not answered is a blip, not a finish: the row
+// stays the running job's and the job is asked about again.
+const blip = await page.evaluate(async () => {
+  const real = getJSON;
+  getJSON = (path, o) => path === '/api/project-job'
+    ? Promise.resolve({ error: 'the controller did not answer', unreached: true }) : real(path, o);
+  try{ await pJobPoll(); }finally{ getJSON = real; }
+  return { running: state.project_job?.running, name: state.project_job?.name, watched: !!pJobTimer,
+           row: document.querySelector('.pjjob .row.job .name')?.textContent || '',
+           failed: !!document.querySelector('.pjjob .row.jobfail') };
+});
+ok(blip.running === true && blip.name === 'slowclone' && blip.watched && blip.row === 'slowclone' && !blip.failed,
+   `...and a read of it that is not answered leaves the running job on its row, watched still, never a failed one (${JSON.stringify(blip)})`);
+
 await page.click('#bJobStop');
 await page.waitForFunction(() => !document.querySelector('.pjjob .row.job'),
                            { timeout: 30000 });

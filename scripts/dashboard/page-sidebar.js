@@ -244,8 +244,18 @@ async function pJobPoll(landed){
   // waiting to make goes with it, or the two chains ran side by side, each
   // reading every second until the job ended.
   clearTimeout(pJobTimer); pJobTimer = null;
-  try{ const j = await getJSON("/api/project-job"); landed?.(); pJobSeen(j); }
-  catch{ landed?.(); pJobTimer = setTimeout(pJobPoll, 3000); }   // a blip, not a finish
+  const j = await getJSON("/api/project-job");
+  landed?.();
+  // The job's record always says whether it runs. An answer that does not
+  // (the controller away, a refusal) is a blip, not a finish: what is drawn
+  // stays, drawn again without the press this read was to answer, and a job
+  // being watched is asked about again in a moment.
+  if (typeof j?.running !== "boolean"){
+    if (state?.project_job?.running && !pJobTimer) pJobTimer = setTimeout(pJobPoll, 3000);
+    if (state) drawProjects(state.projects);
+    return;
+  }
+  pJobSeen(j);
 }
 
 // Abort and Dismiss are drawn on the press (a press
