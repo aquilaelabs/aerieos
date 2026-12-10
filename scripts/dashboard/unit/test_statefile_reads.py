@@ -3,9 +3,11 @@ statefile.read_text and read_json keep its text by what the file is on disk,
 a request looks at it once, and nothing a caller does to its copy reaches
 another's."""
 import builtins
+import errno
 import os
 import sys
 import tempfile
+import threading
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -80,6 +82,43 @@ class Reads(unittest.TestCase):
 
     def test_a_missing_file_is_the_default(self):
         self.assertEqual(statefile.read_json(os.path.join(self.dir, "none.json"), {"x": 0}), {"x": 0})
+
+
+class Locked(unittest.TestCase):
+    def setUp(self):
+        self.path = os.path.join(tempfile.mkdtemp(), "thing.json")
+        self.asked = 0
+        self.broken = False
+        real = statefile._flock
+
+        def flock(key):
+            self.asked += 1
+            if self.broken:
+                raise OSError(errno.EIO, "the share went away")
+            return real(key)
+        statefile._flock = flock
+        self.addCleanup(setattr, statefile, "_flock", real)
+
+    def test_a_lock_that_could_not_be_taken_is_asked_for_again_the_next_time(self):
+        self.broken = True
+        ran = []
+        with self.assertRaises(OSError), statefile.locked(self.path):
+            ran.append(1)
+        self.assertEqual(ran, [], "the block does not run without its lock")
+        self.assertEqual(statefile._locks[self.path][1], 0, "a lock never taken is not counted as held")
+        self.broken = False
+        with statefile.locked(self.path):
+            self.assertEqual(self.asked, 2, "the other processes' lock is asked for again")
+            self.assertIsNotNone(statefile._locks[self.path][2])
+            with statefile.locked(self.path):
+                self.assertEqual(self.asked, 2)
+        self.assertIsNone(statefile._locks[self.path][2])
+        # And the thread lock was let go of: another thread takes it at once.
+        got = []
+        t = threading.Thread(target=lambda: got.append(statefile._locks[self.path][0].acquire(timeout=2)))
+        t.start()
+        t.join()
+        self.assertEqual(got, [True])
 
 
 if __name__ == "__main__":

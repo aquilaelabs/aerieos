@@ -650,6 +650,13 @@ def locked(path):
         if ent[1] == 0:
             ent[2] = _flock(key)
         ent[1] += 1
+    except BaseException:
+        # A lock that was never taken is not counted as held: counted, it
+        # would be let go of once too often and this process would never
+        # ask for the other processes' lock on this file again.
+        ent[0].release()
+        raise
+    try:
         yield
     finally:
         ent[1] -= 1
