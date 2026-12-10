@@ -389,6 +389,38 @@ class NeverBack(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), there, "nothing was written")
 
+    def test_a_later_image_of_a_service_s_pack_in_the_catalog_is_not_written_over(self):
+        self.t.catalog_write(self.d)
+        path, mine, name = next(x for x in self.t.catalog_dir_paths(self.d) if x[1].get("service") and x[1].get("images"))
+        self.assertEqual(self.t._rev(mine), 0, "a service's pack carries no rev")
+        key = sorted(mine["images"])[0]
+        was = self.t._image_said(mine["images"][key])
+        self.assertTrue(was, name)
+        with open(path, encoding="utf-8") as f:
+            there = json.load(f)
+        there["images"][key] = mine["images"][key].split("@")[0] + "@sha256:" + "ab" * 32
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(there, f)
+        # Another image alone is not later: the catalog's history there says which way it moved.
+        self.assertEqual(self.t.catalog_ahead(self.d), [])
+        hist = os.path.join(os.path.dirname(path), packformat.HISTORY)
+        now = self.t._image_said(there["images"][key])
+        with open(hist, "w", encoding="utf-8") as f:
+            json.dump({"history": [{"on": "2026-12-01", "moved": [{"what": "its image", "from": was, "to": now}]}]}, f)
+        self.assertEqual(self.t.catalog_ahead(self.d), [(name, f"image {now}", f"image {was}")])
+        with self.assertRaises(SystemExit) as e:
+            self.t.catalog_write(self.d)
+        self.assertIn(f"{name} (image {now} there, image {was} here)", str(e.exception))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), there, "nothing was written")
+        # A history that moved on from another image is no word about this tree's: written over.
+        with open(hist, "w", encoding="utf-8") as f:
+            json.dump({"history": [{"on": "2026-12-01", "moved": [{"what": "its image", "from": "1.0 000000000000", "to": now}]}]}, f)
+        self.assertEqual(self.t.catalog_ahead(self.d), [])
+        self.t.catalog_write(self.d, only=(name,))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["images"], mine["images"])
+
     def test_a_later_version_of_an_agent_s_pack_in_the_catalog_is_not_written_over(self):
         self.t.catalog_write(self.d)
         path, mine, name = next(x for x in self.t.catalog_dir_paths(self.d) if self.t._is_agent(x[0]))

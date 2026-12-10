@@ -154,10 +154,44 @@ def _rev(m):
     return max(n(m.get("rev")), n(ship.get("rev")))
 
 
+def _image_said(ref):
+    """An image reference as a history's move says it: its tag and the
+    first twelve of its digest, or "" for one that carries no digest."""
+    got = packformat.image_parts(ref) or {}
+    return f"{got.get('tag')} {got['digest'][7:19]}" if got.get("digest") else ""
+
+
+def _images_ahead(path, m):
+    """(the catalog's image, this tree's) for the first image the catalog's
+    copy of a pack names another reference for than this tree's, where its
+    history there says it moved on from this tree's. A pack that runs
+    images carries no rev and no version, so its history is the one word
+    on which way a difference went. None otherwise."""
+    mine = m.get("images") if isinstance(m, dict) and isinstance(m.get("images"), dict) else {}
+    if not mine:
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            there = json.load(f)
+        with open(os.path.join(os.path.dirname(path), packformat.HISTORY), encoding="utf-8") as f:
+            hist = json.load(f).get("history")
+    except (OSError, ValueError, AttributeError):
+        return None
+    theirs = there.get("images") if isinstance(there, dict) and isinstance(there.get("images"), dict) else {}
+    left = {mv.get("from") for h in (hist if isinstance(hist, list) else []) if isinstance(h, dict)
+            for mv in (h.get("moved") if isinstance(h.get("moved"), list) else []) if isinstance(mv, dict)}
+    for key in sorted(mine):
+        said = _image_said(mine[key])
+        if key in theirs and theirs[key] != mine[key] and said and said in left:
+            return _image_said(theirs[key]) or str(theirs[key])[:80], said
+    return None
+
+
 def catalog_ahead(root):
     """[(name, the catalog's rev, this tree's)] for each official pack whose
     recipe the catalog holds at a later revision than this tree, an agent's
-    pack by the version it pins (_version_ahead). A pin moved
+    pack by the version it pins (_version_ahead), one that runs images by
+    the image its history there moved on from (_images_ahead). A pin moved
     in the catalog between releases raises its rev there; written over from a
     tree that has not taken the move, the catalog would go back to the older
     recipe, and an install would stop reading it as the newer one."""
@@ -175,6 +209,10 @@ def catalog_ahead(root):
             continue
         if _rev(there) > _rev(m):
             out.append((name, f"rev {_rev(there)}", f"rev {_rev(m)}"))
+            continue
+        got = _images_ahead(path, m)
+        if got:
+            out.append((name, f"image {got[0]}", f"image {got[1]}"))
     return out
 
 
