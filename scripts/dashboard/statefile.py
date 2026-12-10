@@ -380,6 +380,16 @@ def _forget(path):
     _here.wrote = getattr(_here, "wrote", 0) + 1
 
 
+def _look_again(path):
+    """This thread's request looks at the file anew: its own kept text and
+    its own look at what the file is on disk are dropped, and nothing of
+    any other thread's."""
+    seen = getattr(_here, "seen", None)
+    if seen is not None:
+        seen.pop(path, None)
+        seen.pop(("sig", path), None)
+
+
 def forget(path):
     """A state file written some other way than write_json or write_text
     (its own temporary and rename): read afresh from now on."""
@@ -641,6 +651,11 @@ def locked(path):
     which is what there was before this existed. Refusing to let somebody read
     their roadmap because a lock could not be taken would be a worse failure
     than the one being prevented.
+
+    What this thread's request already read of the file is forgotten as the
+    lock is taken, so a read under it is the file as it is now: what is
+    read, changed and written back under the lock starts from every save
+    made before it, another thread's and another process's too.
     """
     key = _p(path)
     with _guard:
@@ -649,6 +664,7 @@ def locked(path):
     try:
         if ent[1] == 0:
             ent[2] = _flock(key)
+            _look_again(key)
         ent[1] += 1
     except BaseException:
         # A lock that was never taken is not counted as held: counted, it

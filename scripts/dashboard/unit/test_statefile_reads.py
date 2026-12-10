@@ -83,6 +83,39 @@ class Reads(unittest.TestCase):
     def test_a_missing_file_is_the_default(self):
         self.assertEqual(statefile.read_json(os.path.join(self.dir, "none.json"), {"x": 0}), {"x": 0})
 
+    def other_thread_saves(self, obj):
+        t = threading.Thread(target=statefile.write_json, args=(self.path, obj))
+        t.start()
+        t.join()
+
+    def test_a_read_under_the_files_lock_is_the_file_as_it_is_now(self):
+        # Two requests read the file at their start; the other one changes it
+        # and saves. This one's change, made under the lock, starts from that
+        # save and not from its own earlier look, so neither is lost.
+        statefile.begin_request()
+        self.assertEqual(statefile.read_json(self.path), {"n": 1})
+        self.other_thread_saves({"n": 1, "theirs": True})
+        self.assertEqual(statefile.read_json(self.path), {"n": 1}, "outside the lock a request is one moment")
+        with statefile.locked(self.path):
+            d = statefile.read_json(self.path)
+            self.assertEqual(d, {"n": 1, "theirs": True})
+            d["mine"] = True
+            statefile.write_json(self.path, d)
+        self.assertEqual(statefile.read_json(self.path), {"n": 1, "theirs": True, "mine": True})
+
+    def test_a_cached_stores_load_under_the_lock_is_fresh_too(self):
+        store = statefile.Store(lambda: self.path, cached=True)
+        statefile.begin_request()
+        self.assertEqual(store.load(), {"n": 1})
+        self.other_thread_saves({"n": 2})
+        with statefile.locked(self.path):
+            self.assertEqual(store.load(), {"n": 2})
+            # Entered again inside itself, the lock forgets nothing: one moment from its outermost entry.
+            before = self.opens
+            with statefile.locked(self.path):
+                self.assertEqual(store.load(), {"n": 2})
+            self.assertEqual(self.opens, before)
+
 
 class Locked(unittest.TestCase):
     def setUp(self):
