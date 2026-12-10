@@ -57,6 +57,53 @@ class Registry(unittest.TestCase):
         self.assertIn("alpha", registry.sync()["projects"])
         self.assertTrue(registry.FILE.exists())
 
+    def test_a_listing_cut_short_is_no_answer_and_purges_nothing(self):
+        # A share that drops half-way through the listing (ESTALE, ENOTCONN):
+        # the spaces not reached yet are not gone, and a purge has no way back.
+        for name in ("beta", "gamma"):
+            (self.ws / name).mkdir()
+        registry.sync()
+        real = os.scandir
+
+        class Entry:
+            def __init__(self, e):
+                self.name, self._e = e.name, e
+
+            def is_dir(self):
+                if self.name == "beta":
+                    raise OSError(116, "Stale file handle")
+                return self._e.is_dir()
+
+        class Cut:
+            def __init__(self, top):
+                self._it = real(top)
+
+            def __enter__(self):
+                return (Entry(e) for e in sorted(self._it, key=lambda e: e.name))
+
+            def __exit__(self, *a):
+                self._it.close()
+        registry.os.scandir = Cut
+        self.addCleanup(setattr, registry.os, "scandir", real)
+        before = registry.FILE.read_text()
+        ps = registry.sync()["projects"]
+        self.assertEqual({k: r["state"] for k, r in ps.items() if k != "old-2"}, {"alpha": "live", "beta": "live", "gamma": "live"})
+        self.assertEqual(registry.FILE.read_text(), before, "nothing was written")
+        self.assertIn("gamma", registry.taken_dirs(), "a name on record is still taken")
+        # The listing that fails outright, the same.
+
+        def gone(top):
+            raise OSError(107, "Transport endpoint is not connected")
+        registry.os.scandir = gone
+        self.assertEqual(registry.sync()["projects"]["gamma"]["state"], "live")
+        # ...and on a first run nothing is recorded from it, so the folders are taken in once it reads.
+        os.unlink(registry.FILE)
+        registry.configure(state=self.tmp, workspace=self.ws, write_json=write_json)
+        self.assertEqual(registry.sync()["projects"], {})
+        self.assertFalse(registry.FILE.exists())
+        registry.os.scandir = real
+        self.assertEqual(sorted(k for k, r in registry.sync()["projects"].items() if r["state"] == "live"), ["alpha", "beta", "gamma"])
+
     def test_an_empty_workspace_is_a_disk_not_there_not_every_project_gone(self):
         # A purge has no way back, and the disk may only be late.
         (self.ws / "beta").mkdir()

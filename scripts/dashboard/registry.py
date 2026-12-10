@@ -24,6 +24,7 @@ first run every folder already there is recorded, which is the whole
 migration.
 """
 import json
+import os
 import re
 import threading
 import time
@@ -93,22 +94,31 @@ def _add(d, dirname, name, state="live"):
     return d["projects"][dirname]
 
 
+def _folders(top):
+    """The folders in `top` by name, none for a `top` that is not there.
+    Raises OSError where the listing, or the look at one entry, fails: a
+    share that drops half-way is not a shorter list."""
+    out = set()
+    try:
+        with os.scandir(top) as entries:
+            for e in entries:
+                if not e.name.startswith(".") and e.is_dir():
+                    out.add(e.name)
+    except (FileNotFoundError, NotADirectoryError):
+        return set()
+    return out
+
+
 def _on_disk():
-    """(live dirs, trashed dirs) as the workspace holds them now."""
-    live, gone = set(), set()
+    """(live dirs, trashed dirs) as the workspace holds them now, or None
+    where it could not be read whole. A listing cut short is no answer: a
+    record follows its folder, and every space the listing had not reached
+    would be taken for gone, purged, and its owners put away at the next
+    start."""
     try:
-        for p in WORKSPACE.iterdir():
-            if p.is_dir() and not p.name.startswith("."):
-                live.add(p.name)
+        return _folders(WORKSPACE), _folders(WORKSPACE / TRASH)
     except OSError:
-        pass
-    try:
-        for p in (WORKSPACE / TRASH).iterdir():
-            if p.is_dir() and not p.name.startswith("."):
-                gone.add(p.name)
-    except OSError:
-        pass
-    return live, gone
+        return None
 
 
 def sync():
@@ -119,7 +129,13 @@ def sync():
     recorded, which is the whole migration. After that a record follows its
     folder: gone from the workspace it is trashed or purged, and moved back
     by hand from the trash it is live again."""
-    live, gone = _on_disk()
+    on_disk = _on_disk()
+    if on_disk is None:
+        # The workspace could not be read: the records stay as they are,
+        # and nothing is written, a first run's record least of all.
+        with _lock:
+            return _load()
+    live, gone = on_disk
     with _lock:
         first = not FILE.exists()
         d = _load()
@@ -305,7 +321,7 @@ def taken_dirs():
     folder will be numbered."""
     with _lock:
         ps = _load()["projects"]
-        live, gone = _on_disk()
+        live, gone = _on_disk() or (set(), set())
         return sorted({k.lower() for k in ps} | {k.lower() for k in live | gone})
 
 
