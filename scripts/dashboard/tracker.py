@@ -4,7 +4,10 @@ Each of the two keeps one JSON file of the same shape:
 
     {"projects": {name: [row, ...]},     the rows as they stand
      "history":  {name: [event, ...]},   every change, capped
-     "batch":    {name: {...}},          a session's open batch, if any
+     "batch":    {name: {...}},          a session's open batch, if any: its
+                                         rows as they were, its own events,
+                                         whose it is (seat) and how many
+                                         changes anyone else made (others)
      "reserved": {name: n}}              the highest number ever handed out
 
 and each reads it, logs to it, opens, commits and reverts a batch on it and
@@ -109,6 +112,16 @@ class Tracker:
         name = str((actor() if actor else "") or "")[:60]
         return {"who": name} if name else {}
 
+    def seat(self, by, ev=None):
+        """Whose hand a change is, as closely as this process can tell: for
+        a session, the person it runs for, its agent and its slot; for a
+        person, their name. A batch is one seat's, so another session's
+        change, or another person's session's, is never folded into it."""
+        ev = ev if ev is not None else {**agents.asker(by), **self.by_whom()}
+        mark = agents.SESSION_WORD if by == agents.SESSION_WORD else "you"
+        slot = os.environ.get("AERIE_SLOT", "") if mark != "you" else ""
+        return "|".join((mark, str(ev.get("who") or ""), str(ev.get("agent") or ""), slot))
+
     def trim(self, h):
         """A project's log cut to its last limit() events, in place, less the
         older ones keep() holds on to."""
@@ -142,11 +155,14 @@ class Tracker:
               # so the log reads "claude, approved" rather than the session's word.
               **({"approved": True} if pending.replaying() else {}), **ev}
         b = d.get("batch", {}).get(project)
-        if b is not None and ev["by"] == b.get("by", agents.SESSION_WORD):
+        if b is not None and ev["by"] == b.get("by", agents.SESSION_WORD) and b.get("seat") in (None, self.seat(by, ev)):
             b.setdefault("events", []).append(ev)
             return
-        # Anyone else's change goes straight to the history, which is also what
-        # makes revert's guard work: it looks there for the operator's hand.
+        # Anyone else's change goes straight to the history, and is counted
+        # on the open batch: revert's guard reads the count, since putting
+        # the batch's copy of the rows back would undo that change too.
+        if b is not None:
+            b["others"] = int(b.get("others") or 0) + 1
         h = d.setdefault("history", {}).setdefault(project, [])
         h.append(ev)
         self.trim(h)
@@ -207,6 +223,7 @@ class Tracker:
             h = d.get("history", {}).get(project) or []
             d.setdefault("batch", {})[project] = {
                 "at": int(time.time()), "by": by, "events": [],
+                "seat": self.seat(by), "others": 0,
                 "yours": sum(1 for e in h if e.get("by") == "you"),
                 "rows": json.loads(json.dumps(d["projects"].get(project) or []))}
             self.save(d)
@@ -255,26 +272,33 @@ class Tracker:
         second would leave the first already reverted.
         """
         with self.lock:
-            d = self.load()
-            b = d.get("batch", {}).get(project)
-            if not b:
-                return "nothing is open here"
-            h = d.get("history", {}).get(project) or []
-            if sum(1 for e in h if e.get("by") == "you") > b.get("yours", 0):
-                return (f"the operator has changed {self.noun} since the batch "
-                        "opened; reverting would undo their work too. "
-                        "Commit it and correct what is wrong.")
+            return self._blocked(self.load(), project)
+
+    def _blocked(self, d, project):
+        """revert_blocked's answer for the file as read, inside the lock."""
+        b = d.get("batch", {}).get(project)
+        if not b:
+            return "nothing is open here"
+        h = d.get("history", {}).get(project) or []
+        if sum(1 for e in h if e.get("by") == "you") > b.get("yours", 0):
+            return (f"the operator has changed {self.noun} since the batch "
+                    "opened; reverting would undo their work too. "
+                    "Commit it and correct what is wrong.")
+        if b.get("others"):
+            return (f"somebody else has changed {self.noun} since the batch "
+                    "opened; reverting would undo their work too. "
+                    "Commit it and correct what is wrong.")
         return None
 
     def revert(self, project):
-        why = self.revert_blocked(project)
-        if why:
-            return {"error": why}
+        # Asked and put back under one hold of the lock: a change that
+        # lands between the two would be undone unseen.
         with self.lock:
             d = self.load()
-            b = d.get("batch", {}).get(project)
-            if not b:
-                return {"error": "nothing is open here"}
+            why = self._blocked(d, project)
+            if why:
+                return {"error": why}
+            b = d["batch"][project]
             d["projects"][project] = b.get("rows") or []
             del d["batch"][project]
             if self.on_revert:
