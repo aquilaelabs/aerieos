@@ -33,7 +33,10 @@ repository and not a fork (_own). Where a job of that run is gated by an
 environment, a person approved that environment on the run: which
 environments is read from the workflow in the project's tree and from the
 one the tag's commit carries on GitHub, and neither copy alone can take the
-approval away (_gate). And a release that carries its signed APK
+approval away (_gate). GitHub answers a run's approvals for its newest
+attempt alone, so an approval this controller read there is kept with the
+run and its commit, and stands when failed jobs are run again (_kept_approval).
+And a release that carries its signed APK
 is signed once: a later run for its tag is left alone until a person asks
 for that tag again (check's `again`, aerie sign release --again TAG, the
 owner's answer whatever the dial). Each run left alone is a line of what the
@@ -176,7 +179,7 @@ def _load():
 
 def _mine(d, project):
     rec = d.setdefault(project, {})
-    for k in ("expect", "signed", "failed", "runs"):
+    for k in ("expect", "signed", "failed", "runs", "approved"):
         if not isinstance(rec.get(k), dict):
             rec[k] = {}
     return rec
@@ -632,6 +635,20 @@ def _named(names):
     return " or ".join(sorted(n for n in names if n != ANY)) or "it names by an expression"
 
 
+def _kept_approval(kept, sha, names):
+    """Whether an approval this controller read from GitHub at an earlier
+    look (`kept`, its record of the run: the commit the run was on and the
+    environments approved) stands for the run now: the same commit, which a
+    run keeps through every attempt, and an environment of `names`. GitHub
+    answers a run's approvals for its newest attempt alone, so a run a
+    person approved reads as approved by nobody once its failed jobs are
+    run again; the approval was given on this run all the same, and what
+    is kept is GitHub's own answer, never anything a run says of itself."""
+    if not isinstance(kept, dict) or not sha or kept.get("sha") != sha:
+        return False
+    return ANY in names or bool(set(kept.get("of") or []) & names)
+
+
 def _approved(rows, names):
     """Whether GitHub's review history of a run (`rows`) holds an approval
     of one of the environments `names`."""
@@ -898,8 +915,21 @@ def check(project, force=False, again=""):
                     approvals[rid] = (False, f"whether a person approved this run could not be read ({e})")
                 else:
                     ok = _approved(got, names)
-                    approvals[rid] = (ok, "" if ok else f"no approval of the environment {_named(names)} was given on "
-                                                        "this run, and an APK is signed only from a run a person approved")
+                    if ok:
+                        rec["approved"][str(rid)] = {"at": now, "sha": key[1], "of": sorted(names)}
+                    elif _kept_approval(rec["approved"].get(str(rid)), key[1], names):
+                        ok = True
+                    why = "" if ok else (f"no approval of the environment {_named(names)} was given on this run, and an "
+                                         "APK is signed only from a run a person approved")
+                    # Jobs run again: GitHub no longer says what was
+                    # approved before, and this controller did not read
+                    # it then. Said as that, with the two ways on.
+                    attempt = int(run.get("run_attempt") or 1)
+                    if not ok and attempt > 1:
+                        why = (f"GitHub lists no approval of the environment {_named(names)} for this run's attempt "
+                               f"{attempt}, and it lists a run's newest attempt alone: run all its jobs again from its "
+                               "page on GitHub and approve the release there, or withdraw the release and cut it again")
+                    approvals[rid] = (ok, why)
         return approvals[rid]
     # By tag: the newest run that handed an APK over and was refused, the
     # tags a run of their own was found for, and the ones whose release
@@ -1026,6 +1056,7 @@ def check(project, force=False, again=""):
     rec["last"] = last
     # Old runs forgotten: their artifacts are gone by now.
     rec["runs"] = {k: v for k, v in rec["runs"].items() if now - int((v or {}).get("at") or 0) < 2 * RUN_AGE_S}
+    rec["approved"] = {k: v for k, v in rec["approved"].items() if now - int((v or {}).get("at") or 0) < 2 * RUN_AGE_S}
     with _lock:
         whole = _load()
         # A release expected while this look ran is kept for the next.

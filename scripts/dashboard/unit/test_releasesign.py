@@ -650,6 +650,43 @@ class Own(Base):
 
     GATED = "    runs-on: ubuntu-24.04\n    environment: release\n"
 
+    def test_an_approval_read_before_failed_jobs_were_run_again_still_stands(self):
+        # GitHub answers a run's approvals for its newest attempt alone: a
+        # run a person approved read as approved by nobody once a failed
+        # job was run again, and its app was never signed.
+        flow = self.tmp / "ws" / "app" / ".github" / "workflows" / "android.yml"
+        flow.write_text(FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1))
+        # The run still going, approved, its release not made yet: read, nothing signed.
+        self.other(status="in_progress", conclusion=None)
+        REL.pop("v0.7.0")
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "release"}]}]
+        self.assertEqual(releasesign.check("app", force=True)["signed"], [])
+        kept = json.loads((self.tmp / "release-signing.json").read_text())["app"]["approved"]
+        self.assertEqual((kept["41"]["sha"], kept["41"]["of"]), (C7, ["release"]))
+        # Attempt 2 ran the failed job again: GitHub lists no approval, and the one read stands.
+        MORE[0].update(status="completed", conclusion="success", run_attempt=2)
+        APPROVALS[41] = []
+        REL["v0.7.0"] = {"id": 7, "html_url": "https://github.com/o/app/releases/tag/v0.7.0", "body": "", "assets": []}
+        self.assertEqual(releasesign.check("app", force=True)["signed"], ["v0.7.0"])
+
+    def test_an_approval_kept_is_this_run_s_on_this_commit_for_this_environment(self):
+        self.assertTrue(releasesign._kept_approval({"sha": C7, "of": ["release"]}, C7, {"release"}))
+        self.assertTrue(releasesign._kept_approval({"sha": C7, "of": ["release"]}, C7, {releasesign.ANY}))
+        for kept, sha, names in (({"sha": C8, "of": ["release"]}, C7, {"release"}),
+                                 ({"sha": C7, "of": ["staging"]}, C7, {"release"}),
+                                 ({"sha": "", "of": ["release"]}, "", {"release"}),
+                                 (None, C7, {"release"}), ({}, C7, {"release"})):
+            self.assertFalse(releasesign._kept_approval(kept, sha, names), (kept, sha, names))
+        # A run on attempt 2 nobody's approval was read for is refused, and says what to do.
+        flow = self.tmp / "ws" / "app" / ".github" / "workflows" / "android.yml"
+        flow.write_text(FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1))
+        self.other(run_attempt=2)
+        why = self.refused("GitHub lists no approval of the environment release for this run's attempt 2",
+                           "it lists a run's newest attempt alone",
+                           "run all its jobs again from its page on GitHub and approve the release there")
+        self.assertEqual(why.count(". "), 0, "one sentence on the row")
+        self.assertEqual(json.loads((self.tmp / "release-signing.json").read_text())["app"]["approved"], {}, "nothing kept that was not read")
+
     def test_a_tree_that_lost_the_line_does_not_take_the_approval_away(self):
         # The tree alone decided: one on another branch, or an edit that
         # dropped the line, and a look signed a run nobody had approved.
