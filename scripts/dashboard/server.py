@@ -9918,6 +9918,17 @@ class Handler(BaseHTTPRequestHandler):
                                                # an administrator's to read, nobody's to act on.
                                                "others": vms.others() if not sess and users.is_admin(me) else []})
 
+    def _node_dials(self, sess):
+        """The address a VM made a node dials this controller at. A person's
+        is where their own request reached it, as Enroll node's script uses.
+        A session's is the hostname the settings name and nothing its
+        request says: a session writes its own headers, and the script an
+        administrator then allows runs as root against that address."""
+        if sess:
+            return _page_url().rstrip("/")
+        return (f"{'https' if self.headers.get('X-Forwarded-Proto') == 'https' else 'http'}://"
+                f"{self.headers.get('Host') or ''}")
+
     def _vms(self, req):
         """POST /api/vms: new, start, stop, restart, remove, snapshot,
         revert, snapshot-rm. A person needs VMs Write on the project; a
@@ -9945,10 +9956,7 @@ class Handler(BaseHTTPRequestHandler):
         machine = project == vms.MACHINE and not sess and users.is_admin(me)
         if not project or not (registry.is_project(project) or orphan or machine):
             return self._json({"error": "which space's VM? name one"}, 400)
-        # The address this controller was reached at, which a VM made a node
-        # dials: the asker's own, as Enroll node's script uses.
-        req = dict(req, ctl=f"{'https' if self.headers.get('X-Forwarded-Proto') == 'https' else 'http'}://"
-                            f"{self.headers.get('Host') or ''}")
+        req = dict(req, ctl=self._node_dials(sess))
         # A VM made a node is a new node: Nodes Write on every node, as
         # Enroll node asks (Nodes Write on any one node passed).
         if req.get("node_agent") is True and not sess and self._refused_on_node("nodes-write", ""):
@@ -9958,6 +9966,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if self._session_held("vms-write", sess):
                 return
+            if req.get("node_agent") is True and prefs.get(sess)["makevms"] != "deny" and not req["ctl"]:
+                return self._json({"error": "this controller has no hostname in its settings for a node to dial: "
+                                            "a person makes the VM a node, on the VMs page"}, 409)
             if req.get("node_agent") is True and prefs.get(sess)["makevms"] != "deny":
                 # A node is the administrators' to add: asked of them whatever
                 # the dial says, and made by whoever allows it.
