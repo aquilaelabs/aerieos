@@ -33,29 +33,6 @@ Used by `android-tools` and the six `android:*` rows.
 - Changed here: a `viewBox` of its own width and height (`0 0 152 89`), so
   it scales in a card. Nothing else.
 
-## python.svg
-
-Used by `python`.
-
-- Source: https://s3.dualstack.us-east-2.amazonaws.com/pythondotorg-assets/media/files/python-logo-only.svg
-  (the file linked from https://www.python.org/community/logos/)
-- Terms: https://www.python.org/psf/trademarks/
-- Deciding passage: "stating accurately that software ... contains the
-  Python programming language, is always allowed. In those cases, you may
-  use the word 'Python' or the unaltered logos to indicate this, without
-  our prior approval. This is true both for non-commercial and commercial
-  uses."
-- Conditions: unaltered; a TM symbol beside the logo ("must always be
-  included with the logo"; the file itself carries none); the statement
-  "'Python' and the Python logos are trademarks or registered trademarks of
-  the Python Software Foundation". Python's icon and not uv's: the entry
-  installs uv and a Python that uv manages, and Astral publishes no terms
-  for its logo.
-- Changed here: a `viewBox` of its own width and height. The file gives
-  them in points (83.371017pt by 101.00108pt), which is 111.16136 by
-  134.66811 of the units its artwork is drawn in, so the `viewBox` is
-  `0 0 111.16136 134.66811`. Nothing else.
-
 ## zig.svg
 
 Used by `zig`.

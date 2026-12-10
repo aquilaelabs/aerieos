@@ -327,6 +327,10 @@
         {
           "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
           "url": "https://creativecommons.org/licenses/by/3.0/"
+        },
+        {
+          "label": "Android is a trademark of Google LLC.",
+          "url": "https://developer.android.com/distribute/marketing-tools/brand-guidelines"
         }
       ],
       "rev": 2,
@@ -371,6 +375,10 @@
         {
           "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
           "url": "https://creativecommons.org/licenses/by/3.0/"
+        },
+        {
+          "label": "Android is a trademark of Google LLC.",
+          "url": "https://developer.android.com/distribute/marketing-tools/brand-guidelines"
         }
       ],
       "rev": 2,
@@ -460,6 +468,10 @@
         {
           "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
           "url": "https://creativecommons.org/licenses/by/3.0/"
+        },
+        {
+          "label": "Android is a trademark of Google LLC.",
+          "url": "https://developer.android.com/distribute/marketing-tools/brand-guidelines"
         }
       ],
       "rev": 2,
@@ -507,6 +519,10 @@
         {
           "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
           "url": "https://creativecommons.org/licenses/by/3.0/"
+        },
+        {
+          "label": "Android is a trademark of Google LLC.",
+          "url": "https://developer.android.com/distribute/marketing-tools/brand-guidelines"
         }
       ],
       "rev": 2,
@@ -551,6 +567,10 @@
         {
           "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
           "url": "https://creativecommons.org/licenses/by/3.0/"
+        },
+        {
+          "label": "Android is a trademark of Google LLC.",
+          "url": "https://developer.android.com/distribute/marketing-tools/brand-guidelines"
         }
       ],
       "rev": 2,
@@ -595,6 +615,10 @@
         {
           "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
           "url": "https://creativecommons.org/licenses/by/3.0/"
+        },
+        {
+          "label": "Android is a trademark of Google LLC.",
+          "url": "https://developer.android.com/distribute/marketing-tools/brand-guidelines"
         }
       ],
       "rev": 2,
@@ -639,6 +663,10 @@
         {
           "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
           "url": "https://creativecommons.org/licenses/by/3.0/"
+        },
+        {
+          "label": "Android is a trademark of Google LLC.",
+          "url": "https://developer.android.com/distribute/marketing-tools/brand-guidelines"
         }
       ],
       "rev": 2,
@@ -1027,14 +1055,9 @@
         {
           "label": "Python's license (PSF)",
           "url": "https://docs.python.org/3/license.html"
-        },
-        {
-          "label": "\"Python\" and the Python logos are trademarks or registered trademarks of the Python Software Foundation.",
-          "url": "https://www.python.org/psf/trademarks/"
         }
       ],
-      "rev": 3,
-      "icon": "python.svg"
+      "rev": 3
     },
     {
       "name": "playwright",

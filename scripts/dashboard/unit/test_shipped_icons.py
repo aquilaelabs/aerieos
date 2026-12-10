@@ -23,11 +23,10 @@ import toolpacks  # noqa: E402
 ICONS = os.path.join(ROOT, "config", "pack-icons")
 ANDROID = ("The Android robot is reproduced or modified from work created and shared by Google and used according to terms "
            "described in the Creative Commons 3.0 Attribution License.")
-PYTHON = "\"Python\" and the Python logos are trademarks or registered trademarks of the Python Software Foundation."
 # The rows that wear an icon, and the file each names.
 WEARS = {"android-tools": "android.svg", "android:build-tools": "android.svg", "android:cmake": "android.svg",
          "android:emulator": "android.svg", "android:ndk": "android.svg", "android:platform-tools": "android.svg",
-         "android:platforms": "android.svg", "python": "python.svg", "zig": "zig.svg"}
+         "android:platforms": "android.svg", "zig": "zig.svg"}
 
 
 def table():
@@ -107,7 +106,7 @@ class Export(unittest.TestCase):
         zig = os.path.join(self.d, "packs", "official", "zig")
         self.assertEqual(self.bytes(os.path.join(zig, "zig.svg")), self.bytes(os.path.join(ICONS, "zig.svg")))
         # Another file's bytes under its name, then none, then one no manifest names.
-        shutil.copyfile(os.path.join(ICONS, "python.svg"), os.path.join(zig, "zig.svg"))
+        shutil.copyfile(os.path.join(ICONS, "android.svg"), os.path.join(zig, "zig.svg"))
         code, said = self.run_main("--check")
         self.assertEqual(code, 1)
         self.assertIn("zig.svg is not config/pack-icons/zig.svg, the icon its row names", said.replace(os.sep, "/"))
@@ -190,7 +189,8 @@ class Said(unittest.TestCase):
             labels = {t["label"]: t["url"] for t in rows[name]["terms"]}
             if file == "android.svg":
                 self.assertEqual(labels.get(ANDROID), "https://creativecommons.org/licenses/by/3.0/", name)
-        self.assertEqual({t["label"]: t["url"] for t in rows["python"]["terms"]}.get(PYTHON), "https://www.python.org/psf/trademarks/")
+                self.assertIn("Android is a trademark of Google LLC.", labels, name)
+        self.assertNotIn("icon", {k for k, v in rows["python"].items() if v}, "its maker asks for a mark a card cannot carry")
         zig = [t for t in rows["zig"]["terms"] if "CC BY-SA 4.0" in t["label"]]
         self.assertEqual([t["url"] for t in zig], ["https://creativecommons.org/licenses/by-sa/4.0/"])
         with open(os.path.join(ROOT, "packs", "agents", "open", "bbtool.json"), encoding="utf-8") as f:
@@ -215,7 +215,6 @@ class Said(unittest.TestCase):
             said = f.read()
         for head, source, terms in (
                 ("## android.svg", "https://developer.android.com/static/images/brand/android-head_flat.svg", "https://developer.android.com/distribute/marketing-tools/brand-guidelines"),
-                ("## python.svg", "pythondotorg-assets/media/files/python-logo-only.svg", "https://www.python.org/psf/trademarks/"),
                 ("## zig.svg", "https://raw.githubusercontent.com/ziglang/logo/master/zig-mark.svg", "https://github.com/ziglang/logo/blob/master/README.md"),
                 ("## packs/agents/open/icon.svg", "https://opencode.ai/brand/files/opencode-logo-light-square.svg", "https://opencode.ai/brand")):
             part = said.split(head + "\n", 1)[1].split("\n## ", 1)[0]

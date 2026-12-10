@@ -45,6 +45,10 @@
   {
    "label": "The Android robot is reproduced or modified from work created and shared by Google and used according to terms described in the Creative Commons 3.0 Attribution License.",
    "url": "https://creativecommons.org/licenses/by/3.0/"
+  },
+  {
+   "label": "Android is a trademark of Google LLC.",
+   "url": "https://developer.android.com/distribute/marketing-tools/brand-guidelines"
   }
  ],
  "tier": "official"
