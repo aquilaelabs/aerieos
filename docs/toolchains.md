@@ -694,7 +694,15 @@ install that failed) the Installed page says which over its rows and
 **Install system packages** puts them on that node without reinstalling
 the toolchain, and the row that lacks them carries **Install them now**,
 which does it for that row alone; the node's page says the same, before a
-build fails on it. A toolchain another one needs (the JDK that PlantUML
+build fails on it. An update or a removal is refused while something on the node still
+runs from the tool's folder, since replacing it would break what is
+running. The row then says what holds it (a program by name, an
+interpreter with the program it runs, and whose session it belongs to)
+and offers **End these and update**: after one question that names them,
+the node ends those processes and updates the tool. A language server a
+coding agent keeps open starts again by itself; a build or a test run
+ended this way is lost, which the question says. The press ends only
+what the refused job named, and the audit log keeps who pressed it. A toolchain another one needs (the JDK that PlantUML
 runs on, the Node that Playwright's module needs) is installed with it,
 and a row whose needed toolchain is not on the picked node says which and
 offers that toolchain's own install. A toolchain that puts something on
