@@ -8941,24 +8941,29 @@ class Handler(BaseHTTPRequestHandler):
         """A node's tunnel address asks for the agent's API or nothing
         (nodes.tunnel_refuses): by the socket's own address, and
         through a tunnel from home by the hostname the node was
-        enrolled at, or an edge's own headers, which only narrow their writer."""
-        if NODES_DOWN:
-            return False
+        enrolled at, or an edge's own headers, which only narrow their writer.
+        While the node store is down the nodes' own tunnel addresses and
+        hostnames cannot be read, and what is known without it is refused
+        all the same: the controller's own tunnel, by its edge's mark or
+        the hostname the settings name."""
         host = self.headers.get("Host", "")
-        own = settings.get("tunnel_host") if not NODES_DOWN else ""
+        own = settings.get("tunnel_host")
         peer = self.client_address[0] if self.client_address else ""
-        why = nodes.tunnel_refuses(peer, self.path.partition("?")[0], host=host,
-                                   # Cloudflare's own mark on what came through the
-                                   # controller's own tunnel, whose cloudflared asks this
-                                   # machine's loopback: every request Cloudflare proxies
-                                   # carries Cf-Ray, so a dashboard simply put behind
-                                   # Cloudflare under its own name was refused everything
-                                   # but the agents' API. Other tunnels are known by
-                                   # the hostname, and the controller's own public hostname
-                                   # is one whatever rule the tunnel carries, so a rule
-                                   # left wide reaches no page (bb.neat.fish).
-                                   edge=nodes.own_tunnel_edge("Cf-Ray" in self.headers, peer)
-                                        or bool(own and host.lower().rsplit(":", 1)[0] == own))
+        path = self.path.partition("?")[0]
+        # Cloudflare's own mark on what came through the controller's own
+        # tunnel, whose cloudflared asks this machine's loopback: every
+        # request Cloudflare proxies carries Cf-Ray, so a dashboard simply
+        # put behind Cloudflare under its own name was refused everything
+        # but the agents' API. Other tunnels are known by the hostname, and
+        # the controller's own public hostname is one whatever rule the
+        # tunnel carries, so a rule left wide reaches no page.
+        edge = nodes.own_tunnel_edge("Cf-Ray" in self.headers, peer) \
+            or bool(own and host.lower().rsplit(":", 1)[0] == own)
+        if NODES_DOWN:
+            why = ("this hostname is the controller's tunnel, which reaches the agent's API and nothing else"
+                   if edge and not path.startswith("/api/v1/agent/") else "")
+        else:
+            why = nodes.tunnel_refuses(peer, path, host=host, edge=edge)
         if why:
             self._safely(lambda: self._json({"error": why}, 403))
         return bool(why)
