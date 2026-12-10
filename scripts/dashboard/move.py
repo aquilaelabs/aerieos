@@ -57,6 +57,7 @@ import urllib.request
 import zlib
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import paths
 import product
 import seams
 import statefile
@@ -482,7 +483,7 @@ def pieces():
         return row
     out = [piece("state", "The state", "accounts, nodes, spaces, settings, the notebooks, the database, what is sealed", STATE, True, True, LEAVE)]
     for kind, path in (store_paths() or {}).items():
-        if path and not str(path).startswith(str(STATE)):
+        if path and not paths.inside(path, STATE):
             out.append(piece(f"store:{kind}", kind, str(path), path, kind not in STORES_OFF))
     if SECRETS and Path(SECRETS).is_dir():
         if os.access(SECRETS, os.R_OK | os.X_OK):
@@ -868,7 +869,7 @@ def _pack_into(tar, repos=False, carry_key=False, stores=None):
             if snap:
                 snap.unlink(missing_ok=True)
     for kind, path in (store_paths() or {}).items():
-        if path and not str(path).startswith(str(STATE)) and (kind in stores if stores is not None else kind not in STORES_OFF):
+        if path and not paths.inside(path, STATE) and (kind in stores if stores is not None else kind not in STORES_OFF):
             counts[kind] = _tar_tree(tar, path, f"stores/{kind}")
     if repos:
         counts["repos"] = _tar_tree(tar, WORKSPACE, "workspace")
@@ -1775,17 +1776,32 @@ def restore(path, token="", state_dir=None, workspace_dir=None, secrets_dir=None
                 os.rename(dk_src, carried_keys)
             hooks_aside(work / "state")
             _into(work / "state", state_dir)
-            # The stores, where the restored records name them; one whose path
-            # cannot be made on this machine lands under the state, and the
-            # record says so for the Storage page.
-            for kind_dir in (work / "stores").iterdir() if (work / "stores").is_dir() else []:
-                dest = Path((store_paths() or {}).get(kind_dir.name) or (state_dir / kind_dir.name))
+            # The stores, where the restored records name them. Only a kind
+            # there is lands, and only at a path of its own: a folder the
+            # bundle calls a store by any other name is left out, and a
+            # record naming a place no store belongs (another folder of the
+            # state, the spaces, the system's) is not followed. That store,
+            # and one whose path cannot be made on this machine, lands in
+            # its own folder under the state, and the record says so for
+            # the Storage page.
+            named = store_paths() or {}
+            for kind_dir in sorted((work / "stores").iterdir()) if (work / "stores").is_dir() else []:
+                kind = kind_dir.name
+                if kind not in paths.KINDS or kind_dir.is_symlink() or not kind_dir.is_dir():
+                    said.append(f"the bundle's {kind} is not a kind of storage, so it was left out")
+                    continue
+                home = state_dir / paths.KINDS[kind][0]
+                dest = Path(named.get(kind) or home)
+                if paths.carried_problem(kind, dest, state_dir, workspace_dir):
+                    said.append(f"{kind} was kept under the state, since {dest} is no place for it here")
+                    _store_here(state_dir, kind)
+                    dest = home
                 try:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     _into(kind_dir, dest)
                 except OSError:
-                    _store_here(state_dir, kind_dir.name)
-                    _into(kind_dir, state_dir / kind_dir.name)
+                    _store_here(state_dir, kind)
+                    _into(kind_dir, home)
             said += _carry_share_people(aside, state_dir)
             if (work / "install-key").is_file():
                 # A key the landing could not take is said in the result

@@ -533,6 +533,36 @@ class Move(unittest.TestCase):
         self.assertTrue((new_state / "gitrelay" / "alpha.git" / "HEAD").is_file())
         self.assertNotIn("gitrelay", json.loads((new_state / "paths.json").read_text()))
 
+    def test_only_a_kind_of_store_lands_and_only_at_a_path_of_its_own(self):
+        # A bundle is made by anybody before an owner exists: a folder it
+        # calls a store by the name of the start's hooks lands nowhere.
+        hooks = self.tmp / "elsewhere" / "startup.d"
+        hooks.mkdir()
+        (hooks / "x.root.sh").write_text("#!/bin/sh\n")
+        new_state = self.tmp / "new-config"
+        with mock.patch.object(move, "store_paths", lambda: {"gitrelay": str(self.store), "startup.d": str(hooks)}):
+            r = move.prepare("user:ann", "https://new.example")
+        self.assertEqual(r["counts"]["startup.d"], 1, "the bundle carries it")
+        # ...and its record names the hooks' folder as a real store's place.
+        with mock.patch.object(move, "store_paths", lambda: {"gitrelay": str(new_state / "startup.d")}):
+            got = self._land(self.tmp / "config" / "move" / r["bundle"], r["token"])
+        self.assertTrue(got.get("ok"), got)
+        self.assertFalse((new_state / "startup.d").exists(), "nothing lands where a start runs hooks from")
+        self.assertEqual([str(p) for p in new_state.rglob("x.root.sh")], [])
+        self.assertTrue((new_state / "gitrelay" / "alpha.git" / "HEAD").is_file(), "the store, in its own folder under the state")
+        self.assertEqual(len([s for s in got["said"] if "startup.d" in s and "left out" in s]), 1, got["said"])
+        self.assertEqual(len([s for s in got["said"] if s.startswith("gitrelay was kept under the state")]), 1, got["said"])
+
+    def test_a_store_in_a_folder_whose_name_begins_as_the_states_is_packed(self):
+        # .../config2 is not inside .../config: held by its letters alone it
+        # was taken for part of the state and packed nowhere.
+        beside = self.tmp / "config2" / "gitrelay"
+        shutil.copytree(self.store, beside)
+        with mock.patch.object(move, "store_paths", lambda: {"gitrelay": str(beside)}):
+            self.assertIn("store:gitrelay", [p["key"] for p in move.pieces()])
+            r = move.prepare("user:ann", "https://new.example")
+        self.assertEqual(r["counts"].get("gitrelay"), 1)
+
     def test_a_state_this_build_does_not_read_is_refused(self):
         # Before it lands, not at the next start.
         r = move.prepare("user:ann", "https://new.example")

@@ -89,6 +89,26 @@ class Paths(unittest.TestCase):
         self.assertIn("already holds gitrelay", paths.set_path("gitview", str(self.root / "one"))["error"])
         self.assertIn("not a kind", paths.set_path("nope", "/tmp/x")["error"])
 
+    def test_a_store_from_a_bundle_lands_only_at_a_path_of_its_own(self):
+        state, ws = self.root / "state", self.root / "ws"
+        ok = lambda name, path: paths.carried_problem(name, path, state, ws)   # noqa: E731
+        self.assertEqual(ok("gitrelay", self.root / "elsewhere" / "gitrelay"), "")
+        self.assertEqual(ok("job-snapshots", state / "snapshots"), "", "its own folder under the state")
+        self.assertEqual(ok("gitrelay", str(state) + "2/gitrelay"), "", "a folder whose name begins as the state's is not inside it")
+        self.assertIn("not a kind of storage", ok("startup.d", self.root / "elsewhere"))
+        self.assertIn("inside the state", ok("gitrelay", state / "startup.d"))
+        self.assertIn("inside the state", ok("gitrelay", state))
+        self.assertIn("inside the state", ok("gitrelay", state / "images"), "another kind's folder")
+        self.assertIn("inside the spaces", ok("gitrelay", ws / "alpha" / "x"))
+        self.assertIn("the system's", ok("gitrelay", "/etc/cron.d"))
+        self.assertIn("the system's", ok("gitrelay", "/"))
+        self.assertIn("not an absolute path", ok("gitrelay", "relative/x"))
+        self.assertIn("not an absolute path", ok("gitrelay", f"{self.root}/elsewhere/../state/startup.d"))
+        # Through a link, too: where it leads is what is held.
+        os.symlink(state / "startup.d", self.root / "link")
+        (state / "startup.d").mkdir()
+        self.assertIn("inside the state", ok("gitrelay", self.root / "link"))
+
     def test_a_failed_move_leaves_the_old_place_in_use(self):
         src = paths.of("logs")
         src.mkdir(parents=True)

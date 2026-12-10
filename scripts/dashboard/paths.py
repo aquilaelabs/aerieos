@@ -141,6 +141,41 @@ def problem(name, path):
     return ""
 
 
+# The system's own folders, which hold nothing of the controller's.
+SYSTEM = ("/etc", "/usr", "/bin", "/sbin", "/lib", "/proc", "/sys", "/dev", "/boot")
+
+
+def inside(path, folder):
+    """Whether `path` is `folder` or somewhere under it, each read through
+    its links and compared a component at a time: /config2 is not inside
+    /config."""
+    a, b = os.path.realpath(path), os.path.realpath(folder)
+    return a == b or a.startswith(b.rstrip("/") + "/")
+
+
+def carried_problem(name, path, state, workspace):
+    """Why a store that came in a bundle cannot land at `path`, or "": the
+    path is the one the bundle's own record names, so it is held to more
+    than a person's choice on the page is. A kind there is, at a path of its
+    own: under the state only the kind's own folder (never the folder a
+    start runs hooks from, nor the records), and nowhere in the spaces or
+    the system's folders."""
+    if name not in KINDS:
+        return f"{name} is not a kind of storage"
+    p = str(path or "")
+    if not p.startswith("/") or "\0" in p or any(x in ("..", ".") for x in p.split("/")):
+        return f"{p!r} is not an absolute path"
+    if os.path.realpath(p) == os.path.realpath(Path(state) / KINDS[name][0]):
+        return ""
+    if inside(p, state):
+        return f"{p} is inside the state, where {name} has a folder of its own"
+    if inside(p, workspace):
+        return f"{p} is inside the spaces"
+    if os.path.realpath(p) == "/" or any(inside(p, s) for s in SYSTEM):
+        return f"{p} is the system's"
+    return ""
+
+
 def set_path(name, path):
     """Point `name` somewhere else ("" for its default), moving what is there.
     Returns {"ok", "moving"} or {"error"}."""
