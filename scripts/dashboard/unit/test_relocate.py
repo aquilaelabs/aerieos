@@ -153,6 +153,69 @@ class Relocate(unittest.TestCase):
         self.assertEqual(relocate.data_put("n1", q(3, 6), io.BytesIO(b"def"), 3), ({"ok": True, "bytes": 6}, 200))
         self.assertEqual(relocate._data_file("alpha", "alpha-web").read_bytes(), b"abcdef")
 
+    def _parts(self, name="alpha-web"):
+        dest = relocate._data_file("alpha", name)
+        return sorted(p.name for p in dest.parent.iterdir() if p.name.startswith(f".{dest.name}."))
+
+    def test_a_sending_that_was_cut_is_not_in_the_way_of_the_next(self):
+        """The first try stops with half the data here. The next try is
+        another job: its first piece, shorter than what was left, is taken
+        as the start of the data, and the old pieces go."""
+        r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
+        self.q.jobs[r["job"]]["state"] = "running"
+        q = lambda jid, off, tot: {"job": [jid], "offset": [str(off)], "total": [str(tot)]}  # noqa: E731
+        self.assertEqual(relocate.data_put("n1", q(r["job"], 0, 12), io.BytesIO(b"OLDOLD"), 6)[0].get("more"), True)
+        self.assertEqual(len(self._parts()), 1)
+        # A second job sending to the same place, as a new try is.
+        again = dict(self.q.jobs[r["job"]], id="j_again")
+        self.q.jobs["j_again"] = again
+        got = relocate.data_put("n1", q("j_again", 0, 6), io.BytesIO(b"abc"), 3)
+        self.assertEqual(got, ({"ok": True, "bytes": 3, "more": True}, 200), "the piece is taken, and more is asked for")
+        self.assertEqual(len(self._parts()), 1, "the cut try's pieces are gone")
+        self.assertEqual(relocate.data_put("n1", q("j_again", 3, 6), io.BytesIO(b"def"), 3), ({"ok": True, "bytes": 6}, 200))
+        self.assertEqual(relocate._data_file("alpha", "alpha-web").read_bytes(), b"abcdef")
+        self.assertEqual(self._parts(), [])
+
+    def test_a_piece_sent_again_is_read_against_what_landed(self):
+        r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
+        self.q.jobs[r["job"]]["state"] = "running"
+        q = lambda off, tot=9: {"job": [r["job"]], "offset": [str(off)], "total": [str(tot)]}  # noqa: E731
+        put = lambda off, body: relocate.data_put("n1", q(off), io.BytesIO(body), len(body))   # noqa: E731
+        put(0, b"abc")
+        put(3, b"def")
+        # The same bytes: landed, and the sender is told there is more to send.
+        self.assertEqual(put(3, b"def"), ({"ok": True, "bytes": 6, "again": True, "more": True}, 200))
+        self.assertEqual(put(0, b"abc"), ({"ok": True, "bytes": 6, "again": True, "more": True}, 200))
+        # Other bytes at a place that landed: refused, never taken for the same.
+        got, status = put(3, b"XYZ")
+        self.assertEqual((status, got.get("error")), (409, "that piece is not the one that landed here"))
+        # A piece cut part way by a stop of the controller is taken again from its start.
+        part = relocate._data_part(relocate._data_file("alpha", "alpha-web"), r["job"])
+        with open(part, "ab") as f:
+            f.write(b"g")
+        self.assertEqual(put(6, b"ghi"), ({"ok": True, "bytes": 9}, 200))
+        self.assertEqual(relocate._data_file("alpha", "alpha-web").read_bytes(), b"abcdefghi")
+        # The last piece again, its answer lost: the whole data is what it is read against.
+        self.assertEqual(put(6, b"ghi"), ({"ok": True, "bytes": 9, "again": True}, 200))
+        self.assertEqual(put(6, b"gh!")[1], 409)
+        # A first piece that differs begins the data again with what it brought.
+        r2 = relocate.data_put("n1", q(0, 4), io.BytesIO(b"WX"), 2)
+        self.assertEqual(r2, ({"ok": True, "bytes": 2, "more": True}, 200))
+        self.assertEqual(relocate.data_put("n1", q(0, 4), io.BytesIO(b"wx"), 2), ({"ok": True, "bytes": 2, "more": True}, 200))
+        self.assertEqual(relocate.data_put("n1", q(2, 4), io.BytesIO(b"yz"), 2), ({"ok": True, "bytes": 4}, 200))
+        self.assertEqual(relocate._data_file("alpha", "alpha-web").read_bytes(), b"wxyz")
+        self.assertEqual(self._parts(), [])
+
+    def test_a_copy_that_fails_while_sending_leaves_no_pieces(self):
+        r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
+        self.q.jobs[r["job"]]["state"] = "running"
+        relocate.data_put("n1", {"job": [r["job"]], "offset": ["0"], "total": ["12"]}, io.BytesIO(b"abcdef"), 6)
+        dest = relocate._data_file("alpha", "alpha-web")
+        self.assertEqual(len(self._parts()), 1)
+        self.end(r["job"], "failed")
+        self.assertEqual(self._parts(), [], "what the sending made is removed with it")
+        self.assertFalse(dest.exists())
+
     def test_data_bigger_than_the_room_here_is_refused_before_a_byte(self):
         """The old node says how big its data is; a box that was taken over
         would otherwise fill the controller's disk."""

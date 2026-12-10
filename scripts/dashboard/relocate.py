@@ -151,6 +151,43 @@ def _data_file(project, instance):
     return d / f"{devapp._pname(project, instance)}.data.tar"
 
 
+def _data_part(dest, job_id):
+    """Where one sending job's pieces gather until the data is whole: a
+    file of that job's own beside the data's, so a try that was cut is not
+    in the way of the next one, which is another job."""
+    return dest.with_name(f".{dest.name}.{re.sub(r'[^A-Za-z0-9_.-]', '_', str(job_id))[:80]}.part")
+
+
+def _data_parts(dest):
+    """Every sending job's gathered pieces for this data, and what a piece
+    being compared left beside one."""
+    return list(dest.parent.glob(f".{dest.name}.*part*")) + list(dest.parent.glob(f".{dest.name}.part"))
+
+
+def _same_piece(path, offset, stream, length, keep=None):
+    """Whether the `length` bytes of `stream` are the ones `path` holds from
+    `offset`, read to their end either way. With `keep`, what came is also
+    written there, for the caller to use where it was not the same."""
+    same, got = True, 0
+    out = open(keep, "wb") if keep else None
+    try:
+        with open(path, "rb") as f:
+            f.seek(offset)
+            while got < length:
+                chunk = stream.read(min(1 << 20, length - got))
+                if not chunk:
+                    break
+                got += len(chunk)
+                if same and f.read(len(chunk)) != chunk:
+                    same = False
+                if out:
+                    out.write(chunk)
+    finally:
+        if out:
+            out.close()
+    return same and got == length, got
+
+
 def _node_row(nid):
     return devapp.queue.node(nid) if (devapp.queue is not None and nid) else None
 
@@ -614,6 +651,9 @@ def _undo(project, plan, why):
     failed before it was built is taken away, the original untouched."""
     dest = plan["to"]
     _data_file(project, dest).unlink(missing_ok=True)
+    # ...and the pieces of a sending that never became whole.
+    for part in _data_parts(_data_file(project, dest)):
+        part.unlink(missing_ok=True)
     if plan["mode"] == "copy":
         if plan.get("stage") in ("out", "in"):
             _drop(project, dest)
@@ -738,8 +778,14 @@ def data_put(nid, q, stream, length):
         return {"error": "offset and total are numbers"}, 400
     if offset < 0 or total < length or offset + length > total or total > 256 * 1024 ** 3:
         return {"error": "that piece is not within the data"}, 400
-    tmp = dest.with_name(f".{dest.name}.part")
+    tmp = _data_part(dest, j.get("id") or q.get("job", [""])[0])
     have = tmp.stat().st_size if tmp.is_file() else 0
+    if offset == 0:
+        # A sending begins: what an earlier job's cut one left is no part
+        # of this one, and is not left to fill the disk.
+        for old in _data_parts(dest):
+            if old != tmp:
+                old.unlink(missing_ok=True)
     # Room for the whole of it before the first byte, with DATA_KEEP_FREE
     # left over: the old node says how big it is, and a box that was taken
     # over would otherwise fill the controller's disk.
@@ -748,14 +794,45 @@ def data_put(nid, q, stream, length):
         if total + DATA_KEEP_FREE > free:
             return {"error": f"the data is {total >> 20} MB and this controller has "
                              f"{max(free - DATA_KEEP_FREE, 0) >> 20} MB to spare for it"}, 507
+    if not have and offset and offset + length == total and dest.is_file() and dest.stat().st_size == total:
+        # The last piece again, after the data became whole: its answer was
+        # lost on the way. The same bytes, or it is not this data's.
+        same, _ = _same_piece(dest, offset, stream, length)
+        if same:
+            return {"ok": True, "bytes": total, "again": True}, 200
+        return {"error": "that piece is not the one that landed here"}, 409
     if offset != have:
-        # Not the next piece: a retry of one that landed is answered as
-        # landed, anything else is said, so the file never has a hole.
+        # Not the next piece. One that landed whole is read against what
+        # is here: the same bytes are answered as landed, with whether more
+        # is to come, and a first piece that differs begins the data again
+        # with what it brought. One cut part way is taken again from its
+        # start. Anything else is said, so the file never has a hole.
         if offset + length <= have:
-            return {"ok": True, "bytes": have, "again": True}, 200
-        tmp.unlink(missing_ok=True) if offset == 0 else None
-        if offset != 0:
+            spill = tmp.with_name(tmp.name + ".new") if offset == 0 else None
+            try:
+                same, got = _same_piece(tmp, offset, stream, length, keep=spill)
+                if same:
+                    return {"ok": True, "bytes": have, "again": True} | ({"more": True} if have < total else {}), 200
+                if got != length:
+                    return {"error": "the data ended early"}, 400
+                if offset:
+                    return {"error": "that piece is not the one that landed here"}, 409
+                os.replace(spill, tmp)
+                spill = None
+            finally:
+                if spill:
+                    spill.unlink(missing_ok=True)
+            if length < total:
+                return {"ok": True, "bytes": length, "more": True}, 200
+            os.replace(tmp, dest)
+            return {"ok": True, "bytes": total}, 200
+        if offset > have:
             return {"error": f"the data has {have} bytes here and this piece starts at {offset}"}, 409
+        if offset:
+            with open(tmp, "ab") as f:
+                f.truncate(offset)
+        else:
+            tmp.unlink(missing_ok=True)
     got = 0
     with open(tmp, "ab" if offset else "wb") as f:
         while got < length:
