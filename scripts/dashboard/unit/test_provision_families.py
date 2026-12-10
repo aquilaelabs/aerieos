@@ -76,5 +76,55 @@ class CoreLoadsOne(unittest.TestCase):
         self.assertIn("no family file", why)
 
 
+class RootSourcesOnlyItsOwn(unittest.TestCase):
+    """As root the core sources a family file only from a folder no other
+    account can write. The check is the block's own function, run here with
+    root's uid given it: nothing in the unit tier is root."""
+
+    def trusted(self, mode, uid=0):
+        d = tempfile.mkdtemp()
+        fam = os.path.join(d, "provision-family.sh")
+        with open(fam, "w", encoding="utf-8") as f:
+            f.write("echo planted\n")
+        script = os.path.join(d, "provision-linux.sh")
+        src = family_block()
+        fn = src[src.index("family_trusted() {"):src.index('_family_file=""')]
+        with open(script, "w", encoding="utf-8") as f:
+            f.write("#!/usr/bin/env bash\nset -u\n" + fn + f'family_trusted "{fam}" {uid} && echo yes || echo no\n')
+        os.chmod(d, mode)
+        r = subprocess.run(["bash", script], capture_output=True, text=True, timeout=30, check=False)
+        os.chmod(d, 0o700)
+        return r.stdout.strip(), r.stderr
+
+    def test_a_folder_only_its_owner_writes_is_taken(self):
+        self.assertEqual(self.trusted(0o700), ("yes", ""))
+        self.assertEqual(self.trusted(0o775), ("yes", ""), "a group that could change the script itself adds nothing")
+
+    def test_a_folder_anybody_writes_is_not(self):
+        self.assertEqual(self.trusted(0o1777), ("no", ""), "a copy run from /tmp")
+        self.assertEqual(self.trusted(0o777), ("no", ""))
+
+    def test_anybody_but_root_sources_what_is_beside_it(self):
+        self.assertEqual(self.trusted(0o1777, uid=os.getuid() or 1000), ("yes", ""))
+
+    def test_a_file_anybody_can_write_is_not(self):
+        d = tempfile.mkdtemp()
+        fam = os.path.join(d, "provision-family.sh")
+        open(fam, "w").close()
+        os.chmod(fam, 0o666)
+        src = family_block()
+        fn = src[src.index("family_trusted() {"):src.index('_family_file=""')]
+        r = subprocess.run(["bash", "-c", fn + f'family_trusted "{fam}" 0 && echo yes || echo no'],
+                           capture_output=True, text=True, timeout=30, check=False)
+        self.assertEqual(r.stdout.strip(), "no", r.stderr)
+
+    def test_one_not_trusted_is_never_sourced_and_is_said(self):
+        src = family_block()
+        self.assertEqual(src.count('. "$_family_file"'), 1, "one place sources a family file")
+        self.assertLess(src.index('if family_trusted "$_family_file"; then'), src.index('. "$_family_file"'))
+        self.assertNotIn('. "$_here/', src)
+        self.assertIn("so it is not run as root", src)
+
+
 if __name__ == "__main__":
     unittest.main()

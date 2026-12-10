@@ -1075,12 +1075,37 @@ esac
 # a script built for Ubuntu does nothing to a Rocky machine but say so.
 _here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FAMILY_PICKED=""; FAMILY_NAME=""; FAMILY_IDS=""; FAMILY_NEED=""
+# Root sources a family file only where no other account could have put it:
+# the file and the folder it is in are root's or the owner's of this script
+# itself, and nobody else may write either. A copy of this script run from
+# /tmp or a shared folder would otherwise run, as root, whatever file an account
+# of the machine left beside it under that name.
+family_trusted() {
+    local f="$1" uid="${2:-$(id -u)}" mine x own mode
+    [ "$uid" -eq 0 ] || return 0
+    mine="$(stat -Lc %u "${BASH_SOURCE[0]}" 2>/dev/null)" || return 1
+    for x in "$f" "$(dirname "$f")"; do
+        own="$(stat -Lc %u "$x" 2>/dev/null)" || return 1
+        mode="$(stat -Lc %a "$x" 2>/dev/null)" || return 1
+        [ "$own" = 0 ] || [ "$own" = "$mine" ] || return 1
+        case "$mode" in *[2367]) return 1 ;; esac
+    done
+    return 0
+}
+_family_file=""
 if [ -f "$_here/provision-family.sh" ]; then
-    # shellcheck source=/dev/null
-    . "$_here/provision-family.sh"
+    _family_file="$_here/provision-family.sh"
 elif [ -n "$FAMILY" ] && [ -f "$_here/families/$FAMILY.sh" ]; then
-    # shellcheck source=/dev/null
-    . "$_here/families/$FAMILY.sh"
+    _family_file="$_here/families/$FAMILY.sh"
+fi
+_family_untrusted=0
+if [ -n "$_family_file" ]; then
+    if family_trusted "$_family_file"; then
+        # shellcheck source=/dev/null
+        . "$_family_file"
+    else
+        _family_untrusted=1
+    fi
 fi
 # The family file says which os-release IDs it is for; the machine's ID and
 # ID_LIKE must name one of them. A match makes it the family whatever the
@@ -1096,6 +1121,9 @@ if [ -n "$FAMILY_PICKED" ]; then
         FAMILY_WHY="this script was built for ${FAMILY_NAME}, and this machine is ${PRETTY_NAME:-${ID:-unknown}}${FAMILY:+ (the ${FAMILY} family)}: build it again from Enroll node with the machine's system picked"
         FAMILY=""
     fi
+elif [ "$_family_untrusted" = 1 ]; then
+    FAMILY_WHY="the family file beside this script (${_family_file}) is in a folder another account can write, or is another account's, so it is not run as root: run this script from a folder only root or you can write"
+    FAMILY=""
 elif [ -n "$FAMILY" ]; then
     FAMILY_WHY="no family file for ${FAMILY} is beside this script (nodes/families/${FAMILY}.sh): a script built from Enroll node carries it"
     FAMILY=""
