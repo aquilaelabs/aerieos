@@ -129,6 +129,7 @@ class Run:
         self.node = job["node"]
         self.canceled = False
         self.proc = None
+        self._ending = None          # the process a cancel is already ending
         self._buf = []
         self._seq = 0
         self._at = time.time()          # last flush
@@ -182,18 +183,29 @@ class Run:
         """Asked to stop: the process group, not the process. A compose CLI
         waiting on a pull leaves the download running if only the CLI is
         signalled. What is already built stays; an abort is for the rest of
-        the work, not for undoing what finished."""
+        the work, not for undoing what finished. Ended as a job out of
+        time is (end): TERM, then KILL for one that does not go, beside
+        the caller so nobody waits on it. Its pipes are left to the thread
+        reading them, which sees the end and reports it."""
         self.canceled = True
         p = self.proc
-        if p is not None:
-            kill_group(p)
+        if p is None or self._ending is p:
+            return
+        self._ending = p
+        threading.Thread(target=end, args=(p,), kwargs={"grouped": leads_group(p), "grace": CANCEL_GRACE_S, "close": False},
+                         daemon=True).start()
 
 
-def kill_group(p):
+CANCEL_GRACE_S = 10          # seconds a canceled job has to end by itself after TERM
+
+
+def leads_group(p):
+    """Whether the process leads a group of its own, which is what end's
+    signal to a group reaches: a job's command is started so."""
     try:
-        os.killpg(os.getpgid(p.pid), signal.SIGTERM)
+        return os.getpgid(p.pid) == p.pid
     except (OSError, ProcessLookupError):
-        pass
+        return False
 
 
 def end(p, grouped=True, grace=5, close=True):
