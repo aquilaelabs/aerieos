@@ -743,10 +743,18 @@ boot_ready() {
 # The state's version, before anything writes to it: a state a newer
 # build wrote, or one older than this build migrates from, stops the boot
 # here with the one sentence saying what to do, and the logs it would rotate
-# are left as they are. The dashboard asks again.
+# are left as they are. The dashboard asks again. In the container the
+# sentence is then served on the dashboard's port in the boot's place
+# (hold_refused), so a browser meets the reason and not a dead port; a
+# bare-metal boot ends here.
 state_gate() {
-    python3 /opt/aerieos/scripts/dashboard/stateversion.py check "${DASHBOARD_STATE:-/config}" \
-        || die "${DASHBOARD_STATE:-/config} is not one this build may start on; nothing was changed"
+    local state="${DASHBOARD_STATE:-/config}"
+    python3 /opt/aerieos/scripts/dashboard/stateversion.py check "$state" && return 0
+    if holds_refused; then
+        warn "${state} is not one this build may start on; nothing was changed"
+        hold_refused "$state"
+    fi
+    die "${state} is not one this build may start on; nothing was changed"
 }
 
 # The deploy keys made or pasted in a space's settings, into the agent

@@ -24,6 +24,9 @@ PGID="${PGID:-100}"
 # The container's account is the image's `builder`, reached through gosu.
 export AERIE_ACCOUNT=builder
 export AERIE_DROP=gosu
+# A start the state gate refuses is held on the dashboard's port with the
+# page that says why (hold_refused), here and in the supervisor.
+export AERIE_HOLD_REFUSED=1
 # shellcheck source=lib/boot.sh
 . /opt/aerieos/scripts/lib/boot.sh
 

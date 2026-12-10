@@ -119,6 +119,31 @@ log()  { printf '[%s] %s\n'        "$PRODUCT_SAY" "$*"; }
 warn() { printf '[%s] WARN: %s\n'  "$PRODUCT_SAY" "$*" >&2; }
 die()  { printf '[%s] ERROR: %s\n' "$PRODUCT_SAY" "$*" >&2; exit 1; }
 
+# holds_refused: whether a start the state gate refuses is held on the
+# dashboard's port with the page that says why (dashboard/holding.py). The
+# container edition's alone, which its entrypoint says: a bare-metal
+# install goes back by itself when a new release does not answer, and tells
+# by whether anything answers on that port.
+holds_refused() {
+    [ "${AERIE_HOLD_REFUSED:-}" = 1 ] && [ "${AERIE_INSTALL:-}" != bare-metal ] \
+        && [ -f /opt/aerieos/scripts/dashboard/holding.py ] && command -v python3 >/dev/null 2>&1
+}
+
+# hold_refused [STATE]: that page, in this process's place, until STATE is
+# one this build starts on; a return where no page is held (holds_refused).
+# Root hands it to the ids the container's account runs under, by number:
+# the boot asks before it has remapped the account, and those ids are the
+# ones the state folder is readable to.
+hold_refused() {
+    local state="${1:-${DASHBOARD_STATE:-/config}}"
+    holds_refused || return 0
+    warn "the reason is served on port ${DASHBOARD_PORT:-7680} until ${state} is one this build starts on"
+    if [ "$(id -u)" -eq 0 ] && command -v gosu >/dev/null 2>&1; then
+        exec gosu "${PUID:-99}:${PGID:-100}" python3 -u /opt/aerieos/scripts/dashboard/holding.py "$state"
+    fi
+    exec python3 -u /opt/aerieos/scripts/dashboard/holding.py "$state"
+}
+
 # heavy_first: this process, and all it starts from here on, the kernel's
 # to take before the session that ran it when the machine's memory runs out
 # (on 22 Nov a Gradle build, its emulator and a CI run filled a node,

@@ -224,8 +224,8 @@ and move it on when you choose to upgrade.
   `0.9.0-dev.6645` on.
 - **Nothing from before `0.9.0-dev.6645`.** No release updates from one of
   those: install fresh, with a new `/config`, and add your spaces again from
-  their repositories. A controller started on such a `/config` stops and says
-  so.
+  their repositories. A controller started on such a `/config` does not
+  start, and says so on its port.
 - **No downgrades.** Going back is restoring the backup the upgrade made,
   below, with the older image. A node that holds the release key takes no
   older agent than it runs, so going back across an agent's window holds
@@ -238,10 +238,18 @@ at a time, after copying `/config` to `/config/backups/before-VERSION` (the
 last three are kept). It refuses to start on state older than it can move
 forward, and it refuses state from
 a newer release rather than reading what it does not understand. A step
-that fails is undone: `/config` is put back from that copy, the container
-stops saying which step failed and why, and the release you came from starts
-on `/config` as it left it ([machines.md](machines.md#upgrades-and-config)
-has the whole of it).
+that fails is undone: `/config` is put back from that copy, the dashboard
+does not start, and the release you came from starts on `/config` as it
+left it ([machines.md](machines.md#upgrades-and-config) has the whole of
+it).
+
+**A start that is refused is said in the browser.** The container stays up
+and answers on the dashboard's port with one plain page: the sentence
+saying why this image does not start on this `/config`, and the way back.
+The same sentence is in `docker logs`. Nothing in `/config` was changed.
+Once `/config` is one the image starts on, the page ends and the container
+restarts into the dashboard (start it yourself where it has no restart
+policy).
 
 **Nodes and apps follow.** After the controller, update each node's agent
 from its page when the dashboard asks; a node on an agent from before a
@@ -264,7 +272,10 @@ docker compose run --rm --no-deps --entrypoint python3 aerie-workshop \
     /opt/aerieos/scripts/dashboard/stateversion.py back
 ```
 
-Then start the container. Without compose it is the same command under
+Then start the container. Where the older image is already up and serving
+its page that it does not start, the same thing is `docker exec
+Aerie-Workshop python3 /opt/aerieos/scripts/dashboard/stateversion.py back`,
+and the dashboard follows by itself. Without compose it is the same command under
 `docker run --rm --entrypoint python3` with your `/config` mounted as the
 container has it. It picks the copy
 that holds the state the older image reads, moves what `/config` holds now

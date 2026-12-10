@@ -529,8 +529,8 @@ build, which migration and why, and the controller does not start, so the
 release from before starts on /config as it left it. The same build is not
 tried again until the note is removed: each try would copy the whole state
 and move another aside. The boot's check and the supervisor ask the same
-question as the server, so the container stops with the sentence instead of
-starting the server again. The upgrade suite reads values back, not names:
+question as the server, so the container says the sentence in the
+dashboard's place instead of starting the server again. The upgrade suite reads values back, not names:
 doing so found a shipped migration that read a file by a name nothing
 stores and had changed no install, which its own unit test, written
 against the same wrong name, had passed.

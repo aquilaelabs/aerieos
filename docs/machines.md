@@ -818,8 +818,10 @@ entrypoint and again in the dashboard:
   taken just before, every migration that had run with it; what the failed
   start left is moved to `/config/backups/rolled-back-TIME`, never deleted;
   and `/config/update-did-not-land.txt` says which build, which migration
-  and why. The container stops with that sentence, and the same build
-  started again stops again without trying. Start the release that
+  and why. The dashboard does not start: the container serves that
+  sentence on the dashboard's port in its place (a bare-metal install's
+  service ends with it), and the same build started again says it again
+  without trying. Start the release that
   `/config` ran before, which the sentence names and which finds it as it
   left it. To try this build
   again once the cause is mended (a full disk, a file it could not read),
@@ -853,17 +855,26 @@ entrypoint and again in the dashboard:
   for the first to go, then stops with the reason. It leaves its pid beside
   the lock (`/config/.server.pid`), which is how the supervisor knows the
   dashboard runs and which process to stop.
-- **An older state than this build migrates from**: the container stops,
-  saying to install fresh, with a new `/config`. Nothing updates from a
+- **An older state than this build migrates from**: the controller does
+  not start, saying to install fresh, with a new `/config`. Nothing updates from a
   release that old.
-- **A newer state** (a rollback past an upgrade): the container stops, saying
-  that downgrades are not supported. Start the newer build again, or stop
+- **A newer state** (a rollback past an upgrade): the controller does not
+  start, saying that downgrades are not supported. Start the newer build again, or stop
   the container and put the copy back with `stateversion.py back`
   ([install.md](install.md#upgrading), Rolling back), which swaps in the
   copy this build reads and leaves the install key, the logs and the rest a
   copy does not hold where they are. The refusal names that copy: the one
   holding a state this build reads, written by this build where there is
   one, never merely the newest.
+
+- **A refused start in the container**: nothing has written to `/config`,
+  and the container stays up answering every request on the dashboard's
+  port with a plain page and 503: the refusal's sentence and the way back,
+  read again for each request. It has no script and fetches nothing. When
+  `/config` becomes one the build starts on, the page's process ends and
+  the container starts again where it has a restart policy. The health
+  check reads unhealthy throughout. A bare-metal install serves no such
+  page: its update goes back by itself when nothing answers on the port.
 
 A fresh `/config` is stamped with this build's state at the first start.
 Which upgrades are supported, and how to roll one back, is

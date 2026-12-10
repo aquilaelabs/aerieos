@@ -217,7 +217,8 @@ scripts/
     spaceschedules.py            a space's own schedules: one of its named actions on a timetable, set by its agents under Set schedules, each run held to that dial and the action's own
     tunnel.py                    the home tunnel the controller runs itself: cloudflared as its child from the settings, and the hostname's record and rules through Cloudflare's API
     statefile.py                 writing a state file, and holding it while you read-modify-write one
-    stateversion.py              /config's state version: the start's refusal of a newer or too old one, the copy before a migration, the JSON stores' migrations run, and /config put back with the start stopped when one fails
+    holding.py                   the plain page a container serves on the dashboard's port when its build may not start on /config: the refusal's sentence and the way back, 503 on every path
+    stateversion.py              /config's state version: the start's refusal of a newer or too old one, the copy before a migration, the JSON stores' migrations run, and /config put back with the start stopped when one fails, and `back`, the way back to the copy an older build reads
     statemigrations/             numbered migrations for the JSON stores (NNNN_name.py, run(ctx)), each run once as the state moves, never edited once shipped
     toolchains.py                everything behind the toolchains in the Library and the Installed page: catalog, sizes, the job worker
     toolpacks.py                 the tool packs a person adds (docs/tool-packs.md): a repository's bbtool.json, pinned to a commit, as catalog rows
