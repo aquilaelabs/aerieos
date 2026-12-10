@@ -5,13 +5,30 @@ import os
 import shutil
 import sys
 import tempfile
-import threading
-import time
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "lib"))
 import syncwait  # noqa: E402
+
+
+class Clock:
+    """The module's clock, stood in for: a sleep moves it on and does what
+    was due by then, so a wait is measured in the module's own seconds and
+    a busy machine changes nothing."""
+    def __init__(self):
+        self.now = 1000.0
+        self.due = []
+
+    def time(self):
+        return self.now
+
+    def sleep(self, s):
+        self.now += s
+        ready = sorted((d for d in self.due if d[0] <= self.now), key=lambda d: d[0])
+        self.due = [d for d in self.due if d[0] > self.now]
+        for _, fn in ready:
+            fn()
 
 
 class Wait(unittest.TestCase):
@@ -21,7 +38,10 @@ class Wait(unittest.TestCase):
         self.f = os.path.join(self.ws, "alpha", ".git", ".bbsync-state")
         self.env = os.environ.get("WORKSPACE")
         os.environ["WORKSPACE"] = self.ws
-        syncwait.UP_S = syncwait.DOWN_S = 2
+        self.clock = Clock()
+        for name, v in (("time", self.clock), ("UP_S", 2), ("DOWN_S", 2), ("MOVING_S", 10)):
+            self.addCleanup(setattr, syncwait, name, getattr(syncwait, name))
+            setattr(syncwait, name, v)
 
     def tearDown(self):
         shutil.rmtree(self.ws, ignore_errors=True)
@@ -32,58 +52,62 @@ class Wait(unittest.TestCase):
 
     def say(self, **kw):
         with open(self.f, "w") as fh:
-            json.dump({"rev": 1, "pending": 0, "started": time.time(), "ready": True, "error": ""} | kw, fh)
+            json.dump({"rev": 1, "pending": 0, "started": self.clock.now, "ready": True, "error": ""} | kw, fh)
 
     def later(self, s, **kw):
-        t = threading.Timer(s, lambda: self.say(**kw))
-        t.start()
-        return t
+        self.clock.due.append((self.clock.now + s, lambda: self.say(**kw)))
 
     def test_no_synced_copy_is_nothing_to_wait_for(self):
         self.assertTrue(syncwait.up("beta"))
         self.assertTrue(syncwait.down("beta", 9))
 
     def test_up_waits_for_a_tick_that_began_after_it_was_asked(self):
-        self.say(started=time.time() - 5)
-        t = self.later(0.5)
-        began = time.time()
+        began = self.clock.now
+        self.say(started=began - 5)
+        self.later(0.5)
         self.assertTrue(syncwait.up("alpha"))
-        self.assertGreater(time.time() - began, 0.4)
-        t.join()
+        self.assertGreater(self.clock.now - began, 0.4)
 
     def test_up_is_not_done_while_something_waits_to_go_up(self):
+        began = self.clock.now
         self.say(pending=2, error="alpha/a.txt: ConnectionRefusedError")
         self.assertFalse(syncwait.up("alpha"))
+        self.assertAlmostEqual(self.clock.now - began, 2, delta=0.3, msg="UP_S and no longer")
 
     def test_up_goes_on_waiting_while_the_copy_is_moving(self):
         # A minute's wait failed a push with thousands of changes
         # still going up; each fall in what is left buys another UP_S.
-        syncwait.UP_S, syncwait.MOVING_S = 1, 10
-        self.addCleanup(setattr, syncwait, "MOVING_S", 600)
-        self.say(pending=30, started=time.time() - 5)
-        ts = [self.later(0.6, pending=20, started=time.time() - 5), self.later(1.4, pending=10, started=time.time() - 5),
-              self.later(2.2, pending=0)]
-        began = time.time()
+        syncwait.UP_S = 1
+        began = self.clock.now
+        self.say(pending=30, started=began - 5)
+        self.later(0.6, pending=20, started=began - 5)
+        self.later(1.4, pending=10, started=began - 5)
+        self.later(2.2, pending=0, started=began + 2.2)
         self.assertTrue(syncwait.up("alpha"), "it was still moving, so the wait went past UP_S and saw it finish")
-        self.assertGreater(time.time() - began, 2.0)
-        for t in ts:
-            t.join()
+        self.assertGreater(self.clock.now - began, 2.0)
 
     def test_up_gives_up_once_the_copy_stops_moving(self):
-        syncwait.UP_S, syncwait.MOVING_S = 1, 10
-        self.addCleanup(setattr, syncwait, "MOVING_S", 600)
-        self.say(pending=30, started=time.time() - 5)
-        t = self.later(0.5, pending=25, started=time.time() - 5)
-        began = time.time()
+        syncwait.UP_S = 1
+        began = self.clock.now
+        self.say(pending=30, started=began - 5)
+        self.later(0.5, pending=25, started=began - 5)
         self.assertFalse(syncwait.up("alpha"))
-        self.assertLess(time.time() - began, 3, "one fall bought one more UP_S, and then it stood still")
-        t.join()
+        self.assertGreater(self.clock.now - began, 1.4, "one fall bought one more UP_S")
+        self.assertLess(self.clock.now - began, 2, "and then it stood still")
+
+    def test_up_stops_at_the_longest_wait_however_long_the_copy_moves(self):
+        syncwait.UP_S, syncwait.MOVING_S = 1, 3
+        began = self.clock.now
+        self.say(pending=30, started=began - 5)
+        for i in range(1, 20):
+            self.later(i * 0.5, pending=30 - i, started=began - 5)
+        self.assertFalse(syncwait.up("alpha"))
+        self.assertAlmostEqual(self.clock.now - began, 3, delta=0.3)
 
     def test_down_waits_for_the_revision(self):
         self.say(rev=3)
-        t = self.later(0.5, rev=5)
+        self.later(0.5, rev=5)
         self.assertTrue(syncwait.down("alpha", 5))
-        t.join()
         self.assertFalse(syncwait.down("alpha", 9))
 
 
