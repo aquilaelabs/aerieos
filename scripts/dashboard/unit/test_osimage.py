@@ -505,6 +505,58 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(state, "failed")
         self.assertIn("is not a folder", text)
 
+    def test_a_folders_file_that_is_no_plain_file_is_never_read(self):
+        # A folder may be on a share others write: a link to a device in a
+        # file's place would be copied until the disk was full.
+        for name in ("aerieos-os-0.9.2.iso", "SHA256SUMS", "aerieos-os-0.9.2.iso.sha256", "aerieos-os-0.9.2.attestation.jsonl"):
+            w = World(slot="b")
+            d, _files = w.publish("0.9.2")
+            os.unlink(os.path.join(d, name))
+            os.symlink("/dev/zero", os.path.join(d, name))
+            state, code, text = self.run_update(w, {"from": d})
+            self.assertEqual(state, "failed", name + text)
+            with open(w.dev["a"], "rb") as f:
+                self.assertEqual(f.read(), b"\0" * 4096, name)
+            self.assertFalse(os.path.exists(os.path.join(w.work, "update")), name)
+
+    def test_a_folders_image_of_no_releases_size_costs_no_kept_version(self):
+        # A sparse file says any size: kept versions gave way for it
+        # before a byte of it was checked.
+        w = World(slot="b")
+        d, _files = w.publish("0.9.2")
+        with open(os.path.join(d, "aerieos-os-0.9.2.iso"), "r+b") as f:
+            f.truncate(self.av.ISO_MOST + 1)
+        with mock.patch.object(self.av, "kept_list", return_value=[{"version": "0.9.0"}]), \
+                mock.patch.object(self.av, "_drop_kept") as dropped, mock.patch.object(self.av, "write_kept_menu"):
+            state, code, text = self.run_update(w, {"from": d})
+        self.assertEqual((state, code), ("failed", 66), text)
+        self.assertIn("more than such a file is", text)
+        dropped.assert_not_called()
+
+    def test_kept_versions_give_way_for_what_comes_out_of_an_image_only_once_it_is_proven(self):
+        # Room for the copy alone before the image is held to the signed
+        # list, room for the rest after.
+        w = World(slot="b")
+        d, _files = w.publish("0.9.2")
+        asked = []
+        real = self.av._room
+
+        def room(where, size, room=self.av.ROOM):
+            asked.append(room)
+            return real(where, size, room)
+        with mock.patch.object(self.av, "_room", side_effect=room):
+            state, code, text = self.run_update(w, {"from": d})
+        self.assertEqual((state, code), ("succeeded", 0), text)
+        self.assertEqual(asked[0], 1)
+        self.assertAlmostEqual(sum(asked), self.av.ROOM)
+        with open(os.path.join(d, "aerieos-os-0.9.2.iso"), "ab") as f:
+            f.write(b"x")
+        asked.clear()
+        with mock.patch.object(self.av, "_room", side_effect=room):
+            state, code, text = self.run_update(w, {"from": d})
+        self.assertEqual(state, "failed", text)
+        self.assertEqual(asked, [1])
+
     def test_an_image_whose_name_is_not_its_release_writes_nothing(self):
         # The folder's file name named the version, never read
         # against the image's own release file. (A renamed file is refused

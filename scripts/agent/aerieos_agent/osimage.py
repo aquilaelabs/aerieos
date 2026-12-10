@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import urllib.request
@@ -668,14 +669,55 @@ def _sha256(path):
 ROOM = 2.2
 
 
-def _room(where, size):
+# The most an ISO is taken to be, twice what a slot holds: a size past it
+# is no release's, and is refused before room is made for it.
+ISO_MOST = 2 * SLOT_MIB * 1048576
+# The most a release's small files (its list, a signature, a sha256, an
+# attestation) are read to.
+SMALL_MOST = 4 << 20
+
+
+def _plain(path, most):
+    """A file somebody else may have put there, opened as the plain file it
+    has to be: (descriptor, size). A link, a device or a pipe in its place
+    is an OSError, and so is one larger than `most`, before a byte is read."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError(f"{os.path.basename(path)} is not a plain file")
+        if st.st_size > most:
+            raise OSError(f"{os.path.basename(path)} is {st.st_size >> 20} MB, more than such a file is")
+    except OSError:
+        os.close(fd)
+        raise
+    return fd, st.st_size
+
+
+def _take(path, dest, most, fd=None, size=0):
+    """A folder's file copied to dest as _plain opens it (or as it was
+    opened, `fd` and `size` given), never past the size it had then."""
+    if fd is None:
+        fd, size = _plain(path, most)
+    with os.fdopen(fd, "rb") as r, open(dest, "wb") as f:
+        left = size
+        while left > 0:
+            chunk = r.read(min(left, 1 << 20))
+            if not chunk:
+                break
+            f.write(chunk)
+            left -= len(chunk)
+
+
+def _room(where, size, room=ROOM):
     """Why `size` bytes of ISO do not fit beside the update's working files
-    in `where`, or ""."""
+    in `where`, or "". `room` is how many times the ISO's size has to be
+    free: all an update holds at once, or the part of it still to come."""
     try:
         st = os.statvfs(where)
     except OSError:
         return ""
-    free, need = st.f_bavail * st.f_frsize, int(size * ROOM)
+    free, need = st.f_bavail * st.f_frsize, int(size * room)
     # Kept older versions give way, oldest first, before an update is refused.
     while size and free < need and kept_list():
         _drop_kept(kept_list()[-1]["version"], lambda s: None)
@@ -724,6 +766,8 @@ def _fetch(url, dest, say):
     written when it would not fit with what the update takes out of it."""
     with urllib.request.urlopen(url, timeout=60) as r:  # noqa: S310 (the release's address, or a test's file://)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         total = int(r.headers.get("Content-Length") or 0)
+        if dest.endswith(".iso") and total > ISO_MOST:
+            raise OSError(f"it is said to be {total >> 20} MB, more than an image is")
         if dest.endswith(".iso") and (why := _room(os.path.dirname(dest), total)):
             raise OSError(why)
         with open(dest, "wb") as f:
@@ -915,15 +959,16 @@ class OsImageMixin:
         if src:
             have = os.path.join(src, f"{name}.attestation.jsonl")
             root = env_or("AERIE_OS_TRUSTED_ROOT", TRUSTED_ROOT)
-            if not os.path.isfile(have):
-                say(f"refused: {src} holds no {name}.attestation.jsonl, the release's proof of who built the image; "
-                    "bring it beside the ISO: nothing written\n")
-                return False
             if not os.path.isfile(root):
                 say("refused: this image carries no trusted root to verify an offline update with; update online: "
                     "nothing written\n")
                 return False
-            shutil.copyfile(have, bundle)
+            try:
+                _take(have, bundle, SMALL_MOST)
+            except OSError:
+                say(f"refused: {src} holds no {name}.attestation.jsonl, the release's proof of who built the image; "
+                    "bring it beside the ISO: nothing written\n")
+                return False
             extra = ["--custom-trusted-root", root]
         else:
             got, why = None, None
@@ -1168,8 +1213,8 @@ class OsImageMixin:
             sums, sig = os.path.join(work, "SHA256SUMS"), os.path.join(work, "SHA256SUMS.sig")
             try:
                 if src:
-                    shutil.copyfile(os.path.join(src, "SHA256SUMS"), sums)
-                    shutil.copyfile(os.path.join(src, "SHA256SUMS.sig"), sig)
+                    _take(os.path.join(src, "SHA256SUMS"), sums, SMALL_MOST)
+                    _take(os.path.join(src, "SHA256SUMS.sig"), sig, SMALL_MOST)
                 else:
                     _fetch_first(at, f"{rtag}/SHA256SUMS", sums, say)
                     _fetch_first(at, f"{rtag}/SHA256SUMS.sig", sig, say)
@@ -1186,10 +1231,17 @@ class OsImageMixin:
                 return "failed", 69
         try:
             if src:
-                if why := _room(work, os.path.getsize(os.path.join(src, fn))):
+                # A folder may be on a share others write, and nothing in it
+                # is proven yet: each file is a plain file of a release's
+                # size, read through the one opening that said so, and
+                # kept versions give way only for the copy itself until
+                # the image is the one the signed list names.
+                fd, held = _plain(os.path.join(src, fn), ISO_MOST)
+                if why := _room(work, held, room=1):
+                    os.close(fd)
                     raise OSError(why)
-                shutil.copyfile(os.path.join(src, fn), iso)
-                shutil.copyfile(os.path.join(src, fn + ".sha256"), iso + ".sha256")
+                _take("", iso, ISO_MOST, fd=fd, size=held)
+                _take(os.path.join(src, fn + ".sha256"), iso + ".sha256", SMALL_MOST)
             else:
                 job.step(f"fetching {fn}")
                 _fetch_first(at, f"{rtag}/{fn}", iso, say)
@@ -1218,6 +1270,9 @@ class OsImageMixin:
                 say(f"refused: {why}: nothing written\n")
                 return "failed", 69
             say(f"{fn} is the image {rtag}'s list names, signed by {who}\n")
+        if src and (why := _room(work, os.path.getsize(iso), room=ROOM - 1)):
+            say(f"{fn}: not taken: {why}\n")
+            return "failed", 66
         job.step("reading the image")
         files = self._iso_pieces(job, iso, work)
         if not files:
