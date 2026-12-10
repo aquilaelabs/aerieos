@@ -5,6 +5,7 @@ every file that landed with its sha256 and one hash over them all
 controller keeps the shape it knows, and an installed pack's row says what
 the receipt shows: a copy from an earlier manifest, the same manifest
 having left other files there before, and another node's copy differing."""
+import json
 import os
 import shutil
 import sys
@@ -261,6 +262,29 @@ class Receipt(unittest.TestCase):
             self.assertEqual((got["tree"], got["stale"], got["before"], got["differs"]), (t1, "", "", []))
             # The manifest kept now is a later one: the copy there is stale.
             self.assertEqual(toolchains.receipt_of("n_me", mine, "hexkit", {"source": {"commit": C2}})["stale"], C2)
+            # A shipped row says the same of the commit or the download it
+            # pins: its receipt is written under one of those, and the
+            # row keeps which, a download's for the machine it is on.
+            shipped = {r["name"]: r for r in toolchains.load_toolchains()}
+            with open(os.path.join(os.path.dirname(os.path.abspath(toolchains.__file__)), "..", "..", "config", "toolchains.json"), encoding="utf-8") as f:
+                table = {r["name"]: r["source"] for r in json.load(f)["toolchains"]}
+            git = next(n for n, s in table.items() if s.get("kind") == "git" and s.get("commit"))
+            each = next(n for n, s in table.items() if isinstance((s.get("checksum") or {}).get("sha256"), dict)
+                        and (s.get("checksum") or {}).get("from") == "pin")
+            one = next(n for n, s in table.items() if isinstance((s.get("checksum") or {}).get("sha256"), str)
+                       and (s.get("checksum") or {}).get("from") == "pin")
+            other = next(n for n, s in table.items() if n in shipped and (s.get("checksum") or {}).get("from") != "pin" and s.get("kind") != "git")
+            plat, sha = sorted(table[each]["checksum"]["sha256"].items())[0]
+            for name, now, at in ((git, table[git]["commit"], ""), (each, sha, plat), (one, table[one]["checksum"]["sha256"], "linux/amd64")):
+                self.assertEqual(toolchains.kept_id(shipped[name], at), now, name)
+                for was, stale in ((now, ""), (C1 if len(now) == 40 else "0" * 64, now)):
+                    rep = {"toolchain_receipts": {name: {"commit": was, "tree": t1, "files": 1, "bytes": 1, "at": 1}}}
+                    self.assertEqual(toolchains.receipt_of("n_me", rep, name, shipped[name], at)["stale"], stale, (name, was))
+            # A machine the row pins nothing for, and a row held another way, are never said to be behind.
+            rep = {"toolchain_receipts": {n: {"commit": "0" * 64, "tree": t1, "files": 1, "bytes": 1, "at": 1} for n in (each, other)}}
+            self.assertEqual(toolchains.receipt_of("n_me", rep, each, shipped[each], "plan9/mips")["stale"], "")
+            self.assertEqual(toolchains.receipt_of("n_me", rep, each, shipped[each])["stale"], "", "a machine that has not said what it is")
+            self.assertEqual(toolchains.receipt_of("n_me", rep, other, shipped[other], "linux/amd64")["stale"], "")
             # Another node's copy of the same manifest is other files; one
             # from another manifest, or the same files, is not said.
             Nodes.others = [{"id": "n_a", "name": "alder", "reported": {"toolchain_receipts": {"hexkit": {"commit": C1, "tree": t2}}}},

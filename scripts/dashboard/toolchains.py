@@ -83,6 +83,10 @@ def configure(*, run, write_json, state, project_nodes=None, workspace=None):
 TOOLCHAINS_FILE = HERE.parent.parent / "config" / "toolchains.json"
 
 
+# What a receipt is written under: a commit, or a download's sha256.
+RECEIPT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
 def load_toolchains(packs=()):
     """The toolchain catalog, or an empty one, with the tool packs a person
     added (toolpacks.recipes) among the rows under names of their own.
@@ -131,6 +135,17 @@ def load_toolchains(packs=()):
         src = r.get("source") if isinstance(r.get("source"), dict) else {}
         if src.get("fresh_only") or src.get("versioned"):
             row["source"] = {k: True for k in ("fresh_only", "versioned") if src.get(k)}
+        # What a receipt of it is written under where the copy on a node
+        # came from the row as it is now (sdk.sh's sdk_declared_done): the
+        # commit a pinned repository is fetched at, or the sha256 its own
+        # download is held to, one or one a platform. receipt_of compares
+        # a node's receipt with it; a row held another way names nothing.
+        ck = src.get("checksum") if isinstance(src.get("checksum"), dict) else {}
+        pin = src.get("commit") if src.get("kind") == "git" else ck.get("sha256") if ck.get("from") == "pin" else None
+        if isinstance(pin, dict):
+            pin = {k: v for k, v in pin.items() if isinstance(k, str) and isinstance(v, str) and RECEIPT_ID.fullmatch(v)}
+        if pin and (isinstance(pin, dict) or (isinstance(pin, str) and RECEIPT_ID.fullmatch(pin))):
+            row["pinned"] = pin
         reqs = [x for x in (r.get("requires") or []) if isinstance(x, str) and x]
         if reqs:
             row["requires"] = reqs[:4]
@@ -1403,11 +1418,27 @@ def pin_rows(nid, rep):
     return rows
 
 
+def kept_id(p, plat=""):
+    """What a receipt of the row `p` names where the copy came from the
+    manifest kept now: a pack's commit, a shipped row's pinned commit, or
+    the sha256 its download is held to on a machine that is `plat`. "" for
+    a row that names none, or none for that machine, which is then never
+    said to be from an earlier one."""
+    src = p.get("source") if isinstance(p.get("source"), dict) else {}
+    if src.get("commit"):
+        return str(src["commit"])
+    pin = p.get("pinned")
+    if isinstance(pin, dict):
+        pin = pin.get(plat) if plat else None
+    return pin if isinstance(pin, str) else ""
+
+
 def receipt_of(nid, rep, name, p, plat=""):
     """An installed pack's receipt as its row says it: what the node
     reported (commit, tree, files, bytes, at, and what its steps ran with:
     net, and why where the entry kept the network), with `stale` naming the
-    commit kept now when the copy there came from an earlier manifest,
+    commit kept now (a shipped row's pinned commit or download, kept_id)
+    when the copy there came from an earlier manifest,
     `before` the tree the same manifest made there the last time where it
     was another, `differs` each other node whose copy of the same
     manifest is another set of files, and `downloads` each download its
@@ -1432,7 +1463,7 @@ def receipt_of(nid, rep, name, p, plat=""):
     # signature and the keys' name) and the platform it names: from the
     # entry as kept now, which is the one installed unless `stale` says not.
     out["downloads"] = [d for d in p.get("downloads") or [] if packformat.fits_machine(d.get("platform"), plat)]
-    kept = str(((p.get("source") or {}).get("commit")) or "")
+    kept = kept_id(p, plat)
     out["stale"] = kept if kept and rc.get("commit") and kept != rc["commit"] else ""
     out["before"] = rc.get("before") or ""
     out["differs"] = []
