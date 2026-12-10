@@ -963,9 +963,14 @@ class VmsMixin:
                     job.say(f"refused: {d['addr']} is the card the host's own display runs on (the emulators' GPU); "
                             "switch the GPU display off on the node's page first\n")
                     return False
-        if hw.get("net") == "lan" and os.path.isdir(f"/sys/class/net/{lan_iface()}/wireless"):
-            job.say("refused: this machine's LAN is Wi-Fi, which will not carry a second machine's address\n")
-            return False
+        if hw.get("net") == "lan":
+            lan = lan_iface()
+            if not lan:
+                job.say("refused: this machine has no default route to put a VM on the LAN by\n")
+                return False
+            if os.path.isdir(f"/sys/class/net/{lan}/wireless"):
+                job.say("refused: this machine's LAN is Wi-Fi, which will not carry a second machine's address\n")
+                return False
         if hw.get("share") and not vmhw.virtiofsd():
             job.say("refused: a shared folder needs virtiofsd and VM host's wrapper for it, which are not all on this machine: "
                     "press Bring in shared folders on VM host's row in the node's Features section\n")

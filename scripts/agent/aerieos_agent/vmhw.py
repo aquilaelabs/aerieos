@@ -549,6 +549,10 @@ def apply(xml, hw, vcpus, mem_mb, lan="", network="", vbios_dir="", fsd=""):
         # a bridge or a libvirt network by name, as picked (step 4).
         net = hw["net"]
         kind, _, name = net.partition(":")
+        if net == "lan" and not lan:
+            # Never an interface on a card with no name, which libvirt
+            # defines and then cannot start.
+            raise ValueError("this machine has no interface to put a VM on the LAN by")
         on_br = net == "lan" and os.path.isdir(f"/sys/class/net/{lan}/bridge")
         if kind == "br":
             new = ET.Element("interface", type="bridge")

@@ -921,6 +921,30 @@ class Agent(unittest.TestCase):
             self.assertIn("the host uses Kingston DataTraveler", said[-1])
             self.assertTrue(ok({"type": "pci", "addr": "0000:01:00.0"}, {"type": "usb", "vendor": "0x0781", "product": "0x5583"}))
 
+    def test_a_vm_goes_on_the_lan_only_by_an_interface_the_host_has(self):
+        # A host with no default route has no interface to name: the ask is
+        # refused in a sentence, and the XML is never written with an empty
+        # one, which libvirt would define and then fail to start.
+        from unittest import mock
+        hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
+        a = object.__new__(self.agent.Agent)
+        said = []
+
+        class Job:
+            def say(self, x):
+                said.append(x)
+        with mock.patch.object(hw, "host_hw", return_value={"usb": [], "pci": [], "cpus": [], "iommu": False}):
+            with mock.patch.object(self.av, "lan_iface", return_value=""):
+                self.assertFalse(a._vm_hw_ok(Job(), {"net": "lan"}))
+                self.assertEqual(said, ["refused: this machine has no default route to put a VM on the LAN by\n"])
+                self.assertTrue(a._vm_hw_ok(Job(), {"net": "project"}))
+            with mock.patch.object(self.av, "lan_iface", return_value="enp1s0"):
+                self.assertTrue(a._vm_hw_ok(Job(), {"net": "lan"}))
+        dom = self.av.domain_xml("bbvm-web-db", "web", 2, 2048, "/v/d.qcow2", "/v/s.iso", "bbvm-n00")
+        with self.assertRaises(ValueError):
+            hw.apply(dom, {"net": "lan"}, 2, 2048, lan="", network="bbvm-n00")
+        self.assertIn('dev="enp1s0"', hw.apply(dom, {"net": "lan"}, 2, 2048, lan="enp1s0", network="bbvm-n00"))
+
     def test_a_usb_give_attaches_live_and_keeps_the_device_by_name(self):
         # Give runs virsh attach-device --persistent with the
         # hostdev, keeps the device by name beside the disk, and says now or
