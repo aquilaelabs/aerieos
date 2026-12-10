@@ -666,7 +666,9 @@ function bootWatches(){
   // instant: read immediately, before any timer has a chance to fire.
   document.addEventListener("visibilitychange", () => {
     reschedRevs();
-    if (!document.hidden){ backAt = Date.now(); pollRevs(); refresh(); }
+    // Back from hidden: whatever the page said of reads that failed while
+    // it was frozen is taken down, and the reads from here say afresh.
+    if (!document.hidden){ backAt = Date.now(); pollFails = 0; awayEnd(); pollSaidDown(); pollRevs(); refresh(); }
     else statusLater();
   });
   reschedRevs();

@@ -461,9 +461,12 @@ await section("the controller away for a restart", async () => {
   // fail while it has no network yet, and that is not AerieOS's doing.
   await page.route('**/api/status*', r => r.abort());
   const resumed = await page.evaluate(async () => {
-    backAt = Date.now();
+    // As a frozen page is found: the band up for a minute, the count risen.
+    awaySince = Date.now() - 66000; awayQuiet(true); awaySay(); pollFails = 3;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise(r => setTimeout(r, 600));
     await refresh();
-    const got = { fails: pollFails, away: document.body.classList.contains('away'), why: !$('pollWhy').hidden,
+    const got = { fails: pollFails, away: document.body.classList.contains('away') || !$('awayBand').hidden, why: !$('pollWhy').hidden,
                   red: $('dot').classList.contains('off'), again: backAgain || statusTimer !== null };
     backAt = 0;
     return got;
@@ -471,7 +474,7 @@ await section("the controller away for a restart", async () => {
   await page.unroute('**/api/status*');
   await page.evaluate(() => refresh());
   ok(resumed.fails === 0 && !resumed.away && !resumed.why && !resumed.red && resumed.again,
-     `a read that fails just after the page comes back from hidden is not counted or said, and is asked again (${JSON.stringify(resumed)})`);
+     `a page that comes back from hidden takes down what it said of reads that failed while it was away, and a read that fails just after is not counted or said and is asked again (${JSON.stringify(resumed)})`);
   // The reads refused on purpose here are what the browser and the red
   // line said about them, and nothing else.
   const said = page.errors.splice(before);

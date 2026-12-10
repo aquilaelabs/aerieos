@@ -435,6 +435,12 @@ function statusLater(){
 const BACK_GRACE_MS = 10000;
 let backAt = 0, backAgain = false;
 const backGrace = () => document.hidden || Date.now() - backAt < BACK_GRACE_MS;
+// The red light and its line taken down, as a read that lands takes them.
+function pollSaidDown(){
+  $("dot")?.classList.remove("off");
+  const pw = $("pollWhy");
+  if (pw && !pw.hidden){ pw.hidden = true; pw.textContent = ""; }
+}
 
 // Consecutive failed polls. Zero is healthy; the header's light carries the
 // count and the reason once it is not.
