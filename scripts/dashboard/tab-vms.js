@@ -487,7 +487,7 @@ function openNewVm(forProject = ""){
     busy($m("#vmIsoGo"), "Asking");
     const j = await postJSON("/api/vms", {action: "iso-add", project: $m("#vmProject").value, node: $m("#vmNode").value,
       url: $m("#vmIsoUrl").value.trim(), sha256: $m("#vmIsoSum").value.trim()});
-    $m("#vmIsoGo").disabled = false; $m("#vmIsoGo").textContent = "Fetch it onto the node";
+    unbusy($m("#vmIsoGo"), "Fetch it onto the node");
     if (j.error) return say(j.error);
     say("");
     notify(`${j.iso}: downloading onto ${j.node}, then checked; it is offered under From once it is there`);
@@ -499,7 +499,7 @@ function openNewVm(forProject = ""){
     busy($m("#vmIsoUp"), "Uploading");
     const q = new URLSearchParams({project: $m("#vmProject").value, node: $m("#vmNode").value, name: f.name});
     const j = await postFile("/api/vms-iso-upload?" + q, f, "application/octet-stream");
-    $m("#vmIsoUp").disabled = false; $m("#vmIsoUp").textContent = "Upload it to the node";
+    unbusy($m("#vmIsoUp"), "Upload it to the node");
     if (j.error) return say(j.error);
     say("");
     notify(`${j.iso}: uploaded; ${j.node} takes it from the controller and checks it, then it is offered under From`);
@@ -516,7 +516,7 @@ function openNewVm(forProject = ""){
       ...(disks.length ? {disks} : {}), ...($m("#vmMac").value.trim() ? {mac: $m("#vmMac").value.trim()} : {}),
       ...($m("#vmPw").value ? {console_password: $m("#vmPw").value} : {}),
       hw: vmHwRead($m("#vmHwBox")), autostart: $m("#vmAuto").checked});
-    if (j.error){ say(j.error); $m("#vmGo").disabled = false; $m("#vmGo").textContent = "Make it"; return; }
+    if (j.error){ say(j.error); unbusy($m("#vmGo"), "Make it"); return; }
     m.hidden = true;
     notify(iso ? `${j.key}: starting from ${iso} on ${j.node}; open its Screen to install`
                : `${j.key}: being made on ${j.node}; the image downloads once per node`);
@@ -631,7 +631,7 @@ function vmHwWire(root, nodeId, project){
   root.querySelectorAll("[data-vbios]").forEach(b => b.onclick = e => { e.preventDefault(); pressing(b, async () => {
     busy(b, "Asking");
     const j = await postJSON("/api/vms", {action: "vbios", project, node: nodeId, addr: b.dataset.vbios});
-    b.disabled = false; b.textContent = "Dump vBIOS";
+    unbusy(b, "Dump vBIOS");
     notify(j.error || `reading ${b.dataset.vbios}'s vBIOS on the node; the job says how it went`, !!j.error);
   }); });
   root.querySelectorAll("[data-vbiosgive]").forEach(b => b.onclick = e => {
@@ -673,7 +673,7 @@ function openVmHardware(v){
     busy(m.querySelector("#vmHwGo"), "Saving");
     const j = await postJSON("/api/vms", {action: "hardware", project: v.project, name: v.name, hw: vmHwRead(m)});
     if (j.error){ m.querySelector("#vmHwWhy").textContent = j.error; m.querySelector("#vmHwWhyF").hidden = false;
-                  m.querySelector("#vmHwGo").disabled = false; m.querySelector("#vmHwGo").textContent = "Save"; return; }
+                  unbusy(m.querySelector("#vmHwGo"), "Save"); return; }
     m.hidden = true;
     notify(`${v.name}: its hardware changes on the node; it takes effect at its next start`);
     await loadVms();

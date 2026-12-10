@@ -432,7 +432,7 @@ function wireReach(root){
     busy(b, "Saving");
     const r = await pfTf({action: "reach-set", id: pfReachForm?.id || "", kind: pfReachForm?.kind, name: form.querySelector("#pfReachName")?.value || "",
                           fields, kinds, quiet: qf && qt ? {from: qf, to: qt} : null});
-    if (r.error){ const s = form.querySelector("#pfReachSaid"); if (s){ s.textContent = r.error; s.classList.add("bad"); } b.disabled = false; b.textContent = "Save"; return; }
+    if (r.error){ const s = form.querySelector("#pfReachSaid"); if (s){ s.textContent = r.error; s.classList.add("bad"); } unbusy(b, "Save"); return; }
     pfReachForm = null;
     notify(`the bell reaches you at ${r.dest.name}`);
     loadReach();

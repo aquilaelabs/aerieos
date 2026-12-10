@@ -1154,6 +1154,19 @@ ok((await page.$$(`${NB} #verBox [data-verinit]`)).length === 1,
    '...but offering to create one, since nothing else can');
 ok((await page.$$(`${NB} #verBox [data-verask]:not([data-verask="@fold"])`)).length === 1,
    '...and offering to put the question to the space\u2019s own session');
+// A question the server refuses to send gives its button back whole.
+{
+  const sel = `${NB} #verBox [data-verask]:not([data-verask="@fold"])`;
+  await page.route('**/api/version', r => /"action":\s*"ask"/.test(r.request().postData() || '')
+    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the ask is refused here' }) }) : r.continue());
+  await page.$eval(sel, b => b.click());
+  await page.waitForFunction(s => /the ask is refused here/.test(document.body.textContent)
+    && document.querySelector(s)?.disabled === false, sel, { timeout: 15000 }).catch(() => {});
+  const askBack = await page.$eval(sel, b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working'), word: b.textContent.trim(), said: b.getAttribute('aria-label') }));
+  await page.unroute('**/api/version');
+  ok(askBack.dead === false && !askBack.busy && !askBack.ring && askBack.said !== 'Sending',
+     `a version question the server refuses to send says why and gives its button back, with no ring left on it (${JSON.stringify(askBack)})`);
+}
 // Two products with different maturities is a state a fresh project can
 // already be in (one proposed 0.2.0 for the app and 0.1.0 for its
 // extension while neither file existed), so the component door has to be

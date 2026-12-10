@@ -129,6 +129,11 @@ const seen = await page.evaluate(() => { const w = document.getElementById('vmWh
   return { text: document.getElementById('vmWhy').textContent, bottom: Math.round(w.bottom), foot: f ? Math.round(f.top) : innerHeight }; });
 ok(/ssh public key/.test(seen.text) && seen.bottom <= seen.foot,
    `a refused Make it says why where it can be read, above the dialog's foot (${JSON.stringify(seen)})`);
+// ...and the press is given back whole: live, its word showing, no ring and
+// no word of the press left as its name.
+const goBack = await page.$eval('#vmGo', b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working'), word: b.textContent.trim(), said: b.getAttribute('aria-label') }));
+ok(goBack.dead === false && !goBack.busy && !goBack.ring && goBack.word === 'Make it' && goBack.said !== 'Making',
+   `...and Make it is given back as it was, with no ring left on it (${JSON.stringify(goBack)})`);
 await page.fill('#vmKey', KEY);
 await page.click('#vmGo');
 const job = await until(async () => ((await call('/api/v1/jobs?active=1')).jobs || []).find(x => x.type === 'vm'), 10000, 250);

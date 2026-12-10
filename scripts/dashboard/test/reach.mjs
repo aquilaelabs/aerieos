@@ -35,6 +35,15 @@ await page.waitForSelector('[data-reachform="webhook"]', { timeout: patience(100
 await page.fill('#pfReachName', 'the harness');
 await page.fill('#pfReachF_url', HOOK);
 await page.evaluate(() => { document.querySelector('[data-reachk="sync"]').checked = false; });
+// A save the server refuses says why in the form and gives Save back whole.
+await page.route('**/api/profile', r => /"reach-set"/.test(r.request().postData() || '')
+  ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the save is refused here' }) }) : r.continue());
+await page.click('[data-reachsave]');
+await page.waitForFunction(() => /the save is refused here/.test(document.querySelector('#pfReachSaid')?.textContent || ''), null, { timeout: patience(15000) }).catch(() => {});
+const saveBack = await page.$eval('[data-reachsave]', b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working'), word: b.textContent.trim(), said: b.getAttribute('aria-label') }));
+await page.unroute('**/api/profile');
+ok(saveBack.dead === false && !saveBack.busy && !saveBack.ring && saveBack.word === 'Save' && saveBack.said !== 'Saving',
+   `a destination the server refuses to save says why in its form and gives Save back, with no ring left on it (${JSON.stringify(saveBack)})`);
 await page.click('[data-reachsave]');
 await page.waitForSelector('details[data-sect="profile:reach-webhook"] .row[data-reach]', { timeout: patience(15000) });
 const row = await page.$eval('details[data-sect="profile:reach-webhook"] .row[data-reach]', r => r.textContent.replace(/\s+/g, ' '));

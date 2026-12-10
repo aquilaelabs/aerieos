@@ -1081,14 +1081,14 @@ function nbArtWireAsk(av, box){
     busy(b, "Sending");
     try{
       const j = await postJSON("/api/version", {project, action: "ask", component: comp});
-      if (j.error){ notify(j.error, true); b.disabled = false; return; }
+      if (j.error){ notify(j.error, true); return; }
       sendOutcome(j);
       openSentTo(project, j.session);   // opens the tab, or goes to the one there
     }catch(e){ notify("ask: " + failWords(e), true); }
     // finally, not after the try: an exception on the way to the session
     // used to leave this dead, and a button that will not fire twice is
     // indistinguishable from one that did nothing.
-    finally { b.disabled = false; }
+    finally { unbusy(b); }
   });
 }
 
