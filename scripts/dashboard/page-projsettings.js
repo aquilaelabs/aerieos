@@ -2236,6 +2236,12 @@ const RN_SECTS = ["project", "people", "repo", "runs", "files", "sees", "tools",
 // A row with no `id` is a field with code of its own in each of those
 // places (rnPrefsOf, the fills, rnEnc, rnRevertSect, rnDec, rnSubmit): a
 // list, a set of ticks, several dials in one string.
+// A row's `norm` is the one reading of its value both sides of a comparison
+// go through, the saved one and the one on the form: a line typed with
+// outer spaces, or a list typed without a space after its commas, is the
+// value it is saved as and never a change of its own.
+const rnTrimmed = v => String(v ?? "").trim();
+const rnListed = v => String(v ?? "").split(",").map(x => x.trim()).filter(Boolean).join(", ");
 const RN_FIELDS = [
   {k: "node", sect: "runs", label: "Node", atStart: true},
   {k: "nodes", sect: "runs", label: "Node", atStart: true},
@@ -2251,23 +2257,23 @@ const RN_FIELDS = [
   {k: "tc_off", sect: "tools", label: "Toolchains", atStart: true},
   {k: "packs_on", sect: "tools", label: "Tool packs", atStart: true},
   {k: "build", id: "rnBuildCmd", sect: "build", label: "Build",
-   of: p => p?.prefs?.build || "", read: el => el.value.trim()},
+   of: p => p?.prefs?.build || "", read: el => el.value, norm: rnTrimmed},
   {k: "test", id: "rnTestCmd", sect: "build", label: "Test",
-   of: p => p?.prefs?.test || "", read: el => el.value.trim()},
+   of: p => p?.prefs?.test || "", read: el => el.value, norm: rnTrimmed},
   // Stored as a yes or no, picked as where the build folders go.
   {k: "build_local", id: "rnBuildLocal", sect: "build", label: "Gradle builds into",
    of: p => p?.prefs?.build_local === false ? "off" : "on", read: el => el.value || "on", out: v => v !== "off"},
   // Typed as one line, stored as a list.
   {k: "outputs", id: "rnOutputs", sect: "build", label: "Outputs",
-   of: p => (p?.prefs?.outputs || []).join(", "), read: el => el.value.trim(),
+   of: p => (p?.prefs?.outputs || []).join(","), read: el => el.value, norm: rnListed,
    out: v => v.split(",").map(x => x.trim()).filter(Boolean)},
   // A count left blank is not sent, and the server keeps the one it has.
   {k: "capture_days", id: "rnCaptureDays", sect: "build", label: "Captures kept", atStart: true,
-   of: p => String(p?.prefs?.capture_days ?? 7), read: el => el.value.trim(), out: v => v !== "" ? +v : undefined},
+   of: p => String(p?.prefs?.capture_days ?? 7), read: el => el.value, norm: rnTrimmed, out: v => v !== "" ? +v : undefined},
   {k: "snapshot_days", id: "rnSnapDays", sect: "build", label: "Snapshots kept", atStart: true,
-   of: p => String(p?.prefs?.snapshot_days ?? 14), read: el => el.value.trim(), out: v => v !== "" ? +v : undefined},
+   of: p => String(p?.prefs?.snapshot_days ?? 14), read: el => el.value, norm: rnTrimmed, out: v => v !== "" ? +v : undefined},
   {k: "dev_keep", id: "rnDevKeep", sect: "build", label: "Dev builds kept", atStart: true,
-   of: p => String(p?.prefs?.dev_keep ?? 3), read: el => el.value.trim(), out: v => v !== "" ? +v : undefined},
+   of: p => String(p?.prefs?.dev_keep ?? 3), read: el => el.value, norm: rnTrimmed, out: v => v !== "" ? +v : undefined},
   {k: "release_gate", id: "rnRelGate", sect: "releases", label: "A fixed bug with no changelog line",
    of: p => p?.prefs?.release_gate === "warn" ? "warn" : "refuse", read: el => el.value || "refuse"},
   // Stored as a yes or no, picked as "on" or "off".
@@ -2295,15 +2301,16 @@ const RN_FIELDS = [
   {k: "reply", id: "rnReply", sect: "yours", label: "Replies", atStart: true, of: p => p?.yours?.reply || ""},
   {k: "asks", id: "rnAsks", sect: "yours", label: "Questions", atStart: true, of: p => p?.yours?.asks || ""},
   {k: "git_name", id: "rnGitName", sect: "yours", label: "Commit name and email", atStart: true,
-   of: p => p?.yours?.git_name || "", read: el => el.value.trim()},
+   of: p => p?.yours?.git_name || "", read: el => el.value, norm: rnTrimmed},
   {k: "git_email", id: "rnGitEmail", sect: "yours", label: "Commit name and email", atStart: true,
-   of: p => p?.yours?.git_email || "", read: el => el.value.trim()},
+   of: p => p?.yours?.git_email || "", read: el => el.value, norm: rnTrimmed},
 ];
 const RN_SIMPLE = RN_FIELDS.filter(f => f.id);
 // A simple field's value from a project's row; its value on the form now;
 // and every simple field as /api/prefs takes it, from what rnDec answers.
-const rnFieldOf = (f, p) => f.dial ? rnDialVal(p, f.k, f.dial) : f.of(p);
-const rnFieldNow = f => f.read ? f.read($(f.id)) : $(f.id).value || f.dial || "";
+const rnFieldSame = (f, v) => f.norm ? f.norm(v) : v;
+const rnFieldOf = (f, p) => f.dial ? rnDialVal(p, f.k, f.dial) : rnFieldSame(f, f.of(p));
+const rnFieldNow = f => rnFieldSame(f, f.read ? f.read($(f.id)) : $(f.id).value || f.dial || "");
 const rnFieldsOut = v => Object.fromEntries(
   RN_SIMPLE.map(f => [f.k, f.out ? f.out(v[f.k]) : v[f.k]]).filter(([, x]) => x !== undefined));
 // Which section each of rnPrefWas's fields is in, and what it is called.

@@ -2792,6 +2792,31 @@ await section("Saving and interrupting are two decisions, and only one of them i
   await page.waitForSelector('#rnmodal:not([hidden])');
   await page.fill('#rnBuildCmd', wasBuild);
   await saveDialog(page);
+  // A saved value spelled another way is no change: a list without the
+  // space after its commas, a line with spaces around it. The saved side is
+  // stood in on the form's own record of what it opened on, as a value kept
+  // through the API would come.
+  await page.evaluate(n => renameProject(n), 'alpha');
+  await page.waitForSelector('#rnmodal:not([hidden])');
+  const same = await page.evaluate(() => {
+    const p = { prefs: { outputs: ['a/*.apk ', ' b/*.xpi'], build: ' make ', test: 'make check ', capture_days: 7, snapshot_days: 14, dev_keep: 3 },
+                yours: { git_name: ' Ann ', git_email: 'ann@example.org ' } };
+    const was = rnPrefWas;
+    rnPrefWas = { ...was, ...Object.fromEntries(RN_SIMPLE.filter(f => f.norm).map(f => [f.k, rnFieldOf(f, p)])) };
+    const set = (id, v) => { document.getElementById(id).value = v; };
+    const keep = Object.fromEntries(RN_SIMPLE.filter(f => f.norm).map(f => [f.id, document.getElementById(f.id).value]));
+    set('rnOutputs', 'a/*.apk,b/*.xpi'); set('rnBuildCmd', 'make  '); set('rnTestCmd', '  make check');
+    set('rnGitName', 'Ann'); set('rnGitEmail', ' ann@example.org'); set('rnCaptureDays', ' 7');
+    const quiet = { build: rnSectChanges('build').said, yours: rnSectChanges('yours').said, opened: rnPrefWas.outputs };
+    set('rnOutputs', 'a/*.apk');
+    const moved = rnSectChanges('build').said;
+    for (const [id, v] of Object.entries(keep)) set(id, v);
+    rnPrefWas = was;
+    return { ...quiet, moved };
+  });
+  ok(same.build.length === 0 && same.yours.length === 0 && same.opened === 'a/*.apk, b/*.xpi' && same.moved.join() === 'Outputs',
+     `a list typed without its spaces and a line typed with spaces around it read as the saved value, and a real change still counts (${JSON.stringify(same)})`);
+  await page.click('#rnCancel');
   // Back to the default, so nothing after this runs against a project whose
   // sessions were left on another mode. The session goes FIRST: with nothing
   // running there is nothing to interrupt, so this save asks nothing and the
