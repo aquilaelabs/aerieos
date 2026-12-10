@@ -157,7 +157,8 @@ class Store(unittest.TestCase):
         said = json.loads(out)["hookSpecificOutput"]
         self.assertEqual(said["permissionDecision"], "deny")
         self.assertIn("ask-do-not-install", said["permissionDecisionReason"])
-        self.assertIn("installing is the operator's", said["permissionDecisionReason"])
+        self.assertIn("ask for it with `aerie tool install NAME", said["permissionDecisionReason"])
+        self.assertIn("is the operator's to install, from the Library", said["permissionDecisionReason"])
         self.assertEqual(self.hook("bb-rule-hook", "guard", "alpha", "u_t",
                                    stdin={"tool_name": "Bash", "tool_input": {"command": "ls -la"}}), "")
 
@@ -332,6 +333,26 @@ class Store(unittest.TestCase):
         self.assertIn("pkill-by-pid", [g["name"] for g in got["guards"]])
         got, _ = hooks.verb("recall", {"names": ["agent-compat"]}, {}, "u_t", "alpha")
         self.assertIn("summarized", got["rules"])
+
+
+class OneSayingEach(unittest.TestCase):
+    """The shipped rules say a thing once between them: the rule on a bug a
+    task caused is side-quests' alone, where file-what-you-find repeated its
+    sentence in every space's block; and the rule on installing names the
+    verb the briefing sends a session to."""
+
+    def text(self, name):
+        return next(r["text"] for r in rules.BUILTIN if r["name"] == name)
+
+    def test_a_bug_the_task_caused_is_said_by_one_rule(self):
+        self.assertIn("A bug your own task caused is fixed as part of the work", self.text("side-quests"))
+        self.assertNotIn("your own task", self.text("file-what-you-find"))
+        self.assertIn("`aerie bug add`", self.text("file-what-you-find"))
+
+    def test_installing_is_asked_for_with_the_verb(self):
+        said = self.text("ask-do-not-install")
+        self.assertIn("aerie tool install NAME --why", said)
+        self.assertNotIn("installing is the operator's, from the Library", said)
 
 
 if __name__ == "__main__":

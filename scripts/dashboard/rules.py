@@ -176,8 +176,9 @@ BUILTIN = [
     {"name": "ask-do-not-install",
      "text": "Never install a tool with a system package manager: it is invisible"
              " to `aerie toolchains` and gone when the node is rebuilt. Say what is"
-             " missing and which toolchain carries it (`aerie toolchains`); installing is"
-             " the operator's, from the Library.",
+             " missing and which toolchain carries it (`aerie toolchains`), and ask"
+             " for it with `aerie tool install NAME --why \"...\"`; what the space's"
+             " settings refuse is the operator's to install, from the Library.",
      # Refused, not only said: the one rule here a command shows
      # being broken, so the guard stops it with this text as the reason.
      "refuse": ["apt install", "apt-get install", "apt-get -y install", "aptitude install",
@@ -189,8 +190,7 @@ BUILTIN = [
     {"name": "file-what-you-find",
      "text": "What you notice goes on the record as you meet it, not only in a"
              " reply: a bug that was there before your task with `aerie bug add`,"
-             " work worth doing with `aerie roadmap add`. A bug your own task"
-             " caused is not filed: it is fixed as part of the work. Close what you"
+             " work worth doing with `aerie roadmap add`. Close what you"
              " finish as it lands: `aerie bug fix`, `aerie roadmap step done`,"
              " `aerie roadmap done`."},
     {"name": "side-quests",
