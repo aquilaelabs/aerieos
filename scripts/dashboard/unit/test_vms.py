@@ -545,6 +545,53 @@ class Agent(unittest.TestCase):
         self.assertIn("project='web'", out)
         self.assertIn("run one at a time", "".join(job.t))
 
+    def test_a_clone_s_uefi_variables_are_its_own_where_the_original_has_no_file(self):
+        # An original that never started has a path for its variables and
+        # no file there: the clone is given a path of its own, made from the
+        # firmware's template where that is here and left for libvirt to
+        # make where it is not, and never the original's.
+        from unittest import mock
+        code, tpl = self.av.OVMF_PAIRS[0]
+
+        def clone(nvram, have):
+            src = (f"<domain type='kvm'><name>win</name><os><loader readonly='yes' type='pflash'>{code}</loader>{nvram}</os>"
+                   "<devices/></domain>")
+            ran, defined = [], []
+            d = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, d, True)
+            os.makedirs(os.path.join(d, "disks"))
+
+            def sub(argv, **kw):
+                if "domstate" in argv:
+                    return mock.Mock(returncode=0, stdout="shut off\n")
+                return mock.Mock(returncode=0 if "dumpxml" in argv else 1, stdout=src if "dumpxml" in argv else "", stderr="")
+
+            def vm_run(inner, job, argv, who, timeout=300, say=True):
+                ran.append(argv)
+                if "define" in argv:
+                    defined.append(open(argv[-1]).read())
+                return 0
+            job = mock.Mock()
+            with mock.patch.object(self.av, "VM_DIR", d), mock.patch.object(self.av.subprocess, "run", side_effect=sub), \
+                 mock.patch.object(self.av.VmsMixin, "_vm_run", vm_run), mock.patch.object(self.av.VmsMixin, "own_dir", lambda *a: None, create=True), \
+                 mock.patch.object(self.av.os.path, "isfile", side_effect=lambda p: p in have):
+                st = self.av.VmsMixin._vm_clone(self.av.VmsMixin(), job, {"from": "win", "project": "web"}, "bbvm-web-win", {})
+            self.assertEqual(st, ("succeeded", 0))
+            return d, [a for a in ran if a[0] == "qemu-img"], defined[0].replace('"', "'")
+        old = "/var/lib/libvirt/qemu/nvram/win_VARS.fd"
+        d, made, out = clone(f"<nvram>{old}</nvram>", {tpl})
+        self.assertNotIn(old, out)
+        self.assertIn(f"<nvram format='qcow2'>{d}/disks/bbvm-web-win_VARS.qcow2</nvram>", out)
+        self.assertEqual(made, [["qemu-img", "convert", "-f", "raw", "-O", "qcow2", tpl, f"{d}/disks/bbvm-web-win_VARS.qcow2"]])
+        # The template the original's own definition names comes first.
+        d, made, out = clone(f"<nvram template='/fw/VARS.qcow2' templateFormat='qcow2' format='qcow2'>{old}</nvram>", {"/fw/VARS.qcow2", tpl})
+        self.assertEqual(made, [["qemu-img", "convert", "-f", "qcow2", "-O", "qcow2", "/fw/VARS.qcow2", f"{d}/disks/bbvm-web-win_VARS.qcow2"]])
+        # No template here: a path of its own for libvirt to fill.
+        d, made, out = clone(f"<nvram>{old}</nvram>", set())
+        self.assertEqual(made, [])
+        self.assertNotIn(old, out)
+        self.assertIn(f"<nvram>{d}/disks/bbvm-web-win_VARS.fd</nvram>", out)
+
     def test_a_removed_vm_leaves_nothing_of_its_own_and_takes_nothing_of_another_s(self):
         # Every disk its definition names goes, a clone's fifth among them,
         # with the list of USB devices it was given and the hostdev last

@@ -1285,6 +1285,26 @@ class VmsMixin:
                 made.append(dst)
                 nv.text = dst
                 nv.set("format", "qcow2")
+            elif nv is not None and (nv.text or "").strip():
+                # No file of the original's to copy (it never started, or
+                # its file is out of this account's reach): the clone's own
+                # all the same, never the original's path, where the two
+                # would write over each other. From the firmware's template
+                # where one is known, else made by libvirt at its first
+                # start, as the original's would have been.
+                loader = (dom.findtext("os/loader") or "").strip()
+                tpl = nv.get("template") or next((v for c, v in OVMF_PAIRS if c == loader), "")
+                if tpl and os.path.isfile(tpl):
+                    dst = os.path.join(ddir, name + "_VARS.qcow2")
+                    fmt = "qcow2" if nv.get("templateFormat") == "qcow2" else "raw"
+                    if self._vm_run(job, ["qemu-img", "convert", "-f", fmt, "-O", "qcow2", tpl, dst], who, say=False) != 0:
+                        raise RuntimeError("its UEFI variables could not be made from the firmware's template (above)")
+                    made.append(dst)
+                    nv.set("format", "qcow2")
+                else:
+                    dst = os.path.join(ddir, name + ("_VARS.qcow2" if nv.get("format") == "qcow2" else "_VARS.fd"))
+                nv.text = dst
+                job.say(f"{src} has no UEFI variables file to copy: the clone's start fresh from the firmware's defaults\n")
         except RuntimeError as e:
             for f in made:
                 with contextlib.suppress(OSError):
