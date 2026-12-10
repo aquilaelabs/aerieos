@@ -370,6 +370,15 @@ elif op == "add":
                       file=sys.stderr)
                 sys.exit(1)
             steps.append(rest[i + 1]); i += 2
+        elif len(rest[i]) > 2 and rest[i].startswith("--") and rest[i][2].isalpha() and len(rest) > 1:
+            # A word shaped like an option that add does not take is said,
+            # never folded into the title; a title that is one word is its
+            # own, whatever it starts with.
+            hint = (": aerie roadmap info N \"...\" sets an item's details once it is added"
+                    if rest[i] == "--info" else "")
+            print(f"{SAY} ERROR: {rest[i]} is not an option of aerie roadmap add, which takes "
+                  f"--step and --target{hint}", file=sys.stderr)
+            sys.exit(1)
         else:
             words.append(rest[i]); i += 1
     r = roadmap.add(proj, " ".join(words).strip(), by=SESSION, steps=steps,
