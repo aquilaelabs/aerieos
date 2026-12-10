@@ -23,6 +23,7 @@ const jobsOpen = new Set();      // ids whose log is unfolded
 const jobsLogs = {};             // id -> the log fetched for an unfolded row
 let jobsFocus = "";              // a row to bring into view on the next draw (openJob)
 const jobsLogsEnded = new Set();  // open rows whose log was read after their job ended
+const jobsMissed = new Set();     // open ids the list last read did not hold, and never read by id before
 let jobsMarked = "";             // ...and to mark, across redraws, until another is opened
 
 function openJobsTab(){
@@ -47,6 +48,19 @@ function loadJobs(){
     land: async j => {
       jobsList = j.jobs || [];
       jobsNodes = j.nodes || {};
+      // The list holds the newest hundred: a job that has left it has no
+      // row to draw a log on, so it is shut and asked for no more. One just
+      // opened by its id that this list lacks is read once more first: the
+      // list may be the one kept from before the job was queued.
+      const listed = new Set(jobsList.map(x => x.id));
+      for (const id of [...jobsOpen]){
+        if (listed.has(id)){ jobsMissed.delete(id); continue; }
+        if (jobsMissed.has(id) || jobsLogs[id] !== undefined){ jobsMissed.delete(id); jobsOpen.delete(id); }
+        else jobsMissed.add(id);
+      }
+      // ...and what was kept of a job neither listed nor open goes with it.
+      for (const id of [...jobsLogsEnded]) if (!listed.has(id) && !jobsOpen.has(id)) jobsLogsEnded.delete(id);
+      for (const id of Object.keys(jobsLogs)) if (!listed.has(id) && !jobsOpen.has(id)) delete jobsLogs[id];
       // An unfolded log follows its job: refetched with the list, so a running
       // job's tail moves on the same revision that moves its row.
       await Promise.all([...jobsOpen].map(async id => {

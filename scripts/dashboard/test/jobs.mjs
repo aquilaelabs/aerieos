@@ -309,6 +309,37 @@ await section("The tab at a glance", async () => {
      `a running or waiting job says the time it began, an ended one how long ago (${when.join(' | ')})`);
 });
 
+// An opened job that has left the list (it holds the newest hundred) is
+// let go: it was read again by its id on every read of the list, for the
+// page's life.
+await section("An opened job that has left the list is asked for no more", async () => {
+  const got = await page.evaluate(async () => {
+    const id = 'j_left_the_list', fresh = 'j_never_listed', real = window.fetch;
+    const asked = { [id]: 0, [fresh]: 0 };
+    // A read of either by its id is counted and answered here as the server
+    // answers a job it does not hold, in words.
+    window.fetch = function(u, ...a){
+      const k = [id, fresh].find(x => String(u).includes('id=' + x));
+      if (!k) return real.call(this, u, ...a);
+      asked[k]++;
+      return Promise.resolve(new Response(JSON.stringify({ error: 'no such job of yours' }), { headers: { 'Content-Type': 'application/json' } }));
+    };
+    // One whose log was read while it was listed, and one opened by its id
+    // that no list has held.
+    jobsOpen.add(id); jobsLogs[id] = 'its last words'; jobsLogsEnded.add(id);
+    jobsOpen.add(fresh);
+    try{ await loadJobs(); await loadJobs(); await loadJobs(); }
+    finally{ window.fetch = real; }
+    const kept = { open: jobsOpen.has(id), log: id in jobsLogs, ended: jobsLogsEnded.has(id), fresh: jobsOpen.has(fresh), missed: jobsMissed.has(fresh) };
+    for (const k of [id, fresh]){ jobsOpen.delete(k); delete jobsLogs[k]; jobsLogsEnded.delete(k); jobsMissed.delete(k); }
+    return { asked: [asked[id], asked[fresh]], kept, listed: (jobsList || []).length };
+  });
+  ok(got.asked[0] === 0 && !got.kept.open && !got.kept.log && !got.kept.ended && got.listed > 0,
+     `a job opened and since gone from the list is not read again, and nothing is kept of it (${JSON.stringify(got)})`);
+  ok(got.asked[1] === 1 && !got.kept.fresh && !got.kept.missed,
+     `...and one opened by its id that the list never held is asked for once, then let go (${JSON.stringify(got)})`);
+});
+
 // aerie jobs reads the same listing the tab does, through the API as the
 // caller: an administrator sees every job, and a session its own project's
 // and no other, by name or by id (it read the store directly, which
