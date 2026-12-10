@@ -3517,7 +3517,9 @@ def end_session(session, node="", wait=False):
         return r
     if session not in here:
         return {"code": 0, "out": "", "err": "", "gone": True}
-    r = run(["tmux", "kill-session", "-t", session], timeout=10)
+    # By its exact name: a bare target also matches the sessions the name
+    # begins, another space's among them.
+    r = run(["tmux", "kill-session", "-t", "=" + session], timeout=10)
     tmux_forget()
     if r["code"] == 0:
         cut_tokens_of(session, "")
