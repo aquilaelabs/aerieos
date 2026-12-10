@@ -201,6 +201,37 @@ def set_compose(project, instance, text):
                                 "rebuild to bring the change up"}
 
 
+# What a build's own log says it is made from, as the build begins.
+BUILDING = "building commit"
+_BUILT = re.compile(rf"^{BUILDING} ([0-9a-f]{{7,64}})\s*$", re.M)
+
+
+def _stamped(pdir, say=False):
+    """The words a plan's step begins with: the commit of the tree it runs
+    in and the time, read there and then and exported, before the step's
+    own command. A build's (`say`) writes the commit into its log, which is
+    where the record of what was built reads it."""
+    return ["sh", "-c", 'r="$(git -C "$1" rev-parse HEAD 2>/dev/null)" && export AERIE_BUILD_REV="$r"; '
+            'export AERIE_BUILD_AT="$(date -u +%Y-%m-%dT%H:%MZ)"; '
+            + (f'[ -z "$r" ] || echo "{BUILDING} $r"; ' if say else "")
+            + 'shift; exec "$@"', "sh", pdir]
+
+
+def _built_commit(job):
+    """The commit a finished build job says it built, seven characters, or
+    "" where its log names none (a container with no repository, a build
+    from a ref's own tree, a shipped image). The tree's HEAD as the build
+    ends is another commit when work was committed while it ran."""
+    sp = (job or {}).get("spec") or {}
+    if devapp.queue is None or sp.get("ship") or devapp.is_file_source(sp.get("project", "")):
+        return ""
+    try:
+        found = _BUILT.findall(devapp.queue.job_tail(job["id"], 4_000_000, 100_000) or "")
+    except Exception:                                                # noqa: BLE001 (no log is no word)
+        return ""
+    return found[-1][:7] if found else ""
+
+
 def _plan(project, instance, action, extra=None):
     pname = devapp._pname(project, instance)
     at = devapp.work_tree(project, instance)
@@ -234,8 +265,7 @@ def _plan(project, instance, action, extra=None):
     # as it was then and was stamped with the commit from before.
     # The queued values stay as the fallback, for a source that is no git
     # checkout.
-    stamped = ["sh", "-c", 'r="$(git -C "$1" rev-parse HEAD 2>/dev/null)" && export AERIE_BUILD_REV="$r"; '
-               'export AERIE_BUILD_AT="$(date -u +%Y-%m-%dT%H:%MZ)"; shift; exec "$@"', "sh", pdir]
+    stamped = _stamped(pdir)
     # --remove-orphans on both: a service the compose file no longer
     # names, renamed or dropped since it was started, was left running by
     # down and by remove, holding its ports, and the next up failed on them.
@@ -249,7 +279,7 @@ def _plan(project, instance, action, extra=None):
     # and the commit's among them: a file naming its images by AERIE_BUILD_REV
     # was pulled as :dev, which no registry has (20 Oct).
     down = {"name": "stopping", "argv": stamped + base + ["down", "--remove-orphans"], "timeout": 180, "env": env}
-    build = {"name": "building", "argv": stamped + base + ["build"], "timeout": 3600, "env": env}
+    build = {"name": "building", "argv": _stamped(pdir, say=True) + base + ["build"], "timeout": 3600, "env": env}
     # The env gate, in the only place a PLAN can carry it: a rebuild that
     # would start an instance whose env does not answer the repo's new
     # settings stops after `down`, and the controller rewrites the env and
@@ -664,7 +694,7 @@ def _compose_done(job, state):
     # is loaded there (fetch, load, remove: three steps), never on the node
     # that built it.
     if action == "rebuild" and sp.get("ship") != "build" and steps >= (3 if sp.get("ship") == "run" else 1):
-        _record_build(project, instance)
+        _record_build(project, instance, _built_commit(job))
     if state != "succeeded":
         _clear_marker(project, instance)
         devapp._bump()
@@ -725,8 +755,13 @@ def _compose_done(job, state):
     devapp._bump()
 
 
-def _stamp(row, project, instance):
+def _stamp(row, project, instance, rev=""):
     """Write down what a build produced: the revision, and the ref it came from.
+
+    `rev` is the commit the build itself named, where it named one: the
+    tree's own as this is written is the one it is on when the build ends,
+    which a commit made while it ran has moved, and the row then said the
+    instance holds work it was built before.
 
     The ref is written HERE, at the moment of the build, rather than read off
     the record when the row is drawn. The record's `ref` is the SETTING,
@@ -735,19 +770,19 @@ def _stamp(row, project, instance):
     setting says "built from <branch> <sha>" about a branch that may never
     have been built at all.
     """
-    row.update(rev=devapp.built_rev(project, instance), at=int(time.time()),
+    row.update(rev=rev or devapp.built_rev(project, instance), at=int(time.time()),
                built_ref=str(row.get("ref") or ""),
                daemon=devapp.daemon_id(), daemon_uid=devapp._uid())
 
 
-def _record_build(project, instance):
+def _record_build(project, instance, rev=""):
     with devapp.edit_rec(project, instance) as rec:
         # An instance removed while its rebuild was still running has no
         # record to stamp: making one here brought a Removed row back with
         # only rev, at and daemon on it. False says so.
         if rec is None:
             return False
-        _stamp(rec, project, instance)
+        _stamp(rec, project, instance, rev)
     return True
 
 
@@ -1417,6 +1452,9 @@ def _clear_marker(project, instance=devapp.MAIN):
 def _job_rebuild(project, instance, run):
     try:
         run.step("building")
+        # What it is built from, read before the build: the record is of
+        # this, whatever is committed while it runs.
+        from_rev = devapp.built_rev(project, instance)
         if devapp.work_tree(project, instance) is not None:
             # A pinned instance builds from a worktree of its ref, which holds
             # the files committed there and nothing else: a gitignored file
@@ -1446,7 +1484,7 @@ def _job_rebuild(project, instance, run):
             # The reason carries the output's last words: the row shows the
             # last line of it, and the whole log is the Jobs tab's.
             return {"state": "failed", "error": "build failed:\n" + r["out"][-400:]}
-        if not _record_build(project, instance):
+        if not _record_build(project, instance, from_rev):
             # Removed from the Docker tab while it was building: the
             # remove took it down, and nothing of it is started again.
             return {"state": "failed", "error": "removed from the Containers page while it was building: the image is built, nothing started"}
