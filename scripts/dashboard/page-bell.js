@@ -541,13 +541,17 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bsettings="move">Controller settings</a></span></div></div>`;
   }
-  // A newer AerieOS release, on a controller installed bare metal (R90
-  // step 5): Update runs the installer through its own node's root agent.
+  // A newer AerieOS release, on a controller installed bare metal: what
+  // Update does there, the image into the other slot on an AerieOS machine
+  // and the installer's release anywhere else, and the page whose Updates
+  // section holds the same press (controllerUpdate).
   if (a.kind === "release"){
     return `<div class="bnote att">
       <div class="bt">AerieOS ${esc(a.to)} is out</div>
-      <div class="bsum">this install runs ${esc(a.from || "an unstamped build")}; Update fetches the release's bundle, checks it, switches to it and comes back by itself if it does not answer</div>
-      <div class="bfoot"><span>under Controller settings</span>
+      <div class="bsum">${onOsImage()
+        ? `this machine runs ${esc(a.from || "an unstamped build")}; Update writes the image to the slot not in use, and a restart finishes it`
+        : `this install runs ${esc(a.from || "an unstamped build")}; Update fetches the release, checks it and restarts the controller on it, and goes back by itself if it does not answer`}</div>
+      <div class="bfoot"><span>under ${updatesOnMachine() ? "This controller's Updates" : "Controller settings"}</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-brelease="${esc(a.id)}">Update</a></span></div></div>`;
   }
@@ -1159,12 +1163,11 @@ function wireNeeds(root, after = () => {}){
     after();
     openDockerOn(a.dataset.bdocker || "");
   });
-  // ...and a release's Update: the own node's job, said once queued.
+  // ...and a release's Update: the press Updates has, question and all,
+  // and the row's surface put away once it is sent.
   root.querySelectorAll("[data-brelease]").forEach(a => a.onclick = async e => {
     e.preventDefault();
-    const j = await postJSON("/api/v1/nodes", {action: "controller-update", id: a.dataset.brelease});
-    notify(j.error || "updating: the installer runs on this machine's node, and the page comes back on the new release", !!j.error);
-    after();
+    if (await controllerUpdate(a)) after();
   });
   // ...and an nginx update to the nginx tab on that node.
   root.querySelectorAll("[data-bstorage]").forEach(a => a.onclick = e => {

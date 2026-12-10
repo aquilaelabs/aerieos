@@ -505,6 +505,32 @@ class Updates(unittest.TestCase):
         self.assertLess(body.index("lay_out "), body.index("flip "))
 
 
+class NeverOnTheImage(unittest.TestCase):
+    """An AerieOS image takes its updates whole, into the other slot: the
+    installer's own update is refused there before anything is read."""
+
+    def test_an_update_is_refused_on_a_machine_that_runs_the_image(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(os.path.join(d, "usr", "lib", "aerieos-os"))
+        r = sh("RELEASE=v9.9.9; cmd_update", root=d)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("runs the AerieOS image, which is updated whole", r.stderr)
+        self.assertNotIn("fetching", r.stdout)
+
+    def test_staging_the_image_and_its_boots_never_ask_for_an_update(self):
+        # What builds the image and what its boots run are other verbs.
+        with open(INSTALLER, encoding="utf-8") as f:
+            src = f.read()
+        for fn in ("cmd_stage", "cmd_firstboot", "cmd_own_follow"):
+            body = re.search(rf"^{fn}\(\) \{{\n.*?^\}}\n", src, re.S | re.M).group(0)
+            self.assertNotIn("cmd_update", body, fn)
+        units = os.path.join("mkosi.extra", "usr", "lib", "systemd", "system")
+        for part in ("mkosi.postinst", os.path.join(units, "aerieos-os-firstboot.service"), os.path.join(units, "aerieos-os-own-node.service")):
+            with open(os.path.join(ROOT, "image", part), encoding="utf-8") as f:
+                self.assertNotIn("--update", f.read(), part)
+
+
 class Rollback(unittest.TestCase):
     def run_sv(self, *argv):
         return subprocess.run(["python3", os.path.join(DASH, "stateversion.py"), *argv], capture_output=True,
@@ -622,11 +648,17 @@ case " $* " in *" --bundle "*) exit {0 if gh_ok else 1};; *) exit 1;; esac
             os.chmod(os.path.join(bin_, n), 0o755)
         return d, bin_
 
-    def fetch(self, tag, code, gh_ok=True, site="", latest=""):
+    def fetch(self, tag, code, gh_ok=True, site="", latest="", channel="", line=""):
         d, bin_ = self.world(code, gh_ok, site, latest)
         with open(os.path.join(d, "release-signers"), "w") as f:
             f.write("# no key\n")
-        r = sh(f'fetch_tree {tag}', env={"PATH": bin_ + ":" + os.environ["PATH"],
+        # The channel as the dashboard keeps it, in the state's settings.
+        if channel:
+            state = os.path.join(d, "var", "lib", "aerieos-controller", "config")
+            os.makedirs(state)
+            with open(os.path.join(state, "settings.json"), "w") as f:
+                json.dump({"release_channel": channel}, f)
+        r = sh(f'fetch_tree {tag}', env={"PATH": bin_ + ":" + os.environ["PATH"], "AERIE_RELEASE_LINE": line,
                                          "AERIE_RELEASE_SIGNERS": os.path.join(d, "release-signers")}, root=d)
         log = open(os.path.join(d, "gh.log")).read() if os.path.exists(os.path.join(d, "gh.log")) else ""
         return r, log
@@ -668,6 +700,32 @@ case " $* " in *" --bundle "*) exit {0 if gh_ok else 1};; *) exit 1;; esac
         self.assertIn("bundle aerieos-controller-1.0.3.tar.gz", r.stderr)
         r, _ = self.fetch("", 200, site=json.dumps(devs), latest=json.dumps({"tag_name": "v1.0.4", "draft": True}))
         self.assertIn("bundle aerieos-controller-1.1.0-dev.8000.tar.gz", r.stderr, "a draft is nobody's newest")
+
+    def test_no_tag_takes_the_newest_on_the_channel_and_line_the_install_follows(self):
+        # What the dashboard would offer: on the dev channel a dev build past
+        # the newest release, and the release once it is out; on the normal
+        # channel the release whatever dev builds came after it.
+        rows = [{"tag_name": "v1.0.0"}, {"tag_name": "v1.0.1-dev.7100", "prerelease": True},
+                {"tag_name": "v1.1.0-dev.7200", "prerelease": True}, {"tag_name": "v0.9.4"}, {"tag_name": "v0.9.5-dev.6900", "prerelease": True}]
+        site = json.dumps(rows)
+        r, _ = self.fetch("", 200, site=site, channel="dev")
+        self.assertIn("bundle aerieos-controller-1.1.0-dev.7200.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=site, channel="normal")
+        self.assertIn("bundle aerieos-controller-1.0.0.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=json.dumps(rows + [{"tag_name": "v1.1.0"}]), channel="dev")
+        self.assertIn("bundle aerieos-controller-1.1.0.tar.gz", r.stderr, "a release stands above the dev builds that led to it")
+        # The release line the install names keeps both channels to it.
+        r, _ = self.fetch("", 200, site=site, line="0.9")
+        self.assertIn("bundle aerieos-controller-0.9.4.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=site, channel="dev", line="v0.9")
+        self.assertIn("bundle aerieos-controller-0.9.5-dev.6900.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=site, line="the newest")
+        self.assertIn("bundle aerieos-controller-1.0.0.tar.gz", r.stderr, "anything else named there is no line")
+        # Nothing on the line is said, never another line's release.
+        r, _ = self.fetch("", 200, site=site, line="2.0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no published release is on the release line this install follows", r.stderr)
+        self.assertNotIn("bundle", r.stderr)
 
     def test_a_bundle_that_does_not_verify_is_not_taken(self):
         r, _ = self.fetch("v0.9.1", 200, gh_ok=False)

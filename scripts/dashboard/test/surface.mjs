@@ -132,7 +132,9 @@ const SURFACE = [ 'adoptLayout', 'adoptMode', 'adoptMotion', 'applyMotion', 'ado
   'projHeldLay', 'projMarkNow', 'trashList', 'sessEndNow', 'sessEndRead', 'sessShown', 'agentTab',
   'reportsGone', 'pfReachNow', 'pfGone', 'pfDeviceGone', 'pfTfNow', 'chatShown',
   // ...and a press the server queues behind a running job says so.
-  'sysJobAhead', 'sysSaid', 'setupAhead'
+  'sysJobAhead', 'sysSaid', 'setupAhead',
+  // The controller's own update, one press for every door that offers it.
+  'controllerUpdate'
 ];
 
 const browser = await launch();

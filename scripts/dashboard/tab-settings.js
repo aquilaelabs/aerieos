@@ -791,19 +791,39 @@ function wireUpdates(root){
       sysSaid(ahead, `installing ${tag}: its job is on the Jobs page`));
     unbusy(b, "Install this version");
   }));
-  root.querySelectorAll("[data-relupdate]").forEach(b => b.onclick = () => pressing(b, async () => {
-    if (b.dataset.os){
-      if (!await askYes(`Update this machine to AerieOS ${state?.release?.newer}?\n\nThe release's image is fetched and checked (sha256, build attestation), written into the slot not in use and named for the next boot; nothing running changes until you restart from the Nodes page, and the slot running now stays to fall back to.`, {title: "Update the image?", verb: "Write the slot"})) return;
-      const ahead = await sysJobAhead(b.dataset.relupdate);
-      await sayPost(b, "Updating", "/api/v1/nodes", {action: "os-update", id: b.dataset.relupdate, release: "v" + state.release.newer},
-        sysSaid(ahead, "updating: the job writes the other slot; restart from the Nodes page when it is done"));
-      return;
-    }
-    if (!await askYes(`Update this install to ${state?.release?.newer}?\n\nThe installer runs on this machine's node: the bundle is fetched and checked, the state copied aside, the service switched to the new release and started. The page comes back on it; if it does not answer, the install goes back by itself.`)) return;
-    const ahead = await sysJobAhead(b.dataset.relupdate);
-    await sayPost(b, "Updating", "/api/v1/nodes", {action: "controller-update", id: b.dataset.relupdate},
-      sysSaid(ahead, "updating: the job runs on this machine's node; the page comes back on the new release"));
-  }));
+  root.querySelectorAll("[data-relupdate]").forEach(b => b.onclick = () => pressing(b, () => controllerUpdate(b)));
+}
+// Whether this controller's machine runs the AerieOS image, which takes an
+// update whole into its other slot; any other bare-metal install takes the
+// installer's release.
+const onOsImage = () => !!state?.release?.os?.version;
+// The controller's own update, from every door that offers the newer
+// release: Update under Updates, and the release's row on the bell and on
+// Home. One question, then the image's update on an AerieOS machine and the
+// installer's anywhere else, always to the version the page named; whether
+// it was sent. `b` is what was pressed, a button or a row's link, and a
+// second press while the first is asked or sent does nothing.
+let controllerUpdateHeld = false;
+async function controllerUpdate(b){
+  if (controllerUpdateHeld) return false;
+  controllerUpdateHeld = true;
+  try{
+    // A row can outlive the read that offered it: the status is asked again
+    // before the press says the offer is gone.
+    if (!state?.release?.newer || !state?.release?.node) await refresh();
+    const r = state?.release || {}, to = r.newer, os = onOsImage();
+    if (!to || !r.node){ notify("that update is no longer offered: Check for updates asks again", true); return false; }
+    if (!await askYes(os
+      ? `Update this machine to AerieOS ${to}?\n\nThe image is fetched, checked and written to the slot not in use. Nothing running changes until you restart this machine, which ends its sessions and open terminals; the slot running now stays to fall back to.`
+      : `Update this install to ${to}?\n\nThe release is fetched and checked, then the controller restarts on it: open terminals drop while it does, and the page comes back by itself. If the new release does not answer, the install goes back to this one.`,
+      os ? {title: "Update the image?", verb: "Write the slot"} : {title: "Update the controller?", verb: "Update"})) return false;
+    const ahead = await sysJobAhead(r.node);
+    const j = await sayPost(b?.tagName === "BUTTON" ? b : null, "Updating", "/api/v1/nodes",
+      {action: os ? "os-update" : "controller-update", id: r.node, release: "v" + to},
+      sysSaid(ahead, os ? `updating to ${to}: the job writes the other slot, and a restart of this machine finishes it`
+        : `updating to ${to}: the controller restarts on it, and the page comes back by itself`));
+    return !j.error;
+  }finally{ controllerUpdateHeld = false; }
 }
 function reportsSection(){
   const rows = reportsList || [];

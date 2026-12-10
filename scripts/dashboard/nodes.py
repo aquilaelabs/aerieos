@@ -5648,7 +5648,11 @@ def node_controller_update(principal, node_id, release=""):
     on its own machine's node, whose root agent runs the installer's
     --update (the release's bundle fetched and verified, the state gate,
     the switch, and a rollback by itself when the new build does not
-    answer); the controller's account never does. Refused anywhere else."""
+    answer); the controller's account never does. Refused anywhere else,
+    and on a machine that runs the AerieOS image: its root is the slot's,
+    read-only under an overlay kept in memory, so a release laid out there
+    is gone at the next restart while the state it migrated is not. Such a
+    machine takes the image whole (node_os_update)."""
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
@@ -5656,6 +5660,8 @@ def node_controller_update(principal, node_id, release=""):
         return {"error": "updating from here is for a controller installed bare metal, on its own machine's node; "
                          "the container edition is updated by pulling its image"}
     rep = n.get("reported") or {}
+    if (rep.get("os_image") or {}).get("version"):
+        return {"error": f"{n['name']} runs the AerieOS image, which is updated whole: use Update under This controller's Updates"}
     if n.get("kind") != "agent" or not rep.get("administers"):
         return {"error": f"{n['name']}'s agent is not root on a managed machine, so it cannot run the installer"}
     why = _reachable(n)

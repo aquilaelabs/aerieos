@@ -499,5 +499,61 @@ await section("the bell, the Doctor and the gear from the keyboard", async () =>
   ok(got.every(g => /^\S+ in, back$/.test(g)), `each pop-out takes the caret in on Enter and gives it back on Escape (${got.join(' | ')})`);
 });
 
+// ---- the controller's own update -------------------------------------------
+// One press for Update under Updates and for the release's row on the bell
+// and on Home: it asks first, then sends the image's update on an AerieOS
+// machine and the installer's anywhere else, each naming the version the
+// page offered. This world is a container install, so what a bare-metal
+// one's status says is stood in, in the same turn as the press, ahead of
+// the next read.
+await section("the controller's update: one press, asked first, on both editions", async () => {
+  const sent = [], asked = [];
+  await page.route('**/api/v1/nodes', async r => {
+    const body = r.request().method() === 'POST' ? r.request().postDataJSON() : null;
+    if (body && ['controller-update', 'os-update'].includes(body.action)){ sent.push(body); return r.fulfill({ json: { ok: true, job: 'j_stood_in' } }); }
+    return r.continue();
+  });
+  const press = (os, answer, twice = false) => {
+    page.answers.push(q => { asked.push(q); return answer; });
+    return page.evaluate(async ([os, twice]) => {
+      state.bare_metal = true; state.own_node = 'n_own';
+      state.release = { running: '0.9.0', newer: '0.9.1', latest: '0.9.1', node: 'n_own', channel: 'normal', host: {},
+                        os: os ? { version: '0.9.0', slot: 'a', next: 'a' } : {} };
+      const el = document.createElement('div');
+      el.innerHTML = attRow({ kind: 'release', id: 'n_own', from: '0.9.0', to: '0.9.1', key: 'release:0.9.1' });
+      const link = el.querySelector('[data-brelease]');
+      const went = twice ? await Promise.all([controllerUpdate(link), controllerUpdate(link)]) : [await controllerUpdate(link)];
+      return { sum: el.querySelector('.bsum').textContent.replace(/\s+/g, ' ').trim(), foot: el.querySelector('.bfoot span').textContent.trim(), went };
+    }, [os, twice]);
+  };
+  // Bare metal on another system: the installer's release, by its tag.
+  const bare = await press(false, 0);
+  ok(sent.length === 1 && sent[0].action === 'controller-update' && sent[0].release === 'v0.9.1' && sent[0].id === 'n_own' && bare.went[0] === true,
+     `on a bare-metal install Update sends the installer's update with the version it named (${JSON.stringify(sent)})`);
+  ok(asked.length === 1 && asked[0].title === 'Update the controller?' && asked[0].choices[0] === 'Update' && /open terminals drop/.test(asked[0].text) && /0\.9\.1/.test(asked[0].text),
+     `...asked first, saying the version and that open terminals drop while it restarts (${JSON.stringify(asked[0])})`);
+  ok(/^this install runs 0\.9\.0; Update fetches the release/.test(bare.sum) && bare.foot === "under This controller's Updates",
+     `...and the bell's row says the installer's story and names the page that holds Updates (${bare.sum} | ${bare.foot})`);
+  // An AerieOS machine: the image into the other slot, never the installer.
+  sent.length = 0; asked.length = 0;
+  const img = await press(true, 0);
+  ok(sent.length === 1 && sent[0].action === 'os-update' && sent[0].release === 'v0.9.1' && img.went[0] === true,
+     `on an AerieOS machine the same press sends the image's update with the version it named (${JSON.stringify(sent)})`);
+  ok(asked.length === 1 && asked[0].title === 'Update the image?' && asked[0].choices[0] === 'Write the slot' && /slot not in use/.test(asked[0].text),
+     `...asked in the image's words (${JSON.stringify(asked[0])})`);
+  ok(/^this machine runs 0\.9\.0; Update writes the image to the slot not in use, and a restart finishes it$/.test(img.sum),
+     `...and the bell's row says the image's story there (${img.sum})`);
+  // Cancel sends nothing, and a second press while the first is asked is one question and one send.
+  sent.length = 0; asked.length = 0;
+  const no = await press(false, -1);
+  ok(sent.length === 0 && no.went[0] === false, `Cancel sends nothing (${JSON.stringify(sent)})`);
+  asked.length = 0;
+  const two = await press(false, 0, true);
+  ok(sent.length === 1 && asked.length === 1 && two.went.filter(Boolean).length === 1,
+     `a double press asks once and sends once (${sent.length} sent, ${asked.length} asked, ${JSON.stringify(two.went)})`);
+  await page.unroute('**/api/v1/nodes');
+  await page.evaluate(() => { document.querySelectorAll('#toast .tst').forEach(t => t.remove()); return refresh(); });
+});
+
 ok(page.errors.length === 0, `zero console errors${page.errors.length ? ': ' + page.errors.join(' | ') : ''}`);
 await done(browser);

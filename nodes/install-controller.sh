@@ -82,18 +82,41 @@ release_file() {
     [ "$RELEASE_FILE_HTTP" = 200 ]
 }
 
-# newest_release: the newest stable release's tag as the site's list of
-# releases says, or as the site's address for that one release says where a
-# page of pre-releases hid it; with no stable release yet, the newest
-# published one. Nothing when the site does not answer, and GitHub is then
-# asked its own way.
+# update_follows: "CHANNEL LINE", what this install's updates follow, as its
+# dashboard says them (releasecheck.py): the channel picked under Updates,
+# dev or normal, from the state's settings.json, and the release line the
+# env file or the environment names (AERIE_RELEASE_LINE, X.Y), nothing for
+# every line. An install with no state yet follows the normal channel.
+update_follows() {
+    local state ch="" line=""
+    state="$(state_dir 2>/dev/null || true)"
+    if [ -n "$state" ] && [ -r "$state/settings.json" ]; then
+        ch="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("release_channel") or "")' "$state/settings.json" 2>/dev/null || true)"
+    fi
+    line="$(env_get AERIE_RELEASE_LINE 2>/dev/null || true)"
+    line="$(printf '%s' "${line:-${AERIE_RELEASE_LINE:-}}" | sed -n 's/^[[:space:]]*v\{0,1\}\([0-9][0-9]*\)\.\([0-9][0-9]*\)[[:space:]]*$/\1.\2/p')"
+    [ "$ch" = dev ] || ch=normal
+    printf '%s %s' "$ch" "$line"
+}
+
+# newest_release: the tag an update with no release named takes, from the
+# site's list of releases, on the channel and the release line this install
+# follows (update_follows). The normal channel: the newest stable release,
+# or as the site's address for that one release says where a page of
+# pre-releases hid it; with no stable release yet, the newest pre-release.
+# The dev channel: the newest of both, a release above every dev build that
+# led to it. A dash when the site answered and nothing is on the line
+# followed. Nothing when the site does not answer, and GitHub is then asked
+# its own way.
 newest_release() {
-    local rows one
+    local rows one ch line
     rows="$(curl -fsSL --connect-timeout 10 -H 'Accept: application/json' "${SITE}/releases" 2>/dev/null || true)"
     [ -n "$rows" ] || return 0
     one="$(curl -fsSL --connect-timeout 10 -H 'Accept: application/json' "${SITE}/releases/latest" 2>/dev/null || true)"
+    read -r ch line <<<"$(update_follows)"
     printf '%s\n%s\n' "$rows" "${one:-null}" | python3 -c '
 import json, re, sys
+channel, line = sys.argv[1], sys.argv[2]
 text = sys.stdin.read()
 try:
     rows, one = json.JSONDecoder().raw_decode(text)[0], None
@@ -104,10 +127,14 @@ except ValueError:
 rows = [r for r in (rows or []) if isinstance(r, dict) and not r.get("draft")]
 if isinstance(one, dict) and not one.get("draft"):
     rows.append(one)
-tags = [str(r.get("tag_name") or "") for r in rows]
-stable = [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
-stable.sort(key=lambda t: tuple(int(n) for n in t[1:].split(".")), reverse=True)
-print((stable or [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+-[a-z][a-z0-9]*\.\d+", t)] or [""])[0])' 2>/dev/null || true
+STABLE = 10 ** 9
+def rank(t):
+    m = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)(?:-[a-z][a-z0-9]*\.(\d+))?", t)
+    return (int(m[1]), int(m[2]), int(m[3]), int(m[4]) if m[4] else STABLE) if m else None
+tags = [t for t in (str(r.get("tag_name") or "") for r in rows) if rank(t)]
+on = sorted((t for t in tags if not line or "%d.%d" % rank(t)[:2] == line), key=rank, reverse=True)
+stable = [t for t in on if rank(t)[3] == STABLE]
+print(((on if channel == "dev" else stable or on) or ["-" if line and tags else ""])[0])' "$ch" "${line:-}" 2>/dev/null || true
 }
 # Who may sign a release: the copy in the tree this script is in,
 # the release that runs here, so a key is trusted because this install
@@ -159,7 +186,8 @@ Actions:
                  release under /opt/aerieos, the env file, the service,
                  and then this machine as a node of itself. Safe to run
                  again: what is there is kept, an env file you edited above all.
-  --update       the newest release (or --release TAG, or --from DIR, a
+  --update       the newest release on the channel and the release line this
+                 install follows (or --release TAG, or --from DIR, a
                  checkout or an unpacked release), put in place the way an
                  image update is: checked against the state first, so a
                  release that would refuse it changes nothing, then switched
@@ -949,14 +977,17 @@ release_signed() {
 # against the release's signed list of its files (release_signed). A release
 # that carries no bundle is not taken: the oldest release an install can come
 # from carries one (stateversion.SUPPORTED_FROM, and a release moves forward
-# only), and a tag's source archive is signed by nobody. The newest stable
-# release when no tag is named, read from the releases page's redirect the
-# way the Dockerfile reads its tools' (no API budget), else the newest
-# published release. The tree's directory is printed.
+# only), and a tag's source archive is signed by nobody. With no tag named,
+# the newest on the channel and line this install follows as the site lists
+# them (newest_release); where the site does not answer, the newest stable
+# release read from the releases page's redirect the way the Dockerfile
+# reads its tools' (no API budget), else the newest published release,
+# whatever the channel. The tree's directory is printed.
 fetch_tree() {
     local tag="${1:-}" d base ver sum
     if [ -z "$tag" ]; then
         tag="$(newest_release)"
+        [ "$tag" != - ] || die "no published release is on the release line this install follows (AERIE_RELEASE_LINE): nothing fetched"
     fi
     if [ -z "$tag" ]; then
         tag="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" 2>/dev/null || true)"
@@ -1040,6 +1071,12 @@ gate() {
 
 cmd_update() {
     local t ver rev dir cur
+    # An AerieOS image is updated whole, into its other slot. Its root is
+    # the slot's, read-only under an overlay kept in memory: a release laid
+    # out here would be gone at the next restart, with the state it migrated
+    # left ahead of the controller the slot starts. Building the image
+    # (--stage) and its boots (--firstboot, --own-follow) never come here.
+    [ ! -d "$P/usr/lib/aerieos-os" ] || die "this machine runs the AerieOS image, which is updated whole and never by this installer: use Update under This controller's Updates on the dashboard"
     [ -L "$OPT" ] || die "no controller is installed here by this script (no $OPT link): --install first"
     load_core
     [ "$(id -u)" -eq 0 ] || die "run this as root: sudo bash $0 --update"

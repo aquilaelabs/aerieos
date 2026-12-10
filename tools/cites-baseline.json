@@ -27,7 +27,7 @@
  "scripts/dashboard/nb-roadmap.js": 1,
  "scripts/dashboard/nginxproxy.py": 1,
  "scripts/dashboard/nodes.py": 2,
- "scripts/dashboard/page-bell.js": 16,
+ "scripts/dashboard/page-bell.js": 15,
  "scripts/dashboard/page-components.css": 1,
  "scripts/dashboard/page-docs.js": 1,
  "scripts/dashboard/page-gear.js": 1,

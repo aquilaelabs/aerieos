@@ -130,6 +130,22 @@ class Controller(unittest.TestCase):
             self.assertTrue(nodes.node_controller_update("user:test", self.nid).get("job"), "a second press is queued")
             self.assertIsNone(nodes.job_next(self.nid, 0), "...and waits behind the first")
 
+    def test_a_controller_update_is_refused_on_a_machine_that_runs_the_image(self):
+        # The image's root is the slot's: the installer's release laid out
+        # there would be gone at the next restart, so the image update is
+        # named in one sentence and nothing is queued.
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
+            cfg = dict((nodes.node(self.nid) or {}).get("config") or {}, own=True)
+            nodes._exec("UPDATE nodes SET config = ? WHERE id = ?", (json.dumps(cfg), self.nid))
+            rep = dict(nodes.node(self.nid).get("reported") or {}, os_image={"version": "0.9.0", "slot": "a", "next": "a"})
+            nodes._exec("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), self.nid))
+            r = nodes.node_controller_update("user:test", self.nid, "v0.9.1")
+            self.assertIn("runs the AerieOS image", r.get("error", ""))
+            self.assertIn("This controller's Updates", r["error"])
+            self.assertNotIn(". ", r["error"], "one sentence")
+            self.assertIsNone(nodes.job_next(self.nid, 0), "nothing is queued")
+
 
 class Agent(unittest.TestCase):
     def test_only_the_table_reaches_bb_sandbox(self):
