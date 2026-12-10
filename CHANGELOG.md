@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A removal refused because something runs from the tool offered End these and update, and pressing it installed the tool; it now offers End these and remove and removes it. A node whose agent cannot end processes says so in the job's log (7ba7f00)
+
 ## 0.9.0-dev.6998: 2026-12-10
 
 ### Changed
