@@ -155,9 +155,12 @@ for (const os of SYSTEMS){
       return /rc=0/.test(out) ? out : null;
     }, 10 * 60000, 30000);
     ok(check, `[${os}] bb-session check passes there: the wall holds (${oneLine(check || await inVm(ip, '/usr/local/sbin/bb-session check 2>&1')).slice(0, 300)})`);
-    const walls = await inVm(ip, 'cat /etc/bb-session.wall; nft list table inet builderbot_wall >/dev/null && echo guard-up');
-    ok(/^COVER=.*\/var\/lib\/aerieos-controller/m.test(walls) && /guard-up/.test(walls),
-       `[${os}] the wall names the controller's folders and its ports' table is up`);
+    // The wall names folders and no port: the controller keeps no port on
+    // the loopback that answers without a sign-in, so the installer makes no
+    // port table and takes away one an earlier install made.
+    const walls = await inVm(ip, "cat /etc/bb-session.wall; echo \"wall-tables=$(nft list tables 2>/dev/null | grep -c '_wall$')\"");
+    ok(/^COVER=.*\/var\/lib\/aerieos-controller/m.test(walls) && /^PORTS=$/m.test(walls) && /^wall-tables=0$/m.test(walls),
+       `[${os}] the wall names the controller's folders and no port, and no port table is on the machine (${oneLine(walls).slice(-200)})`);
 
     // Outside a view: the session account and the job account, each refused
     // every one.
