@@ -6750,8 +6750,47 @@ def setup_finished():
 _landing_lock = threading.Lock()
 
 
-# How long a kept connection waits for its next request.
+# How long a connection waits for a request's first byte, a kept one's next
+# among them.
 KEEP_IDLE_S = 30
+# ...and how long the request's line and headers may take from that byte
+# on, the TLS handshake in front of them included.
+HEAD_S = 30
+# ...and a body a handler reads whole: this long, and a second more for every
+# BODY_RATE bytes it says it carries.
+BODY_S = 30
+BODY_RATE = 8192
+
+
+class HeadReader:
+    """A request's line and headers read under one deadline: the stream a
+    handler reads them from, each line taken a read of the socket at a
+    time, the socket's timeout what is left of the deadline at each.
+    A timeout on the socket alone is per read, which a client that sends a
+    byte now and then never meets. The deadline is `idle` until the first
+    byte comes and `head` from then on."""
+
+    def __init__(self, conn, rfile, idle, head):
+        self.conn, self.rfile, self.head = conn, rfile, head
+        self.end, self.begun = time.monotonic() + idle, False
+
+    def readline(self, limit=-1):
+        out = bytearray()
+        while limit < 0 or len(out) < limit:
+            left = self.end - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("the request did not arrive in time")
+            self.conn.settimeout(left)
+            seen = self.rfile.peek(1)
+            if not seen:
+                break
+            if not self.begun:
+                self.begun, self.end = True, time.monotonic() + self.head
+            cut = seen.find(b"\n") + 1 or len(seen)
+            out += self.rfile.read(cut if limit < 0 else min(cut, limit - len(out)))
+            if out.endswith(b"\n"):
+                break
+        return bytes(out)
 
 
 # Where a sign-in goes on to: a path on this dashboard and nothing else. A
@@ -6797,20 +6836,59 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def handle_one_request(self):
-        # A kept connection's next request is waited for KEEP_IDLE_S at most
-        # (parse_request takes the limit off once it has come).
-        if getattr(self, "_served", False):
-            self.connection.settimeout(KEEP_IDLE_S)
-        self._served = True
-        super().handle_one_request()
+        # A request's first byte is waited for KEEP_IDLE_S at most, a first
+        # request's as a kept connection's next, and its line and headers
+        # HEAD_S from there (HeadReader): a connection that sends nothing, or
+        # a header it never finishes, gives its thread back. parse_request
+        # takes the limit off once the headers have come.
+        whole = self.rfile
+        self.rfile = HeadReader(self.connection, whole, KEEP_IDLE_S, HEAD_S)
+        try:
+            super().handle_one_request()
+        finally:
+            self.rfile = whole
 
     def parse_request(self):
         # ...and the last reply's headers are forgotten before this request's
         # first: an Expect: 100-continue (curl's, for a larger body) is
         # answered in here with headers of its own.
-        self.connection.settimeout(None)
         self._sent = None
-        return super().parse_request()
+        try:
+            return super().parse_request()
+        finally:
+            # The handler reads the body from the stream itself, and waits as
+            # long as its work takes: a long poll, a stream, a socket.
+            if isinstance(self.rfile, HeadReader):
+                self.rfile = self.rfile.rfile
+            self.connection.settimeout(None)
+
+    def _read_body(self, n):
+        """The n bytes of the request's body, fewer where the client ended
+        it short, or None with a 408 written and the connection ended when
+        they did not come within the deadline (BODY_S, BODY_RATE): a client
+        that says a length and sends nothing, or a byte now and then, does
+        not hold the thread."""
+        end = time.monotonic() + BODY_S + n / BODY_RATE
+        out = bytearray()
+        try:
+            while len(out) < n:
+                left = end - time.monotonic()
+                if left <= 0:
+                    raise TimeoutError
+                self.connection.settimeout(left)
+                chunk = self.rfile.read1(min(65536, n - len(out)))
+                if not chunk:
+                    break
+                out += chunk
+        except TimeoutError:
+            # The refusal itself waits no longer than the headers did.
+            self.connection.settimeout(HEAD_S)
+            self.close_connection = True
+            with contextlib.suppress(OSError):
+                self._json({"error": "the request's body did not arrive in time"}, 408)
+            return None
+        self.connection.settimeout(None)
+        return bytes(out)
 
     def send_response(self, code, message=None):
         self._sent = {"code": code, "length": False, "connection": False}
@@ -7395,7 +7473,8 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 <= n <= MAX_BODY:
                 self._json({"error": "body too large"}, 413)
                 return None
-            return urllib.parse.parse_qs(self.rfile.read(n).decode("utf-8", "replace"))
+            body = self._read_body(n)
+            return None if body is None else urllib.parse.parse_qs(body.decode("utf-8", "replace"))
         except (ValueError, TypeError):
             self._json({"error": "bad request"}, 400)
             return None
@@ -9205,7 +9284,9 @@ class Handler(BaseHTTPRequestHandler):
         n = self._content_length()
         if not 0 <= n <= 8192:
             return self._json({"error": "body too large"}, 413)
-        body = self.rfile.read(n)
+        body = self._read_body(n)
+        if body is None:
+            return None
         who = self._who() or {}
         csp.report(body, who.get("name") or "")
         self.send_response(204)
@@ -10359,7 +10440,10 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 <= n <= most:
                 self._json({"error": f"body too large: {n} bytes, and this takes {most}"}, 413)
                 return None
-            req = json.loads(self.rfile.read(n) or b"{}")
+            body = self._read_body(n)
+            if body is None:
+                return None
+            req = json.loads(body or b"{}")
         except (ValueError, TypeError):
             self._json({"error": "bad request"}, 400)
             return None
@@ -15119,10 +15203,13 @@ class Handler(BaseHTTPRequestHandler):
         n = self._content_length()
         if not 0 < n <= 1 << 20:
             return self._restore_page("pick a pool and type its name; a copy to upload goes with Restore it")
+        form = self._read_body(n)
+        if form is None:
+            return None
         spool = Path(STATE) / f".move-restore-pool-{os.getpid()}"
         try:
             with open(spool, "wb") as f:
-                f.write(self.rfile.read(n))
+                f.write(form)
             fields, _f = move.split_form(spool, self.headers.get("Content-Type", ""), "bundle", spool.with_name(spool.name + ".file"))
         except (OSError, ValueError) as e:
             return self._restore_page(f"the form could not be read: {e}")
