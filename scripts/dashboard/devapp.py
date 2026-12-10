@@ -4636,6 +4636,28 @@ def room_gate(project, instance=MAIN):
     return room_why(_instance_node(project, instance)) or ""
 
 
+def name_gate(project, instance=MAIN, cfg=None, listing=None):
+    """The reason a compose that fixes a container's name cannot start on
+    this instance's node, or "": a container_name is one name on a daemon,
+    so a second container made from the same file is refused by Docker in
+    its own words, and only once its whole image is built. Said before the
+    build, with the way past it. A container of that name in this
+    instance's own compose project is the one Up replaces, and no clash.
+    `cfg` and `listing` are the parsed compose and the daemon's containers
+    where the caller holds them."""
+    cfg = cfg if cfg is not None else _config(project, instance)
+    fixed = {str(sv.get("container_name") or "").strip() for sv in _services(cfg).values()} - {""}
+    if not fixed:
+        return ""
+    mine = _pname(project, instance)
+    rows = (listing if listing is not None else containers()).get("containers") or []
+    held = sorted({str(c.get("name") or "") for c in rows if c.get("name") in fixed and c.get("project") != mine})
+    if not held:
+        return ""
+    return (f"the compose file names its container {held[0]}, and a container of that name is on this node already: "
+            "an override that sets another container_name lets this one run beside it")
+
+
 def gpu_gate(project, instance=MAIN, cfg=None):
     """The reason a compose that reserves the GPU cannot start on this
     instance's node, or "": Docker's own answer there is "could not select

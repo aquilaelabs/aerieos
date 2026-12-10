@@ -434,7 +434,9 @@ aerie devapp add [NAME] [--branch REF] [--compose FILE] [--override FILE] [--nod
                    waits for the verdict. Unnamed, it is the space's own container
                    while it has none, then another beside it named for the space
                    with -2, -3 and on; a second needs ports of its own, so give it
-                   an env that sets them with --env. --branch builds it
+                   an env that sets them with --env, and where the compose file
+                   fixes container_name, a name of its own, set by an override
+                   (the build is refused before it starts otherwise). --branch builds it
                    from that branch; --compose names another of its compose
                    files (site/compose.yml), the root's own by default; --override
                    lays another compose file from the tree over it, for this one

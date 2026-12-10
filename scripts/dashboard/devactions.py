@@ -1385,6 +1385,7 @@ def rebuild(project, instance=devapp.MAIN, ack="", gate=True, beside="", approve
     # question having named the service (request).
     return _submit(project, instance, "rebuild",
                    check=lambda: devapp.room_gate(project, instance) or devapp.gpu_gate(project, instance)
+                   or devapp.name_gate(project, instance)
                    or _env_gate(project, instance)
                    or (devapp.ack_beside(project, instance) if approved and not gate
                        else devapp._beside_gate(project, instance, beside if gate else ""))
