@@ -42,6 +42,7 @@ import time
 from pathlib import Path
 
 import artifacts  # noqa: E402
+import beneath  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -302,10 +303,15 @@ def _safe_name(name):
     return "/".join(parts)
 
 
+class _Short(Exception):
+    """An upload that ended before its length: what was written is dropped."""
+
+
 def artifact_put(job, name, stream, length, extra=None):
     """A file a job uploaded, into the project's dist/. {path, size, sha256}
     or {error}. Streamed to a temp file beside the target and renamed, so
-    the tab never lists a half-written APK."""
+    the tab never lists a half-written APK, and held inside the space's
+    tree (beneath): a dist that is a link out of it takes nothing."""
     rel = _safe_name(name)
     if rel is None:
         return {"error": f"not a name an artifact may have: {name!r}"}
@@ -315,13 +321,10 @@ def artifact_put(job, name, stream, length, extra=None):
         return {"error": "the job has no space directory to land in"}
     if not 0 < length <= ARTIFACT_MAX:
         return {"error": f"an artifact is between 1 byte and {ARTIFACT_MAX >> 20}MB"}
-    dest = root / "dist" / rel
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(f".{dest.name}.{job['id']}.part")
     h = hashlib.sha256()
     got = 0
     try:
-        with open(tmp, "wb") as f:
+        with beneath.replacing(root, "dist/" + rel, make=True, tmp=f".{rel.rsplit('/', 1)[-1]}.{job['id']}.part") as f:
             while got < length:
                 chunk = stream.read(min(1 << 20, length - got))
                 if not chunk:
@@ -329,12 +332,13 @@ def artifact_put(job, name, stream, length, extra=None):
                 f.write(chunk)
                 h.update(chunk)
                 got += len(chunk)
-        if got != length:
-            tmp.unlink(missing_ok=True)
-            return {"error": f"short upload: {got} of {length} bytes"}
-        os.replace(tmp, dest)
+            if got != length:
+                raise _Short()
+    except _Short:
+        return {"error": f"short upload: {got} of {length} bytes"}
+    except beneath.Outside:
+        return {"error": "the space's dist leads outside the space, so nothing was written"}
     except OSError as e:
-        tmp.unlink(missing_ok=True)
         return {"error": f"could not write {rel}: {e.strerror}"}
     spec = job.get("spec") or {}
     prov = {"job": job["id"], "node": job.get("node", ""), "type": job.get("type", ""),

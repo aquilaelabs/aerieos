@@ -28,6 +28,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import beneath
 import paths
 import wssync
 
@@ -239,7 +240,10 @@ def restore(project, day, rel="", who=""):
     now is snapshotted first. Files are written whole into place; in a whole
     restore, files the day did not have are removed. Answers what changed.
     A day whose stored contents are not all there any more is not restored
-    in part: the answer says how many are missing, and nothing is written."""
+    in part: the answer says how many are missing, and nothing is written.
+    Every write is held inside the tree (beneath): a file whose folder is
+    now a link out of it, a link that would climb out, and a file where a
+    folder now is are left alone and counted in the answer's `skipped`."""
     if not DAY.fullmatch(day or ""):
         return {"error": "not a snapshot"}
     m = _manifest(project, day)
@@ -262,40 +266,32 @@ def restore(project, day, rel="", who=""):
         if missing:
             return {"error": f"the store no longer holds {missing} of that day's files, so nothing was restored"}
         before = take(project, why="before-restore")
-        wrote = removed = 0
+        wrote = removed = skipped = 0
         for path, v in sorted(files.items()):
             if rel and path != rel:
                 continue
             if not wssync._rel_ok(path):
+                skipped += 1
                 continue
             sha, _size, _mtime, mode, link = v
             p = root / path
             cur = wssync._entry(p)
-            if link:
-                if cur and cur[3] == link:
+            try:
+                if link:
+                    if cur and cur[3] == link:
+                        continue
+                    beneath.link(root, path, link, make=True)
+                    wrote += 1
                     continue
-                p.parent.mkdir(parents=True, exist_ok=True)
-                with contextlib.suppress(FileNotFoundError):
-                    p.unlink()
-                os.symlink(link, p)
+                if cur and not cur[3] and wssync._sha_file(p) == sha:
+                    continue
+                with open(_obj(sha), "rb") as s, \
+                        beneath.replacing(root, path, make=True, tmp=f".bbsync-restore-{p.name}", mode=st.S_IMODE(mode) or 0o644) as out:
+                    for chunk in iter(lambda: s.read(1 << 20), b""):
+                        out.write(chunk)
                 wrote += 1
-                continue
-            if cur and not cur[3] and wssync._sha_file(p) == sha:
-                continue
-            src = _obj(sha)
-            if not src.exists():
-                continue
-            p.parent.mkdir(parents=True, exist_ok=True)
-            tmp = p.with_name(f".bbsync-restore-{p.name}")
-            with open(src, "rb") as s, open(tmp, "wb") as out:
-                for chunk in iter(lambda: s.read(1 << 20), b""):
-                    out.write(chunk)
-            os.chmod(tmp, st.S_IMODE(mode) or 0o644)
-            if p.is_dir() and not p.is_symlink():
-                tmp.unlink(missing_ok=True)
-                continue
-            os.replace(tmp, p)
-            wrote += 1
+            except (beneath.Outside, IsADirectoryError, NotADirectoryError):
+                skipped += 1
         if not rel:
             for path in list(wssync._walk(root)):
                 if path not in files:
@@ -307,5 +303,5 @@ def restore(project, day, rel="", who=""):
         wssync.changed(project)
     if audit:
         audit(who or "operator", "snapshot-restore", project, {"day": day, "path": rel, "wrote": wrote,
-                                                              "removed": removed, "undo": before.get("day")})
-    return {"ok": True, "wrote": wrote, "removed": removed, "undo": before.get("day")}
+                                                              "removed": removed, "skipped": skipped, "undo": before.get("day")})
+    return {"ok": True, "wrote": wrote, "removed": removed, "skipped": skipped, "undo": before.get("day")}

@@ -28,6 +28,8 @@ import time
 from collections import deque
 from pathlib import Path
 
+import beneath
+
 # The API's version: the extension says the one it speaks in
 # X-BB-Api and which release it is in X-BB-App ("vscode/0.1.0"); the
 # projects answer says API and API_MIN, and one older than API_MIN is
@@ -136,23 +138,19 @@ def _flag(req, k):
     return req.get(k) is True
 
 
-def _write(p, raw):
+def _write(root, rel, raw):
     """In place of the file at once: a temporary beside it, then a rename,
-    so a session reading it never meets half a file. Its mode is kept."""
-    mode = None
+    so a session reading it never meets half a file. Its mode is kept. The
+    path was judged before the data was read (_path), and a folder of it
+    can have become a link since: the write is held inside the space as it
+    is made (beneath), and never passes through .git."""
+    name = rel.rsplit("/", 1)[-1]
     try:
-        mode = st.S_IMODE(p.stat().st_mode)
-    except FileNotFoundError:
-        pass
-    tmp = p.with_name(f".{p.name}.bbedit-{os.getpid()}-{threading.get_ident()}")
-    try:
-        with open(tmp, "wb") as f:
+        with beneath.replacing(root, rel, never=HIDDEN, keep_mode=True,
+                               tmp=f".{name}.bbedit-{os.getpid()}-{threading.get_ident()}") as f:
             f.write(raw)
-        if mode is not None:
-            os.chmod(tmp, mode)
-        os.replace(tmp, p)
-    finally:
-        tmp.unlink(missing_ok=True)
+    except beneath.Outside:
+        raise Refused(403, "that path leads outside the space") from None
 
 
 on_change = None          # (project) -> None: wssync.changed, so a synced node hears at once
@@ -205,7 +203,7 @@ def _needs_rw(access):
 
 def _write_v(project, req, access, by):
     _needs_rw(access)
-    _, p, rel = _path(project, req.get("path"))
+    root, p, rel = _path(project, req.get("path"))
     raw = _b64(req)
     exists = p.exists()
     if exists and p.is_dir():
@@ -222,7 +220,7 @@ def _write_v(project, req, access, by):
     if exists and isinstance(want, int) and _stat(p)["mtime"] != want:
         return {"error": "changed on the controller since you opened it", "conflict": True,
                 **_stat(p)}, 409
-    _write(p, raw)
+    _write(root, rel, raw)
     _changed(project, by, "write", rel, bytes=len(raw))
     return {"ok": True, **_stat(p)}
 
