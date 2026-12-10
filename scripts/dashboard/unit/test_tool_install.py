@@ -152,6 +152,21 @@ class Install(unittest.TestCase):
         self.assertEqual(self.allow(r["id"]).get("said"), "installing hexkit on sandbox")
         self.assertEqual((self.adds, len(self.jobs)), ([], 1))
 
+    def test_an_allow_keeps_only_the_pin_the_catalog_still_names(self):
+        gone = {"error": "the vetted catalog no longer names hexkit as it did when this was asked: ask for it again"}
+        # Moved to another commit while the ask waited: the commit asked for is not fetched.
+        r, _ = self.ask("hexkit")
+        self.entries["hexkit"] = dict(PIN, commit="c" * 40, sha256="d" * 64)
+        self.assertEqual(self.allow(r["id"]), gone)
+        # Asked again, the ask holds the pin the index names now.
+        r, _ = self.ask("hexkit")
+        self.assertEqual(phone._find(r["id"])["pack"]["commit"], "c" * 40)
+        # Withdrawn while it waited: nothing is kept.
+        del self.entries["hexkit"]
+        self.assertEqual(self.allow(r["id"]), gone)
+        self.assertEqual((self.adds, self.jobs, self.packs), ([], [], {}))
+        self.assertEqual(phone.outcome(r["id"], project="alpha")["code"], 1)
+
     def test_one_the_node_holds_is_said_at_once_and_nobody_is_asked(self):
         self.nodes_["n1"] = node("n1", "sandbox", top=["jdk", "hexkit"])
         for mode in ("ask", "auto", "deny"):

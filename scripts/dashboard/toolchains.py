@@ -2950,7 +2950,8 @@ def _pack_root(manifest):
 
 def session_do(held, by, pack_by="", may_root=False):
     """Install what a session asked for on the node it asked from: a pack
-    not yet kept here is added first, at the pin the ask held (as
+    not yet kept here is added first, at the pin the ask held where the
+    vetted catalog still names that pin (as
     `pack_by`, with `may_root` for an administrator's Allow), and then the
     install is queued there as `by`, the way the Library's Install queues
     it. Run at once for a dial at auto, and by a person's Allow on the bell.
@@ -2965,6 +2966,12 @@ def session_do(held, by, pack_by="", may_root=False):
     if not held.get("toolchain"):
         rec = (pack_have() if pack_have else {}).get(name)
         if rec is None:
+            # The pin the ask held is kept only while it is still the one
+            # the vetted catalog names: an ask may wait on a person, and a
+            # pack withdrawn or moved meanwhile is not the one to keep.
+            now = pack_entry(name) if pack_entry else None
+            if not now or any((now.get(k) or "") != (held.get(k) or "") for k in ("url", "commit", "sha256", "path")):
+                return {"error": f"the vetted catalog no longer names {name} as it did when this was asked: ask for it again"}
             r = pack_add(held, pack_by or by, may_root) if pack_add else {"error": "no tool pack path is wired up here"}
             if r.get("error"):
                 return r
