@@ -1834,6 +1834,33 @@ def in_use(project, action, args, uid):
 # person approved. Set by server.py; None in a test that has neither.
 SCAN = None
 OKAY = None
+# The findings a confirm listed, by (project, account), until its answer
+# comes: the answer okays those and nothing found since.
+_asked = {}
+_asked_lock = threading.Lock()
+
+
+def _push_hold(project, who, found, confirmed):
+    """The Git view's Push with findings: the question to put, or None
+    once every finding is one this account was shown and said yes to
+    (those are okayed). A question lists at most pushscan.SHOWN lines, and
+    a line found after it was put is asked about in the next."""
+    import pushscan                                       # noqa: PLC0415
+    with _asked_lock:
+        seen = _asked.pop((project, who), set()) if confirmed else set()
+    yes = [f for f in found if f["key"] in seen]
+    if yes and OKAY is not None:
+        OKAY(project, yes, who)
+    rest = [f for f in found if f["key"] not in seen]
+    if not rest:
+        return None
+    shown = rest[:pushscan.SHOWN]
+    with _asked_lock:
+        _asked[(project, who)] = {f["key"] for f in shown}
+    more = "\n...and more, asked about after these" if len(rest) > len(shown) else ""
+    return {"error": pushscan.summary(rest),
+            "confirm": f"{pushscan.summary(rest)}:\n\n{pushscan.block(shown)}{more}\n\n"
+                       "Push anyway? These exact lines will not be asked about again."}
 
 
 def verb(project, action, req, me, *, prefix, principal):
@@ -1858,17 +1885,14 @@ def verb(project, action, req, me, *, prefix, principal):
     if action == "push" and SCAN is not None:
         # Lines that look like a secret or something private hold the
         # push until the presser has read them (the confirm carries them
-        # whole); Push again with `confirmed` okays those lines and pushes.
+        # whole); Push again with `confirmed` okays the lines that confirm
+        # listed and pushes when those were all there is.
         args = req.get("args") if isinstance(req.get("args"), dict) else {}
         got = SCAN(project)
         found = got.get("held") or [] if isinstance(got, dict) else []
-        if found and not args.get("confirmed"):
-            import pushscan                                   # noqa: PLC0415
-            return {"error": pushscan.summary(found),
-                    "confirm": f"{pushscan.summary(found)}:\n\n{pushscan.block(found)}\n\n"
-                               "Push anyway? These exact lines will not be asked about again."}
-        if found and OKAY is not None:
-            OKAY(project, found, (me or {}).get("name") or "")
+        held = _push_hold(project, (me or {}).get("name") or "", found, bool(args.get("confirmed"))) if found else None
+        if held:
+            return held
     r = act(WORKSPACE / project, action, req.get("args") or {}, env=GIT_ENV(me, project),
             may_push=MAY_PUSH(project))
     if action == "init" and r.get("ok"):

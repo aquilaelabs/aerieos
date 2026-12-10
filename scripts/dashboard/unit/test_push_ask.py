@@ -75,6 +75,17 @@ class PushAsk(unittest.TestCase):
     def test_nothing_to_ask_about_is_refused(self):
         self.assertIn("nothing", phone.ask_push("alpha", "/w", [], [], asker_uid="u_1")["error"])
 
+    def test_the_box_lists_every_line_its_approve_okays(self):
+        import pushscan  # noqa: PLC0415
+        many = [{"path": "a.txt", "line": i, "text": f"ops{i}@acme.io", "kind": "an email address", "key": f"k{i}"} for i in range(1, 91)]
+        r = phone.ask_push("alpha", "/workspace/alpha", [], many, asker_uid="u_00000002", asker_name="ada")
+        mine = next(x for x in phone.requests_open("u_00000002", False) if x["id"] == r["id"])
+        self.assertIn("a.txt:90  (an email address)", mine["detail"])
+        self.assertNotIn("more", mine["detail"])
+        # A list that stopped at the most that is read is not one ask.
+        full = [dict(many[0], line=i, key=f"c{i}") for i in range(pushscan.MAX_FINDINGS)]
+        self.assertIn("more lines look sensitive than one ask lists", phone.ask_push("alpha", "/w", [], full, asker_uid="u_00000002")["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

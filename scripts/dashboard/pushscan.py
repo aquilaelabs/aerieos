@@ -75,6 +75,7 @@ DOC_HOST = re.compile(r"(@|\.)(example\.(com|org|net)|localhost|invalid|test|loc
 DOC_IP = re.compile(r"^(0\.|127\.|255\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|169\.254\.|224\.|2[3-9]\d\.)|^(\d+\.){3}0$|^(\d+\.){3}255$")
 MAX_FINDINGS = 200
 MAX_LINE = 300
+SHOWN = 60                   # the findings one question lists, and so the most one answer okays
 
 
 def _is_placeholder(value):
@@ -127,31 +128,43 @@ def key_of(path, text):
     return hashlib.sha256(f"{path}\n{text.strip()}".encode()).hexdigest()[:20]
 
 
-def scan(diff):
+def scan(diff, known=()):
     """The findings in a unified diff's added lines: [{path, line, text,
-    kind, key}], in the diff's order, at most MAX_FINDINGS."""
-    out, path, line = [], "", 0
+    kind, key}], in the diff's order, at most MAX_FINDINGS of them, a key
+    in `known` (the lines okayed before) not counted. A hunk's header says
+    how many lines it adds, and inside that count a line is content
+    whatever it starts with: only outside it is `+++ ` a file's header."""
+    out, path, line, left = [], "", 0, 0
     for raw in diff.splitlines():
-        if raw.startswith("+++ "):
+        if left <= 0 and raw.startswith("+++ "):
             p = raw[4:].strip()
             path = p[2:] if p.startswith("b/") else ("" if p == "/dev/null" else p)
             continue
-        if raw.startswith("@@"):
-            m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", raw)
+        if left <= 0 and raw.startswith("@@"):
+            m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", raw)
             line = int(m.group(1)) if m else 0
+            left = int(m.group(2) or 1) if m else 0
             continue
-        if raw.startswith("+") and not raw.startswith("+++"):
+        if raw.startswith("+") and (left > 0 or not raw.startswith("+++")):
+            left -= 1
             text = raw[1:]
             kind = classify(text)
-            if kind and path:
+            if kind and path and key_of(path, text) not in known:
                 out.append({"path": path, "line": line, "text": text.strip()[:MAX_LINE], "kind": kind,
                             "key": key_of(path, text)})
                 if len(out) >= MAX_FINDINGS:
                     break
             line += 1
         elif raw.startswith(" "):
+            left -= 1
             line += 1
     return out
+
+
+def capped(findings):
+    """Whether the list stopped at the most that is read: there may be
+    more lines behind it that nobody has been shown."""
+    return len(findings) >= MAX_FINDINGS
 
 
 # ---- the whitelist --------------------------------------------------------------
@@ -209,4 +222,4 @@ def summary(findings):
         kinds[f["kind"]] = kinds.get(f["kind"], 0) + 1
     n = len(findings)
     named = ", ".join(f"{k} ({c})" if c > 1 else k for k, c in sorted(kinds.items(), key=lambda kv: -kv[1])[:4])
-    return f"{n} line{'s' if n != 1 else ''} look{'s' if n == 1 else ''} sensitive: {named}"
+    return f"{n}{' or more' if capped(findings) else ''} line{'s' if n != 1 else ''} look{'s' if n == 1 else ''} sensitive: {named}"

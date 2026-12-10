@@ -616,20 +616,22 @@ def _scan(d, project, name, pos, head_ref, branch, tree_refs):
     added lines of each branch it writes, against the remote's copy of that
     branch as this tree last saw it, else the remote's main, else nothing.
     Read in the shadow repository, so nothing the tree's config names runs;
-    a diff git cannot make counts as nothing to flag, said in the log."""
-    found = []
+    a diff git cannot make counts as nothing to flag, said in the log. A
+    line okayed before is not counted toward the most that is read, so a
+    list that stops there (pushscan.capped) is all lines nobody has read."""
+    found, known = [], pushscan.okayed(project)
     for base, src in _push_ranges(d, name, pos, head_ref, branch, tree_refs):
         r = _git(d, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0",
                  "--diff-filter=AM", base, src, timeout=120)
         if r["code"] != 0:
             continue
-        found += pushscan.scan(r["out"][:20_000_000])
+        found += pushscan.scan(r["out"][:20_000_000], known)
     seen, uniq = set(), []
     for f in found:
         if f["key"] not in seen:
             seen.add(f["key"])
             uniq.append(f)
-    return pushscan.fresh(project, uniq)
+    return pushscan.fresh(project, uniq)[:pushscan.MAX_FINDINGS]
 
 
 def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=True):

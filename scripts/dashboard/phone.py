@@ -1078,12 +1078,16 @@ def ask_push(project, cwd, args, findings, asker_uid="", asker_name="", asker_ad
     import pushscan                                       # noqa: PLC0415
     if not findings:
         return {"error": "nothing to ask about"}
+    if pushscan.capped(findings):
+        # Approve okays what the box lists and pushes: a list that stopped
+        # at the most that is read has lines behind it nobody was shown.
+        return {"error": "more lines look sensitive than one ask lists: the Git view's Push asks about them in parts"}
     why = pushscan.summary(findings)
     to = asker_uid or "admins"
     to_name = f"{asker_name or 'you'} (your own account)" if asker_uid else "the administrators"
     return _queue("push", why, ["git", "push", *[str(a) for a in args]], "", "", project, agents.SESSION_WORD, to, to_name,
                   asker_name, extra={"cwd": str(cwd), "args": [str(a) for a in args],
-                                     "findings": findings, "detail": pushscan.block(findings)})
+                                     "findings": findings, "detail": pushscan.block(findings, limit=len(findings))})
 
 
 def ask_root(why, argv, nid, node_name, project, sandbox, by=agents.SESSION_WORD,
