@@ -977,10 +977,29 @@ class Agent(unittest.TestCase):
         self.assertIn("<address bus='1' device='7'/>", hw.usb_hostdev(st, by_address=True).replace('"', "'").replace(" />", "/>"))
         dom = f"<domain><devices>{hw.usb_hostdev(st, by_address=True)}</devices></domain>"
         kept = [{"vendor": "0x0781", "product": "0x5583", "serial": "4C53", "port": "1-3"}]
-        self.assertIsNone(hw.usb_refresh(dom, kept, [st]), "still where it was")
-        moved = hw.usb_refresh(dom, kept, [dict(st, dev=12)])
+        idle = dict(st, use=[])
+        self.assertIsNone(hw.usb_refresh(dom, kept, [idle]), "still where it was")
+        moved = hw.usb_refresh(dom, kept, [dict(idle, dev=12)])
         self.assertIn('device="12"', moved)
+        self.assertIn('bus="1" device="0"', hw.usb_refresh(dom, kept, [st]), "mounted on the host since: the VM starts without it")
         self.assertIsNone(hw.usb_refresh(dom, kept, []), "pulled out: its numbers stay, and the source is optional")
+        # Given with no serial, by its port, and pulled out; the stick the
+        # host boots from is the same model and has no serial either. The
+        # hostdev is never pointed at it, and where a boot handed it the
+        # numbers the given one had, the hostdev is pointed at no device.
+        bare = dict(st, serial="", use=[])
+        kept = [{"vendor": "0x0781", "product": "0x5583", "serial": "", "port": "1-3"}]
+        boot = dict(bare, port="1-9", dev=11, use=["the host boots from it (sdb1 is /)"])
+        self.assertIsNone(hw.usb_refresh(dom, kept, [boot]), "the host's own stick is nobody's to take")
+        parked = hw.usb_refresh(dom, kept, [dict(boot, dev=7)])
+        self.assertIn('bus="1" device="0"', parked)
+        self.assertIn('device="12"', hw.usb_refresh(dom, kept, [boot, dict(bare, dev=12)]), "back in its port beside the host's")
+        # Two alike given: each hostdev at its own device, the one that is
+        # right already left alone, never both at one.
+        two = f"<domain><devices>{hw.usb_hostdev(dict(bare, dev=7), by_address=True)}{hw.usb_hostdev(dict(bare, dev=8), by_address=True)}</devices></domain>"
+        kept2 = [dict(kept[0]), dict(kept[0], port="1-4")]
+        again = hw.usb_refresh(two, kept2, [dict(bare, port="1-3", dev=21), dict(bare, port="1-4", dev=8)])
+        self.assertEqual(sorted(a.get("device") for a in ET.fromstring(again).iter("address")), ["21", "8"])
 
     def test_a_vm_is_refused_what_the_host_needs(self):
         # Its LAN card, a disk controller with a disk mounted, a card

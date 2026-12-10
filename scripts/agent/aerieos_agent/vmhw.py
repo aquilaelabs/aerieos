@@ -314,26 +314,48 @@ def usb_hostdev(dev, by_address=False):
 def usb_refresh(xml, kept, usb):
     """The domain's USB hostdevs that name a bus and device number, pointed
     at where each device is now (its numbers move with every replug and
-    reboot): the new XML, or None when nothing moved. A device not here now
-    keeps its old numbers; its source is optional, so the VM starts without
-    it."""
+    reboot): the new XML, or None when nothing moved. Never at a device the
+    host uses (the stick it boots from, alike and with no serial to tell
+    it from the one given), and never two at one device: each kept device
+    is looked for among the ones the host leaves alone, and found once. A
+    device not here now keeps its old numbers while no device alike has
+    them; where one has (numbers are handed out again at a boot), it is
+    pointed at device 0 of its bus, which no device is. Its source is
+    optional, so the VM starts without it."""
     try:
         root = ET.fromstring(xml)
     except ET.ParseError:
         return None
-    moved = False
+    at = lambda u: (str(u.get("bus")), str(u.get("dev")))  # noqa: E731
+    # Where each kept device is now, by its vendor and product.
+    free, found = [u for u in usb if not u.get("use")], {}
+    for k in kept:
+        dev = usb_find(free, k)
+        if dev:
+            free = [u for u in free if u is not dev]
+            found.setdefault((k.get("vendor"), k.get("product")), []).append(at(dev))
+    addrs = []
     for h in root.findall("devices/hostdev"):
-        if h.get("type") != "usb":
-            continue
-        src, addr = h.find("source"), h.find("source/address")
-        v, p = h.find("source/vendor"), h.find("source/product")
-        if src is None or addr is None or v is None or p is None:
-            continue
-        want = next((k for k in kept if k.get("vendor") == v.get("id") and k.get("product") == p.get("id")), None)
-        dev = usb_find(usb, want) if want else None
-        if dev and (addr.get("bus"), addr.get("device")) != (str(dev["bus"]), str(dev["dev"])):
-            addr.set("bus", str(dev["bus"]))
-            addr.set("device", str(dev["dev"]))
+        addr, v, p = h.find("source/address"), h.find("source/vendor"), h.find("source/product")
+        if h.get("type") == "usb" and addr is not None and v is not None and p is not None:
+            addrs.append((addr, (v.get("id"), p.get("id"))))
+    # One that points at its device already keeps it; the others take what
+    # is left of theirs, in order.
+    rest = []
+    for addr, vp in addrs:
+        here = (addr.get("bus"), addr.get("device"))
+        if here in found.get(vp, []):
+            found[vp].remove(here)
+        else:
+            rest.append((addr, vp, here))
+    moved = False
+    for addr, vp, here in rest:
+        new = found[vp].pop(0) if found.get(vp) else None
+        if new is None and any(at(u) == here and (u.get("vendor"), u.get("product")) == vp for u in usb):
+            new = (here[0], "0")
+        if new and new != here:
+            addr.set("bus", new[0])
+            addr.set("device", new[1])
             moved = True
     return ET.tostring(root, encoding="unicode") if moved else None
 
