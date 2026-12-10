@@ -71,9 +71,10 @@ its notes are read and corrected first. Publishing is a person's press; a
 coding agent's session cannot do it, whatever the space's dials say, and
 it is refused while the release is short of a file `.release-files` names.
 The tag and the code are public once pushed; the release's files and the
-image tags people follow are not. A tag pushes the image under its exact
-version alone (`:0.9.0`, `:0.9.0-dev.N`), and publishing it moves `:dev`,
-and for a stable release `:latest` and `:0.9` too.
+image tags people follow are not. A tag pushes the image under no name
+anybody pulls; publishing it names that image by its exact version
+(`:0.9.0`, `:0.9.0-dev.N`), by the digest the release's signed list names,
+and moves `:dev`, and for a stable release `:latest` and `:0.9` too.
 
 AerieOS's own dev builds are published by CI, not by a press, and in two
 runs. The tag's own run builds every file it can, attests each one, and

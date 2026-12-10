@@ -19,8 +19,9 @@ name: build image
 on:
   push:
     branches: ["main"]
-    # A release's tag (v0.5.0) publishes that release's own image, :0.5.0 and
-    # :0.5, so an install can pin a release and roll back to the one before
+    # A release's tag (v0.5.0) builds that release's own image, which its
+    # publication names :0.5.0 and :0.5 (publish-release.yml), so an install
+    # can pin a release and roll back to the one before
     # (docs/install.md#upgrading). Path filters do not apply to a tag push.
     tags: ["v*"]
     paths:
@@ -301,9 +302,16 @@ jobs:
           tags: |
             # What people follow (:latest, :dev, :X.Y) moves only when a
             # release is published (publish-release.yml), never here: a
-            # release is a draft until its owner has read it (the operator,
-            # 1 Nov). A tag pushes its exact version alone, and main its own
-            # :main, which the next build's cache seeds from.
+            # release is a draft until its owner has read it. Main pushes
+            # its own :main, which the next build's cache seeds from.
+            #
+            # A tag's build pushes under its commit's short hash alone and
+            # never under its version: the version's tag (:X.Y.Z) is
+            # written by the publication too, onto the digest the release's
+            # signed list names. Pushed here, a job of a tag's run that was
+            # run again after its release was made put another image under
+            # the version than the one the release names, and the registry
+            # served that to whoever pulled the version.
             # A build from any other branch (a run by hand) is named for
             # its branch under a prefix no release's tag has: a branch
             # called dev, latest or 0.9 would have pushed over the tag
@@ -313,7 +321,6 @@ jobs:
             type=ref,event=pr
             type=sha,format=short
             type=schedule,pattern={{date 'YYYYMMDD'}}
-            type=semver,pattern={{version}}
 
       # What the image will say it is when someone asks it from the inside.
       # The commit is the one being built; the time is this build's, not the
@@ -374,11 +381,19 @@ jobs:
             IMAGE_BUILT=${{ steps.stamp.outputs.at }}
             IMAGE_VERSION=${{ steps.ver.outputs.v }}
           # Every trigger left pushes: a merge to main (:main), the weekly
-          # refresh, a dispatch and a tag (its version alone); what people
-          # follow moves only when a release is published.
+          # refresh, a dispatch and a tag (under its commit's hash); what
+          # people follow, and a version's own tag, are written only when
+          # a release is published.
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          # The version the image says of itself is aerie version's, as the
+          # build argument beside it is, after the labels derived from the
+          # tags, whose own version would be the first tag's name. A
+          # published release's is what the tags people follow are held to
+          # (publish-release.yml moves one forward only).
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            org.opencontainers.image.version=${{ steps.ver.outputs.v }}
           # NO PROVENANCE ATTESTATION, so that this image is published as a
           # plain manifest rather than an OCI image index.
           #

@@ -295,9 +295,31 @@ class Gate(unittest.TestCase):
         tags = [ln.strip() for ln in meta["tags"].splitlines() if ln.strip() and not ln.strip().startswith("#")]
         self.assertEqual(tags, ["type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}",
                                 "type=ref,event=branch,prefix=branch-,enable=${{ github.ref != 'refs/heads/main' }}",
-                                "type=ref,event=pr", "type=sha,format=short", "type=schedule,pattern={{date 'YYYYMMDD'}}",
-                                "type=semver,pattern={{version}}"])
+                                "type=ref,event=pr", "type=sha,format=short", "type=schedule,pattern={{date 'YYYYMMDD'}}"])
         self.assertEqual(meta["flavor"], "latest=false")
+
+    def test_a_tag_s_build_pushes_no_version_tag_and_the_publication_writes_it_from_the_signed_list(self):
+        # A job of a tag's run, run again after its release was made,
+        # rebuilt the image and pushed it over the version's tag: the
+        # registry served another image under the version than the
+        # release's signed list names.
+        build = load("build-image.yml")["jobs"]["build"]
+        meta = next(s for s in build["steps"] if s.get("id") == "meta")["with"]
+        self.assertNotIn("semver", meta["tags"].replace("# ", ""), "nothing derives a tag from the version")
+        self.assertNotRegex("\n".join(ln for ln in meta["tags"].splitlines() if not ln.strip().startswith("#")), r"type=(semver|pep440|match|ref,event=tag)")
+        # The version the image says of itself is still the release's: what a followed tag is moved forward by.
+        push = next(s for s in build["steps"] if s.get("id") == "push")["with"]
+        self.assertEqual(push["labels"].split(), ["${{", "steps.meta.outputs.labels", "}}", "org.opencontainers.image.version=${{", "steps.ver.outputs.v", "}}"])
+        steps = [s.get("id") for s in build["steps"]]
+        self.assertLess(steps.index("ver"), steps.index("push"))
+        # Nothing in the tag's run names the image by its version's tag: by digest alone.
+        with open(os.path.join(WF, "build-image.yml"), encoding="utf-8") as f:
+            live = "\n".join(ln for ln in f.read().splitlines() if not ln.strip().startswith("#"))
+        self.assertNotRegex(live, r'\$img:\$|\$\{img\}:|IMAGE_NAME \}\}:\$')
+        run = next(s for s in load("publish-release.yml")["jobs"]["follow"]["steps"] if s.get("name") == "Move the tags people follow")["run"]
+        self.assertIn('point "$ver"', run)
+        self.assertIn('docker buildx imagetools create --prefer-index=false -t "$img:$1" "$ref"', run)
+        self.assertEqual(run.count("imagetools create"), 1, "every tag is written one way, as the signed manifest itself")
 
     def test_the_tags_people_follow_move_forward_only_on_the_default_branch_s_signers(self):
         # Publishing an older release late never moves :dev back, and
@@ -459,10 +481,21 @@ esac
         with open(os.path.join(d, "bin", "docker"), "w") as f:
             f.write(f"""#!/bin/bash
 echo "$*" >> "{d}/docker.log"
+if [ "$2 $3 $4 $5" = "imagetools create --prefer-index=false -t" ]; then
+  # A tag written: the manifest's own digest under it, or, where the tool
+  # wraps it in a list of its own, another.
+  mkdir -p "{d}/points"
+  if [ -f "{d}/wraps" ]; then echo "sha256:{'9' * 64}" > "{d}/points/${{6##*:}}"; else echo "${{7##*@}}" > "{d}/points/${{6##*:}}"; fi
+  exit 0
+fi
 [ "$2 $3" = "imagetools inspect" ] || exit 0
 case "$4" in
   *@sha256:*) exit 0 ;;
 esac
+if [ "$6" = "{{{{json .Manifest}}}}" ]; then
+  printf '{{"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": "%s"}}\\n' "$(cat "{d}/points/${{4##*:}}")"
+  exit 0
+fi
 if [ -f "{d}/down" ]; then echo "ERROR: failed to do request: dial tcp: i/o timeout" >&2; exit 1; fi
 t="{d}/tags/${{4##*:}}"
 if [ ! -f "$t" ]; then echo "ERROR: $4: not found" >&2; exit 1; fi
@@ -496,14 +529,23 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
             shutil.rmtree(os.path.join(d, "rel"), ignore_errors=True)
             made = [ln for ln in (open(log).read().splitlines() if os.path.exists(log) else []) if "imagetools create" in ln]
             return r.returncode, r.stdout + r.stderr, made
-        # A dev build, sealed by the dev key: :dev moves onto the digest its list names.
+        # A dev build, sealed by the dev key: its version's own tag is
+        # written and :dev moves, each onto the digest its list names, as
+        # the manifest itself.
+        to = "buildx imagetools create --prefer-index=false -t"
         seal("0.9.1-dev.7", dev, "aerieos-dev")
         rc, said, made = move("v0.9.1-dev.7")
-        self.assertEqual((rc, made), (0, [f"buildx imagetools create -t {img}:dev {img}@{digest}"]), said)
-        # A stable release, sealed by its own key: :dev, :latest and :0.9.
+        self.assertEqual((rc, made), (0, [f"{to} {img}:0.9.1-dev.7 {img}@{digest}", f"{to} {img}:dev {img}@{digest}"]), said)
+        # A stable release, sealed by its own key: its version, :dev, :latest and :0.9.
         seal("0.9.1", rel, "aerieos-release")
         rc, said, made = move("v0.9.1")
-        self.assertEqual((rc, [m.split(" -t ")[1] for m in made]), (0, [f"{img}:{t} {img}@{digest}" for t in ("dev", "latest", "0.9")]), said)
+        self.assertEqual((rc, [m.split(" -t ")[1] for m in made]), (0, [f"{img}:{t} {img}@{digest}" for t in ("0.9.1", "dev", "latest", "0.9")]), said)
+        # A tag that serves anything but the signed digest once written is a failure, said.
+        open(os.path.join(d, "wraps"), "w").close()
+        rc, said, made = move("v0.9.1")
+        self.assertEqual(rc, 1, said)
+        self.assertIn(f"{img}:0.9.1 serves sha256:{'9' * 64} after it was pointed at {digest}: it is not the signed image by its own digest", said)
+        os.unlink(os.path.join(d, "wraps"))
         # What moves nothing, each said: a draft; a stable release sealed by
         # the dev key; a stranger's signature; a list that does not name the
         # digest file; a digest file naming another image or a tag; no list.
@@ -530,11 +572,11 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
         seal("0.9.1-dev.7", dev, "aerieos-dev")
         names("dev", "0.9.1-dev.9")
         rc, said, made = move("v0.9.1-dev.7")
-        self.assertEqual((rc, made), (0, []), said)
+        self.assertEqual((rc, made), (0, [f"{to} {img}:0.9.1-dev.7 {img}@{digest}"]), said)
         self.assertIn(f"{img}:dev is 0.9.1-dev.9, newer than 0.9.1-dev.7: left there", said)
         names("dev", "0.9.1-dev.6")
         rc, said, made = move("v0.9.1-dev.7")
-        self.assertEqual((rc, made), (0, [f"buildx imagetools create -t {img}:dev {img}@{digest}"]), said)
+        self.assertEqual((rc, made), (0, [f"{to} {img}:0.9.1-dev.7 {img}@{digest}", f"{to} {img}:dev {img}@{digest}"]), said)
         open(os.path.join(d, "down"), "w").close()
         log = os.path.join(d, "docker.log")
         r = subprocess.run(["bash", "-c", step["run"]], cwd=d, capture_output=True, text=True, check=False,
@@ -546,10 +588,12 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
         self.assertIn(f"what {img}:dev names now could not be read from the registry, so it is not moved", r.stdout + r.stderr)
         with open(log) as f:
             asked = f.read().splitlines()
-        self.assertEqual(len([ln for ln in asked if f"inspect {img}:dev " in ln]), 4, "asked three times, after the once it answered")
-        self.assertEqual(len([ln for ln in asked if "imagetools create" in ln]), 1, "and nothing moved since")
+        self.assertEqual(len([ln for ln in asked if f"inspect {img}:dev --format {{{{json .Image}}}}" in ln]), 4,
+                         "asked three times, after the once it answered")
+        self.assertEqual(len([ln for ln in asked if f"-t {img}:dev " in ln]), 1, "and :dev did not move since")
         os.unlink(os.path.join(d, "down"))
-        # Nothing follows the version's own tag in the registry any more.
+        # The version's own tag is written from the signed list and never
+        # read: nothing follows what the registry serves under it.
         self.assertNotIn('"$img:$ver"', step["run"])
 
     def test_every_file_a_release_builds_is_attested_by_the_job_named_for_it(self):

@@ -4,20 +4,21 @@ name: publish release
 # once its notes are read (the operator, 1 Nov: aerie version publish, or the
 # Artifacts view's Publish); a dev build's is published by CI once every
 # file is on it, its signed list last (the operator, 11 Nov;
-# seal-release.yml), which starts this by name. Publishing it is what moves
-# the image tags
-# people follow onto the version the tag built: :dev for every release, and
-# :latest and :MAJOR.MINOR for a stable one. A release published by a
-# person's token starts this; one published by a workflow's own token would
-# not, so the dispatch does the same by name.
+# seal-release.yml), which starts this by name. Publishing it is what
+# names the image the tag built by its version (:X.Y.Z, which the tag's own
+# build never pushes) and moves the image tags people follow onto it: :dev
+# for every release, and :latest and :MAJOR.MINOR for a stable one. A
+# release published by a person's token starts this; one published by a
+# workflow's own token would not, so the dispatch does the same by name.
 #
 # Which image that is comes from the release, never from the registry's
 # word for a tag: the release has to be published and sealed (its
 # SHA256SUMS signed by a key config/release-signers names, in a namespace
 # its tag may carry), and the tags are moved onto the digest its signed
 # list names (aerieos-image-X.Y.Z.digest). A run by hand for a tag whose
-# release is a draft, or unsealed, moves nothing; and whatever was pushed
-# under :X.Y.Z since is not what :dev and :latest are pointed at.
+# release is a draft, or unsealed, moves nothing. Every tag written here
+# names the signed manifest itself, by its own digest, which is what an
+# install compares with the signed list.
 
 on:
   release:
@@ -105,6 +106,22 @@ jobs:
           fi
           docker buildx imagetools inspect "$ref" >/dev/null \
             || no "$ref is not in the registry: the tag's image build did not push it, or it is gone"
+          # A tag pointed at the signed manifest itself, and read back: a
+          # copy of the one manifest, where the tool by itself wraps one in
+          # a list of its own with another digest, which an install then
+          # reads as another image than its release names.
+          point() {   # point NAME
+            docker buildx imagetools create --prefer-index=false -t "$img:$1" "$ref"
+            local got
+            got="$(docker buildx imagetools inspect "$img:$1" --format '{{json .Manifest}}' \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin).get("digest", ""))')" || got=""
+            [ "$got" = "${ref#*@}" ] \
+              || no "$img:$1 serves ${got:-nothing that could be read} after it was pointed at ${ref#*@}: it is not the signed image by its own digest"
+          }
+          # The version's own tag, written here and nowhere else: onto the
+          # signed digest whatever it named before.
+          point "$ver"
+          echo "$img:$ver is ${ref#*@}" | tee -a "$GITHUB_STEP_SUMMARY"
           follow=(dev)
           case "$ver" in
             *-*) ;;
@@ -148,6 +165,6 @@ jobs:
               echo "$img:$t is $cur, newer than $ver: left there" | tee -a "$GITHUB_STEP_SUMMARY"
               continue
             fi
-            docker buildx imagetools create -t "$img:$t" "$ref"
+            point "$t"
             echo "$img:$t is $ver (${ref#*@})" | tee -a "$GITHUB_STEP_SUMMARY"
           done
