@@ -2290,6 +2290,8 @@ await section("Test (the operator, 7 Oct)", async () => {
                    notes: ['This space was set up without push rights.'] };
   await page.route('**/api/project-auth', async route => {
     const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action === 'key-make')
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the host is not one a key can be made for' }) });
     if (b.action !== 'test') return route.continue();
     asked = b;
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) });
@@ -2302,6 +2304,23 @@ await section("Test (the operator, 7 Oct)", async () => {
      && /With its deploy key it is missing/.test(out.text) && /marked as read only/.test(out.text)
      && /without push rights/.test(out.text) && out.label === 'Test',
      `...and what it is missing is said under it in red, one line each (${out.text.slice(0, 90)})`);
+  // The press given back whole: busy() put a ring and the name Testing on
+  // it, and the dialog's markup is never drawn again to take them off.
+  const whole = s => !s.disabled && s.busy === null && s.label === null && !s.working && s.ring === null && s.named === null;
+  const given = id => page.$eval('#' + id, b => ({ disabled: b.disabled, busy: b.getAttribute('aria-busy'), label: b.getAttribute('aria-label'),
+    working: b.classList.contains('working'), ring: b.dataset.busyRing ?? null, named: b.dataset.busyNamed ?? null }));
+  const tested = await given('rnTest');
+  ok(whole(tested), `...and Test is given back as it was, with no ring and not named Testing (${JSON.stringify(tested)})`);
+  // ...and the same for a deploy key's presses, on a refusal that leaves the
+  // button where it was.
+  const made = { said: await page.evaluate(async () => {
+    await rnKeyAct('key-make');
+    const out = document.getElementById('rnKeyOut'), said = out.textContent;
+    out.textContent = ''; out.hidden = true; out.classList.remove('bad');
+    return said;
+  }), btn: await given('rnKeyMake') };
+  ok(/a key can be made/.test(made.said) && whole(made.btn),
+     `...and Make a key, refused, says why and is given back the same way (${JSON.stringify(made)})`);
   answer.missing = []; answer.push = true; answer.notes = [];
   await page.$eval('#rnTest', b => b.click());
   await page.waitForFunction(() => /can read and push/.test(document.getElementById('rnTestOut').textContent), null, { timeout: 10000 });

@@ -2020,8 +2020,7 @@ async function rnKeyAct(action){
     j = await postJSON("/api/project-auth", {name, action,
       key: action === "key-store" ? $("rnKeyPaste").value : ""});
   }catch{ j = {error: "no answer from the dashboard"}; }
-  $(btn).disabled = false;
-  $(btn).removeAttribute("aria-busy");
+  unbusy($(btn));
   if (rnFor !== name) return;
   const out = $("rnKeyOut");
   out.classList.toggle("bad", !!j.error);
@@ -2121,9 +2120,7 @@ async function rnTestAuth(){
     j = await postJSON("/api/project-auth", {name, action: "test",
       token: $("rnToken").disabled ? "" : $("rnToken").value.trim()});
   }catch{ j = {error: "no answer from the dashboard"}; }
-  btn.disabled = false;
-  btn.removeAttribute("aria-busy");
-  btn.textContent = "Test";
+  unbusy(btn);
   if (rnFor !== name) return;                   // closed, or reopened elsewhere
   const missing = j.missing || [];
   const good = !j.error && !missing.length;

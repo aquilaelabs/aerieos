@@ -232,6 +232,27 @@ await section("a press's own state is the markup's again at the next draw", asyn
     const now = el.querySelector('button');
     return { same, other: { replaced: now !== c, nd: now.dataset.nd, disabled: now.disabled } };
   });
+  // A press that named its work while it ran and met no draw: its end takes
+  // the ring and the name with it. One its markup draws busy keeps them.
+  const named = await page.evaluate(async () => {
+    const el = document.querySelector('#r244');
+    el.innerHTML = ''; patch(el, '<button type="button" data-nd="scrub">Scrub</button><i>1</i>');
+    const b = el.querySelector('button');
+    let during = null;
+    await pressing(b, async () => { busy(b, 'Scrubbing'); during = b.getAttribute('aria-label'); });
+    const ended = { during, label: b.getAttribute('aria-label'), busy: b.getAttribute('aria-busy'), working: b.classList.contains('working'),
+                    ring: b.dataset.busyRing ?? null, named: b.dataset.busyNamed ?? null, disabled: b.disabled };
+    await pressing(b, async () => {
+      busy(b, 'Scrubbing');
+      patch(el, '<button type="button" data-nd="scrub" aria-busy="true" disabled>Scrub</button><i>2</i>');
+    });
+    return { ended, drawn: { label: b.getAttribute('aria-label'), busy: b.getAttribute('aria-busy'), disabled: b.disabled } };
+  });
+  ok(named.ended.during === 'Scrubbing' && named.ended.label === null && named.ended.busy === null && !named.ended.working
+     && named.ended.ring === null && named.ended.named === null && !named.ended.disabled,
+     `...and a press that said its word while it ran is given back without the ring or the word (${JSON.stringify(named.ended)})`);
+  ok(named.drawn.label === 'Scrubbing' && named.drawn.busy === 'true' && named.drawn.disabled,
+     `...while one its markup draws busy keeps them (${JSON.stringify(named.drawn)})`);
   const label = await page.evaluate(() => {
     const el = document.querySelector('#r244');
     el.innerHTML = ''; patch(el, '<button type="button" data-menuopen><span class="name">master</span></button><i>1</i>');

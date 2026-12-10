@@ -693,8 +693,7 @@ async function nbCoreSaveSection(nb, key, b){
   // the band asking which version wins; settling it calls this again.
   if (msg === null){ unbusy(b, was); nbCoreSyncSave(nb); return; }
   const j = await nb.postRoadmap({action: "save"});
-  b.removeAttribute("aria-busy");
-  b.textContent = was;
+  unbusy(b, was);
   nbCoreSyncSave(nb);
   if (j) notify([msg, "saved: the session reads it on its next prompt"].filter(Boolean).join(" · "));
 }

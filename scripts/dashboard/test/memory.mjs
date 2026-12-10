@@ -174,6 +174,12 @@ ok(read('tabs.md').startsWith('---\n') && read('tabs.md').endsWith('\n'),
 await page.waitForFunction(() => !document.querySelector('#memList textarea[data-file="tabs.md"]'), null, { timeout: 10000 });
 ok((await page.$eval(`#memList .mem:has(.mname:text-is("tabs")) .mtext`, e => e.textContent)).includes('asked for it three times'),
    '...and written, the memory reads again, saying what was saved');
+ok(await page.waitForFunction(() => {
+     const b = document.querySelector('[data-ssave="briefing:memories"]');
+     return b.disabled && !b.classList.contains('working') && b.dataset.busyRing === undefined
+            && b.getAttribute('aria-busy') === null && b.getAttribute('aria-label') !== 'Saving';
+   }, null, { timeout: 10000 }).then(() => true, () => false),
+   '...and its Save is given back whole: dead with nothing to save, no ring and not named Saving');
 
 // ---- forgetting --------------------------------------------------------
 page.dialogs = [];

@@ -373,8 +373,14 @@ function drawFresh(el){
 // A press's button given back when the press ends: as its markup has it,
 // where a patch keeps it (the same element, perhaps drawn disabled since, or
 // another button now in its place), and enabled where nothing recorded one.
+// What busy() put on it (the ring, the name it ran under) goes with the
+// press, so a button given back is never left spinning over its own word;
+// one its markup draws busy or running (a job of its own still going) keeps
+// them.
 function pressBack(btn){
   if (!btn?.isConnected) return;
+  const drawnBusy = !!btn.__markup && ("aria-busy" in btn.__markup || "data-running" in btn.__markup);
+  if (!drawnBusy && (btn.dataset.busyRing || btn.dataset.busyNamed !== undefined)) busyOff(btn);
   const want = !!btn.__markup && "disabled" in btn.__markup;
   if (btn.disabled !== want) btn.disabled = want;
 }
