@@ -1332,8 +1332,14 @@ own_node() {
         *" --release-key "*) ;;
         *) warn "the controller named no release key for this machine to pin (its config/aerieos-release.pub): this machine's node takes agent updates on the controller's word" ;;
     esac
-    bash "$prov" --controller "$ctl" --token "$tok" --user "$JOBS_USER" --session-user "$SESSION_USER" \
-        "${pins[@]}" --beside-controller "${dev[@]}" "${OS_FEATURES[@]}" || { warn "this machine did not enroll as a node (above); --install again tries again"; return 1; }
+    # The token by a file only root reads, never on the provisioner's
+    # command line, which every account here can read while it runs.
+    local tokf
+    tokf="$(umask 077; mktemp)"
+    printf '%s\n' "$tok" > "$tokf"
+    bash "$prov" --controller "$ctl" --token-file "$tokf" --user "$JOBS_USER" --session-user "$SESSION_USER" \
+        "${pins[@]}" --beside-controller "${dev[@]}" "${OS_FEATURES[@]}" || { rm -f "$tokf"; warn "this machine did not enroll as a node (above); --install again tries again"; return 1; }
+    rm -f "$tokf"
     printf '%s\n' "$ctl" > "$OWN_MARK"
     printf '   enrolled as %s, at %s\n' "$name" "$ctl"
     printf '   Give this machine a fixed address: the node reaches its controller at %s.\n' "$ip"

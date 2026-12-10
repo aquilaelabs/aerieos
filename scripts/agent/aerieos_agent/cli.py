@@ -41,7 +41,7 @@ def stores_kept(stores, given, had):
 
 
 def cmd_enroll(args):
-    opts = {"--controller": "", "--token": "", "--user": "bb", "--pin": "",
+    opts = {"--controller": "", "--token": "", "--token-file": "", "--user": "bb", "--pin": "",
             "--session-user": "", "--reach": "", "--door": "", "--door-host": "",
             "--release-key": ""}
     stores = dict(DEFAULT_STORES)
@@ -65,6 +65,16 @@ def cmd_enroll(args):
             opts[a] = next(it, "")
         else:
             raise SystemExit(f"unknown option {a}")
+    # The token from a file: what the provisioner hands over, since a
+    # command line is every account's to read while the command runs.
+    if opts["--token-file"]:
+        if opts["--token"]:
+            raise SystemExit("--token and --token-file hand over the same token: one or the other")
+        try:
+            with open(opts["--token-file"], encoding="utf-8") as f:
+                opts["--token"] = f.read().strip()
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"--token-file: {e}") from None
     stores = stores_kept(stores, given, had_state())
     if not opts["--controller"] or not opts["--token"]:
         raise SystemExit("enroll needs --controller URL and --token bbe_…")

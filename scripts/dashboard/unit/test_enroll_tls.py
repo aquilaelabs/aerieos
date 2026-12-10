@@ -170,16 +170,17 @@ class TheWords(unittest.TestCase):
     def test_the_script_names_what_it_was_handed_for_each_reach(self):
         lan = es.check({"reach": "lan", "controller": "http://192.168.1.10:7680"})
         run, _ = self.run_line(lan | {"controller": "https://192.168.1.10:7680", "controller_pin": self.PIN})
-        self.assertIn(f"--controller 'https://192.168.1.10:7680' --token 'bbe_x' --controller-pin '{self.PIN}'", run)
+        self.assertIn(f"--controller 'https://192.168.1.10:7680' --token-file \"$dir/token\" --controller-pin '{self.PIN}'", run)
         run, _ = self.run_line(lan | {"controller_pin": ""})
-        self.assertIn("--controller 'http://192.168.1.10:7680' --token 'bbe_x'", run)
+        self.assertIn("--controller 'http://192.168.1.10:7680' --token-file \"$dir/token\"", run)
+        self.assertNotIn("bbe_x", run)
         self.assertNotIn("--controller-pin", run)
         wg = es.check({"reach": "wireguard", "controller": "http://192.168.1.16:7680", "wg_conf": ROUTER})
         run, _ = self.run_line(wg | {"controller": "https://192.168.1.16:7680", "controller_pin": self.PIN})
-        self.assertIn(f"--controller 'https://192.168.1.16:7680' --token 'bbe_x' --controller-pin '{self.PIN}'", run)
+        self.assertIn(f"--controller 'https://192.168.1.16:7680' --token-file \"$dir/token\" --controller-pin '{self.PIN}'", run)
         self.assertIn('--wg-conf "$dir/bb.conf"', run)
         run, _ = self.run_line(es.check({"reach": "lan", "controller": "https://bb.example.test:7680"}) | {"controller_pin": "ca"})
-        self.assertIn("--controller 'https://bb.example.test:7680' --token 'bbe_x' --controller-pin 'ca'", run)
+        self.assertIn("--controller 'https://bb.example.test:7680' --token-file \"$dir/token\" --controller-pin 'ca'", run)
         public = es.check({"reach": "public", "controller": "https://bb.example.com"})
         run, _ = self.run_line(public)
         self.assertIn("--controller 'https://bb.example.com'", run)
@@ -226,7 +227,7 @@ class FromTheController(unittest.TestCase):
     def test_the_script_for_the_lan_and_for_wireguard_names_https_and_the_pin(self):
         with self.reach(self.moved):
             run = self.run_line(nodes.enroll_script("user:test", {"name": "lanbox", "reach": "lan", "controller": "http://192.168.1.10:7680"}))
-            self.assertIn("--controller 'https://192.168.1.10:7680' --token 'bbe_", run)
+            self.assertIn("--controller 'https://192.168.1.10:7680' --token-file ", run)
             self.assertIn(f"--controller-pin '{self.PIN}'", run)
             r = nodes.enroll_script("user:test", {"name": "wgbox", "reach": "wireguard", "controller": "http://192.168.1.16:7680", "wg_conf": ROUTER})
             run = self.run_line(r)
@@ -245,7 +246,7 @@ class FromTheController(unittest.TestCase):
     def test_an_address_that_answers_no_tls_gets_the_words_it_always_did(self):
         with self.reach(lambda url: (url, "")):
             run = self.run_line(nodes.enroll_script("user:test", {"name": "proxied", "reach": "lan", "controller": "http://proxy.lan"}))
-        self.assertIn("--controller 'http://proxy.lan' --token 'bbe_", run)
+        self.assertIn("--controller 'http://proxy.lan' --token-file ", run)
         self.assertNotIn("--controller-pin", run)
         # ...and with nothing set by a server at all, as before this.
         run = self.run_line(nodes.enroll_script("user:test", {"name": "plain", "reach": "lan", "controller": "http://192.168.1.10:7680"}))

@@ -295,6 +295,58 @@ class FirstAgent(Bash):
                 self.assertIn(word, r.stderr)
                 self.assertEqual(r.stdout, "", "nothing was begun")
 
+    def test_the_token_is_handed_over_in_a_file_and_is_on_no_command_line(self):
+        src = text(LINUX)
+        # The provisioner reads it from a file, and hands it to the agent in one.
+        self.assertNotIn('--token "$TOKEN"', src)
+        self.assertEqual(src.count('enroll --controller "$CONTROLLER" --token-file "$tokf"'), 1)
+        self.assertEqual(src.count('--controller "$CONTROLLER" --token-file "$tokf" --user "$(id -un)"'), 1)
+        self.assertIn('tailscale up --ssh --auth-key="file:${DOOR_SECRET}"', src)
+        self.assertNotIn('--auth-key="$(door_secret)"', src)
+        tok = os.path.join(self.d, "token")
+        for body, args, word in (("not-a-token\n", [], "not an enrollment token"),
+                                 ("\n", [], "is empty"),
+                                 ("bbe_x\n", ["--token", "bbe_y"], "one or the other"),
+                                 (None, [], "cannot read the token file")):
+            if body is None:
+                os.remove(tok)
+            else:
+                with open(tok, "w") as f:
+                    f.write(body)
+            r = subprocess.run(["bash", LINUX, "--controller", "http://controller.example:7680", "--token-file", tok, *args],
+                               capture_output=True, text=True, timeout=30, check=False)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn(word, r.stderr)
+            self.assertEqual(r.stdout, "", "nothing was begun")
+        # A file with a token in it is read: past the token's own checks, to the next thing asked.
+        with open(tok, "w") as f:
+            f.write("bbe_x\r\n")
+        r = subprocess.run(["bash", LINUX, "--controller", "http://controller.example:7680", "--token-file", tok, "--agent-digest", "sha256:abc"],
+                           capture_output=True, text=True, timeout=30, check=False)
+        self.assertIn("--agent-digest takes", r.stderr)
+        # token_handed: a new file of this account's alone, holding the token.
+        fn = between(src, "token_handed() {", "\n}\n") + "\n}\n"
+        rc, said = self.bash("TOKEN=bbe_once\n" + fn + 'f="$(token_handed)"; printf "%s %s\\n" "$(cat "$f")" "$(stat -c %a "$f")"; rm -f "$f"\n')
+        self.assertEqual((rc, said.strip()), (0, "bbe_once 600"))
+
+    def test_the_agents_enroll_reads_the_token_from_a_file(self):
+        import agentpkg
+        cli = agentpkg.load("enroll_token_file").module("cli")
+        tok = os.path.join(self.d, "token")
+        with open(tok, "w") as f:
+            f.write("bbe_x\n")
+        for args, word in ((["--token-file", tok, "--token", "bbe_y"], "one or the other"),
+                           (["--token-file", os.path.join(self.d, "none")], "--token-file:")):
+            with self.assertRaises(SystemExit) as e:
+                cli.cmd_enroll(["--controller", "http://c", *args])
+            self.assertIn(word, str(e.exception))
+        # What the file holds is what is checked as the token: the file was read.
+        with open(tok, "w") as f:
+            f.write("nope\n")
+        with self.assertRaises(SystemExit) as e:
+            cli.cmd_enroll(["--controller", "http://c", "--token-file", tok])
+        self.assertIn("not an enrollment token", str(e.exception))
+
     def test_the_two_provisioners_make_the_same_check(self):
         linux, mac = text(LINUX), text(MAC)
         py = re.compile(r"^RELEASE_VERIFY_PY='(.*?)^'$", re.S | re.M)
@@ -564,7 +616,8 @@ class EveryWayPins(Bash):
         own = "node_here() { return 1; }\n" + own
         os.makedirs(os.path.join(self.d, "opt", "nodes"))
         with open(os.path.join(self.d, "opt", "nodes", "provision-linux.sh"), "w") as f:
-            f.write('printf "provisioned with: %s\\n" "$*"\n')
+            f.write('printf "provisioned with: %s\\n" "$*"\n'
+                    'while [ $# -gt 0 ]; do [ "$1" != --token-file ] || printf "token: %s %s\\n" "$(cat "$2")" "$(stat -c %a "$2")"; shift; done\n')
         aerie = os.path.join(self.d, "aerie")
         pre = (STUBS + "lan_ip() { echo 192.168.1.5; }\nhostname() { echo shed; }\n"
                + f"OPT={self.d}/opt; DEV=0; PORT=7680; SESSION_USER=builder; JOBS_USER=bb; AERIE_BIN={aerie!r}\n"
@@ -579,7 +632,12 @@ class EveryWayPins(Bash):
             self.assertEqual(rc, 0, said)
             self.assertEqual(text(os.path.join(self.d, "asked")).strip(), "nodes enroll-token shed --user bb --own --pins")
             line = next(ln for ln in said.splitlines() if ln.startswith("provisioned with: "))
-            self.assertIn("--controller http://192.168.1.5:7680 --token bbe_own --user bb --session-user builder ", line)
+            # The token goes in a file only root reads, and is on no command
+            # line; the file is gone once the provisioner is done.
+            self.assertRegex(line, r"--controller http://192\.168\.1\.5:7680 --token-file \S+ --user bb --session-user builder ")
+            self.assertNotIn("bbe_own", line)
+            self.assertIn("token: bbe_own 600", said.splitlines())
+            self.assertFalse(os.path.exists(re.search(r"--token-file (\S+)", line).group(1)))
             self.assertIn("--beside-controller", line)
             if pins:
                 self.assertIn(f" --release-key {self.pub},{self.spare_pub} --agent-digest {self.digest} --agent-sig {self.sig} ", line)

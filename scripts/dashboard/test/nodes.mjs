@@ -2076,7 +2076,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     const [dl4] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click(`${ROW} [data-nd="reenroll-now"]`)]);
     const script4 = readFileSync(await dl4.path(), 'utf8');
     const run4 = script4.split('\n').find(l => l.startsWith('bash "$dir/provision-linux.sh"')) || '';
-    const tok4 = (run4.match(/--token '(bbe_[^']+)'/) || [])[1];
+    const tok4 = (script4.match(/printf '%s\\n' '(bbe_[^']+)' > "\$dir\/token"/) || [])[1];
     const said4 = await page.evaluate(() => document.getElementById('ndTitle').textContent);
     ok(new RegExp(`--machine '${MACHINE}'`).test(run4) && !/DOORSECRET|WGCONF/.test(script4) && tok4 && /^enroll-shed-n_[0-9a-f]+\.sh: run it on the machine$/.test(said4)
        && /--toolchains '\/var\/lib\/aerieos\/toolchains'/.test(run4) && /--data '\/var\/lib\/aerieos\/data'/.test(run4),
@@ -3449,7 +3449,8 @@ await section("Enroll node asks its questions and answers with one script", asyn
   ok(/AllowedIPs = 192\.168\.1\.16\/32/.test(conf) && !/0\.0\.0\.0\/0|DNS/.test(conf) && /PersistentKeepalive = 25/.test(conf),
      `...with the router's config routing the controller alone (${conf.split('\n').filter(l => /Allowed|Keep/.test(l)).join('; ')})`);
   const run = script.split('\n').find(l => l.startsWith('bash "$dir/provision-linux.sh"')) || '';
-  ok(/--controller 'http:\/\/192\.168\.1\.16:7680' --token 'bbe_[^']+'/.test(run) && /--wg-conf "\$dir\/bb\.conf"/.test(run),
+  ok(/--controller 'http:\/\/192\.168\.1\.16:7680' --token-file "\$dir\/token"/.test(run) && !/bbe_/.test(run)
+     && /printf '%s\\n' 'bbe_[^']+' > "\$dir\/token"/.test(script) && /--wg-conf "\$dir\/bb\.conf"/.test(run),
      `...and runs it with the controller, the token and the tunnel (${run.replace(/bbe_[^']+/, 'bbe_…').slice(0, 140)})`);
   const home = await page.$eval('#ndBody #ndHome', e => e.textContent);
   ok(/ip saddr 10\.6\.0\.5 ip daddr 192\.168\.1\.16 tcp dport 7680 accept/.test(home) && /ip saddr 10\.6\.0\.5 drop/.test(home),

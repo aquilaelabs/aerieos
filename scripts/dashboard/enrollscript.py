@@ -337,7 +337,10 @@ def build(ans, *, name, user, token, expires, provisioner, family=b"", again=Fal
     agent it fetches to (pins). `ans["controller_pin"]`, where the caller
     found one for the address (tls.node_reach), is what the controller's
     https is held to: the provisioner fetches under it and the node pins it."""
-    flags = [f"--controller {_q(ans['controller'])}", f"--token {_q(token)}"]
+    # The token by a file in the script's own folder, which only root
+    # reads: on the provisioner's command line it would be there for every
+    # account of the machine to read for the minutes the run takes.
+    flags = [f"--controller {_q(ans['controller'])}", '--token-file "$dir/token"']
     if ans.get("controller_pin"):
         flags.append(f"--controller-pin {_q(ans['controller_pin'])}")
     if machine:
@@ -402,6 +405,8 @@ def build(ans, *, name, user, token, expires, provisioner, family=b"", again=Fal
         'command -v base64 >/dev/null 2>&1 || { echo "this needs base64 (coreutils)" >&2; exit 1; }',
         'dir="$(mktemp -d)"',
         "trap 'rm -rf \"$dir\"' EXIT",
+        # printf is the shell's own: the token is on no command line here either.
+        f"( umask 077; printf '%s\\n' {_q(token)} > \"$dir/token\" )",
         "base64 -d > \"$dir/provision-linux.sh\" <<'PROVISIONER'",
         _b64(provisioner),
         "PROVISIONER",

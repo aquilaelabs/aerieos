@@ -120,6 +120,7 @@ SESSION_GID=100
 SSH_KEY=""
 CONTROLLER=""
 TOKEN=""
+TOKEN_FILE=""
 # AerieOS's release key, as the Enroll script carries it: pinned by the agent
 # at enrollment, after which the node takes only agent updates signed by it.
 RELEASE_KEY=""
@@ -247,6 +248,10 @@ it, which is a paste rather than a questionnaire.
                        a pool path like /mnt/cache/...: that spelling is for
                        bind mounts and is not what the server offers, so the
                        mount fails, quietly, because of nofail.
+  --token-file PATH    the token in a file only root reads, in place of
+                       --token: a command line is there for every account
+                       of the machine to read for as long as this runs. The
+                       script Enroll node makes hands it over this way.
   --controller URL     AerieOS's dashboard, and --token the one-time
   --token bbe_…        enrollment token its Nodes page minted. Given together,
                        this machine also becomes a NODE: the agent is
@@ -392,6 +397,7 @@ while [ $# -gt 0 ]; do
         --nfs)   NFS+=("$2"); shift 2 ;;
         --controller) CONTROLLER="$2"; shift 2 ;;
         --token) TOKEN="$2"; shift 2 ;;
+        --token-file) TOKEN_FILE="$2"; shift 2 ;;
         --release-key) RELEASE_KEY="$2"; shift 2 ;;
         --agent-digest) AGENT_DIGEST="$2"; shift 2 ;;
         --agent-sig) AGENT_SIG="$2"; shift 2 ;;
@@ -425,6 +431,14 @@ done
 # remove asks for root and would refuse here, which is what it did when this
 # was walked.
 [ "${GUEST:-0}" = 1 ] || remove_if_asked ${YES:+--yes}
+# The token from its file: never a word of this script's command line, which
+# every account on the machine can read for the whole of the run.
+if [ -n "$TOKEN_FILE" ]; then
+    [ -z "$TOKEN" ] || { echo "--token and --token-file hand over the same token: one or the other" >&2; exit 1; }
+    [ -r "$TOKEN_FILE" ] || { echo "cannot read the token file ${TOKEN_FILE}" >&2; exit 1; }
+    TOKEN="$(tr -d '\r\n' < "$TOKEN_FILE")"
+    [ -n "$TOKEN" ] || { echo "the token file ${TOKEN_FILE} is empty" >&2; exit 1; }
+fi
 # One without the other is a typo, and the enrollment would fail an hour of
 # apt later. Said now.
 if { [ -n "$CONTROLLER" ] && [ -z "$TOKEN" ]; } || { [ -z "$CONTROLLER" ] && [ -n "$TOKEN" ]; }; then
@@ -502,6 +516,16 @@ fi   # the options, when run rather than sourced
 
 say() { printf '\n== %s\n' "$*"; }
 warn() { printf '\n!! %s\n' "$*" >&2; }
+
+# token_handed: the enrollment token in a new file only this account reads,
+# its path printed, for the agent's `enroll --token-file`: the agent's
+# command line is as readable as this script's. The caller removes it.
+token_handed() {
+    local f
+    f="$(umask 077; mktemp)"
+    printf '%s\n' "$TOKEN" > "$f"
+    printf '%s' "$f"
+}
 
 # ---- the agent, checked before it runs --------------------------------------
 #
@@ -930,13 +954,15 @@ guest_run() {
     # own row and nothing more.
     say "enrolling as $(id -un)"
     systemctl --user stop "$GUEST_UNIT_NAME" 2>/dev/null || true
+    tokf="$(token_handed)"
     AERIE_NODE_JSON="$node_json" python3 "$agent" enroll \
-        --controller "$CONTROLLER" --token "$TOKEN" --user "$(id -un)" \
+        --controller "$CONTROLLER" --token-file "$tokf" --user "$(id -un)" \
         ${RELEASE_KEY:+--release-key "$RELEASE_KEY"} ${CONTROLLER_PIN:+--pin "$CONTROLLER_PIN"} \
         --store "data=$s_data" --store "toolchains=$toolchains" \
         --store "cache=$s_cache" --store "artifacts=$s_art" \
         --store "appdata=$s_app" \
-        || { warn "enrolment failed: the token is good once and for a day, so mint a fresh one if this is a second try"; exit 1; }
+        || { rm -f "$tokf"; warn "enrolment failed: the token is good once and for a day, so mint a fresh one if this is a second try"; exit 1; }
+    rm -f "$tokf"
 
     say "the user unit: $GUEST_UNIT_NAME"
     py="$(command -v python3)"
@@ -1900,7 +1926,9 @@ elif [ "$DOOR" = tailscale ]; then
         door_fetch tailscale
     fi
     if [ -n "$(door_secret)" ]; then
-        tailscale up --ssh --auth-key="$(door_secret)" || { warn "tailscale up did not join the tailnet: is the auth key still valid?"; exit 1; }
+        # The key by its file, which tailscale reads itself: on the command
+        # line it is there for every account of the machine to read.
+        tailscale up --ssh --auth-key="file:${DOOR_SECRET}" || { warn "tailscale up did not join the tailnet: is the auth key still valid?"; exit 1; }
     else
         tailscale status >/dev/null 2>&1 || { warn "no auth key: the door's secret left the enroll script once it ran; make a new script on the Nodes page"; exit 1; }
     fi
@@ -4667,13 +4695,16 @@ if [ -n "$CONTROLLER" ]; then
     # ...and under each name it had before: never two agents on one
     # node.json, each handing the controller the other's replaced token.
     for _s in $PRODUCT_EARLIER_SLUGS; do svc_stop "$_s-agent"; done
-    "$AGENT" enroll --controller "$CONTROLLER" --token "$TOKEN" --user "$USER_NAME" \
+    tokf="$(token_handed)"
+    "$AGENT" enroll --controller "$CONTROLLER" --token-file "$tokf" --user "$USER_NAME" \
         ${SESSION_NAME:+--session-user "$SESSION_NAME"} ${REACH:+--reach "$REACH"} \
         ${DOOR:+--door "$DOOR"} ${DOOR_HOST:+--door-host "$DOOR_HOST"} \
         ${RELEASE_KEY:+--release-key "$RELEASE_KEY"} ${CONTROLLER_PIN:+--pin "$CONTROLLER_PIN"} \
         --store "data=${STORE_DATA}" --store "toolchains=${STORE_TOOLCHAINS}" \
         --store "cache=${STORE_CACHE}" --store "artifacts=${STORE_ARTIFACTS}" \
-        --store "appdata=${STORE_APPDATA}"
+        --store "appdata=${STORE_APPDATA}" \
+        || { rm -f "$tokf"; exit 1; }
+    rm -f "$tokf"
     # The tunnel into the node's own record: the agent binds the
     # screen relay to its address there, and reports it.
     if [ -n "$WG_ADDR" ]; then

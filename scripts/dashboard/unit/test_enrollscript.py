@@ -105,7 +105,13 @@ class Script(unittest.TestCase):
         self.assertEqual(section(s, "WGCONF").decode(), ans["wg_conf"])
         run = next(x for x in s.splitlines() if x.startswith('bash "$dir/provision-linux.sh"'))
         self.assertIn("--controller 'http://192.168.1.16:7680'", run)
-        self.assertIn("--token 'bbe_tok'\\''en'", run)
+        # The token is handed over in a file of the script's own folder and
+        # is on no command line: not the provisioner's, and written by the
+        # shell's own printf.
+        self.assertIn('--token-file "$dir/token"', run)
+        self.assertNotIn("bbe_tok", run)
+        self.assertIn("( umask 077; printf '%s\\n' 'bbe_tok'\\''en' > \"$dir/token\" )", s.splitlines())
+        self.assertLess(s.index('dir="$(mktemp -d)"'), s.index('> "$dir/token"'))
         self.assertIn("--user 'joe'", run)
         self.assertIn("--session-user none", run)
         self.assertIn('--wg-conf "$dir/bb.conf"', run)
