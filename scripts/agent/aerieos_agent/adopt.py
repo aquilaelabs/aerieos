@@ -23,6 +23,7 @@ as it was.
 import contextlib
 import errno
 import glob
+import hashlib
 import ipaddress
 import json
 import os
@@ -667,6 +668,15 @@ def read_libvirt_root(root):
     return out[:64]
 
 
+def file_stem(name):
+    """A domain's name as the start of a file's name here: itself where it
+    is letters, digits, dots, dashes and underscores, and otherwise with
+    each other character an underscore and a few digits of the name's own
+    hash after it, so "Windows 10" and "Windows_10" never share a file."""
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", name)
+    return safe if safe == name else f"{safe}-{hashlib.sha256(name.encode()).hexdigest()[:8]}"
+
+
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
@@ -1154,7 +1164,7 @@ class AdoptMixin:
                         doms = read_libvirt_root(d)
                         os.makedirs(NVRAM_KEPT, exist_ok=True)
                         for x in doms:
-                            safe = re.sub(r"[^A-Za-z0-9._-]", "_", x["name"])
+                            safe = file_stem(x["name"])
                             if x["nvram"]:
                                 keep = os.path.join(NVRAM_KEPT, safe + ".fd")
                                 shutil.copyfile(x["nvram"], keep)
@@ -1249,7 +1259,7 @@ class AdoptMixin:
             if n in have:
                 say(f"{n}: defined here already, left as it is\n")
                 continue
-            nv = os.path.join(NVRAM_DIR, re.sub(r"[^A-Za-z0-9._-]", "_", n) + "_VARS.fd")
+            nv = os.path.join(NVRAM_DIR, file_stem(n) + "_VARS.fd")
             xml, said = rewrite_domain(x["xml"], emulator, pair, nv, lan, bybridge)
             try:
                 xml, left, why = vet_domain(xml)

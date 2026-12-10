@@ -181,6 +181,40 @@ class Read(unittest.TestCase):
         self.assertFalse(adopt.on_lan("172.18.0.0/16", "eth0", run=run))
         self.assertTrue(adopt.on_lan("172.18.0.0/16", "", run=run), "no LAN read: as before")
 
+    def test_two_vms_whose_names_differ_only_by_a_space_keep_their_own_files(self):
+        # The firmware variables and the TPM state copied out of the old
+        # system are kept by the VM's name; one made safe for a file's name
+        # is told from the name it then reads as, so neither copy is
+        # written over the other's.
+        self.assertEqual(adopt.file_stem("Windows_10"), "Windows_10")
+        self.assertEqual(adopt.file_stem("debian-12.5"), "debian-12.5")
+        spaced = adopt.file_stem("Windows 10")
+        self.assertRegex(spaced, r"^Windows_10-[0-9a-f]{8}$")
+        self.assertEqual(len({adopt.file_stem(n) for n in ("Windows 10", "Windows_10", "Windows.10", "Windows-10")}), 4)
+        self.assertEqual(spaced, adopt.file_stem("Windows 10"), "the same at the read and at the define")
+        root = tempfile.mkdtemp()
+        os.makedirs(f"{root}/qemu/nvram")
+        for name, fill in (("Windows 10", b"a"), ("Windows_10", b"b")):
+            open(f"{root}/qemu/{name}.xml", "w").write(
+                f"<domain type='kvm'><name>{name}</name><os><nvram>/etc/libvirt/qemu/nvram/{name}_VARS.fd</nvram></os><devices/></domain>")
+            open(f"{root}/qemu/nvram/{name}_VARS.fd", "wb").write(fill * 16)
+        state = tempfile.mkdtemp()
+        a = object.__new__(adopt.AdoptMixin)
+        a._mount_image = lambda job, img: root
+        a._unmount_image = lambda job, d: None
+        a.hello_again = lambda why: None
+
+        class Job:
+            def say(self, x):
+                pass
+        from unittest import mock
+        with mock.patch.object(adopt, "NVRAM_KEPT", f"{state}/nvram"), mock.patch.object(adopt, "TPM_KEPT", f"{state}/tpm"), \
+             mock.patch.dict(os.environ, {"AERIE_ADOPT_APPS": f"{state}/apps.json"}):
+            self.assertEqual(a._apply_apps(Job(), "read-apps", {"vms": {"image": "/x/libvirt.img"}}), ("succeeded", 0))
+            kept = {x["name"]: x["nvram"] for x in json.load(open(f"{state}/apps.json"))["vms"]}
+        self.assertNotEqual(kept["Windows 10"], kept["Windows_10"])
+        self.assertEqual((open(kept["Windows 10"], "rb").read(), open(kept["Windows_10"], "rb").read()), (b"a" * 16, b"b" * 16))
+
     def test_a_libvirt_folder_says_each_vm_and_whether_it_started(self):
         root = tempfile.mkdtemp()
         os.makedirs(f"{root}/qemu/autostart")
