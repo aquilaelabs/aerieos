@@ -2133,6 +2133,9 @@ def _c_os_image(c, out):
                      "built": re.sub(r"[^0-9TZ:-]", "", str(o.get("built") or ""))[:24],
                      "slot": o.get("slot") if o.get("slot") in ("a", "b") else "",
                      "next": o.get("next") if o.get("next") in ("a", "b") else "",
+                     # The version an update wrote to the other slot, where
+                     # that slot boots next and a restart finishes it.
+                     "next_version": re.sub(r"[^A-Za-z0-9.+-]", "", str(o.get("next_version") or ""))[:40],
                      # On trial, and a fallback said.
                      "trial": o.get("trial") is True,
                      "fell_back": re.sub(r"[^\w .,:;()'-]", "", str(o.get("fell_back") or ""))[:200],

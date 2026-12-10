@@ -555,5 +555,61 @@ await section("the controller's update: one press, asked first, on both editions
   await page.evaluate(() => { document.querySelectorAll('#toast .tst').forEach(t => t.remove()); return refresh(); });
 });
 
+// A slot an AerieOS machine has written and not yet booted: the Updates
+// section says so as its state with the machine's Restart beside it, the
+// update it covers is offered no longer, and the bell's row for it is the
+// restart. Stood in as above, drawn into a box of its own.
+await section("an update written to the other slot is a restart to press", async () => {
+  const sent = [], asked = [];
+  await page.route('**/api/v1/nodes', async r => {
+    const body = r.request().method() === 'POST' ? r.request().postDataJSON() : null;
+    if (body && ['reboot', 'controller-update', 'os-update'].includes(body.action)){ sent.push(body); return r.fulfill({ json: { ok: true, job: 'j_stood_in' } }); }
+    return r.continue();
+  });
+  const draw = (nextVersion, newer = '0.9.1') => page.evaluate(([nextVersion, newer]) => {
+    state.bare_metal = true; state.own_node = 'n_own';
+    state.release = { running: '0.9.0', newer, latest: '0.9.1', node: 'n_own', channel: 'normal', host: {},
+                      os: { version: '0.9.0', slot: 'a', next: nextVersion === null ? 'a' : 'b', next_version: nextVersion || '' } };
+    document.getElementById('slotWaitsBox')?.remove();
+    const el = Object.assign(document.createElement('div'), { id: 'slotWaitsBox' });
+    el.innerHTML = updatesSection();
+    document.body.appendChild(el);
+    wireUpdates(el);
+    const row = document.createElement('div');
+    row.innerHTML = attRow({ kind: 'release', id: 'n_own', from: '0.9.0', to: '0.9.1', waits: true, key: 'release-restart:0.9.1' });
+    return { word: updatesWord(), state: el.querySelector('[data-relwaits]')?.textContent.trim() || '',
+             runs: el.querySelector('.sub').textContent.replace(/\s+/g, ' ').trim(),
+             foot: [...el.querySelectorAll('.ffoot button')].map(b => `${b.textContent.trim()}${b.classList.contains('primary') ? '*' : ''}${b.disabled ? ' (dead)' : ''}`),
+             bell: { title: row.querySelector('.bt').textContent.trim(), sum: row.querySelector('.bsum').textContent.trim(),
+                     update: !!row.querySelector('[data-brelease]'), link: row.querySelector('[data-bmachine]')?.dataset.bmachine || '' } };
+  }, [nextVersion, newer]);
+  const plain = await draw(null);
+  ok(plain.word === '0.9.1 is out' && !plain.state && plain.foot.join() === 'Check for updates,Update from the folder,Update to 0.9.1*',
+     `with nothing written the section offers the update and no restart (${plain.word}; ${plain.foot.join(', ')})`);
+  const waits = await draw('0.9.1');
+  ok(waits.word === 'restart to finish' && waits.state === 'AerieOS 0.9.1 is written: a restart finishes it' && /slot b holds AerieOS 0\.9\.1 for the next boot/.test(waits.runs),
+     `once the slot holds the version offered, the section's head and state say a restart finishes it (${waits.word}; ${waits.state}; ${waits.runs.slice(0, 90)})`);
+  ok(waits.foot.join() === 'Check for updates,Update from the folder,Restart*',
+     `...with Restart in the update's place, which is offered no longer (${waits.foot.join(', ')})`);
+  ok(waits.bell.title === 'A restart finishes the update to AerieOS 0.9.1' && !waits.bell.update && waits.bell.link === 'updates' && /boots next; this machine runs 0\.9\.0 until it restarts/.test(waits.bell.sum),
+     `...and the bell's row for it is the restart, with the way to Updates and no Update to press (${JSON.stringify(waits.bell)})`);
+  // The press is the machine's restart, asked first.
+  page.answers.push(q => { asked.push(q); return 0; });
+  await page.evaluate(() => document.querySelector('#slotWaitsBox [data-hostreboot]').click());
+  await until(() => sent.length, 8000);
+  ok(sent.length === 1 && sent[0].action === 'reboot' && sent[0].id === 'n_own' && asked.length === 1 && asked[0].title === 'Restart?',
+     `Restart there asks, then restarts this machine's node (${JSON.stringify(sent)}; ${asked[0]?.title})`);
+  // A newer release than the one written, or a slot whose version the node
+  // does not say: the update stays on offer beside the restart.
+  const later = await draw('0.9.1', '0.9.2');
+  ok(later.word === '0.9.2 is out' && later.foot.join() === 'Check for updates,Update from the folder,Update to 0.9.2*,Restart',
+     `a release newer than the one written is still offered, beside the restart (${later.word}; ${later.foot.join(', ')})`);
+  const unsaid = await draw('');
+  ok(unsaid.state === 'The update is written: a restart finishes it' && unsaid.foot.join() === 'Check for updates,Update from the folder,Update to 0.9.1*,Restart',
+     `a slot whose version the node does not say keeps the update on offer and says a restart finishes what is written (${unsaid.state}; ${unsaid.foot.join(', ')})`);
+  await page.unroute('**/api/v1/nodes');
+  await page.evaluate(() => { document.getElementById('slotWaitsBox')?.remove(); document.querySelectorAll('#toast .tst').forEach(t => t.remove()); return refresh(); });
+});
+
 ok(page.errors.length === 0, `zero console errors${page.errors.length ? ': ' + page.errors.join(' | ') : ''}`);
 await done(browser);

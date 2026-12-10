@@ -411,12 +411,26 @@ def signed_image(follow):
     return {"why": why}
 
 
-def attention(own_node_id):
+def written(os_image):
+    """The version an update wrote to an AerieOS machine's other slot, where
+    that slot boots next and a restart is all that is left, else "": what
+    the own machine's census says of its image (os_image)."""
+    o = os_image if isinstance(os_image, dict) else {}
+    return str(o.get("next_version") or "") if o.get("next") and o.get("next") != o.get("slot") else ""
+
+
+def attention(own_node_id, os_image=None):
     """The bell's row (kind release), for a bare-metal install behind the
     newest release, keyed on the version it would move to, so a dismissal
-    holds until the next one."""
-    v = newer() if _bare() else ""
-    if not v or not own_node_id:
+    holds until the next one. Where that version, or a later one, is
+    written to the other slot already, the row says a restart finishes it
+    (`waits`), under a key of its own: the update is no longer the news."""
+    if not _bare() or not own_node_id:
+        return []
+    v, w = newer(), written(os_image)
+    if w and (not v or v == w or (rank(v) and rank(w) and rank(w) >= rank(v))):
+        return [{"kind": "release", "id": own_node_id, "from": _version(), "to": w, "waits": True, "key": f"release-restart:{w}"}]
+    if not v:
         return []
     return [{"kind": "release", "id": own_node_id, "from": _version(), "to": v, "key": f"release:{v}"}]
 

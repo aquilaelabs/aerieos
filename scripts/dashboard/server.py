@@ -2221,8 +2221,9 @@ def _attention(who):
             + ([] if users.may(who, "node") else nodes.attention(where)
                # ...and a node that refused this controller's bundle.
                + nodes.bundle_attention() + _token_rows()
-               # ...and a newer release for a bare-metal install.
-               + releasecheck.attention(_own_node_id())
+               # ...and a newer release for a bare-metal install, or the
+               # restart that finishes one an AerieOS machine has written.
+               + releasecheck.attention(_own_node_id(), _own_os())
                # ...and the registry's image for this version not the one
                # its signed release names, on the container edition.
                + apps.image_attention(_own_node_id())
@@ -5529,12 +5530,18 @@ def _draft_update(principal, nid, tag, os_image):
 def _update_in_window(version):
     """The update window's press (releasecheck.window_pass): the image on
     AerieOS, the installer elsewhere, queued on the own node under the
-    window's own name and said on the bell by the job as any update is."""
+    window's own name and said on the bell by the job as any update is.
+    A version the other slot already holds for the next boot is not written
+    again: a restart is what it waits for, and that is a person's."""
     nid = _own_node_id()
     if not nid:
         return
     tag = "v" + version
-    r = nodes.node_os_update("system:update-window", nid, tag) if _own_os() else nodes.node_controller_update("system:update-window", nid, tag)
+    own_os = _own_os()
+    if releasecheck.written(own_os) == version:
+        print(f"[dashboard] update window: {tag} is written and waits for a restart", flush=True)
+        return
+    r = nodes.node_os_update("system:update-window", nid, tag) if own_os else nodes.node_controller_update("system:update-window", nid, tag)
     print(f"[dashboard] update window: {tag}: {r.get('job') or r.get('error')}", flush=True)
 # A held start on a bare-metal install (held.py): read at the
 # start, lifted by Start on This controller, armed for the next restart.

@@ -301,15 +301,26 @@ let relChannelHeld = "";
 // release yet to be up to date with).
 function updatesWord(){
   const r = state?.release || {};
-  return r.newer ? `${r.newer} is out` : r.latest || (r.channel === "dev" && r.dev_latest) ? "up to date" : "";
+  return slotWaits()?.covers ? "restart to finish" : r.newer ? `${r.newer} is out` : r.latest || (r.channel === "dev" && r.dev_latest) ? "up to date" : "";
+}
+// An update written to an AerieOS machine's other slot and waiting for a
+// restart, or null: the slot, the version it holds ("" from a node whose
+// agent does not say it), and whether it covers what Updates would offer,
+// which is then a restart and no longer an update.
+function slotWaits(){
+  const r = state?.release || {}, os = r.os;
+  if (!os?.version || !os.next || os.next === os.slot) return null;
+  const version = os.next_version || "";
+  return {slot: os.next, version, covers: !r.newer || version === r.newer};
 }
 function updatesSection(){
   const r = {...(state?.release || {}), ...(relChannelHeld ? {channel: relChannelHeld} : {})};
   const when = r.at ? `checked ${esc(ago(r.at))}` : "not checked yet";
   const os = r.os && r.os.version ? r.os : null;
+  const waits = slotWaits();
   // AerieOS: the image whole into the other slot, a
   // restart to finish; elsewhere the installer's bundle.
-  const runs = os ? `AerieOS ${esc(os.version)} from slot ${esc(os.slot || "?")}${os.next && os.next !== os.slot ? `, and slot ${esc(os.next)} boots next: restart to finish the update` : os.trial ? ", on trial until the health check marks it good" : ""}${os.fell_back ? `; ${esc(os.fell_back)}` : ""}`
+  const runs = os ? `AerieOS ${esc(os.version)} from slot ${esc(os.slot || "?")}${waits ? `, and slot ${esc(waits.slot)} holds ${waits.version ? `AerieOS ${esc(waits.version)}` : "an update"} for the next boot` : os.trial ? ", on trial until the health check marks it good" : ""}${os.fell_back ? `; ${esc(os.fell_back)}` : ""}`
     : esc(r.running || "an unstamped build");
   const how = os ? `Update checks the release is genuine and writes it to the slot not in use. Restart to boot it; the slot running now stays to fall back to. An offline machine takes the same files from a folder here.`
     : `Update checks the release is genuine, switches to it, and comes back by itself if it does not answer.`;
@@ -340,9 +351,14 @@ function updatesSection(){
       <div class="sub dim">${how}</div>
       ${formBox({fields: [channel, pick,
         os ? formField("osFrom", "From a folder here", `<input type="text" id="osFrom" placeholder="/mnt/stick/aerieos-os" autocomplete="off" spellcheck="false">`, {wide: true}) : ""],
+        // A slot written and waiting is the section's state, with the
+        // restart that finishes it beside it (the machine's own, asked
+        // first); the update it covers is offered no longer.
+        state: waits ? `<span class="state" data-relwaits>${waits.version ? `AerieOS ${esc(waits.version)}` : "The update"} is written: a restart finishes it</span>` : "",
         foot: [`<button type="button" data-relcheck>Check for updates</button>`,
           os ? `<button type="button" data-osfrom="${esc(r.node || "")}"${r.node ? "" : " disabled"}>Update from the folder</button>` : "",
-          `<button type="button" class="primary" data-relupdate="${esc(r.node || "")}" data-os="${os ? "1" : ""}"${r.newer && r.node ? "" : " disabled"}>${r.newer ? `Update to ${esc(r.newer)}` : "Update"}</button>`]})}
+          waits?.covers ? "" : `<button type="button" class="primary" data-relupdate="${esc(r.node || "")}"${r.newer && r.node ? "" : " disabled"}>${r.newer ? `Update to ${esc(r.newer)}` : "Update"}</button>`,
+          waits ? `<button type="button"${waits.covers ? ` class="primary"` : ""} data-hostreboot="${esc(r.node || "")}"${r.node ? "" : " disabled"}>Restart</button>` : ""]})}
       ${host}
     </div></div>`;
 }
@@ -781,7 +797,7 @@ function wireUpdates(root){
     if (!await askYes(`Write the ISO in ${from} into the other slot?\n\nThe ISO is checked against the sha256 beside it; the slot not in use takes it and boots next; nothing running changes until you restart.`, {title: "Update from a folder?", verb: "Write the slot"})) return;
     const ahead = await sysJobAhead(b.dataset.osfrom);
     await sayPost(b, "Updating", "/api/v1/nodes", {action: "os-update", id: b.dataset.osfrom, from},
-      sysSaid(ahead, "updating: the job writes the other slot; restart from the Nodes page when it is done"));
+      sysSaid(ahead, "updating: the job writes the other slot, and Restart here finishes it once it is done"));
   }));
   root.querySelectorAll("[data-relpick]").forEach(b => b.onclick = () => pressing(b, async () => {
     const tag = $("relPick")?.value;
@@ -820,7 +836,7 @@ async function controllerUpdate(b){
     const ahead = await sysJobAhead(r.node);
     const j = await sayPost(b?.tagName === "BUTTON" ? b : null, "Updating", "/api/v1/nodes",
       {action: os ? "os-update" : "controller-update", id: r.node, release: "v" + to},
-      sysSaid(ahead, os ? `updating to ${to}: the job writes the other slot, and a restart of this machine finishes it`
+      sysSaid(ahead, os ? `updating to ${to}: the job writes the other slot, and Restart under Updates finishes it once it is done`
         : `updating to ${to}: the controller restarts on it, and the page comes back by itself`));
     return !j.error;
   }finally{ controllerUpdateHeld = false; }

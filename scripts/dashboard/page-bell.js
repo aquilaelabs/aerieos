@@ -545,6 +545,16 @@ function attRow(a){
   // Update does there, the image into the other slot on an AerieOS machine
   // and the installer's release anywhere else, and the page whose Updates
   // section holds the same press (controllerUpdate).
+  // Written to an AerieOS machine's other slot already, the same release is
+  // a restart to press, on the page whose Updates section holds it.
+  if (a.kind === "release" && a.waits){
+    return `<div class="bnote att">
+      <div class="bt">A restart finishes the update to AerieOS ${esc(a.to)}</div>
+      <div class="bsum">it is written to the slot not in use and boots next; this machine runs ${esc(a.from || "an unstamped build")} until it restarts</div>
+      <div class="bfoot"><span>under This controller's Updates</span>
+        <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
+          <a href="#" data-bmachine="updates">This controller</a></span></div></div>`;
+  }
   if (a.kind === "release"){
     return `<div class="bnote att">
       <div class="bt">AerieOS ${esc(a.to)} is out</div>

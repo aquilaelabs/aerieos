@@ -371,11 +371,12 @@ def release_version(path):
 
 
 def os_release():
-    """{version, snapshot, built, slot, next, trial, fell_back, sealed,
-    damaged} on an AerieOS disk, {} anywhere else: the release file the
-    image carries, the slot tool's reading of this boot and the next, and
-    whether the root is read through its dm-verity tree and has shown a
-    block that does not verify."""
+    """{version, snapshot, built, slot, next, next_version, trial, fell_back,
+    sealed, damaged} on an AerieOS disk, {} anywhere else: the release file
+    the image carries, the slot tool's reading of this boot and the next,
+    the version an update wrote to the other slot where that slot boots
+    next, and whether the root is read through its dm-verity tree and has
+    shown a block that does not verify."""
     path = env_or("AERIE_OS_RELEASE", RELEASE_FILE)
     if not os.path.isfile(path):
         return {}
@@ -400,6 +401,11 @@ def os_release():
             out[key] = got if got in ("a", "b") else ""
         except (OSError, subprocess.SubprocessError):
             out[key] = ""
+    # A slot written and waiting for a restart: the version its own release
+    # file names, kept beside its kernel on the ESP by the update.
+    out["next_version"] = ""
+    if out["next"] and out["next"] != out["slot"]:
+        out["next_version"] = release_version(os.path.join(env_or("AERIE_OS_ESP", ESP), "aerieos", out["next"], "release"))
     # On trial: the slot an update wrote, booted and not yet
     # marked good; and a fallback the health check recorded, said until the
     # next update.

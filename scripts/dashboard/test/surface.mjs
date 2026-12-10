@@ -133,8 +133,9 @@ const SURFACE = [ 'adoptLayout', 'adoptMode', 'adoptMotion', 'applyMotion', 'ado
   'reportsGone', 'pfReachNow', 'pfGone', 'pfDeviceGone', 'pfTfNow', 'chatShown',
   // ...and a press the server queues behind a running job says so.
   'sysJobAhead', 'sysSaid', 'setupAhead',
-  // The controller's own update, one press for every door that offers it.
-  'controllerUpdate'
+  // The controller's own update, one press for every door that offers it,
+  // and the slot an AerieOS machine has written that waits for a restart.
+  'controllerUpdate', 'slotWaits'
 ];
 
 const browser = await launch();

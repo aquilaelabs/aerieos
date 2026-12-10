@@ -640,7 +640,9 @@ a second AerieOS disk or stick in the machine carries the same slot.
 Nothing running changes until you restart
 from This controller, and the slot running now stays to fall back to: at the
 GRUB menu, or with `slot next a`. The Updates section says which slot runs
-and which boots next.
+and which boots next. Once a slot is written it names the version waiting
+there and offers **Restart** in the update's place, and the bell's row for
+that release becomes the restart that finishes it.
 
 An offline machine takes the same files from a folder on it (a stick, a
 share): **Update from the folder** under Updates, the folder holding the

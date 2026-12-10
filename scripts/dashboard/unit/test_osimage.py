@@ -312,6 +312,12 @@ class TheAgent(unittest.TestCase):
         with mock.patch.dict(os.environ, w.env):
             got = self.av.os_release()
         self.assertEqual((got["version"], got["snapshot"], got["slot"], got["next"]), ("0.9.0", "20261020T000000Z", "b", "a"))
+        # A next slot with no release beside its kernel names no version, and
+        # a boot that stays on its own slot has none waiting.
+        self.assertEqual(got["next_version"], "")
+        w = World(slot="a")
+        with mock.patch.dict(os.environ, w.env):
+            self.assertEqual(self.av.os_release()["next_version"], "")
         with mock.patch.dict(os.environ, {"AERIE_OS_RELEASE": os.path.join(w.d, "none")}):
             self.assertEqual(self.av.os_release(), {})
 
@@ -341,6 +347,8 @@ class TheAgent(unittest.TestCase):
             got = self.av.os_release()
         self.assertTrue(got["trial"])
         self.assertEqual(got["fell_back"], "")
+        # ...and the census says which version waits there for a restart.
+        self.assertEqual((got["slot"], got["next"], got["next_version"]), ("a", "b", "0.9.1"))
         self.assertIn("gh attestation verify", text)
         # ...held to the release workflow on a version's tag, not the
         # repository alone.
@@ -543,10 +551,42 @@ class TheController(unittest.TestCase):
     def test_the_census_keeps_the_image_to_its_shape(self):
         import nodes
         got = nodes._census({"os_image": {"version": "0.9.1<b>", "snapshot": "20261020T000000Z", "built": "2026-10-20T00:00:00Z", "slot": "a", "next": "c",
-                                          "trial": True, "fell_back": "back on slot a <b>"}})
+                                          "next_version": "0.9.2-dev.7<i>", "trial": True, "fell_back": "back on slot a <b>"}})
         self.assertEqual(got["os_image"], {"version": "0.9.1b", "snapshot": "20261020T000000Z", "built": "2026-10-20T00:00:00Z", "slot": "a", "next": "",
-                                           "trial": True, "fell_back": "back on slot a b", "sealed": False, "damaged": False})
+                                           "next_version": "0.9.2-dev.7i", "trial": True, "fell_back": "back on slot a b",
+                                           "sealed": False, "damaged": False})
+        # An agent that does not say which version waits says none.
+        self.assertEqual(nodes._census({"os_image": {"version": "0.9.1", "slot": "a", "next": "b"}})["os_image"]["next_version"], "")
         self.assertNotIn("os_image", nodes._census({"os_image": {}}))
+
+    def test_a_written_slot_is_a_restart_on_the_bell_and_no_longer_an_update(self):
+        import releasecheck
+        releasecheck._latest.update(version="0.9.5", tag="v0.9.5")
+        self.addCleanup(lambda: releasecheck._latest.update(version="", tag=""))
+        releasecheck.configure(version=lambda: "0.9.0", bare_metal=lambda: True)
+        # Nothing written: the update is the news, keyed on its version.
+        here = {"version": "0.9.0", "slot": "a", "next": "a", "next_version": ""}
+        self.assertEqual(releasecheck.written(here), "")
+        self.assertEqual(releasecheck.attention("n_own", here), [{"kind": "release", "id": "n_own", "from": "0.9.0", "to": "0.9.5", "key": "release:0.9.5"}])
+        self.assertEqual(releasecheck.attention("n_own"), releasecheck.attention("n_own", here), "an install on another system says the same")
+        # The offered version written to the other slot: a restart finishes
+        # it, under a key of its own so a dismissed update does not hide it.
+        waits = dict(here, next="b", next_version="0.9.5")
+        self.assertEqual(releasecheck.written(waits), "0.9.5")
+        self.assertEqual(releasecheck.attention("n_own", waits),
+                         [{"kind": "release", "id": "n_own", "from": "0.9.0", "to": "0.9.5", "waits": True, "key": "release-restart:0.9.5"}])
+        # An older one written and a newer one out: the update is offered still.
+        self.assertEqual(releasecheck.attention("n_own", dict(waits, next_version="0.9.3"))[0]["key"], "release:0.9.5")
+        # A version the slot names that the next boot is not: nothing waits.
+        self.assertEqual(releasecheck.written(dict(waits, next="a")), "")
+        # A slot that waits with nothing newer on the channel is said too
+        # (a folder's update, a version picked by hand).
+        releasecheck._latest.update(version="0.9.0", tag="v0.9.0")
+        self.assertEqual(releasecheck.attention("n_own", dict(waits, next_version="0.9.1-dev.7000"))[0]["key"], "release-restart:0.9.1-dev.7000")
+        self.assertEqual(releasecheck.attention("n_own", here), [])
+        # Never on a container install.
+        releasecheck.configure(version=lambda: "0.9.0", bare_metal=lambda: False)
+        self.assertEqual(releasecheck.attention("n_own", waits), [])
 
     def test_the_update_window_applies_once_at_its_hour_and_never_by_default(self):
         import releasecheck
