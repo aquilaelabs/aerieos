@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 
 _here = os.path.dirname(os.path.abspath(__file__))
@@ -532,16 +533,52 @@ def entry_moved(name, kept=None):
     return images_moved(packformat.compose_images(_compose_of(name)), entry) if entry else {}
 
 
+# entries_behind's last answer and what it was worked out from: every
+# status read asks, and the answer moves only when one of the files it
+# reads does.
+_behind = {"key": None, "names": (), "nids": (), "rows": []}
+_behind_lock = threading.Lock()
+
+
+def _behind_key(names, nids):
+    """What entries_behind reads, as each is on disk now: the containers'
+    store, the Library's kept apps, the services' images, each written
+    container's compose file and the app it was made from, and the names
+    the services' containers go by on the nodes that hold one. None where
+    the store is not a file to look at, which nothing is kept for."""
+    import nasapps
+    import services
+    import statefile
+    if not devapp.FILE or not devapp.STATE:
+        return None
+    return (statefile.sig(devapp.FILE), statefile.sig(nasapps.FILE) if nasapps.FILE else None, statefile.sig(services.IMAGES_FILE),
+            tuple((n, statefile.sig(devapp.containers_dir(n) / "docker-compose.yml"), statefile.sig(devapp.containers_dir(n) / APP_FILE))
+                  for n in names),
+            tuple((nid, tuple(sorted(services.container_names(nid).items()))) for nid in nids))
+
+
 def entries_behind():
     """The written containers whose entry names another image than their
     file runs, for the bell's row beside the registry's
     (imagecheck.attention): [(its name, its node's id, the space it is
     under, [each image as its row names it])]. An image is said by its
-    name and tag: the digest is the row's to show, not a notice's."""
+    name and tag: the digest is the row's to show, not a notice's. The
+    answer is kept while every file it was read from is as it was
+    (_behind_key), so a status read costs a look at each and no parse."""
+    with _behind_lock:
+        held = dict(_behind)
+    if held["key"] is not None and held["key"] == _behind_key(held["names"], held["nids"]):
+        return list(held["rows"])
     import nasapps
     import packformat
     kept, out = nasapps._all(), []
-    for project, insts in sorted(devapp._load().items()):
+    store = devapp._load()
+    # Only a written container has an entry: the rest are never read.
+    names = tuple(p for p, insts in sorted(store.items())
+                  if devapp.MAIN in insts and insts[devapp.MAIN].get("source") == "file")
+    nids = tuple(sorted({str(store[p][devapp.MAIN].get("node") or "") for p in names} - {""}))
+    key = _behind_key(names, nids)
+    for project, insts in sorted(store.items()):
         if devapp.MAIN not in insts:
             continue
         moved = entry_moved(project, kept)
@@ -553,6 +590,10 @@ def entries_behind():
             said.append((parts.get("name") or str(to)[:120]) + (f":{parts['tag']}" if parts.get("tag") else ""))
         out.append((devapp._pname(project, devapp.MAIN), devapp._instance_node(project, devapp.MAIN) or "",
                     devapp.owner_of(project, devapp.MAIN) or project, said))
+    # Kept only where nothing it read moved while it was read.
+    if key is not None and key == _behind_key(names, nids):
+        with _behind_lock:
+            _behind.update(key=key, names=names, nids=nids, rows=list(out))
     return out
 
 
