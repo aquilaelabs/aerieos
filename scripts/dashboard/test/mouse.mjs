@@ -120,6 +120,38 @@ const stale = await page.evaluate(() => {
 });
 ok(stale, 'a layout one revision behind is ignored');
 
+// A save of the strip that fails is sent again by the next draw: the first
+// send is stood in as one the controller never answered.
+await page.waitForFunction(() => !savePending && !pushing, null, { timeout: 10000 });
+const resent = await page.evaluate(async () => {
+  const real = postJSON, sent = [], out = {};
+  postJSON = (path, body, o) => {
+    if (path !== '/api/layout') return real(path, body, o);
+    sent.push((body?.tabs || []).length);
+    return sent.length === 1 ? Promise.resolve({ error: 'the controller did not answer', unreached: true }) : real(path, body, o);
+  };
+  const had = new Set(tabs.map(t => t.id));
+  try{
+    (tabs.some(t => t.kind === 'help') ? openNotices : openHelp)();      // a tab more: a strip to save
+    out.opened = tabs.find(t => !had.has(t.id))?.id || '';
+    saveLayout(); clearTimeout(saveTimer);
+    await pushLayout();
+    out.failed = { pending: savePending, sent: sent.length };
+    saveLayout();                                                        // the next draw
+    out.again = savePending;
+    clearTimeout(saveTimer);
+    if (savePending) await pushLayout();
+  }finally{ postJSON = real; }
+  out.sent = sent;
+  out.saved = !savePending && !pushing;
+  if (out.opened) dropTab(out.opened);
+  return out;
+});
+ok(resent.opened && resent.failed?.sent === 1 && !resent.failed.pending && resent.again && resent.sent.length === 2
+   && resent.sent[1] === resent.sent[0] && resent.saved,
+   `a save of the strip that fails is sent again by the next draw (${JSON.stringify(resent)})`);
+await page.waitForFunction(() => !savePending && !pushing, null, { timeout: 10000 });
+
 // Which tab is in front is this browser's own. A layout another
 // browser wrote with a different tab in front still brings its tabs, and
 // leaves this browser's front tab where it was; a reload keeps it; and a

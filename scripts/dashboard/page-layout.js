@@ -87,22 +87,21 @@ async function pushLayout(){
   if (pushing) return;
   pushing = true;
   const body = lastSaved;
-  let ok = false;
-  try{
-    // The layout follows the page by itself, so it holds no question as
-    // the page goes (writeOut).
-    const j = await postJSON("/api/layout", JSON.parse(body), {background: true});
-    if (typeof j.rev === "number"){ myRev = j.rev; ok = true; }
-  }catch(e){ /* below */ }
+  // The layout follows the page by itself, so it holds no question as
+  // the page goes (writeOut).
+  const j = await postJSON("/api/layout", JSON.parse(body), {background: true});
+  const ok = typeof j.rev === "number";
+  if (ok) myRev = j.rev;
   pushing = false;
   if (lastSaved !== body) pushLayout();
   else if (ok) savePending = false;
   else {
-    // Not saved. Forget that it was, so the next render (the poll, within
-    // fifteen seconds) tries again: a change silently kept local would be
-    // overwritten by the other browser's next write. Not retried right here:
-    // a server that is down would be hammered.
-    lastSaved = null; savePending = false;
+    // Not saved. Forget that it was, the strip it was of with it, so the
+    // next render (the poll, within fifteen seconds) finds the strip changed
+    // and tries again: a change silently kept local would be overwritten by
+    // the other browser's next write. Not retried right here: a server that
+    // is down would be hammered.
+    lastSaved = null; lastKey = null; savePending = false;
   }
 }
 
