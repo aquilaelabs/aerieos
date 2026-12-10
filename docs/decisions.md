@@ -881,3 +881,190 @@ not depend on what the running root happens to carry. What the seal is not
 is a chain from the firmware: that is the signed boot path, which is its
 own piece of work, and [security.md](security.md) says what holds until
 then.
+
+## The node system, built in phases
+
+[nodes.md](nodes.md) names the parts of the node system by number. This is
+the plan those numbers come from, as it was written, with where each phase
+landed.
+
+Each phase leaves a working system, and each is independently useful. The
+core track is unchanged from the first pass; the enterprise track is new and
+explicitly gated.
+
+**Phase 1: the seam, with nothing visibly changing.**
+A `nodes` module, the SQLite store and migration files, a node record for the
+controller (`local`), principals + the audit table on existing mutating
+endpoints. Everything that runs work asks for a node and always gets `local`.
+`DOCKER_HOST` migrates into an `ssh` node. Read-only node list. The operator
+notices nothing.
+
+**Phase 2: Tools → Nodes, and multiple Docker hosts over ssh.**
+CRUD, capability toggles, labels, test, drain, remove. The sandbox VM becomes
+an ordinary node. The Docker manager gains its node picker and per-node
+caches; the space dialog gains its Nodes group; the gear graduates to the
+Settings tab as the first controller-scoped settings arrive (§13). Delivers
+"more than one Docker host" with no agent written: worth doing even if
+nothing later happens.
+
+**Phase 3: the agent, enrollment, and the numbers.**
+Single-file Python agent, systemd unit, one-time tokens, `hello`/long-poll,
+heartbeat and census, **metrics included** (§9): CPU, memory and per-store
+headroom ride the heartbeat from day one, because they prove the channel with
+something the operator actually wants to see. Job type `exec` only. Nodes may
+be `agent` or `ssh`; both work. **Stop and reassess here**: this is the phase
+that changes the space's shape.
+
+**Phase 4: jobs and the queue.**
+The job model, placement function, streaming logs, concurrency, cancel,
+drain-aware assignment. Move the Docker manager's compose actions onto it, so
+"rebuild" is a job with a log rather than a module global. The Jobs tab.
+`/healthz` and `/metrics` land here, with something to measure.
+
+*Where phase 4 landed it:* the rows are the queue; there is no in-memory
+list to lose. A job is placed by an explicit node or by a selector over
+capability, labels, pool, `os` and `arch` (the node record carries the last
+two as columns now, from the census), checked against the live registry when
+it is queued so an impossible selector is refused with the selector in the
+message, and frozen onto the row when it is taken. Two runners serve one
+table: the agent takes `exec` and `self-update` on its own node; the
+controller's runner (`jobs.py`) takes everything else: every `compose`
+action, and `exec` on a node with no agent, run over ssh from here: through
+the same `job_next`/`job_log`/`job_result` the agent uses, so the rows cannot
+tell which served them. Concurrency is counted from the rows per node.
+Cancel is a flag on the row: the agent hears it on the wire, the controller's
+watcher turns it into a kill of the held process group, and the row moves
+when the runner reports it stopped, not when the button was pressed. Logs
+fold (a progress frame supersedes the last of its kind) and are held back at
+most two seconds, so a pull is a log that moves rather than a transcript. A
+job this process was running when it died is failed as lost at the next
+start. The Docker manager's Up, Down, Rebuild and Remove are compose jobs,
+busy per instance rather than per dashboard. The Jobs tab and `aerie jobs` read
+it; `/api/v1/healthz` answers without a credential, `/metrics` with one.
+
+**Phase 5: the node configuration plane.**
+Storage roles, mounts and network editable from the Nodes tab (§12), applied
+by the agent as `system` jobs (which is why this sits after phase 4) with
+the commit/confirm rollback for network changes. Deliberately **before** the
+toolchain store and caches: they consume the roles this phase makes editable,
+and building them against provision-time-only roles would bake the ssh-to-fix
+workflow in for another year.
+
+*Where phase 5 landed it:* §12's closing paragraph. Agent 3 adds the
+`system` job type and three census fields (`sandbox`, `mounts`, `network`);
+the protocol's verbs are unchanged.
+
+**Phase 6: workspace, caches, artifacts, and the toolchain store.**
+Dirty-tree snapshots, per-node caches with size/clear, artifact upload +
+provenance chain, the read-only workspace browser. The toolchain installer
+gains its node picker; toolchain installs become jobs against each node's
+toolchain store, gated on reported headroom. `package-build` becomes real: an APK
+compiles elsewhere and lands in the Artifacts tab.
+
+*Where phase 6 landed it:* §6's closing paragraph. Agent 4 adds the
+`toolchain` and `cache-clear` job types, workspaces for jobs with a source,
+`used_mb` on the stores and toolchains found in the toolchain store.
+
+**Phase 7: services.**
+The Actions runner as a per-node managed service with per-node labels,
+installed/removed from the Nodes screen.
+
+*Where phase 7 landed it:* the fold on a sandbox node's row grows a *CI
+runner* section. Install is a `system` job with `apply: runner`: the agent
+fetches GitHub's runner for the node's architecture into
+`/var/lib/aerieos/runner` (the release the controller's pin names, since
+20 Nov 2026, and unpacked only where the file is the pinned bytes; the
+newest release as GitHub named it that day, before), asks the controller
+for a registration token
+through the new `runner-token` agent verb: minted on request from the
+root-only stash by the same helper the container's runner uses, audited,
+never stored; the PAT stays here: registers as the enrolled account with
+labels `aerieos, self-hosted, linux, <arch>, <node name>` plus any typed,
+and installs and starts it with the runner's own `svc.sh`. Remove
+deregisters with a removal token first. The census reports every runner
+(`services.runners`, one per git host: its slot, registered as what, with
+which labels, listening or busy, and `services.actions-runner` as the first
+of them for a controller from before the list), the node record keeps what
+was asked for under each slot, and `aerie
+ci-labels` lists every label the registry knows; this box's and every
+node runner's, with `--write` regenerating `.github/actionlint.yaml` from
+it; `aerie lint` notes a declared label no runner carries. **A space's CI
+node setting decides where its jobs land by label**: the workflow's
+`runs-on` names the node, and nothing else can, because GitHub places the
+job, not this controller. The controller's own runner was retired on 5 Sep,
+by the phase's own rule: only after a node runner had taken a real job (3 Sep,
+a smoke test on a node) and every workflow in this repo had moved there.
+`runner.sh`, its supervision, its verb of the command, the image's install step and the
+five `RUNNER_*` settings all went in one change; the Runner card is a view of
+the nodes' runners now.
+
+**Phase 8: deploy targets.**
+Modes `lan` and `funnel`; the `route` record shaped for `public`.
+
+*Where phase 8 landed it:* §7's closing paragraph. Agent 6 adds
+`apply: funnel` and tailscale to the census.
+
+**Phase 9: device hosts.** Required, not optional, since §18.
+
+*Where phase 9 landed it:* `aerie emu` goes to the space's node when it has
+one (`AERIE_EMU_LOCAL=1` keeps a verb on a box that still carries its own
+emulator): the verb is an exec job whose spec carries `aerie` argv instead of
+a command, and the agent runs this very `aerie` from the bundle in
+`<data>/emu/<project>` with the node's store as its SDK, so `sdk_env()`:
+`SDK_ROOT`, `ANDROID_HOME` at the store's `android/`, `JAVA_HOME` at its
+`jdk/`, the tools on `PATH`, AVDs under the data store. Inputs come from the
+space's `dist/` by name through the new `file` agent verb (an APK for
+`aerie emu install`); what the verb writes comes back through the outputs
+globs like a build's. Two catalog rows bootstrap a node for Android:
+`jdk` (Temurin 21) and `android-tools` (sdkmanager, linked in as
+`android/cmdline-tools/latest`), after which `android:emulator` and the
+system images install through them; `aerie emu add <api>` makes the AVD.
+New verbs on both sides: `create`, `install`, `shot` (a screenshot into
+`dist/emu/`), `gfx` (gfxinfo framestats into `dist/emu/`). The census
+reports `emulator` among the toolchains. Not proven: an emulator booting on
+a real node: the tests run `aerie emu list` from the bundle against an empty
+store; the first `aerie emu add` on the VM downloads a system image and is
+worth watching. Interactive network adb was not needed for the verbs that
+exist, and is left unbuilt. Bug #17 (the headless Xorg dying) stays this
+container's until the local emulator goes with phase 10.
+Job-scoped emulation first: instrumented-test jobs that boot an emulator on a
+GPU node for the life of the job and return results as artifacts: no network
+adb involved. The GPU display arrangement is `bb-sandbox gpu` on a node that
+has the card, pressed from its Nodes page; the driver alone, for compute
+as well as the display, is `bb-sandbox gpu-driver install|remove`, pressed
+from the driver's card in the Library and its row on the Installed page, and the container toolkit
+under it is `bb-sandbox gpu-container install|remove`, which adds or takes
+away NVIDIA's package source and has Docker reload its configuration. The interactive `device-host` service (a
+long-lived emulator a session reaches over network adb) is designed in §2 and
+built only if the job-scoped path proves insufficient.
+
+**Phase 10, the lockdown.** After phases 6, 7 and 9 and never before them:
+the image drops the compile and emulation toolchains, the local node loses
+`package-build`, the session's settings file closes Bash to an allow-list,
+and every `aerie` verb that ran something here submits a job or refuses with
+the reason. §18 has the argument and the honest limit.
+
+**Running through every phase: the unhardwiring (§11).** Each phase moves the
+env vars it touches into the DB-backed settings, seeds-then-owns, and shrinks
+the five-places list in the same commit. Phase 2 starts it with the settings
+the new tab exists to hold; nothing waits for a dedicated migration phase,
+because there is not one.
+
+**Enterprise track**, not planned. There is no enterprise deployment today
+and pretending otherwise would put speculative code in the core; this list
+exists only to show that each item lands on a seam above without touching
+anything, and the order is a sketch of how it would go if the fantasy ever
+grew a name. The binding part of this document for enterprise purposes is not
+this list; it is §15, the doors.
+
+- **E1: Postgres** (the storage rule from phase 1, every statement through
+  db.py's few calls, is what keeps that change small).
+- **E2: bulk enrollment + approval queue + agent self-update + the Go
+  agent.** The fleet phase.
+- **E3: OIDC/SSO + roles** (admin/operator/viewer, then per-pool) on the
+  principal/authz seams; the audit view.
+- **E4: scale-out listener** (websocket/async or gateway) when connected
+  agents approach the long-poll ceiling; S3-compatible artifact backend;
+  active/passive HA runbook.
+- **E5: `public` preview routing** (Caddy + wildcard DNS) where an org wants
+  review environments.
