@@ -1216,9 +1216,10 @@ function pNameShow(){
   // found afterwards. The list rides on this open's /api/pubkeys.
   const base = pDirOf(typed);
   let dir = base, k = 2;
-  while (dir && pTakenDirs.has(dir.toLowerCase())) dir = `${base}-${k++}`;
+  const alike = new Set([...pTakenDirs].map(pAlike));
+  while (dir && alike.has(pAlike(dir))) dir = `${base}-${k++}`;
   const numbered = !!dir && dir !== base && as === eff;
-  const heldBy = numbered ? (state?.projects || []).find(p => p.name.toLowerCase() === base.toLowerCase())?.name || "" : "";
+  const heldBy = numbered ? (state?.projects || []).find(p => pAlike(p.name) === pAlike(base))?.name || "" : "";
   const empty = !!raw && !eff;
   $("pName").classList.toggle("bad", empty);
   $("pNamePreview").classList.toggle("bad", empty);
@@ -1245,6 +1246,9 @@ function pDirOf(raw){
 // The folders a new project may not have (registry.taken_dirs), lowercased,
 // from this open's /api/pubkeys.
 let pTakenDirs = new Set();
+// What two folders share when their memories and conversations would
+// (registry.alike): every character but a letter or a digit read as a dash.
+const pAlike = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "-");
 
 // The repository's own name out of a clone URL: the same rule the server
 // falls back to when the name field is empty.

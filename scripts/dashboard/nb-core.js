@@ -1433,7 +1433,7 @@ function nbCoreDrawDocker(nb){
   // What the view is for, as its empty state.
   dmNoteOpen($("dkList"));
   patch($("dkList"), shown.map(x => dmGroupsHtml(x.mine, x.others, x.job, x.blind, space,
-                                                 {id: x.node, name: one ? "" : called(x.node) + (x.blind ? ", which did not answer" : "")})).join("")
+                                                 {id: x.node, list: x.got, name: one ? "" : called(x.node) + (x.blind ? ", which did not answer" : "")})).join("")
     || `<div class="field"><div class="hint nbempty">Send ${esc(projLabel(project))} from ${pageLink("", "Artifacts", `#/spaces/${encodeURIComponent(project)}/artifacts`)}, or pick it on a container's row on the ${pageLink("docker", "Containers page")}.</div></div>`);
   // Each node's card is wired with its own read: a press on a row goes to
   // the node that row is on.
