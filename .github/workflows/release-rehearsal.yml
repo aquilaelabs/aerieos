@@ -322,8 +322,19 @@ jobs:
         run: |
           set -euo pipefail
           printf 'rehearsal %s\n' "$GITHUB_SHA" > rehearsal.txt
-          cosign sign-blob --yes --bundle rehearsal.bundle rehearsal.txt
-          cosign verify-blob --bundle rehearsal.bundle \
+          # Each tried again after a wait, by the tag's own few lines.
+          again() {   # again TRIES WAIT COMMAND...
+            local n="$1" wait="$2" try; shift 2
+            for try in $(seq 1 "$n"); do
+              "$@" && return 0
+              [ "$try" -lt "$n" ] || break
+              echo "::warning::$1 $2 failed (try $try of $n): trying again in ${wait}s"
+              sleep "$wait"
+            done
+            return 1
+          }
+          again 3 60 cosign sign-blob --yes --bundle rehearsal.bundle rehearsal.txt
+          again 5 30 cosign verify-blob --bundle rehearsal.bundle \
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release-rehearsal.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com rehearsal.txt
           echo "cosign signed and verified a file under this run's identity" | tee -a "$GITHUB_STEP_SUMMARY"

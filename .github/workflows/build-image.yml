@@ -775,8 +775,24 @@ jobs:
           printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}' \
             || { echo "::error::the image's build handed on no digest (\"$DIGEST\"), so there is nothing to sign"; exit 1; }
           img="$(printf '%s/%s' "$REGISTRY" "$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')"
-          cosign sign --yes "$img@$DIGEST"
-          cosign verify "$img@$DIGEST" \
+          # Each tried again after a wait, as the attestations beside it
+          # are: the signing asks three services in turn (the identity's
+          # certificate, the transparency log, the registry), and the log
+          # answers 404 for a while after an entry is made. A second
+          # signature of the same digest by the same identity is one more
+          # the verify takes.
+          again() {   # again TRIES WAIT COMMAND...
+            local n="$1" wait="$2" try; shift 2
+            for try in $(seq 1 "$n"); do
+              "$@" && return 0
+              [ "$try" -lt "$n" ] || break
+              echo "::warning::$1 $2 failed (try $try of $n): trying again in ${wait}s"
+              sleep "$wait"
+            done
+            return 1
+          }
+          again 3 60 cosign sign --yes "$img@$DIGEST"
+          again 5 30 cosign verify "$img@$DIGEST" \
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build-image.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
           echo "$img@$DIGEST signed by this run's identity" | tee -a "$GITHUB_STEP_SUMMARY"

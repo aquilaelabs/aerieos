@@ -233,9 +233,25 @@ jobs:
           fi
           printf '%s' "$AERIE_WIN_CERT_PFX_B64" | base64 -d > "$RUNNER_TEMP/cert.pfx"
           signtool="$(find "/c/Program Files (x86)/Windows Kits/10/bin" -path '*/x64/signtool.exe' | sort | tail -1)"
-          "$signtool" sign //f "$RUNNER_TEMP/cert.pfx" //p "$AERIE_WIN_CERT_PASSWORD" //fd sha256 \
-            //tr http://timestamp.digicert.com //td sha256 "$EXE" "$USBEXE"
+          # The signature is timestamped by a server asked as it is made, and
+          # one that does not answer fails the signing: each of three
+          # public ones in turn, twice round, a signing that passed ending
+          # it. A file signed again takes the new signature in the old
+          # one's place.
+          signed=""
+          for round in 1 2; do
+            for ts in http://timestamp.digicert.com http://timestamp.sectigo.com http://timestamp.globalsign.com/tsa/r6advanced1; do
+              if "$signtool" sign //f "$RUNNER_TEMP/cert.pfx" //p "$AERIE_WIN_CERT_PASSWORD" //fd sha256 \
+                   //tr "$ts" //td sha256 "$EXE" "$USBEXE"; then
+                signed="$ts"
+                break 2
+              fi
+              echo "::warning::signtool did not sign with the timestamp of $ts (round $round of 2): trying the next"
+              sleep 15
+            done
+          done
           rm -f "$RUNNER_TEMP/cert.pfx"
+          [ -n "$signed" ] || { echo "::error::signtool signed neither .exe: no timestamp server answered, or the certificate was refused (above)"; exit 1; }
 
       - name: Write each one's sha256 beside it
         run: |

@@ -49,6 +49,20 @@ GH_SHA256=bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386
 usage() { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { echo "build.sh: $*" >&2; exit 1; }
 say() { printf '\n== %s\n' "$*"; }
+# again COMMAND...: the command until it passes, five times at most with a
+# growing wait between, for what is asked of the network near the end of a
+# build of an hour: one answer that did not come would end it there.
+# BUILD_FETCH_WAIT is the first wait's seconds.
+again() {
+    local try
+    for try in 1 2 3 4 5; do
+        "$@" && return 0
+        [ "$try" -lt 5 ] || break
+        echo "build.sh: $1 failed (try $try of 5): trying again" >&2
+        sleep $(( try * ${BUILD_FETCH_WAIT:-10} ))
+    done
+    return 1
+}
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -122,13 +136,17 @@ install -m 0644 "$HERE/grub.cfg" "$TREE/usr/lib/aerieos-os/grub.cfg"
 # which an update from a folder verifies its bundle against with no network.
 say "gh ${GH_PIN}"
 need curl "curl"
-curl -fsSL -o "$OUT/gh.tar.gz" "https://github.com/cli/cli/releases/download/v${GH_PIN}/gh_${GH_PIN}_linux_amd64.tar.gz"
+again curl -fsSL --connect-timeout 30 -o "$OUT/gh.tar.gz" "https://github.com/cli/cli/releases/download/v${GH_PIN}/gh_${GH_PIN}_linux_amd64.tar.gz" \
+    || die "gh ${GH_PIN}'s archive could not be downloaded"
 echo "${GH_SHA256}  $OUT/gh.tar.gz" | sha256sum -c - >/dev/null || die "gh ${GH_PIN}'s archive does not match its pinned sha256"
 tar -xzf "$OUT/gh.tar.gz" -C "$OUT" "gh_${GH_PIN}_linux_amd64/bin/gh"
 install -m 0755 "$OUT/gh_${GH_PIN}_linux_amd64/bin/gh" "$TREE/usr/bin/gh"
 rm -rf "${OUT:?}/gh.tar.gz" "${OUT:?}/gh_${GH_PIN}_linux_amd64"
-if "$TREE/usr/bin/gh" attestation trusted-root > "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" \
-        && [ -s "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" ]; then
+trusted_root() {
+    "$TREE/usr/bin/gh" attestation trusted-root > "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" \
+        && [ -s "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" ]
+}
+if again trusted_root; then
     mv "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" "$TREE/usr/lib/aerieos-os/trusted-root.jsonl"
 else
     rm -f "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new"

@@ -94,8 +94,38 @@ class PinFetch(unittest.TestCase):
 
     def run_it(self, name="tool", plat="linux/amd64", table=None):
         dest = os.path.join(self.d, "kept")
-        p = subprocess.run(["bash", FETCH, table or self.table, name, plat, dest], capture_output=True, text=True, check=False, timeout=60)
+        p = subprocess.run(["bash", FETCH, table or self.table, name, plat, dest], capture_output=True, text=True, check=False, timeout=60,
+                           env=dict(os.environ, PIN_FETCH_WAIT="0"))
         return p, dest
+
+    def test_a_download_that_fails_is_tried_again_whatever_the_failure(self):
+        # A blip of seconds ended a build: curl's own retry leaves a name
+        # that did not resolve and a refused connection alone.
+        class Flaky(Fake):
+            left = [3]
+
+            def do_GET(self):
+                if self.left[0] > 0:
+                    self.left[0] -= 1
+                    Fake.asked.append("dropped")
+                    # Closed with nothing said, as a reset connection is.
+                    self.connection.close()
+                    return
+                Fake.do_GET(self)
+        self.srv.RequestHandlerClass = Flaky
+        p, dest = self.run_it()
+        self.assertEqual((p.returncode, p.stdout.strip()), (0, "9.1"), p.stderr)
+        self.assertEqual(Fake.asked, ["dropped"] * 3 + ["/dl/v9.1/tool-9.1-amd64"])
+        self.assertIn("did not come (try 3 of 5): trying again", p.stderr)
+        with open(dest, "rb") as f:
+            self.assertEqual(f.read(), BODY)
+        # One that never comes is given up on after five, and said.
+        Flaky.left[0] = 99
+        Fake.asked.clear()
+        p, dest = self.run_it()
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(Fake.asked, ["dropped"] * 5)
+        self.assertIn("could not download", p.stderr)
 
     def test_the_pinned_file_is_kept_and_its_version_said(self):
         p, dest = self.run_it()

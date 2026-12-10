@@ -197,16 +197,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          # The snapshot the image is pinned to has outages apt's own retries
-          # do not outlast. Another try picks up from the packages already in
-          # mkosi's package cache, which --force keeps, so it costs only what
-          # is still missing.
+          # The sources the image is built from have outages apt's own
+          # retries do not outlast: the snapshot it is pinned to, and the
+          # vendors' archives beside it. Another try picks up from the
+          # packages already in mkosi's package cache, which --force keeps,
+          # so it costs only what is still missing. Tried again for any
+          # fetch apt gave up on, whatever the source and whatever the
+          # failure (a 5xx, a timeout, a name that did not resolve), and
+          # for a download of build.sh's own; a build that failed on
+          # anything else ends here, since another try would end the same.
           export MKOSI_PACKAGE_CACHE="$PWD/.mkosi-packages"
           for try in 1 2 3; do
             sudo -E image/build.sh --out out 2>&1 | tee build.log && exit 0
             [ "$try" -lt 3 ] || break
-            grep -qE '^E: Failed to fetch https://snapshot\.debian\.org/.* 50[234] ' build.log || break
-            echo "::warning title=Build the image::snapshot.debian.org is failing: try $try of 3 ended, trying again in ten minutes"
+            grep -qE 'E: Failed to fetch |Temporary failure resolving|Could not resolve|Could not connect to|Connection timed out|Connection failed|^build\.sh: .* (could not be downloaded|gave nothing)' build.log || break
+            echo "::warning title=Build the image::a download the build needs is failing: try $try of 3 ended, trying again in ten minutes"
             sleep 600
           done
           # A failure's last lines as the job's error annotation (its end, under
