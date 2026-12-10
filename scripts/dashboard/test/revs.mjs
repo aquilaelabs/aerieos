@@ -33,9 +33,10 @@ const served = () => page.evaluate(async () => {
   const r = await fetch('/api/revs?p=' + encodeURIComponent(ps.join(',')));
   return Object.keys(await r.json());
 });
-// pollRevs reads it itself, before any watch is consulted: a new container is
-// not news for a view, it is the end of the page.
-const OWN = ['boot'];
+// pollRevs reads these itself, before any watch is consulted: a new container,
+// or another build of the controller under the same run, is not news for a
+// view, it is the end of the page.
+const OWN = ['boot', 'build'];
 
 // The request trace: what the server was asked, by endpoint,
 // with query keys and never values. Read by an admin here; a session may
