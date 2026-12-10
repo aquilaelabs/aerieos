@@ -833,6 +833,27 @@ esac
         self.assertLessEqual(int(job["timeout-minutes"]), 180)
         self.assertIn("scripts/dashboard/test/run.sh", runs(job))
 
+    def test_every_artifact_a_tag_s_last_job_reads_is_kept_as_long_as_the_others(self):
+        # The OS image was kept a day and the rest seven, so a failed job
+        # run again the day after found no image to put on the release.
+        def kept(wf, name):
+            for job in load(wf)["jobs"].values():
+                for s in job.get("steps") or []:
+                    if str(s.get("uses", "")).startswith("actions/upload-artifact@") and s["with"]["name"] == name:
+                        return str(s["with"]["retention-days"])
+            self.fail(f"{wf} uploads no {name}")
+        self.assertEqual(kept("build-image.yml", "agent-signature"), "7")
+        self.assertEqual(kept("build-image.yml", "release-bundle"), "7")
+        # A tag's run alone: a branch's push and the weekly rebuild keep theirs a day.
+        self.assertEqual(kept("os-image.yml", "aerieos-os"), "${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}")
+        for wf in ("build-image.yml", "os-image.yml"):
+            with open(os.path.join(WF, wf), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            for i, ln in enumerate(lines):
+                if ln.strip() == "retention-days: 7":
+                    said = " ".join(x.strip() for x in lines[max(0, i - 12):i] if x.strip().startswith("#"))
+                    self.assertNotIn("A day, the shortest there is", said, f"{wf}:{i + 1} says a day beside seven")
+
 
 if __name__ == "__main__":
     unittest.main()

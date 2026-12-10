@@ -194,8 +194,9 @@ jobs:
             echo "::error::a release's agent must carry the release key's signature and this one does not: AERIE_RELEASE_KEY is not set where this job reads it (the release environment's secrets), or it is not a key config/aerieos-release.pub names"
             exit 1
           }
-      # A day, the shortest there is: read by the jobs of this run that pack
-      # the agent, and by nothing afterwards.
+      # Seven days, as every artifact of a tag's run is kept: read by the
+      # jobs of this run that pack the agent, one run again days later
+      # among them, and by nothing afterwards.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (R206)
         with:
           name: agent-signature
@@ -663,8 +664,9 @@ jobs:
         # The tree's own notes for the version, or the changelog's: the one
         # way the rehearsal writes them too (tools/release-notes.sh).
         run: bash tools/release-notes.sh "$TAG" "$GITHUB_REPOSITORY" > notes.md
-      # A day, the shortest there is: this is how the bundle and the notes
-      # reach the last job of the same run, and nothing reads them afterwards.
+      # Seven days, as every artifact of a tag's run is kept: this is how
+      # the bundle and the notes reach the last job of the same run, run
+      # again days later or not, and nothing reads them afterwards.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (R206)
         with:
           name: release-bundle

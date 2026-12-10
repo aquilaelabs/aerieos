@@ -244,13 +244,15 @@ jobs:
             out/aerieos-os-*
             out/packages-moved.diff
           if-no-files-found: error
-          # A day, the shortest there is: this is how the image reaches the
-          # boot test and the release job of the same run, and nothing reads
-          # it afterwards (a release's files are on the release). Left at the
-          # default it sat for ninety days, several gigabytes from every tag,
-          # every branch push that touched the image and every weekly
-          # rebuild, and that is what used up the account's Actions storage.
-          retention-days: 1
+          # A day, the shortest there is, wherever no release is made: this
+          # is how the image reaches the boot test of the same run, and
+          # nothing reads it afterwards. Left at the default it sat for
+          # ninety days, several gigabytes from every branch push that
+          # touched the image and every weekly rebuild, and that is what
+          # used up the account's Actions storage. A tag's run keeps it the
+          # seven days its other artifacts are kept, since its release job
+          # reads it, and a job run again days later still finds it.
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}
 
   # The image booted before anything of it is published (R160 step 5): the
   # VM disk under QEMU with KVM, the dashboard's port forwarded, and a run
