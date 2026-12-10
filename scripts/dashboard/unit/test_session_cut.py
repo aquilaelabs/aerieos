@@ -34,6 +34,7 @@ class Cut(unittest.TestCase):
                 (server.repos, "project_of", lambda p: space.get(p, "")),
                 (server.repos, "members", lambda key: [p for p, k in space.items() if k == key]),
                 (server.users, "cut_session_tokens", lambda pairs: self.cut.append(sorted(pairs))),
+                (server.nodes, "node", lambda nid: {"id": nid, "name": "box", "kind": "agent"} if nid == "n_1" else None),
                 (server.nodes, "session_kill", lambda nid, name: self.gone(self.there, name)),
                 (server.nodes, "session_kill_wait", lambda nid, name: self.gone(self.there, name))):
             p = mock.patch.object(target, name, value, create=True)

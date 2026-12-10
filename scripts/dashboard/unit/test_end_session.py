@@ -1,5 +1,7 @@
 """Ending a session: this controller's own by its exact tmux name, never a
-prefix another space's session also begins with."""
+prefix another space's session also begins with; and a node the caller
+names held to the session's own, so a session alive elsewhere is neither
+ended in its place nor answered as gone."""
 import os
 import sys
 import unittest
@@ -44,6 +46,35 @@ class EndSession(unittest.TestCase):
         r = self.end("claude-app", here=["claude-app2"])
         self.assertTrue(r["gone"])
         self.assertEqual(self.ran, [])
+
+    def test_on_the_node_the_caller_names(self):
+        r = self.end("claude-app", "n_1", here=["claude-app"], there=[("claude-app", "n_1"), ("claude-app", "n_2")])
+        self.assertEqual(r, {"ok": True})
+        self.assertEqual(self.killed, [("n_1", "claude-app")])
+        self.assertEqual(self.ran, [])
+
+    def test_a_node_that_is_no_node_s_id_is_refused(self):
+        r = self.end("claude-app", "one", there=[("claude-app", "n_1")])
+        self.assertEqual(r, {"error": "no node has the id one"})
+        self.assertEqual((self.killed, self.ran), ([], []))
+
+    def test_a_session_on_another_node_is_not_gone(self):
+        r = self.end("claude-app", "n_2", there=[("claude-app", "n_1")])
+        self.assertEqual(r, {"error": "claude-app runs somewhere else, not on two"})
+        self.assertEqual((self.killed, self.ran), ([], []))
+
+    def test_this_controller_s_own_is_not_ended_for_a_node_s(self):
+        r = self.end("claude-app", "n_1", here=["claude-app"])
+        self.assertIn("runs somewhere else", r["error"])
+        self.assertEqual(self.ran, [])
+
+    def test_ended_on_the_node_named_already_is_gone(self):
+        self.assertTrue(self.end("claude-app", "n_1")["gone"])
+
+    def test_this_machine_s_own_node_is_here(self):
+        r = self.end("claude-app", "n_0", here=["claude-app"])
+        self.assertEqual(r["code"], 0)
+        self.assertEqual(self.ran, [["tmux", "kill-session", "-t", "=claude-app"]])
 
 
 if __name__ == "__main__":

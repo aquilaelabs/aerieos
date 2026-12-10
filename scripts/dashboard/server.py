@@ -3503,10 +3503,22 @@ def end_session(session, node="", wait=False):
     project's settings (projsessions.py) are this one path. With `wait`
     (a Restart, whose new session would attach to the one going down), a
     node's answers once the node says it has ended, `gone` saying whether
-    it did; this container's tmux ends it before answering anyway."""
+    it did; this container's tmux ends it before answering anyway. A node
+    the caller names is held to the session's own: one that is no node's id
+    is refused, and a session of that name running somewhere else is said
+    to, never ended in its place nor answered as gone."""
+    named = {}
+    if node and not NODES_DOWN:
+        named = nodes.node(node)
+        if not named:
+            return {"error": f"no node has the id {node}"}
+        if named.get("kind") == "local":
+            node = ""
     here = {s["name"] for s in tmux_sessions()}
-    on_node = next((s for s in node_tmux_sessions() if s["name"] == session
-                    and (not node or s["node_id"] == node)), None)
+    there = [s for s in node_tmux_sessions() if s["name"] == session]
+    on_node = next((s for s in there if not node or s["node_id"] == node), None)
+    if node and not on_node and (there or session in here):
+        return {"error": f"{session} runs somewhere else, not on {named.get('name') or node}"}
     if on_node and (node or session not in here):
         if wait:
             r = nodes.session_kill_wait(on_node["node_id"], on_node["node_name"])
