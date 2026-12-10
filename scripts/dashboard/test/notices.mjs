@@ -682,5 +682,37 @@ await section("an update written to the other slot is a restart to press", async
   await page.evaluate(() => { document.getElementById('slotWaitsBox')?.remove(); document.querySelectorAll('#toast .tst').forEach(t => t.remove()); return refresh(); });
 });
 
+// What the Updates section says of a release this build cannot check and
+// of an update the install went back from, each one sentence, with the
+// release that went back still there to press. Stood in as above.
+await section("Updates says a release it cannot check and an update it went back from", async () => {
+  const draw = extra => page.evaluate(extra => {
+    state.bare_metal = true; state.own_node = 'n_own';
+    state.release = { running: '0.9.0', newer: '0.9.1', latest: '0.9.1', node: 'n_own', channel: 'normal', host: {}, os: {}, ...extra };
+    const el = document.createElement('div');
+    el.innerHTML = updatesSection();
+    const text = q => el.querySelector(q)?.textContent.replace(/\s+/g, ' ').trim() || '';
+    const b = el.querySelector('[data-relupdate]');
+    return { beyond: text('[data-relbeyond]'), dim: !!el.querySelector('[data-relbeyond].dim'), back: text('[data-relback]'),
+             update: b ? `${b.textContent.trim()}${b.disabled ? ' (dead)' : ''}` : '' };
+  }, extra);
+  const plain = await draw({});
+  ok(!plain.beyond && !plain.back && plain.update === 'Update to 0.9.1', `with neither, the section says neither (${JSON.stringify(plain)})`);
+  const beyond = await draw({ newer: '0.9.1-dev.7000', uncheckable: '1.0.0' });
+  ok(beyond.beyond === 'A newer release, 1.0.0, is out that this build cannot check: 0.9.1-dev.7000 is the one to take first.' && beyond.dim && beyond.update === 'Update to 0.9.1-dev.7000',
+     `a newer release this build holds no signer for is said in one muted sentence, with the one to take first on offer (${JSON.stringify(beyond)})`);
+  const alone = await draw({ newer: '', uncheckable: '1.0.0' });
+  ok(alone.beyond === 'A newer release, 1.0.0, is out that this build cannot check, and nothing it can check is out yet.' && alone.update === 'Update (dead)',
+     `...and with nothing it can check, that is said and Update is dead (${JSON.stringify(alone)})`);
+  const said = '0.9.1 did not come up, so this install is back on 0.9.0';
+  const back = await draw({ went_back: { version: '0.9.1', on: '0.9.0', said }, newer_went_back: true });
+  ok(back.back === `${said}. Update tries it again.` && back.update === 'Update to 0.9.1',
+     `an update the install went back from is said in one sentence, and Update to that version stays live (${JSON.stringify(back)})`);
+  const other = await draw({ newer: '0.9.2', went_back: { version: '0.9.1', on: '0.9.0', said }, newer_went_back: false });
+  ok(other.back === `${said}.` && other.update === 'Update to 0.9.2',
+     `...and where a later release is the one on offer, the sentence stands without the second (${JSON.stringify(other)})`);
+  await page.evaluate(() => refresh());
+});
+
 ok(page.errors.length === 0, `zero console errors${page.errors.length ? ': ' + page.errors.join(' | ') : ''}`);
 await done(browser);

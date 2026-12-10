@@ -318,9 +318,13 @@ function updatesSection(){
   const when = r.at ? `checked ${esc(ago(r.at))}` : "not checked yet";
   const os = r.os && r.os.version ? r.os : null;
   const waits = slotWaits();
+  // An update this install took and went back from, in the server's one
+  // sentence, said once: the image's own word of the boot is left out beside
+  // it. The release it names stays on offer, for a person to press again.
+  const back = r.went_back?.said || "";
   // AerieOS: the image whole into the other slot, a
   // restart to finish; elsewhere the installer's bundle.
-  const runs = os ? `AerieOS ${esc(os.version)} from slot ${esc(os.slot || "?")}${waits ? `, and slot ${esc(waits.slot)} holds ${waits.version ? `AerieOS ${esc(waits.version)}` : "an update"} for the next boot` : os.trial ? ", on trial until the health check marks it good" : ""}${os.fell_back ? `; ${esc(os.fell_back)}` : ""}`
+  const runs = os ? `AerieOS ${esc(os.version)} from slot ${esc(os.slot || "?")}${waits ? `, and slot ${esc(waits.slot)} holds ${waits.version ? `AerieOS ${esc(waits.version)}` : "an update"} for the next boot` : os.trial ? ", on trial until the health check marks it good" : ""}${os.fell_back && !back ? `; ${esc(os.fell_back)}` : ""}`
     : esc(r.running || "an unstamped build");
   const how = os ? `Update checks the release is genuine and writes it to the slot not in use. Restart to boot it; the slot running now stays to fall back to. An offline machine takes the same files from a folder here.`
     : `Update checks the release is genuine, switches to it, and comes back by itself if it does not answer.`;
@@ -348,6 +352,8 @@ function updatesSection(){
     + `<div class="fcell fcellbtn"><button type="button" data-relpick="${esc(r.node || "")}" data-os="${os ? "1" : ""}"${r.node ? "" : " disabled"}>Install this version</button></div>` : "";
   return `<div class="row stack2" data-group="Updates"><div class="grow">
       <div class="sub">This install runs ${runs}; the newest ${r.channel === "dev" ? "on the dev channel" : "release"} is ${(r.channel === "dev" ? r.newer || r.dev_latest || r.latest : r.latest) ? esc(r.channel === "dev" ? r.newer || r.dev_latest || r.latest : r.latest) : "not known yet"} (${when}${r.error ? `; ${esc(r.error)}` : ""}).</div>
+      ${back ? `<div class="sub" data-relback>${esc(back)}.${r.newer_went_back ? " Update tries it again." : ""}</div>` : ""}
+      ${r.uncheckable ? `<div class="sub dim" data-relbeyond>A newer release, ${esc(r.uncheckable)}, is out that this build cannot check${r.newer ? `: ${esc(r.newer)} is the one to take first` : ", and nothing it can check is out yet"}.</div>` : ""}
       <div class="sub dim">${how}</div>
       ${formBox({fields: [channel, pick,
         os ? formField("osFrom", "From a folder here", `<input type="text" id="osFrom" placeholder="/mnt/stick/aerieos-os" autocomplete="off" spellcheck="false">`, {wide: true}) : ""],
