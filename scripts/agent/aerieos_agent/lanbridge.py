@@ -15,7 +15,9 @@ into the new image, so an existing machine takes it at the boot after its
 update and a new install at its first. Committed and confirmed as the
 Network page's change is: the files written, networkd reloaded, and br0 must
 hold an address and the default route within CONFIRM_S, or the files go
-back and the machine is as it was, said in the log and the census.
+back and the machine is as it was, said in the log and the census. What the
+files were is written down before any of them changes (pending_path), so an
+agent that stops inside that time leaves the next one what to put back.
 
 The Network page keeps working: its own file for br0 (00-SLUG-br0)
 sorts ahead of this module's (10-aerieos-br0), and a static setting it had
@@ -35,7 +37,7 @@ import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defuse
 
 from . import names
 from .backends import _have
-from .base import IPTABLES_BIN, NETWORKCTL_BIN, NETWORKD_DIR, _run, log, write_atomic
+from .base import IPTABLES_BIN, NETWORKCTL_BIN, NETWORKD_DIR, _run, log, read_json, write_atomic, write_json
 
 BRIDGE = "br0"
 CONFIRM_S = 60
@@ -174,6 +176,55 @@ def _has_v4(iface):
     return "inet " in (_run(["ip", "-4", "addr", "show", "dev", iface]) or "")
 
 
+def pending_path():
+    """Where a change that waits on its confirmation is written down: the
+    card, and each file as it was before."""
+    return _env("AERIE_LAN_BRIDGE_PENDING", os.path.join(names.VAR, "lan-bridge.pending"))
+
+
+def _up(confirm_s):
+    """Whether br0 holds an address and the default route within `confirm_s`."""
+    deadline = time.time() + confirm_s
+    while True:
+        if _route_iface() == BRIDGE and _has_v4(BRIDGE):
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(2)
+
+
+def _forget():
+    with contextlib.suppress(OSError):
+        os.remove(pending_path())
+
+
+def settle(confirm_s=CONFIRM_S):
+    """A change an agent wrote and did not live to confirm or put back,
+    settled by this one: kept where br0 holds an address and the default
+    route within `confirm_s`, put back where it does not. "" for nothing
+    left or a change that held, else why it was put back. Only networkd's
+    own files in this module's folder are ever written from the record."""
+    if not os.path.lexists(pending_path()):
+        return ""
+    rec = read_json(pending_path(), {})
+    iface = str(rec.get("iface") or "")
+    before = rec.get("before") if isinstance(rec.get("before"), dict) else {}
+    whole = bool(before) and bool(re.fullmatch(r"[A-Za-z0-9_.-]{1,15}", iface)) and all(
+        os.path.dirname(p) == NETWORKD_DIR and p.endswith((".network", ".netdev")) and (t is None or isinstance(t, str))
+        for p, t in before.items())
+    why = ""
+    if whole and _up(confirm_s):
+        log(f"LAN bridge: {BRIDGE} is up on {iface}; the change an agent that stopped midway left is kept")
+        move_domains(iface)
+    elif whole:
+        _write(before)
+        _reload(iface)
+        log(f"LAN bridge: an agent stopped before {BRIDGE} was seen to hold an address, and it holds none; put back as it was, {iface} on its own")
+        why = f"{BRIDGE} had no address after an agent stopped midway, so the change was put back"
+    _forget()
+    return why
+
+
 def _booted_recently(limit=900):
     try:
         with open("/proc/uptime", encoding="utf-8") as f:
@@ -199,7 +250,11 @@ def wanted(iface, os_image, booted, sys_net=None):
 
 def ensure(os_image, confirm_s=CONFIRM_S):
     """Bridge the LAN card, once, at a boot: (done, why). Reverted when br0 has
-    no address and route within `confirm_s`."""
+    no address and route within `confirm_s`, by this agent or, where it
+    stops inside that time, by the next one."""
+    left = settle(confirm_s)
+    if left:
+        return False, left
     iface = _route_iface()
     why = wanted(iface, os_image, _booted_recently())
     if why:
@@ -207,20 +262,20 @@ def ensure(os_image, confirm_s=CONFIRM_S):
     pg = _snapshot([page_path(iface)])[page_path(iface)]
     files = plan(iface, pg, mac_of(iface), _snapshot([stick_path()])[stick_path()])
     before = _snapshot(list(files))
+    write_json(pending_path(), {"iface": iface, "before": before}, mode=0o600, makedirs=True)
     _write(files)
     log(f"LAN bridge: {iface} goes into {BRIDGE}, which takes its MAC and its address")
     _reload(iface)
-    deadline = time.time() + confirm_s
-    while time.time() < deadline:
-        if _route_iface() == BRIDGE and _has_v4(BRIDGE):
-            log(f"LAN bridge: {BRIDGE} is up on {iface} with the host's address; VMs on it reach the host and the LAN")
-            moved = move_domains(iface)
-            if moved:
-                log(f"LAN bridge: {', '.join(moved)} moved from macvtap on {iface} to {BRIDGE}, from their next start")
-            return True, ""
-        time.sleep(2)
+    if _up(confirm_s):
+        _forget()
+        log(f"LAN bridge: {BRIDGE} is up on {iface} with the host's address; VMs on it reach the host and the LAN")
+        moved = move_domains(iface)
+        if moved:
+            log(f"LAN bridge: {', '.join(moved)} moved from macvtap on {iface} to {BRIDGE}, from their next start")
+        return True, ""
     _write(before)
     _reload(iface)
+    _forget()
     log(f"LAN bridge: {BRIDGE} had no address within {confirm_s}s; put back as it was, {iface} on its own")
     return False, f"{BRIDGE} had no address within {confirm_s}s, so the change was put back"
 

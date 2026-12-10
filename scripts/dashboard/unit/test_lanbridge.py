@@ -121,6 +121,10 @@ class Ensure(unittest.TestCase):
         p = mock.patch.object(self.lb.time, "sleep", lambda s: None)
         p.start()
         self.addCleanup(p.stop)
+        self.pending = os.path.join(tempfile.mkdtemp(), "var", "lan-bridge.pending")
+        p = mock.patch.dict(os.environ, {"AERIE_LAN_BRIDGE_PENDING": self.pending})
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_confirmed(self):
         def reload(_i):
@@ -128,12 +132,59 @@ class Ensure(unittest.TestCase):
         with mock.patch.object(self.lb, "_reload", reload):
             self.assertEqual(self.lb.ensure(True, confirm_s=5), (True, ""))
         self.assertIn("MACAddress=52:54:00:12:34:56", open(f"{self.d}/00-aerieos-br0.netdev").read())
+        self.assertFalse(os.path.exists(self.pending), "nothing left to put back once it held")
 
     def test_put_back_without_an_address(self):
         done, why = self.lb.ensure(True, confirm_s=0.01)
         self.assertFalse(done)
         self.assertIn("put back", why)
         self.assertEqual(sorted(os.listdir(self.d)), ["80-dhcp.network"])
+        self.assertFalse(os.path.exists(self.pending))
+
+    def test_an_agent_that_stops_midway_leaves_the_next_one_what_to_put_back(self):
+        # The agent ends after the files are written and before br0 is seen
+        # to hold an address: what the files were is on disk by then, and
+        # the next agent puts them back where br0 holds none.
+        class Stopped(BaseException):
+            pass
+
+        def dies(_i):
+            raise Stopped()
+        with mock.patch.object(self.lb, "_reload", dies), self.assertRaises(Stopped):
+            self.lb.ensure(True, confirm_s=5)
+        self.assertIn("00-aerieos-br0.netdev", os.listdir(self.d), "the change is half made")
+        self.assertEqual(os.stat(self.pending).st_mode & 0o777, 0o600)
+        reloaded = []
+        with mock.patch.object(self.lb, "_reload", reloaded.append):
+            done, why = self.lb.ensure(True, confirm_s=0.01)
+        self.assertEqual((done, reloaded), (False, ["enp3s0"]))
+        self.assertIn("put back", why)
+        self.assertEqual(sorted(os.listdir(self.d)), ["80-dhcp.network"])
+        self.assertFalse(os.path.exists(self.pending))
+
+    def test_a_change_left_midway_that_held_is_kept(self):
+        class Stopped(BaseException):
+            pass
+
+        def dies(_i):
+            raise Stopped()
+        with mock.patch.object(self.lb, "_reload", dies), self.assertRaises(Stopped):
+            self.lb.ensure(True, confirm_s=5)
+        self.route[0], self.v4 = "br0", True
+        os.makedirs(f"{self.net}/br0/bridge")
+        self.assertEqual(self.lb.ensure(True, confirm_s=5), (False, "already bridged"))
+        self.assertIn("00-aerieos-br0.netdev", os.listdir(self.d))
+        self.assertFalse(os.path.exists(self.pending))
+
+    def test_a_record_that_names_another_folder_writes_nothing(self):
+        import json
+        elsewhere = os.path.join(tempfile.mkdtemp(), "passwd.network")
+        os.makedirs(os.path.dirname(self.pending))
+        with open(self.pending, "w") as f:
+            json.dump({"iface": "enp3s0", "before": {elsewhere: "x"}}, f)
+        self.assertEqual(self.lb.settle(confirm_s=0.01), "")
+        self.assertFalse(os.path.exists(elsewhere))
+        self.assertFalse(os.path.exists(self.pending))
 
 
 class Picked(unittest.TestCase):
