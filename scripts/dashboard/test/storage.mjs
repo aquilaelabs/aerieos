@@ -239,6 +239,42 @@ await section("The array's parity check", async () => {
   ok(got.asks.includes('Check') && got.asks.includes('Check and correct'), `Check parity asks: Check, or Check and correct (${JSON.stringify(got.asks)})`);
   ok(JSON.stringify(got.found) === '["tank:true"]', `a pool another machine made is listed with Import (${JSON.stringify(got.found)})`);
 });
+// Destroy on a pool's row asks for the pool's name typed, as a rollback
+// does: a yes with nothing typed destroys nothing, and the name typed sends
+// it with that name as the server's guard.
+await section("Destroy on a pool asks for its name typed", async () => {
+  const asked = page.dialogs.length;
+  page.answers.push(0, { index: 0, text: 'vault' });
+  const got = await page.evaluate(async () => {
+    const keepPost = postJSON, posted = [];
+    postJSON = async (url, body) => { if (body?.action === 'storage-pool'){ posted.push(body); return { ok: true }; } return keepPost(url, body); };
+    const n = (storageList || []).find(x => x.name === 'diskbox');
+    // Laid over the record each time: the page's poll reads the list again.
+    const lay = () => { Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
+      pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }] }); readMoved('storage'); drawPanes(); };
+    const press = async () => {
+      let b = null;
+      for (let i = 0; i < 30 && !b; i++){ lay(); await new Promise(r => setTimeout(r, 100)); b = document.querySelector('.storagetab .stpool[data-pool="vault"] [data-stpool="destroy"]'); }
+      if (!b) return false;
+      await b.onclick();
+      return true;
+    };
+    const out = {};
+    try{
+      openStorageTab();
+      out.found = await press();
+      out.untyped = posted.length;
+      await press();
+      out.typed = posted.map(b => `${b.pool} ${b.name} ${b.confirm}`);
+    }finally{ postJSON = keepPost; }
+    return out;
+  });
+  const said = page.dialogs.slice(asked).filter(d => /Type the pool's name to destroy it/.test(d));
+  ok(got.found && got.untyped === 0 && said.length === 2,
+     `Destroy on a pool asks for the pool's name typed, and a yes with nothing typed destroys nothing (${JSON.stringify(got)}; ${said.length} asked)`);
+  ok(JSON.stringify(got.typed) === '["destroy vault vault"]',
+     `...and its name typed sends the destroy with that name (${JSON.stringify(got.typed)})`);
+});
 // Each share's places on an array taken over: where its new files
 // land and the mover's from and to, said on its row, filled by its Edit,
 // and sent beside the share on Save.

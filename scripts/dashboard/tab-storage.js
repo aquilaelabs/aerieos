@@ -452,7 +452,10 @@ function wireStoragePools(root, n){
       const names = body.disks.map(d => { const x = (n.disks || []).find(y => y.name === d); return x ? `${d} (${x.model || "unnamed"}, ${humanBytes((x.size_mb || 0) * 1048576)}, serial ${x.serial || "none"})` : d; });
       if (!await askYes(`Make the pool ${body.name} as a ${body.layout} of:\n\n${names.join("\n")}\n\nEverything on these disks is gone.${body.encrypt ? `\n\nEncrypted, its key ${body.keep_key ? "kept on this machine" : "asked for after every boot"}; nothing recovers it without the passphrase.` : ""}`, {title: "Make the pool?", verb: "Make it", danger: true})) return;
     } else if (act === "destroy"){
-      if (!await askYes(`Destroy the pool ${body.name}?\n\nEverything on it is gone; its disks hold nothing after.`, {title: "Destroy the pool?", verb: "Destroy it", danger: true})) return;
+      // Everything on it is lost and nothing takes that back, so its name
+      // is typed, as a rollback's and a forced import's are.
+      if (!await askTyped(`Destroy the pool ${body.name}?\n\nEverything on it is gone; its disks hold nothing after.\n\nType the pool's name to destroy it.`,
+                          body.name, {title: "Destroy the pool?", verb: "Destroy it", label: "The pool's name", refused: "that is not the pool's name: nothing was destroyed"})) return;
       body.confirm = body.name;
     } else if (act === "export"){
       if (!await askYes(`Export the pool ${body.name}? Its datasets are unmounted and the disks let go, to import elsewhere or here again.`, {title: "Export the pool?", verb: "Export"})) return;
