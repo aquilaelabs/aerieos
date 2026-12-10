@@ -492,6 +492,39 @@ class Sync(unittest.TestCase):
         self.assertEqual(read(self.at("n2", kept[0])), "n2's\n")
         self.assertEqual([c["kept_as"] for c in ctl_sync.conflicts(lambda p: True)], [kept[0]])
 
+    def test_a_conflict_of_a_file_git_ignores_is_kept_out_of_the_tree_once(self):
+        # A log both sides write: its copy beside it was a file no ignore
+        # rule named, untracked in the repository, and a new one at every
+        # collision.
+        import subprocess
+        tree = f"{self.ws}/alpha"
+        shutil.rmtree(f"{tree}/.git")
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        for argv in (["init", "-q", "-b", "main"], ["add", "a.txt"],
+                     ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "one"]):
+            subprocess.run(["git", "-C", tree, *argv], check=True, capture_output=True, env=env)
+        write(f"{tree}/.gitignore", "*.log\n")
+        write(f"{tree}/run.log", "start\n")
+        ctl_sync.changed("alpha")
+        self.turn()
+        for said in ("first", "second"):
+            write(self.at("n1", "run.log"), f"n1's {said}\n")
+            write(self.at("n2", "run.log"), f"n2's {said}\n")
+            self.turn("n1")
+            self.turn("n2")
+            self.assertEqual(read(f"{tree}/run.log"), f"n1's {said}\n")
+            self.assertEqual(read(f"{tree}/.git/bbsync-conflicts/ignored/n2/run.log"), f"n2's {said}\n")
+            self.turn()
+        self.assertEqual([f for f in os.listdir(tree) if "conflict" in f], [], "nothing beside the file")
+        self.assertEqual([c["kept_as"] for c in ctl_sync.conflicts(lambda p: True)], [".git/bbsync-conflicts/ignored/n2/run.log"],
+                         "one row for the copy, its newest")
+        # A file git tracks or would add keeps its copy beside it, named for the node and the time.
+        write(self.at("n1", "a.txt"), "n1's\n")
+        write(self.at("n2", "a.txt"), "n2's\n")
+        self.turn("n1")
+        self.turn("n2")
+        self.assertEqual(len([f for f in os.listdir(tree) if f.startswith("a.conflict-n2-")]), 1)
+
     def test_a_conflict_inside_git_is_kept_out_of_the_tree(self):
         self.turn()
         write(self.at("n1", ".git/HEAD"), "ref: refs/heads/one\n")

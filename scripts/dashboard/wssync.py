@@ -21,7 +21,11 @@ A put whose base is not what the controller has now is a CONFLICT: whichever
 reached the controller first stays, and the node's version is kept beside it
 as NAME.conflict-NODE-TIME.EXT (inside .git, under .git/bbsync-conflicts/,
 where a stray file would not be a file in the project), which syncs to
-everyone like any file, and is listed in the bell until it is deleted.
+everyone like any file, and is listed in the bell until it is deleted. A
+file git ignores (a log, a build's output) has its copy under
+.git/bbsync-conflicts/ignored/NODE/ at its own path, the newest alone: a
+copy beside it would be a file the tree's ignore rules do not name, new at
+every collision of something both sides write all day.
 
 The index is a table (migrations/0005): one row per file with its hash,
 size, mtime, mode, a symlink's target and the revision it last changed at;
@@ -606,10 +610,30 @@ def tar_writer(nid, project):
     return write, None
 
 
-def _conflict_name(rel, who):
+def _ignored(root, rel):
+    """Whether `rel` is a file git ignores in the repository whose tree is
+    `root`: asked of git through the controller's own git dir (git.py's
+    read), which obeys nothing the tree names. False for a path inside
+    .git, for a tree whose .git is not a directory here (a worktree's is a
+    file, and holds no copies), and wherever git could not say."""
+    if ".git" in rel.split("/") or not (root / ".git").is_dir():
+        return False
+    try:
+        import git as treegit                               # noqa: PLC0415
+        r = treegit.read_run(root, "check-ignore", "-q", "--", rel, timeout=10)
+    except Exception:                                       # noqa: BLE001 (no answer: kept beside the file, as any other)
+        return False
+    return r is not None and r.returncode == 0
+
+
+def _conflict_name(rel, who, ignored=False):
     stamp = time.strftime("%Y%m%d-%H%M%S")
     who = re.sub(r"[^A-Za-z0-9_-]", "-", who or "node")[:30]
     parts = rel.split("/")
+    if ignored:
+        # One copy a node and a path, written over by the next: what both
+        # sides write all day does not grow the share.
+        return f".git/bbsync-conflicts/ignored/{who}/{rel}"
     if ".git" in parts:
         return f".git/bbsync-conflicts/{who}-{stamp}/" + "/".join(parts[parts.index(".git") + 1:])
     d, _, name = rel.rpartition("/")
@@ -850,16 +874,20 @@ def put(nid, project, q, stream, length):
                     # Deleted there, changed here: the change stays, and
                     # comes back down to the node.
                     return {"conflict": True, "kept_as": "", "rev": rev_of(project), "sha": cur}, 200
-                kept = _conflict_name(rel, who)
+                kept = _conflict_name(rel, who, _ignored(root, rel))
                 kp = root / kept
                 kp.parent.mkdir(parents=True, exist_ok=True)
                 if link:
+                    with contextlib.suppress(FileNotFoundError):
+                        kp.unlink()
                     os.symlink(link, kp)
                 else:
                     os.chmod(tmp, mode)
                     os.replace(tmp, kp)
                     tmp = None
                 _look(project, root, kept)
+                # A copy written over is one row, its newest.
+                _conflicts[:] = [c for c in _conflicts if (c["project"], c["kept_as"]) != (project, kept)]
                 _conflicts.append({"project": project, "path": rel, "kept_as": kept, "node": who,
                                    "at": int(time.time())})
                 del _conflicts[:-CONFLICTS_KEPT]

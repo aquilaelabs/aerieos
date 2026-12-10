@@ -761,7 +761,10 @@ controller is.
   the controller's version and puts the node's beside it as
   `NAME.conflict-NODE-TIME.EXT` (inside `.git`, under
   `.git/bbsync-conflicts/`), which syncs everywhere; the node then takes the
-  version kept. The bell lists it until the copy is deleted.
+  version kept. The bell lists it until the copy is deleted. A file git
+  ignores, a log or a build's output, has its copy at its own path under
+  `.git/bbsync-conflicts/ignored/NODE/`, the newest alone, so nothing new
+  appears in the tree for what both sides write all day.
 - **What a space reads** comes down too, read-only: a node holds the
   spaces bound to it and the ones those read, so a session sees the read
   ones at `/workspace/NAME` as it did on the share. The controller refuses
