@@ -192,6 +192,33 @@ await section("A folder gone under the Files page leaves its places and the way 
     await page.unroute('**/api/node-files?*');
   }
 });
+// A Delete on the Files page goes to the place it was asked in: the page
+// may read again behind the question and stand at another place by the
+// time it is answered, and the names ticked were ticked where they were.
+await section("A Files delete goes to the place it was asked in", async () => {
+  // The answer is given after the page has moved behind the question.
+  page.answers.push(async () => { await page.evaluate(() => { flRoot = '/mnt/elsewhere'; flPath = ''; }); return 0; });
+  const got = await page.evaluate(async () => {
+    const keep = { post: postJSON, load: loadFiles, fl, node: flNode, root: flRoot, path: flPath, sel: [...flSel] };
+    const posted = [];
+    postJSON = async (url, body) => { if (url === '/api/node-files'){ posted.push(body); return { ok: true }; } return keep.post(url, body); };
+    loadFiles = () => Promise.resolve();
+    try{
+      fl = { roots: [{ path: '/mnt/asked', label: 'asked' }, { path: '/mnt/elsewhere', label: 'elsewhere' }], entries: [] };
+      flNode = 'n_asked'; flRoot = '/mnt/asked'; flPath = 'docs';
+      flSel.clear(); flSel.add('a.txt'); flSel.add('b.txt');
+      await flAct('delete', document.body);
+      return { posted, now: [flRoot, flPath] };
+    }finally{
+      postJSON = keep.post; loadFiles = keep.load; fl = keep.fl; flNode = keep.node; flRoot = keep.root; flPath = keep.path;
+      flSel.clear(); keep.sel.forEach(n => flSel.add(n));
+    }
+  });
+  ok(got.now[0] === '/mnt/elsewhere' && got.posted.length === 2
+     && got.posted.every(b => b.action === 'delete' && b.node === 'n_asked' && b.root === '/mnt/asked')
+     && JSON.stringify(got.posted.map(b => b.path)) === '["docs/a.txt","docs/b.txt"]',
+     `a Delete answered after the page moved to another place deletes what was ticked where it was ticked (${JSON.stringify(got)})`);
+});
 // The array's parity check: offered where the machine's
 // agent has it, its progress on the running pill, its result a fact.
 await section("The array's parity check", async () => {

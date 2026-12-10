@@ -50,8 +50,9 @@ function loadFiles(){
     if (got.error && !got.roots?.length){ fl = {error: got.error}; return; }
     // A root no longer there (a pool exported) gives way to the first one,
     // read next (reading() makes the read this one asks for once it lands).
-    if (!root && got.roots?.length){ flRoot = got.roots[0].path; flPath = ""; loadFiles(); return; }
-    if (root && !(got.roots || []).some(x => x.path === root)){ flRoot = ""; flPath = ""; loadFiles(); return; }
+    // What was ticked was ticked in the place that is gone.
+    if (!root && got.roots?.length){ flRoot = got.roots[0].path; flPath = ""; flSel.clear(); loadFiles(); return; }
+    if (root && !(got.roots || []).some(x => x.path === root)){ flRoot = ""; flPath = ""; flSel.clear(); loadFiles(); return; }
     fl = {...got, at: {node, root, path}};
   });
 }
@@ -221,11 +222,12 @@ function renderFilesInto(i){
   if (rows.length > 120) paginate(d.el.querySelector(".fxtbl"), ".tline", {key: `fx:${flNode}:${flRoot}:${flPath}`, noun: "items"});
 }
 
-function flFull(name){ return (flPath ? flPath + "/" : "") + name; }
+function flFull(name, path = flPath){ return (path ? path + "/" : "") + name; }
 
-// A change to the place the page is on, a refusal said: true when it landed.
-async function flPost(body){
-  return !(await poster("/api/node-files", {base: () => ({node: flNode, root: flRoot})})(body)).error;
+// A change to a place, a refusal said: true when it landed. The place is
+// the one the page is on, or `at`, the one an action was begun in.
+async function flPost(body, at = {node: flNode, root: flRoot}){
+  return !(await poster("/api/node-files", {base: () => ({node: at.node, root: at.root})})(body)).error;
 }
 
 function wireFiles(root){
@@ -256,19 +258,26 @@ function wireFiles(root){
   }
 }
 
+// The node, the place and the folder are taken when the action begins:
+// the page may read again behind a question (an upload ending, a place
+// gone) and stand somewhere else by the time it is answered, and what was
+// asked about is what was ticked where it was ticked.
 async function flAct(what, root){
   const ticked = [...flSel];
+  const at = {node: flNode, root: flRoot, path: flPath}, trashTop = flTrashTop();
+  const full = name => flFull(name, at.path);
+  const query = extra => new URLSearchParams({...at, ...extra}).toString();
   if (what === "none"){ flSel.clear(); readMoved("files"); drawPanes(); return; }
   if (what === "upload"){ root.querySelector("#flPick")?.click(); return; }
   if (what === "mkdir"){
     const name = await askText("New folder", {verb: "Make folder", label: "Name"});
-    if (name && await flPost({action: "mkdir", path: flPath, name: name.trim()})) loadFiles();
+    if (name && await flPost({action: "mkdir", path: at.path, name: name.trim()}, at)) loadFiles();
     return;
   }
   if (what === "download"){
     for (const n of ticked){
       const a = document.createElement("a");
-      a.href = "/api/node-files/read?" + flQuery({path: flFull(n), dl: "1"}); a.download = n;
+      a.href = "/api/node-files/read?" + query({path: full(n), dl: "1"}); a.download = n;
       document.body.appendChild(a); a.click(); a.remove();
       await new Promise(r => setTimeout(r, 300));
     }
@@ -278,32 +287,33 @@ async function flAct(what, root){
     const was = ticked[0];
     const name = await askText(`Rename ${was}`, {value: was, verb: "Rename", label: "New name"});
     if (!name || name.trim() === was) return;
-    if (await flPost({action: "rename", path: flFull(was), dest: flFull(name.trim())})){ flSel.clear(); loadFiles(); }
+    if (await flPost({action: "rename", path: full(was), dest: full(name.trim())}, at)){ flSel.clear(); loadFiles(); }
     return;
   }
-  if (what === "move" && flTrashTop()){
+  if (what === "move" && trashTop){
     // Back to where each was, which its note says; one whose note is gone
     // is put at the place's top.
     for (const n of ticked){
       let was = "";
       try{
-        const r = await fetch("/api/node-files/read?" + flQuery({path: flFull(n + FL_NOTE)}));
+        const r = await fetch("/api/node-files/read?" + query({path: full(n + FL_NOTE)}));
         if (r.ok) was = String((await r.json()).from || "");
       }catch(e){ was = ""; }
-      const dest = (was && !was.startsWith("..") ? was : flShown(n)).replace(/^\/+|\/+$/g, "");
-      if (!await flPost({action: "rename", path: flFull(n), dest})) break;
-      notify(`${flShown(n)} is back at ${dest}`);
+      const shown = n.replace(FL_STAMP, "");
+      const dest = (was && !was.startsWith("..") ? was : shown).replace(/^\/+|\/+$/g, "");
+      if (!await flPost({action: "rename", path: full(n), dest}, at)) break;
+      notify(`${shown} is back at ${dest}`);
     }
     flSel.clear(); loadFiles();
     return;
   }
   if (what === "move"){
-    const to = await askText(`Move ${ticked.length === 1 ? ticked[0] : ticked.length + " items"} to which folder?\n\nA folder of ${(fl.roots || []).find(x => x.path === flRoot)?.label || flRoot}, from its top, as a/b. Empty is its top.`,
-      {value: flPath, verb: "Move", label: "Folder"});
+    const to = await askText(`Move ${ticked.length === 1 ? ticked[0] : ticked.length + " items"} to which folder?\n\nA folder of ${(fl.roots || []).find(x => x.path === at.root)?.label || at.root}, from its top, as a/b. Empty is its top.`,
+      {value: at.path, verb: "Move", label: "Folder"});
     if (to === null) return;
     const dest = to.trim().replace(/^\/+|\/+$/g, "");
     for (const n of ticked){
-      if (!await flPost({action: "rename", path: flFull(n), dest: (dest ? dest + "/" : "") + n})) break;
+      if (!await flPost({action: "rename", path: full(n), dest: (dest ? dest + "/" : "") + n}, at)) break;
     }
     flSel.clear(); loadFiles();
     return;
@@ -312,7 +322,7 @@ async function flAct(what, root){
     if (!await askYes(`Delete ${ticked.length === 1 ? ticked[0] : ticked.length + " items"}?\n\nThey go to this root's trash folder, .aerieos-trash, with a note of where each was, and stay there until somebody empties it.`,
         {verb: "Delete", danger: true})) return;
     for (const n of ticked){
-      if (!await flPost({action: "delete", path: flFull(n)})) break;
+      if (!await flPost({action: "delete", path: full(n)}, at)) break;
     }
     flSel.clear(); loadFiles();
   }
