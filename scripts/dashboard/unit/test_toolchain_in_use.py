@@ -101,9 +101,12 @@ class InUse(unittest.TestCase):
         time.sleep(0.2)
         if os.geteuid() == 0:
             self.skipTest("run as an account that is not root")
-        users = agent.tc_users(d)
-        self.assertEqual(agent.tc_end_named(d, users, [p.pid], lambda s: None), users)
+        users, said = agent.tc_users(d), []
+        self.assertEqual(agent.tc_end_named(d, users, [p.pid], said.append), users)
         self.assertIsNone(p.poll())
+        # ...and the job's log says why nothing ended, so the refusal after
+        # it is not the same sentence with no reason.
+        self.assertIn("does not run as root", "".join(said))
 
     def test_an_interpreters_program_is_named_beside_it(self):
         d = os.path.join(self.store, "jdk")

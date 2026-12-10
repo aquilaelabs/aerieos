@@ -698,8 +698,9 @@ build fails on it. An update or a removal is refused while something on the node
 runs from the tool's folder, since replacing it would break what is
 running. The row then says what holds it (a program by name, an
 interpreter with the program it runs, and whose session it belongs to)
-and offers **End these and update**: after one question that names them,
-the node ends those processes and updates the tool. A language server a
+and offers **End these and update** (**End these and remove** for a
+removal): after one question that names them, the node ends those
+processes and does again what was refused. A language server a
 coding agent keeps open starts again by itself; a build or a test run
 ended this way is lost, which the question says. The press ends only
 what the refused job named, and the audit log keeps who pressed it. A toolchain another one needs (the JDK that PlantUML

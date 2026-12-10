@@ -266,29 +266,31 @@ function packJobErr(r, job, may){
   if (r.running || r.queued || !(r.kind === "toolchain" || r.kind === "pack") || !job?.errors?.[r.name]) return "";
   const held = may?.install && job.node && job.node !== "local" ? job.held?.[r.name] || [] : [];
   return `<div class="sub bad">${esc(job.errors[r.name])}</div>` + (held.length
-    ? `<div class="sub tcheld">Held by ${esc(tcHeldSaid(held))}. <button type="button" data-tcend="${esc(r.name)}" data-tcnode="${esc(job.node)}">End ${held.length === 1 ? "it" : "these"} and update</button></div>` : "");
+    ? `<div class="sub tcheld">Held by ${esc(tcHeldSaid(held))}. <button type="button" data-tcend="${esc(r.name)}" data-tcnode="${esc(job.node)}">End ${held.length === 1 ? "it" : "these"} and ${job.action === "remove" ? "remove" : "update"}</button></div>` : "");
 }
 // What holds a toolchain, in words: each program, and whose session it is.
 function tcHeldSaid(held){
   return held.map(u => u.project ? `${u.what} in ${u.project}'s session` : u.what).join(", ");
 }
 // The press on a refused row's End these and update: asked once, naming
-// what ends, then the install sent again with those to end first. The
-// holders are the ones the page's read of that node's last job named.
+// what ends, then the refused job (an install or a removal) sent again
+// with those to end first. The holders are the ones the page's read of
+// that node's last job named.
 async function tcEndHeld(b){
   const name = b.dataset.tcend, node = b.dataset.tcnode;
   const job = [lib?.job, inst?.job, entryLib?.job, toolchains?.job]
     .find(j => j && j.node === node && j.held?.[name]);
   const held = job?.held?.[name] || [];
   if (!held.length) return;
+  const gone = job.action === "remove", word = gone ? "remove" : "update";
   if (!await askYes("A language server starts again by itself; a build or a test run ended here is lost.",
-      {title: `End what holds ${name} and update it?`, verb: "End and update", danger: true, parts: [
+      {title: `End what holds ${name} and ${word} it?`, verb: `End and ${word}`, danger: true, parts: [
         {head: "Ended on the node", lines: held.map(u => u.project ? `${u.what}, in ${u.project}'s session` : u.what)}]})) return;
   await pressing(b, async () => {
     busy(b, "Ending");
-    const j = await postJSON("/api/toolchains", {action: "install", names: [name], node, end: held.map(u => u.pid)});
+    const j = await postJSON("/api/toolchains", {action: gone ? "remove" : "install", names: [name], node, end: held.map(u => u.pid)});
     if (j.error) notify(j.error, true);
-    else notifyJob(j.job, `updating ${name}`);
+    else notifyJob(j.job, `${gone ? "removing" : "updating"} ${name}`);
     await Promise.all([shown("library") || shown("entry") ? loadLibrary() : null, shown("entry") ? loadEntry() : null,
       shown("installed") || shown("thing") ? loadInstalled() : null]);
   });

@@ -261,6 +261,27 @@ await section("An update refused as in use offers to end what holds it", async (
   await untilTrue(() => sent !== null);
   ok(sent && sent.action === 'install' && String(sent.names) === 'flutter' && String(sent.end) === '4242,77' && sent.node === 'n_held',
      `answered, the install is sent again with those pids to end first (${JSON.stringify(sent)})`);
+  // A removal refused the same way offers to end those and remove, and
+  // sends a removal: the press does again what was refused, never an install.
+  // The first press reads the Library again when its answer is in, which
+  // takes the stand-in refusal away: wait for that before drawing the next.
+  await page.waitForFunction(() => !document.querySelector('.doc .librarytab [data-tcend]') && !document.querySelector('.doc .librarytab .working'), null, { timeout: 15000 });
+  sent = null; asked = null;
+  const gone = await page.evaluate(() => {
+    lib.may = { ...(lib.may || {}), install: true };
+    lib.job = { ...(lib.job || {}), running: false, action: 'remove', node: 'n_held', errors: { flutter: 'refused: flutter is in use, so it was left as it is: try again once that has finished' },
+      held: { flutter: [{ pid: 4242, what: 'node (pyright-langserver)', project: 'alpha' }, { pid: 77, what: 'dart', project: '' }] } };
+    readMoved('library'); drawPanes();
+    return document.querySelector('.doc .librarytab .lcard[data-lrow="toolchain:flutter"] .tcheld')?.textContent.trim() || '';
+  });
+  page.answers.push(async () => {
+    asked = { said: await page.evaluate(() => document.querySelector('.modal.askdlg:not([hidden])')?.textContent.replace(/\s+/g, ' ') || '') };
+    return 0;
+  });
+  await page.click('.doc .librarytab [data-tcend="flutter"]');
+  await untilTrue(() => sent !== null);
+  ok(/End these and remove$/.test(gone) && /End what holds flutter and remove it\?/.test(asked?.said || '') && sent.action === 'remove' && String(sent.end) === '4242,77',
+     `a refused removal offers End these and remove, asks in those words and sends a removal (${gone} / ${JSON.stringify(sent)})`);
   await page.unroute('**/api/toolchains*', route);
   await page.evaluate(() => { lib.job = window.__tcWas.job; lib.may = window.__tcWas.may; delete window.__tcWas; readMoved('library'); drawPanes(); });
 });

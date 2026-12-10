@@ -336,7 +336,10 @@ def tc_end_named(d, users, pids, say, tries=8):
     folder stands, and the refusal names it. Returns what is still using
     the folder afterwards."""
     named = [u for u in users if u["pid"] in set(pids)]
-    if os.geteuid() != 0 or not named:
+    if not named:
+        return users
+    if os.geteuid() != 0:
+        say("nothing was ended: this node's agent does not run as root, so what holds it is ended on the node itself\n")
         return users
     say("ending what a person chose to end: " + ", ".join("{} (pid {})".format(u["what"], u["pid"]) for u in named) + "\n")
     for i in range(tries):
