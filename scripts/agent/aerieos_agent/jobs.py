@@ -17,7 +17,7 @@ from . import http80
 from . import legacy
 from . import names
 from .base import ROOT_BUNDLE_DIR, NotHeld, agent_signins, fs_holds, log, oom_first, root_docker_env, unnamed_agent
-from .toolchains import sdk_env
+from .toolchains import sdk_env, store_changing
 
 
 # ---------------------------------------------------------------------------
@@ -372,7 +372,10 @@ class Job(threading.Thread):
                 with http80.paused():
                     state, code = self.agent.compose(self, spec)
             elif kind == "toolchain":
-                state, code = self.agent.toolchain(self, spec)
+                # The census reads the store by running what is in it: not
+                # while this job replaces or removes that.
+                with store_changing():
+                    state, code = self.agent.toolchain(self, spec)
                 # A recipe landed or left: the session environment is built
                 # from the store's layout when the session half is set up,
                 # so a session opened after this would still not find the

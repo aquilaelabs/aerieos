@@ -6,6 +6,7 @@ import re
 import shutil
 import signal
 import subprocess
+import threading
 import time
 from . import names
 from .base import (
@@ -403,9 +404,53 @@ def share_images(store, say=None):
             os.symlink(os.path.relpath(shared, os.path.dirname(mine)), mine)
 
 
+# The census's two readings of the store run programs out of it (java
+# -version, the store's own listing), and a toolchain job replaces and
+# removes those folders: a program started from a folder being removed
+# holds its files open, which on a store that is a share leaves them there
+# with nothing behind them and fails the remove. So the two never overlap:
+# a job that changes the store waits for a reading under way, and a reading
+# asked for while one runs answers what the last one found.
+_CHANGING = [0]
+_COUNT_LOCK = threading.Lock()
+_READING = threading.Lock()
+_READ = {}
+
+
+@contextlib.contextmanager
+def store_changing():
+    """Around a job that changes the toolchain store."""
+    with _COUNT_LOCK:
+        _CHANGING[0] += 1
+    with _READING:
+        pass                               # a reading under way ends first
+    try:
+        yield
+    finally:
+        with _COUNT_LOCK:
+            _CHANGING[0] -= 1
+
+
+def _read_kept(key, read):
+    """`read()`'s answer, or the last one while a job is changing the
+    store. A first reading has none to answer with and is taken."""
+    if _CHANGING[0] and key in _READ:
+        return dict(_READ[key])
+    with _READING:
+        if _CHANGING[0] and key in _READ:
+            return dict(_READ[key])
+        got = read()
+    _READ[key] = dict(got)
+    return got
+
+
 def _toolchains(state):
     """What this node can build with: on PATH, or in its toolchain store.
     The census's `toolchains` is what package-build placement selects on."""
+    return _read_kept("toolchains", lambda: _toolchains_now(state))
+
+
+def _toolchains_now(state):
     tc = {}
     store = tc_root(state)
     by_report = {}
@@ -960,7 +1005,12 @@ def jobs_who(state, env):
 
 
 def sdk_versions(state):
-    """What `aerie toolchains versions` reports on this node: {name: version}.
+    """What `aerie toolchains versions` reports on this node: {name: version}."""
+    return _read_kept("versions", lambda: _sdk_versions_now(state))
+
+
+def _sdk_versions_now(state):
+    """The store's own listing, run.
 
     The SAME generator the controller runs for its own list, so the two
     describe one store the same way. Before this, a node's versions came
