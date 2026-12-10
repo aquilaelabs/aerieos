@@ -452,8 +452,22 @@ case "$1 $2" in
     cp "{d}"/served/* "$dir"/ 2>/dev/null; exit 0 ;;
 esac
 """)
+        # A registry: a digest it holds, and for each tag people follow a
+        # file with the version its image says (tags/NAME), none where the
+        # tag is not there, and no answer at all while `down` exists.
+        os.makedirs(os.path.join(d, "tags"))
         with open(os.path.join(d, "bin", "docker"), "w") as f:
-            f.write(f'#!/bin/bash\necho "$*" >> "{d}/docker.log"\n')
+            f.write(f"""#!/bin/bash
+echo "$*" >> "{d}/docker.log"
+[ "$2 $3" = "imagetools inspect" ] || exit 0
+case "$4" in
+  *@sha256:*) exit 0 ;;
+esac
+if [ -f "{d}/down" ]; then echo "ERROR: failed to do request: dial tcp: i/o timeout" >&2; exit 1; fi
+t="{d}/tags/${{4##*:}}"
+if [ ! -f "$t" ]; then echo "ERROR: $4: not found" >&2; exit 1; fi
+printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}\\n' "$(cat "$t")"
+""")
         for n in ("gh", "docker"):
             os.chmod(os.path.join(d, "bin", n), 0o755)
 
@@ -476,6 +490,7 @@ esac
             if os.path.exists(log):
                 os.unlink(log)
             env = dict(os.environ, TAG=tag, GH_TOKEN="t", REGISTRY="ghcr.io", IMAGE_NAME="aquilaelabs/AerieOS", GITHUB_REPOSITORY="aquilaelabs/aerieos",
+                       INSPECT_WAIT_S="0",
                        GITHUB_STEP_SUMMARY=os.path.join(d, "summary"), PATH=os.path.join(d, "bin") + ":" + os.environ["PATH"])
             r = subprocess.run(["bash", "-c", step["run"]], cwd=d, env=env, capture_output=True, text=True, check=False)
             shutil.rmtree(os.path.join(d, "rel"), ignore_errors=True)
@@ -505,6 +520,35 @@ esac
             rc, said, made = move("v0.9.1")
             self.assertEqual((rc, made), (1, []), said)
             self.assertIn(why, said)
+        # Forward only, on the registry's own answer: a tag that names a
+        # newer release stays, one that names an older or the same moves,
+        # and a registry that did not answer moves nothing, where it read
+        # as "no tag yet" and moved :dev back for a release published late.
+        def names(tag, ver):
+            with open(os.path.join(d, "tags", tag), "w") as f:
+                f.write(ver)
+        seal("0.9.1-dev.7", dev, "aerieos-dev")
+        names("dev", "0.9.1-dev.9")
+        rc, said, made = move("v0.9.1-dev.7")
+        self.assertEqual((rc, made), (0, []), said)
+        self.assertIn(f"{img}:dev is 0.9.1-dev.9, newer than 0.9.1-dev.7: left there", said)
+        names("dev", "0.9.1-dev.6")
+        rc, said, made = move("v0.9.1-dev.7")
+        self.assertEqual((rc, made), (0, [f"buildx imagetools create -t {img}:dev {img}@{digest}"]), said)
+        open(os.path.join(d, "down"), "w").close()
+        log = os.path.join(d, "docker.log")
+        r = subprocess.run(["bash", "-c", step["run"]], cwd=d, capture_output=True, text=True, check=False,
+                           env=dict(os.environ, TAG="v0.9.1-dev.7", GH_TOKEN="t", REGISTRY="ghcr.io", IMAGE_NAME="aquilaelabs/AerieOS",
+                                    GITHUB_REPOSITORY="aquilaelabs/aerieos", INSPECT_WAIT_S="0", GITHUB_STEP_SUMMARY=os.path.join(d, "summary"),
+                                    PATH=os.path.join(d, "bin") + ":" + os.environ["PATH"]))
+        shutil.rmtree(os.path.join(d, "rel"), ignore_errors=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(f"what {img}:dev names now could not be read from the registry, so it is not moved", r.stdout + r.stderr)
+        with open(log) as f:
+            asked = f.read().splitlines()
+        self.assertEqual(len([ln for ln in asked if f"inspect {img}:dev " in ln]), 4, "asked three times, after the once it answered")
+        self.assertEqual(len([ln for ln in asked if "imagetools create" in ln]), 1, "and nothing moved since")
+        os.unlink(os.path.join(d, "down"))
         # Nothing follows the version's own tag in the registry any more.
         self.assertNotIn('"$img:$ver"', step["run"])
 

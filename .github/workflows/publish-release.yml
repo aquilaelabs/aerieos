@@ -120,10 +120,30 @@ jobs:
           a, b = k(sys.argv[1]), k(sys.argv[2])
           sys.exit(0 if a and b and a > b else 1)' "$1" "$2"
           }
-          for t in "${follow[@]}"; do
-            cur="$(docker buildx imagetools inspect "$img:$t" --format '{{json .Image}}' 2>/dev/null | python3 -c 'import json, sys
+          # What a tag people follow names now, said only on the registry's
+          # own answer: the version its image says of itself, or nothing
+          # where the registry says there is no such tag. An answer that
+          # did not come is asked for again, and one that never comes moves
+          # nothing: read as "no tag yet", it moved the tag back onto an
+          # older release published late.
+          names_now() {   # names_now REF: the version on stdout, or 1 where it could not be read
+            local try
+            for try in 1 2 3; do
+              if docker buildx imagetools inspect "$1" --format '{{json .Image}}' > inspect.out 2> inspect.err; then
+                python3 -c 'import json, sys
           d = json.load(sys.stdin); d = d if "config" in d else next(iter(d.values()), {})
-          print(((d.get("config") or {}).get("Labels") or {}).get("org.opencontainers.image.version", ""))' 2>/dev/null || true)"
+          print(((d.get("config") or {}).get("Labels") or {}).get("org.opencontainers.image.version", ""))' < inspect.out && return 0
+              elif grep -qiE 'not found|manifest unknown' inspect.err; then
+                return 0
+              fi
+              cat inspect.err >&2
+              [ "$try" -lt 3 ] && sleep "${INSPECT_WAIT_S:-20}"
+            done
+            return 1
+          }
+          for t in "${follow[@]}"; do
+            cur="$(names_now "$img:$t")" \
+              || no "what $img:$t names now could not be read from the registry, so it is not moved: run this again for $TAG (Actions, publish release, Run workflow)"
             if [ -n "$cur" ] && newer "$cur" "$ver"; then
               echo "$img:$t is $cur, newer than $ver: left there" | tee -a "$GITHUB_STEP_SUMMARY"
               continue
