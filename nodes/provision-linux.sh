@@ -4194,27 +4194,48 @@ feature_iommu() {
 # ids, so the host's driver never takes it and a VM's start finds it free;
 # every function of the card (its sound beside it) goes with it. A file in
 # modprobe.d, which AerieOS's /etc overlay keeps across boots; nvidia and
-# nouveau wait on vfio-pci (softdep), so load order never decides. Takes a
-# restart either way, said so.
+# nouveau wait on vfio-pci (softdep), so load order never decides. The
+# drivers a system loads from its initramfs read the copy of modprobe.d in
+# there, so that is built again with the file, and again without it. Takes
+# a restart either way, said so; and where no other display card is here,
+# that the machine's own screen goes with the card.
 feature_gpuvm() {
-    local marker="$FEATURES_DIR/gpuvm" conf=/etc/modprobe.d/aerieos-gpu-vm.conf ids="" dev vendor did
+    local marker="$FEATURES_DIR/gpuvm" sys="${AERIE_PCI_DEVICES:-/sys/bus/pci/devices}" etc="${AERIE_MODPROBE_DIR:-/etc/modprobe.d}"
+    local conf ids="" dev vendor did other="" screen=""
+    conf="$etc/aerieos-gpu-vm.conf"
     case "$1" in
         state) [ -f "$marker" ] && echo installed || echo absent ;;
         install)
-            for dev in /sys/bus/pci/devices/*; do
-                vendor="$(cat "$dev/vendor" 2>/dev/null)"; [ "$vendor" = "0x10de" ] || continue
+            for dev in "$sys"/*; do
+                vendor="$(cat "$dev/vendor" 2>/dev/null)"
+                if [ "$vendor" != "0x10de" ]; then
+                    case "$(cat "$dev/class" 2>/dev/null)" in 0x03*) other=1 ;; esac
+                    continue
+                fi
                 did="$(cut -c3- "$dev/device" 2>/dev/null)"; [ -n "$did" ] || continue
                 case ",$ids," in *",10de:$did,"*) ;; *) ids="${ids:+$ids,}10de:$did" ;; esac
             done
             [ -n "$ids" ] || die "no NVIDIA device on this machine (no PCI device of vendor 10de), so there is no card to give a VM"
-            install -d -m 0755 "$FEATURES_DIR" /etc/modprobe.d
+            install -d -m 0755 "$FEATURES_DIR" "$etc"
             printf '# Written by AerieOS (the NVIDIA card to a VM): vfio-pci takes these before nvidia or nouveau can.\noptions vfio-pci ids=%s\nsoftdep nvidia pre: vfio-pci\nsoftdep nouveau pre: vfio-pci\n' "$ids" > "$conf"
             printf 'ids=%s\n' "$ids" > "$marker"
-            say "the NVIDIA card ($ids) is vfio-pci's from the next restart: this machine and its containers will do without it, and one VM may take it" ;;
+            initramfs_regen || warn "the boot image did not build again, so this machine's own driver may still take the card at the next restart"
+            [ -n "$other" ] || screen="; it is this machine's only display card, so its own screen shows nothing from then on"
+            say "the NVIDIA card ($ids) is vfio-pci's from the next restart: this machine and its containers will do without it, and one VM may take it$screen" ;;
         remove)
             rm -f "$conf" "$marker"
+            initramfs_regen || warn "the boot image did not build again, so vfio-pci may still hold the card at the next restart"
             say "the NVIDIA card is this machine's again from the next restart" ;;
     esac
+}
+# The initramfs built again by whichever tool this family has, so it carries
+# modprobe.d as it is now; nothing to do, and no failure, on a system that
+# builds none of its own.
+initramfs_regen() {
+    if have update-initramfs; then update-initramfs -u >/dev/null 2>&1
+    elif have dracut; then dracut --force --regenerate-all >/dev/null 2>&1
+    elif have mkinitcpio; then mkinitcpio -P >/dev/null 2>&1
+    fi
 }
 # GRUB's configuration written again from its defaults, by whichever
 # command and path this family has.

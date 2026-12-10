@@ -227,6 +227,72 @@ class IommuOnAerieOS(unittest.TestCase):
         self.assertEqual(said, [f"args {vendor}_iommu=on iommu=pt", f"args-off {vendor}_iommu iommu"])
 
 
+class GpuToAVm(unittest.TestCase):
+    """The NVIDIA card held for a VM from boot: the initramfs is built again
+    with the file that holds it and again without it, since the drivers a
+    system loads from there read the copy inside; and a machine whose only
+    display card it is is told its own screen goes with it."""
+    def setUp(self):
+        with open(PROVISIONER, encoding="utf-8") as f:
+            src = f.read()
+        fn = re.search(r"^feature_gpuvm\(\) \{.*?^}\n", src, re.S | re.M).group(0)
+        regen = re.search(r"^initramfs_regen\(\) \{.*?^}\n", src, re.S | re.M).group(0)
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.script = ("say(){ echo \"$*\"; }; warn(){ echo \"$*\" >&2; }; die(){ echo \"$*\" >&2; exit 1; }; have(){ command -v \"$1\" >/dev/null; }\n"
+                       f"FEATURES_DIR={self.d}/features\n{fn}\n{regen}\nfeature_gpuvm \"$1\"\n")
+        os.makedirs(f"{self.d}/bin")
+        self.tool(0)
+        self.card("0000:01:00.0", "0x10de", "0x2204", "0x030000")
+        self.card("0000:01:00.1", "0x10de", "0x1aef", "0x040300")
+
+    def tool(self, code):
+        path = f"{self.d}/bin/update-initramfs"
+        with open(path, "w") as f:
+            f.write(f'#!/bin/bash\necho "$@" >> {self.d}/built\nexit {code}\n')
+        os.chmod(path, 0o755)
+
+    def card(self, addr, vendor, device, cls):
+        os.makedirs(f"{self.d}/pci/{addr}")
+        for k, v in (("vendor", vendor), ("device", device), ("class", cls)):
+            with open(f"{self.d}/pci/{addr}/{k}", "w") as f:
+                f.write(v + "\n")
+
+    def run_it(self, op):
+        env = os.environ | {"AERIE_PCI_DEVICES": f"{self.d}/pci", "AERIE_MODPROBE_DIR": f"{self.d}/modprobe.d",
+                            "PATH": f"{self.d}/bin:" + os.environ["PATH"]}
+        return subprocess.run(["bash", "-c", self.script, "x", op], capture_output=True, text=True, env=env, timeout=30)
+
+    def built(self):
+        try:
+            with open(f"{self.d}/built") as f:
+                return f.read().splitlines()
+        except OSError:
+            return []
+
+    def test_the_initramfs_is_built_again_with_the_file_and_without_it(self):
+        r = self.run_it("install")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(f"{self.d}/modprobe.d/aerieos-gpu-vm.conf") as f:
+            self.assertIn("options vfio-pci ids=10de:2204,10de:1aef\n", f.read())
+        self.assertEqual(self.built(), ["-u"])
+        self.assertIn("only display card", r.stdout)
+        r = self.run_it("remove")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(f"{self.d}/modprobe.d/aerieos-gpu-vm.conf"))
+        self.assertEqual(self.built(), ["-u", "-u"])
+
+    def test_another_display_card_keeps_the_machines_screen_and_a_failed_build_is_said(self):
+        self.card("0000:00:02.0", "0x8086", "0x3e92", "0x030000")
+        self.tool(1)
+        r = self.run_it("install")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("only display card", r.stdout)
+        self.assertIn("10de:2204,10de:1aef", r.stdout)
+        self.assertNotIn("8086", r.stdout)
+        self.assertIn("the boot image did not build again", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
 
