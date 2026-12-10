@@ -2737,7 +2737,19 @@ def _agent_docker():
                 and ((n.get("reported") or {}).get("docker")))
 
 
-def _build_env(project, instance=MAIN):
+def _version_forms(project):
+    """(the forms of the project's version, why there is none): {} and the
+    reason where it could not be read, which the build then says in its own
+    lines. The module is beside this one on the dashboard and absent in a
+    module-level test."""
+    try:
+        import version                                 # noqa: PLC0415
+        return (version.render(project) or {}).get("forms") or {}, ""
+    except Exception as e:                             # noqa: BLE001 (no version is a blank stamp, never a failed build)
+        return {}, f"{type(e).__name__}: {e}"[:300]
+
+
+def _build_env(project, instance=MAIN, said=None):
     """AERIE_BUILD_REV, AERIE_BUILD_AT, AERIE_BUILD_VERSION and AERIE_BUILD_TAG (the
     version as an image tag can carry it) for a compose whose
     build args opt in with them: the commit the build is from (the tree's
@@ -2745,8 +2757,9 @@ def _build_env(project, instance=MAIN):
     file form. The same convention as AERIE_DEV_DATA, and the same reason: a
     compose file cannot know what it is being built from, and an image that
     cannot say which commit it runs is one nobody can reason about. Found
-    when a dev instance came up with an empty stamp (15 Sep): CI passes the
-    three as build args, a dev build passed nothing.
+    when a dev instance came up with an empty stamp: CI passes the
+    three as build args, a dev build passed nothing. `said`, a list, is
+    given why the version is blank when it could not be read.
     """
     ref = (str(_read_rec(project, instance).get("ref") or "").strip()
            if instance else "")
@@ -2759,26 +2772,26 @@ def _build_env(project, instance=MAIN):
     out = {"AERIE_BUILD_AT": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())}
     if r["code"] == 0 and r["out"].strip():
         out["AERIE_BUILD_REV"] = r["out"].strip()
-    # No version is a blank stamp, never a failed build: the module is
-    # beside this one on the dashboard and absent in a module-level test.
-    with contextlib.suppress(Exception):
-        import version                                 # noqa: PLC0415
-        # The IDENTITY form, which is what a production image is stamped
-        # with, so one commit built either way answers with one string. It used to take `file`, the docker-tag-safe form, whose
-        # whole job is that it cannot carry `+`: the same build then read
-        # 0.5.0-dev.1633+59d8912 on production and 0.5.0-dev.1633-59d8912 on
-        # the dev instance, and the rule that makes this string the first
-        # thing anybody compares turned one build into two.
-        forms = (version.render(project) or {}).get("forms") or {}
-        f = forms.get("semver")
-        if f:
-            out["AERIE_BUILD_VERSION"] = str(f)
-        # ...and the same version in the form an image tag can carry, with
-        # no `+` (docker refused "...:0.5.0-dev.6+ba86e7d" as an invalid
-        # reference, 20 Oct): the one to put after a colon.
-        t = forms.get("file")
-        if t:
-            out["AERIE_BUILD_TAG"] = str(t)
+    # No version is a blank stamp, never a failed build, and the reason is
+    # the caller's to say.
+    # The IDENTITY form, which is what a production image is stamped
+    # with, so one commit built either way answers with one string. The
+    # docker-tag-safe form cannot carry `+`, and with it the same build read
+    # 0.5.0-dev.1633+59d8912 on production and 0.5.0-dev.1633-59d8912 on
+    # the dev instance: the string anybody compares first turned one build
+    # into two.
+    forms, why = _version_forms(project)
+    if why and said is not None:
+        said.append(why)
+    f = forms.get("semver")
+    if f:
+        out["AERIE_BUILD_VERSION"] = str(f)
+    # ...and the same version in the form an image tag can carry, with
+    # no `+` (docker refuses "...:0.5.0-dev.6+ba86e7d" as an invalid
+    # reference): the one to put after a colon.
+    t = forms.get("file")
+    if t:
+        out["AERIE_BUILD_TAG"] = str(t)
     # ...each under the name a compose file written before reads it by, too.
     return product.mirror(out | _node_env(project, instance))
 

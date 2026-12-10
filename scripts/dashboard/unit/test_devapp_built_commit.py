@@ -54,6 +54,46 @@ class BuiltCommit(unittest.TestCase):
                                capture_output=True, text=True, check=True, timeout=60).stdout
         self.assertEqual(quiet, f"rev={head}\n")
 
+    def test_the_build_says_the_version_it_is_stamped_with_or_why_it_has_none(self):
+        self.git("init", "-q")
+        self.git("commit", "-q", "--allow-empty", "-m", "one")
+        head = self.git("rev-parse", "HEAD")
+        run = lambda argv, **env: subprocess.run(argv + ["echo", "ran"], capture_output=True, text=True,  # noqa: E731
+                                                 check=True, timeout=60, env={**GIT_ENV, **env}).stdout
+        self.assertEqual(run(devactions._stamped(str(self.tmp), say=True), AERIE_BUILD_VERSION="0.9.0-dev.7+abc1234"),
+                         f"{devactions.BUILDING} {head}\nstamped as version 0.9.0-dev.7+abc1234\nran\n")
+        note = "no version stamp: the version could not be read (OSError: [Errno 116] Stale file handle)"
+        self.assertEqual(run(devactions._stamped(str(self.tmp), say=True, note=note)),
+                         f"{devactions.BUILDING} {head}\n{note}\nran\n")
+        self.assertEqual(run(devactions._stamped(str(self.tmp), note=note)), "ran\n", "only a build says it")
+
+    def test_why_the_version_could_not_be_read_is_handed_to_the_caller(self):
+        class Raises:
+            @staticmethod
+            def render(_project):
+                raise OSError(116, "Stale file handle")
+
+        class Fine:
+            @staticmethod
+            def render(_project):
+                return {"forms": {"semver": "1.2.0-dev.3+abc1234", "file": "1.2.0-dev.3-abc1234"}}
+
+        (self.tmp / "ws").mkdir()
+        with mock.patch.object(devapp, "WORKSPACE", self.tmp / "ws"), \
+                mock.patch.object(devapp, "_node_env", lambda p, i=None: {}), \
+                mock.patch.object(devapp, "_read_rec", lambda p, i=None: {}):
+            with mock.patch.dict(sys.modules, {"version": Raises}):
+                said = []
+                env = devapp._build_env("alpha", "main", said)
+                self.assertNotIn("AERIE_BUILD_VERSION", env)
+                self.assertEqual(said, ["OSError: [Errno 116] Stale file handle"])
+                self.assertNotIn("AERIE_BUILD_VERSION", devapp._build_env("alpha", "main"), "and asked without a list")
+            with mock.patch.dict(sys.modules, {"version": Fine}):
+                said = []
+                env = devapp._build_env("alpha", "main", said)
+                self.assertEqual((env["AERIE_BUILD_VERSION"], env["AERIE_BUILD_TAG"], said),
+                                 ("1.2.0-dev.3+abc1234", "1.2.0-dev.3-abc1234", []))
+
     def test_a_folder_that_is_no_repository_says_none_and_still_runs(self):
         out = subprocess.run(devactions._stamped(str(self.tmp), say=True) + ["echo", "ran"],
                              capture_output=True, text=True, check=True, timeout=60, env=GIT_ENV).stdout
@@ -89,7 +129,7 @@ class BuiltCommit(unittest.TestCase):
         with open(os.path.join(os.path.dirname(devactions.__file__), "devactions.py"), encoding="utf-8") as f:
             src = f.read()
         self.assertIn("_record_build(project, instance, _built_commit(job))", src)
-        self.assertIn('"argv": _stamped(pdir, say=True) + base + ["build"]', src)
+        self.assertIn('"argv": _stamped(pdir, say=True, note=', src)
 
 
 if __name__ == "__main__":

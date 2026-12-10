@@ -206,15 +206,18 @@ BUILDING = "building commit"
 _BUILT = re.compile(rf"^{BUILDING} ([0-9a-f]{{7,64}})\s*$", re.M)
 
 
-def _stamped(pdir, say=False):
+def _stamped(pdir, say=False, note=""):
     """The words a plan's step begins with: the commit of the tree it runs
     in and the time, read there and then and exported, before the step's
     own command. A build's (`say`) writes the commit into its log, which is
-    where the record of what was built reads it."""
+    where the record of what was built reads it, then the version it is
+    stamped with, or `note`, why it has none."""
     return ["sh", "-c", 'r="$(git -C "$1" rev-parse HEAD 2>/dev/null)" && export AERIE_BUILD_REV="$r"; '
             'export AERIE_BUILD_AT="$(date -u +%Y-%m-%dT%H:%MZ)"; '
-            + (f'[ -z "$r" ] || echo "{BUILDING} $r"; ' if say else "")
-            + 'shift; exec "$@"', "sh", pdir]
+            + (f'[ -z "$r" ] || echo "{BUILDING} $r"; '
+               '[ -z "${AERIE_BUILD_VERSION:-}" ] || echo "stamped as version $AERIE_BUILD_VERSION"; '
+               '[ -z "$2" ] || echo "$2"; ' if say else "")
+            + 'shift 2; exec "$@"', "sh", pdir, str(note)]
 
 
 def _built_commit(job):
@@ -259,7 +262,8 @@ def _plan(project, instance, action, extra=None):
         # on every step, since down and exec load the file as well; the
         # agent puts its directory in for {cdir}.
         ienv = {"AERIE_INSTANCE_ENV": "{cdir}/instance.env"}
-    env = ienv | devapp._dev_data_env(project, instance) | devapp._build_env(project, instance)
+    unread = []
+    env = ienv | devapp._dev_data_env(project, instance) | devapp._build_env(project, instance, unread)
     # The commit and the time read where and when the build runs, not when
     # it was queued: a rebuild that waited in the node's queue built the tree
     # as it was then and was stamped with the commit from before.
@@ -279,7 +283,11 @@ def _plan(project, instance, action, extra=None):
     # and the commit's among them: a file naming its images by AERIE_BUILD_REV
     # was pulled as :dev, which no registry has (20 Oct).
     down = {"name": "stopping", "argv": stamped + base + ["down", "--remove-orphans"], "timeout": 180, "env": env}
-    build = {"name": "building", "argv": _stamped(pdir, say=True) + base + ["build"], "timeout": 3600, "env": env}
+    # ...and a version that could not be read is said in the build's own
+    # lines, where a blank stamp on the image is otherwise the only sign.
+    build = {"name": "building", "timeout": 3600, "env": env,
+             "argv": _stamped(pdir, say=True, note=(f"no version stamp: the version could not be read ({unread[0]})"
+                                                    if unread else "")) + base + ["build"]}
     # The env gate, in the only place a PLAN can carry it: a rebuild that
     # would start an instance whose env does not answer the repo's new
     # settings stops after `down`, and the controller rewrites the env and
