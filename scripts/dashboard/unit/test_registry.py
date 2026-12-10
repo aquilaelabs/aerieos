@@ -186,6 +186,23 @@ class Registry(unittest.TestCase):
         self.assertIn("alpha", taken)
         self.assertNotIn("fresh", taken)
 
+    def test_two_directories_that_would_share_memories_are_never_both_handed_out(self):
+        # A memory and a conversation are kept under the directory's path
+        # with every character but a letter or a digit read as a dash, so
+        # web.app and web-app are one there: the second is numbered.
+        registry.sync()
+        registry.claim("web.app", "web.app")
+        self.assertEqual(registry.new_dir("web-app"), "web-app-2")
+        self.assertEqual(registry.new_dir("web_app"), "web_app-2")
+        self.assertEqual(registry.new_dir("WEB.APP"), "WEB.APP-2")
+        self.assertEqual(registry.new_dir("webapp"), "webapp", "a name that reads apart is its own")
+        registry.claim("web-app-2", "web-app")
+        self.assertEqual(registry.new_dir("web_app"), "web_app-3", "and the number passes one alike it too")
+        self.assertEqual(registry.new_dir("web.app.2"), "web.app.2-2")
+        # A space's own key is made the same way.
+        self.assertEqual(registry.claim_repos("web_app")["key"], "web_app-3")
+        self.assertEqual((registry.alike("a.b/c_d"), registry.alike("A-B-C-D")), ("a-b-c-d", "a-b-c-d"))
+
     def test_shown_names_are_unique_among_live_repositories(self):
         registry.sync()
         (self.ws / "alpha-2").mkdir()

@@ -357,13 +357,24 @@ def taken_dirs():
         return sorted({k.lower() for k in ps} | {k.lower() for k in live | gone})
 
 
+def alike(dirname):
+    """What two directories share when their memories and conversations
+    would: those are kept under the directory's path with every character
+    that is not a letter or a digit read as a dash (preamble.py,
+    transcripts.py, memory.py), so a.b and a-b are one there. Lowercased,
+    as a taken directory is compared."""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(dirname)).lower()
+
+
 def new_dir(base):
     """A directory nothing has ever had: `base`, else base-2, base-3. Every
-    record counts, purged ones too, and so does anything on disk."""
+    record counts, purged ones too, and so does anything on disk; and one
+    counts as had when a directory alike it was (alike), so no two are
+    ever handed names whose memories and conversations would be one."""
     with _lock:
-        taken = set(taken_dirs())
+        taken = {alike(t) for t in taken_dirs()}
         cand, n = base, 2
-        while cand.lower() in taken:
+        while alike(cand) in taken:
             cand = f"{base}-{n}"
             n += 1
         return cand
