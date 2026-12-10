@@ -238,11 +238,51 @@ class HostingFirewall(unittest.TestCase):
         self.assertIn("hook input priority -5; policy drop;", rules)
         self.assertIn("tcp dport { 80, 443 } accept", rules)
         self.assertIn("${ssh_rule}", rules)
+        self.assertIn("${relay_rule}", rules)
+        self.assertNotIn("7684", rules, "the relay's port comes in by the one rule, from the controller's address")
         fwd = rules[rules.index("chain forward"):]
         self.assertIn("ct original proto-dst { 80, 443 } accept", fwd)
         self.assertTrue(fwd.rstrip().rstrip("}").rstrip().rstrip("}").rstrip().endswith("ct status dnat drop"))
         # Taken away with the doors, and not left behind by an uninstall.
         self.assertIn('nft delete table inet "${s}_hosting"', text)
+
+    def fn(self, name):
+        text = open(self.PROV, encoding="utf-8").read()
+        a = text.index(f"\n{name}() {{") + 1
+        return text[a:text.index("\n}\n", a) + 3]
+
+    def bash(self, pre, body):
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + pre + body], capture_output=True, text=True, timeout=30)
+        return r.stdout, r.stderr
+
+    def test_ssh_comes_in_on_the_ports_sshd_listens_on(self):
+        ss = ('ss() { printf \'%s\\n\' \'LISTEN 0 128 0.0.0.0:2222 0.0.0.0:* users:(("sshd",pid=1,fd=3))\' '
+              '\'LISTEN 0 128 [::]:2222 [::]:* users:(("sshd",pid=1,fd=4))\' \'LISTEN 0 5 0.0.0.0:5432 0.0.0.0:* users:(("postgres",pid=2,fd=3))\'; }\n')
+        for pre, want in (("sshd() { printf 'port 2222\\nport 22\\npermitrootlogin no\\n'; }\nss() { :; }\n", "22, 2222"),
+                          ("sshd() { return 1; }\n" + ss, "2222"),
+                          ("sshd() { echo 'port 22'; }\n" + ss, "22, 2222"),
+                          ("sshd() { return 1; }\nss() { return 1; }\n", "22"),
+                          ("sshd() { echo 'port 22; drop'; }\nss() { :; }\n", "22")):
+            out, err = self.bash(pre, self.fn("sshd_ports") + "sshd_ports")
+            self.assertEqual(out, want, err)
+
+    def test_the_relay_comes_in_from_the_controllers_address_alone(self):
+        for said, host, resolved, want in (
+                ("https://bb.example.com:7680/x", "bb.example.com", "203.0.113.7 STREAM bb.example.com", "203.0.113.7"),
+                ("http://10.8.0.1:7680", "10.8.0.1", "10.8.0.1 STREAM", "10.8.0.1"),
+                ("https://[fd00::1]:7680", "fd00::1", "fd00::1 STREAM", "fd00::1"),
+                ("", "never asked", "203.0.113.7 STREAM", ""),
+                ("https://gone.example.com", "gone.example.com", "", ""),
+                ("https://bb.example.com", "bb.example.com", "accept;drop STREAM", "")):
+            # getent answers only for the host the address names, so the name is read right too.
+            pre = (f"python3() {{ echo '{said}'; }}\n"
+                   f"getent() {{ [ \"$2\" = '{host}' ] || return 2; [ -z '{resolved}' ] || echo '{resolved}'; }}\n")
+            out, err = self.bash(pre, self.fn("controller_ip") + "controller_ip")
+            self.assertEqual(out.strip(), want, said + err)
+        text = open(self.PROV, encoding="utf-8").read()
+        self.assertIn('relay_rule="tcp dport 7684 ip saddr ${ctl_ip} accept"', text)
+        self.assertIn('relay_rule="tcp dport 7684 ip6 saddr ${ctl_ip} accept"', text)
+        self.assertIn('ssh_rule="tcp dport { ${ssh_ports} } ip saddr 100.64.0.0/10 accept"', text)
 
 
 class Door(unittest.TestCase):

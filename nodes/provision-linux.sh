@@ -4107,8 +4107,35 @@ feature_vmhost() {
 # was open to the world whatever the input rules said: the forward chain
 # drops any DNAT'd connection from outside the box's own bridges but on 80
 # and 443. Its own table, as the door's is, re-applied at boot.
+# What else comes in is what the machine is reached by: SSH on the ports its
+# sshd listens on, which is not 22 on every machine, and the agent's screen
+# relay from the controller's address alone, whichever interface that
+# arrives on (the LAN or the tunnel).
+#
+# The ports sshd listens on here, as nft writes a set's members: from sshd's
+# own reading of its configuration and from its listening sockets, 22 where
+# neither says.
+sshd_ports() {
+    local ports
+    ports="$( { sshd -T 2>/dev/null | awk '$1 == "port" {print $2}'
+                ss -ltnpH 2>/dev/null | awk '/"sshd"/ {n = split($4, a, ":"); print a[n]}'; } \
+              | grep -E '^[0-9]{1,5}$' | sort -un | tr '\n' ' ' || true)"
+    ports="${ports% }"
+    printf '%s' "${ports:-22}" | sed 's/ /, /g'
+}
+# The address this node knows its controller by, resolved; nothing where it
+# has none or it does not resolve.
+controller_ip() {
+    local ctl ip
+    ctl="$(python3 -c 'import json; print(json.load(open("/etc/aerieos/node.json")).get("controller", ""))' 2>/dev/null || true)"
+    ctl="${ctl#*://}"; ctl="${ctl%%/*}"
+    case "$ctl" in \[*) ctl="${ctl#\[}"; ctl="${ctl%%\]*}" ;; *) ctl="${ctl%%:*}" ;; esac
+    [ -n "$ctl" ] || return 0
+    ip="$(getent ahosts "$ctl" 2>/dev/null | awk 'NR==1 {print $1}' || true)"
+    printf '%s' "$ip" | grep -E '^[0-9A-Fa-f:.]+$' || true
+}
 feature_firewall() {
-    local ssh_rule su
+    local ssh_rule su ssh_ports ctl_ip relay_rule=""
     case "$1" in
         state) [ -f /etc/aerieos/hosting-fw.nft ] && echo installed || echo absent ;;
         install)
@@ -4117,16 +4144,24 @@ feature_firewall() {
             have nft || pkgs_add "$(os_family)" nftables || true
             have nft || die "nft is not here and could not be installed"
             say "firewall: only 80 and 443 come in"
-            ssh_rule="tcp dport 22 accept"
+            ssh_ports="$(sshd_ports)"
+            ssh_rule="tcp dport { ${ssh_ports} } accept"
             if for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do nft list table inet "${s}_door" >/dev/null 2>&1 && break; false; done; then
-                ssh_rule="tcp dport 22 ip saddr 100.64.0.0/10 accept"
-                printf '   port 22: through the door only, as it was closed\n'
+                ssh_rule="tcp dport { ${ssh_ports} } ip saddr 100.64.0.0/10 accept"
+                printf '   SSH (port %s): through the door only, as it was closed\n' "$ssh_ports"
             else
-                printf '   port 22: open, as no door closed it\n'
+                printf '   SSH (port %s): open, as no door closed it\n' "$ssh_ports"
             fi
+            ctl_ip="$(controller_ip)"
+            case "$ctl_ip" in
+                "")  printf '   the screen relay (7684): closed, as the controller'"'"'s address is not known here\n' ;;
+                *:*) relay_rule="tcp dport 7684 ip6 saddr ${ctl_ip} accept" ;;
+                *)   relay_rule="tcp dport 7684 ip saddr ${ctl_ip} accept" ;;
+            esac
+            [ -z "$relay_rule" ] || printf '   the screen relay (7684): from the controller (%s) only\n' "$ctl_ip"
             install -d -m 0755 /etc/aerieos
             cat > /etc/aerieos/hosting-fw.nft <<NFT
-# Written by bb-sandbox feature install firewall: 80 and 443 in, and port 22 as the door left it.
+# Written by bb-sandbox feature install firewall: 80 and 443 in, SSH as the door left it, the screen relay from the controller.
 NFT_GONE
 table inet NFT_TABLE
 delete table inet NFT_TABLE
@@ -4146,6 +4181,7 @@ table inet NFT_TABLE {
         tcp dport { 80, 443 } accept
         udp dport 443 accept
         ${ssh_rule}
+        ${relay_rule}
     }
     chain forward {
         type filter hook forward priority -5; policy accept;
