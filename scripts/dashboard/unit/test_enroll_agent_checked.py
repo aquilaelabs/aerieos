@@ -91,7 +91,7 @@ def section(script, until):
 PATHS = {
     "a managed node": (LINUX, "# ---- a GUEST node", "AGENT",
                        ('    hdr="$(mktemp)"\n    # Tried again on a transient answer, as the own node',
-                        '    chmod 755 "${AGENT}.new"; mv -f "${AGENT}.new" "$AGENT"\n    svc_stop aerieos-agent')),
+                        '    chmod 755 "${AGENT}.new"; mv -f "${AGENT}.new" "$AGENT"\n    agents_stop')),
     "a guest": (LINUX, "# ---- a GUEST node", "agent",
                 ('    say "the agent, from ${CONTROLLER}"\n    local hdr want', '    chmod 755 "${agent}.new"; mv -f "${agent}.new" "$agent"')),
     "a Mac": (MAC, "# ---- taking it away", "AGENT",
@@ -178,7 +178,7 @@ class FirstAgent(Bash):
         run = (STUBS + section(src, until) + pre
                + f"CONTROLLER=http://controller.example:7680; TOKEN=bbe_x\n{var}={installed!r}\n"
                + f"AGENT_DIGEST={digest!r}; AGENT_SIG={sig!r}; RELEASE_KEY={key!r}\n"
-               + "path() {\n" + between(src, start, end).replace("svc_stop aerieos-agent", "") + "}\npath\necho PUT-IN-PLACE\n")
+               + "path() {\n" + between(src, start, end).replace("agents_stop", "") + "}\npath\necho PUT-IN-PLACE\n")
         rc, said = self.bash(run)
         there = os.path.exists(installed)
         self.assertEqual(there, "PUT-IN-PLACE" in said, said)

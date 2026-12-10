@@ -292,5 +292,93 @@ class TheWords(unittest.TestCase):
         self.assertIn("a field the controller writes", said)
 
 
+class EnrolledAlready(unittest.TestCase):
+    """An Enroll script run again on the machine it enrolled goes on as the
+    node that machine is, where its token is spent; and an enrollment that
+    does not go through leaves a node that was running, running. The
+    functions are run as the bash they are, with the machine's tools
+    standing in; where they sit in the run is read from the script."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.d, True))
+        with open(LINUX, encoding="utf-8") as f:
+            self.src = f.read()
+
+    def fn(self, name):
+        a = self.src.index(f"\n{name}() {{") + 1
+        return self.src[a:self.src.index("\n}\n", a) + 3]
+
+    def sh(self, body):
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + body], capture_output=True, text=True, timeout=30, check=False)
+        return r.returncode, r.stdout.strip(), r.stderr
+
+    def test_a_machine_is_a_controllers_node_by_its_own_record(self):
+        rec = os.path.join(self.d, "node.json")
+        pre = f"NODE_RECORD={rec!r}\n" + self.fn("enrolled_with")
+        ask = 'enrolled_with "$1" && echo yes || echo no'
+        self.assertEqual(self.sh(pre + ask.replace("$1", "http://10.0.0.5:7680"))[1], "no", "no record: not a node")
+        with open(rec, "w") as f:
+            f.write('{"controller": "http://10.0.0.5:7680", "token": "bbn_x"}')
+        for url, want in (("http://10.0.0.5:7680", "yes"), ("http://10.0.0.5:7680/", "yes"),
+                          ("http://10.0.0.6:7680", "no"), ("https://10.0.0.5:7680", "no"), ("", "no")):
+            self.assertEqual(self.sh(pre + ask.replace("$1", url))[1], want, url)
+        with open(rec, "w") as f:
+            f.write("{not a record")
+        self.assertEqual(self.sh(pre + ask.replace("$1", "http://10.0.0.5:7680"))[1], "no")
+
+    def test_a_token_is_refused_only_on_the_controllers_own_no(self):
+        for code, want in (("401", "refused"), ("403", "refused"), ("200", "taken"), ("000", "taken"), ("502", "taken"), ("", "taken")):
+            pre = ("CONTROLLER=http://c; TOKEN=bbe_x; PIN_URL=http://c\npinned_at() { :; }\n"
+                   f"curl() {{ cat \"${{@: -3:1}}\" > {self.d}/headers 2>/dev/null || true; printf '%s' '{code}'; }}\n" + self.fn("token_refused"))
+            self.assertEqual(self.sh(pre + "token_refused && echo refused || echo taken")[1], want, code)
+
+    def test_the_agents_that_ran_are_the_ones_started_again(self):
+        log = os.path.join(self.d, "log")
+        pre = ("PRODUCT_SLUG=aerieos; PRODUCT_EARLIER_SLUGS='before older'\n"
+               f"svc_active() {{ [ \"$1\" = \"$UP\" ]; }}\nsvc_stop() {{ echo \"stop $1\" >> {log}; }}\n"
+               f"svc_restart() {{ echo \"start $1\" >> {log}; }}\n"
+               "AGENTS_STOPPED=()\n" + self.fn("agents_stop") + self.fn("agents_back")
+               + f": > {log}; agents_stop; agents_back; cat {log}\n")
+        self.assertEqual(self.sh("UP=aerieos-agent\n" + pre)[1].split("\n"),
+                         ["stop aerieos-agent", "stop before-agent", "stop older-agent", "start aerieos-agent"])
+        self.assertEqual(self.sh("UP=before-agent\n" + pre)[1].split("\n")[-1], "start before-agent")
+        self.assertEqual(self.sh("UP=none\n" + pre)[1].split("\n"),
+                         ["stop aerieos-agent", "stop before-agent", "stop older-agent"], "a first enrollment starts nothing")
+
+    def test_a_spent_token_on_its_own_node_goes_on_to_the_rest_of_the_run(self):
+        src = self.src
+        gate = src.index('if [ -n "$enroll_now" ] && enrolled_with "$CONTROLLER" && token_refused; then')
+        branch = src.index('\nif [ -n "$enroll_now" ]; then\n')
+        again = src.index("\nelif [ -f /etc/aerieos/node.json ]; then\n", branch)
+        self.assertLess(gate, branch)
+        self.assertIn('enroll_now=""', src[gate:branch])
+        self.assertNotIn("exit 1", src[gate:branch], "nothing ends the run there")
+        self.assertNotIn('\nif [ -n "$CONTROLLER" ]; then\n    say "agent: enrolling', src)
+        # The enrollment itself is inside the branch a spent token skips, and
+        # what the first run never reached comes after both branches.
+        self.assertLess(branch, src.index('"$AGENT" enroll --controller'))
+        self.assertLess(src.index('"$AGENT" enroll --controller'), again)
+        done = src.index("\nfi\n", again)
+        for later in ('door_close="$DOOR_CLOSE22"', 'say "port 22: closed to the internet', "# --- the features asked for",
+                      "# --- the session port, to the controller only"):
+            self.assertGreater(src.index(later), done, later)
+        # Port 22 is closed behind the door only on a run that names a controller, as before.
+        self.assertIn('door_close="$DOOR_CLOSE22"\n[ -n "$CONTROLLER" ] || door_close=0\n', src)
+        self.assertNotIn('[ "$DOOR_CLOSE22" = 1 ] && [ -n "$door_up" ]', src)
+        # The reach check before any package lets the same run through.
+        early = src[src.index('        401|403)\n'):]
+        self.assertIn('enrolled_with "$CONTROLLER" \\\n                || { warn', early[:600])
+
+    def test_an_enrollment_that_fails_starts_the_node_it_stopped(self):
+        src = self.src
+        a = src.index('    agents_stop\n    tokf="$(token_handed)"\n    "$AGENT" enroll')
+        b = src.index('    rm -f "$tokf"\n', a)
+        fail = src[a:b]
+        self.assertIn('|| { rm -f "$tokf"; agents_back\n', fail)
+        self.assertLess(fail.index("agents_back"), fail.index("exit 1"))
+        self.assertNotIn("svc_stop aerieos-agent\n    # ...and under each name", src)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -730,6 +730,42 @@ keys = list(dict.fromkeys(k for k in keys if re.fullmatch("[0-9a-f]{64}", k)))
 print(",".join(keys) or "none")' "$NODE_RECORD" 2>/dev/null || true
 }
 
+# enrolled_with URL: this machine is a node of the controller at URL
+# already, as its record names that address.
+enrolled_with() {
+    local have
+    have="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("controller", ""))' "$NODE_RECORD" 2>/dev/null || true)"
+    [ -n "$have" ] && [ "${have%/}" = "${1%/}" ]
+}
+# token_refused: the controller answers this run's enrollment token as one it
+# does not take (used already, or run out), asked the way the agent's
+# download asks.
+token_refused() {
+    local code
+    pinned_at "$CONTROLLER" "${CTL_KEY:-}"
+    code="$(curl -s -o /dev/null -m 15 ${CTL_KEY:+-k --pinnedpubkey "$CTL_KEY"} ${PIN_HOST[@]+"${PIN_HOST[@]}"} -H @<(printf 'Authorization: Bearer %s\n' "${TOKEN}") -w '%{http_code}' "${PIN_URL%/}/api/v1/agent/download" || true)"
+    [ "$code" = 401 ] || [ "$code" = 403 ]
+}
+# The agents an enrollment stops, under today's name and each before it
+# (never two agents on one node.json, each handing the controller the
+# other's replaced token), and the ones that were running started again:
+# what an enrollment that does not go through ends with, so a working node
+# asked to enroll again is not left stopped.
+AGENTS_STOPPED=()
+agents_stop() {
+    local s
+    for s in "$PRODUCT_SLUG" $PRODUCT_EARLIER_SLUGS; do
+        if svc_active "$s-agent" 2>/dev/null; then AGENTS_STOPPED+=("$s-agent"); fi
+        svc_stop "$s-agent"
+    done
+}
+agents_back() {
+    local s
+    for s in ${AGENTS_STOPPED[@]+"${AGENTS_STOPPED[@]}"}; do
+        svc_restart "$s" >/dev/null 2>&1 || true
+    done
+}
+
 # node_record_set KEY VALUE: one thing this script writes into an enrolled
 # node's record on a later run, session-user NAME or tunnel ADDR, written
 # the way the agent saves the record: by the agent's own verb (record),
@@ -1730,7 +1766,11 @@ if [ "$REACH" = public ]; then
         000|"") warn "${CONTROLLER} does not answer with a certificate this machine trusts. Is the tunnel at home up (the Settings page's Public hostname line says connected), and does the hostname resolve here? curl -v ${CONTROLLER%/}/api/v1/agent/download says more"; exit 1 ;;
         404) warn "${CONTROLLER} answers 404 on the agent's API: the tunnel at home does not forward /api/v1/agent/ to the controller yet (Apply on Controller settings with an API token writes the rule, or add the public hostname in Zero Trust)"; exit 1 ;;
         502|530) warn "${CONTROLLER} answers ${code}: the tunnel at home is up but what it forwards to does not answer. The hostname's service must be http://localhost:7680 when the controller runs the tunnel itself (Controller settings), or the controller's LAN address and port when cloudflared runs elsewhere at home"; exit 1 ;;
-        401|403) warn "${CONTROLLER} refused the enrollment token (${code}): it was used already or has run out; make a new script on the Nodes page"; exit 1 ;;
+        401|403)
+            # A token this machine already enrolled with is refused the same
+            # way: the run goes on as the node it is (below).
+            enrolled_with "$CONTROLLER" \
+                || { warn "${CONTROLLER} refused the enrollment token (${code}): it was used already or has run out; make a new script on the Nodes page"; exit 1; } ;;
         *) warn "${CONTROLLER} answers ${code} on the agent's API, not 200: enrollment would fail; curl -v ${CONTROLLER%/}/api/v1/agent/download says more"; exit 1 ;;
     esac
     printf '   %s answers\n' "$CONTROLLER"
@@ -4668,7 +4708,19 @@ OOMScoreAdjust=200"
 fi
 
 AGENT_DESC="AerieOS node agent - dials in to the controller and runs its jobs"
-if [ -n "$CONTROLLER" ]; then
+# A script run again after its token was spent, on the machine it enrolled:
+# a run that stops past the enrollment (a unit that will not start, a
+# firewall that refuses a rule) has enrolled the node and used the token,
+# and the same file would stop at the download with the rest undone. It
+# goes on as the node this machine already is: nothing is enrolled, and the
+# session port, the features and the door's port 22 follow.
+enroll_now=""
+[ -z "$CONTROLLER" ] || enroll_now=1
+if [ -n "$enroll_now" ] && enrolled_with "$CONTROLLER" && token_refused; then
+    say "agent: this machine is ${CONTROLLER}'s node already and the token was used; going on as the node it is"
+    enroll_now=""
+fi
+if [ -n "$enroll_now" ]; then
     say "agent: enrolling with ${CONTROLLER}"
     # shellcheck disable=SC2046
     pkg $(pkg_names python)
@@ -4691,10 +4743,7 @@ if [ -n "$CONTROLLER" ]; then
     rm -f "$hdr"
     agent_proved "${AGENT}.new" "$want" || { rm -f "${AGENT}.new"; exit 1; }
     chmod 755 "${AGENT}.new"; mv -f "${AGENT}.new" "$AGENT"
-    svc_stop aerieos-agent
-    # ...and under each name it had before: never two agents on one
-    # node.json, each handing the controller the other's replaced token.
-    for _s in $PRODUCT_EARLIER_SLUGS; do svc_stop "$_s-agent"; done
+    agents_stop
     tokf="$(token_handed)"
     "$AGENT" enroll --controller "$CONTROLLER" --token-file "$tokf" --user "$USER_NAME" \
         ${SESSION_NAME:+--session-user "$SESSION_NAME"} ${REACH:+--reach "$REACH"} \
@@ -4703,7 +4752,9 @@ if [ -n "$CONTROLLER" ]; then
         --store "data=${STORE_DATA}" --store "toolchains=${STORE_TOOLCHAINS}" \
         --store "cache=${STORE_CACHE}" --store "artifacts=${STORE_ARTIFACTS}" \
         --store "appdata=${STORE_APPDATA}" \
-        || { rm -f "$tokf"; exit 1; }
+        || { rm -f "$tokf"; agents_back
+             [ "${#AGENTS_STOPPED[@]}" = 0 ] || warn "the enrollment did not go through; the agent this machine was running is started again, as the node it was"
+             exit 1; }
     rm -f "$tokf"
     # The tunnel into the node's own record: the agent binds the
     # screen relay to its address there, and reports it.
@@ -4712,61 +4763,6 @@ if [ -n "$CONTROLLER" ]; then
     fi
     svc_install aerieos-agent "$AGENT_DESC" "${AGENT} run" "$AGENT_KILLMODE"
     names_old_service
-# Public port 22 shut only now, with the node enrolled and the door's client
-# up: a run that closed it first and then could not enroll left the person
-# coming back in through the KVM (11 Oct). The loopback (cloudflared's
-# path) and a tailnet address are left alone; its own table, re-applied at
-# boot by a unit where this machine has systemd.
-door_up=""
-case "$DOOR" in
-    cloudflared) systemctl is-active --quiet cloudflared 2>/dev/null && door_up=1 ;;
-    tailscale)   tailscale status >/dev/null 2>&1 && door_up=1 ;;
-esac
-if [ -n "$DOOR" ] && [ "$DOOR_CLOSE22" = 1 ] && [ -z "$door_up" ]; then
-    warn "port 22 stays open: the door (${DOOR}) is not up yet, and closing 22 without it would lock this machine"
-fi
-if [ -n "$DOOR" ] && [ "$DOOR_CLOSE22" = 1 ] && [ -n "$door_up" ]; then
-    say "port 22: closed to the internet (the door is the way in)"
-    printf '   a connection already open on it, this one included, stays up; a new one comes through the door\n'
-    # shellcheck disable=SC2046
-    command -v nft >/dev/null 2>&1 || pkg $(pkg_names nft) >/dev/null 2>&1 || true
-    install -d -m 0755 /etc/aerieos
-    cat > /etc/aerieos/door-22.nft <<'NFT'
-# Written by AerieOS's provision-linux.sh: port 22 from the loopback and the tailnet only.
-NFT_GONE
-table inet NFT_TABLE
-delete table inet NFT_TABLE
-table inet NFT_TABLE {
-    chain input {
-        type filter hook input priority -10; policy accept;
-        tcp dport 22 iifname "lo" accept
-        tcp dport 22 ip saddr 100.64.0.0/10 accept
-        tcp dport 22 ct state established,related accept
-        tcp dport 22 drop
-    }
-}
-NFT
-    nft_named /etc/aerieos/door-22.nft door
-    if nft -f /etc/aerieos/door-22.nft 2>/dev/null; then
-        if [ "$INIT" = systemd ]; then
-            product_unit door-22; door_unit="$REPLY"
-            cat > "/etc/systemd/system/$door_unit.service" <<UNIT
-[Unit]
-Description=AerieOS: port 22 reachable through the door only
-After=network-pre.target
-[Service]
-Type=oneshot
-ExecStart=$(command -v nft) -f /etc/aerieos/door-22.nft
-RemainAfterExit=yes
-[Install]
-WantedBy=multi-user.target
-UNIT
-            systemctl enable "$door_unit" >/dev/null 2>&1 || true
-        fi
-    else
-        warn "nft could not apply the port 22 rule, so port 22 stays as it was"
-    fi
-fi
 elif [ -f /etc/aerieos/node.json ]; then
     # Enrolled on an earlier run. A machine that lost the agent itself keeps its
     # identity and takes it back here, as an AerieOS root from before /usr/local
@@ -4840,6 +4836,66 @@ elif [ -f /etc/aerieos/node.json ]; then
     done
     svc_active aerieos-agent || svc_install aerieos-agent "$AGENT_DESC" "${AGENT} run" "$AGENT_KILLMODE"
     names_old_service
+fi
+
+# Public port 22 shut only now, with the node enrolled and the door's client
+# up: a run that closed it first and then could not enroll left the person
+# coming back in through the KVM (11 Oct). The loopback (cloudflared's
+# path) and a tailnet address are left alone; its own table, re-applied at
+# boot by a unit where this machine has systemd. After both ways a run with
+# a controller ends up enrolled (enrolled now, or already this controller's
+# node with its token spent), and never on a run that names no controller.
+door_close="$DOOR_CLOSE22"
+[ -n "$CONTROLLER" ] || door_close=0
+door_up=""
+case "$DOOR" in
+    cloudflared) systemctl is-active --quiet cloudflared 2>/dev/null && door_up=1 ;;
+    tailscale)   tailscale status >/dev/null 2>&1 && door_up=1 ;;
+esac
+if [ -n "$DOOR" ] && [ "$door_close" = 1 ] && [ -z "$door_up" ]; then
+    warn "port 22 stays open: the door (${DOOR}) is not up yet, and closing 22 without it would lock this machine"
+fi
+if [ -n "$DOOR" ] && [ "$door_close" = 1 ] && [ -n "$door_up" ]; then
+    say "port 22: closed to the internet (the door is the way in)"
+    printf '   a connection already open on it, this one included, stays up; a new one comes through the door\n'
+    # shellcheck disable=SC2046
+    command -v nft >/dev/null 2>&1 || pkg $(pkg_names nft) >/dev/null 2>&1 || true
+    install -d -m 0755 /etc/aerieos
+    cat > /etc/aerieos/door-22.nft <<'NFT'
+# Written by AerieOS's provision-linux.sh: port 22 from the loopback and the tailnet only.
+NFT_GONE
+table inet NFT_TABLE
+delete table inet NFT_TABLE
+table inet NFT_TABLE {
+    chain input {
+        type filter hook input priority -10; policy accept;
+        tcp dport 22 iifname "lo" accept
+        tcp dport 22 ip saddr 100.64.0.0/10 accept
+        tcp dport 22 ct state established,related accept
+        tcp dport 22 drop
+    }
+}
+NFT
+    nft_named /etc/aerieos/door-22.nft door
+    if nft -f /etc/aerieos/door-22.nft 2>/dev/null; then
+        if [ "$INIT" = systemd ]; then
+            product_unit door-22; door_unit="$REPLY"
+            cat > "/etc/systemd/system/$door_unit.service" <<UNIT
+[Unit]
+Description=AerieOS: port 22 reachable through the door only
+After=network-pre.target
+[Service]
+Type=oneshot
+ExecStart=$(command -v nft) -f /etc/aerieos/door-22.nft
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+UNIT
+            systemctl enable "$door_unit" >/dev/null 2>&1 || true
+        fi
+    else
+        warn "nft could not apply the port 22 rule, so port 22 stays as it was"
+    fi
 fi
 
 # --- the features asked for -------------------------------------------
