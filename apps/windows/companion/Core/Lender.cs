@@ -10,17 +10,19 @@ namespace Companion;
 /// session on the space asks with `aerie pc VERB`, under the space's Agents
 /// may: Use a lent PC. What each verb runs is this machine's own: an
 /// editor's or a game's command line, a build's, the editor's log file, the
-/// port of the editor's local interface. {folder} in a command line is the
+/// port of the editor's local interface, and whether a picture of the
+/// screen may be taken. {folder} in a command line is the
 /// space's folder here, and what comes back speaks the space's paths
 /// (/workspace/SPACE), so a session reads it as it reads its own tree.
 /// </summary>
 public sealed class Lender
 {
-    /// <summary>verb: what its setting is (a command line, a file, a port, or nothing).</summary>
+    /// <summary>verb: what its setting is (a command line, a file, a port, a
+    /// plain yes, or nothing: a stop, which comes with its start).</summary>
     public static readonly Dictionary<string, string> Verbs = new(StringComparer.Ordinal)
     {
         ["editor-start"] = "argv", ["editor-stop"] = "", ["game-start"] = "argv", ["game-stop"] = "",
-        ["build"] = "argv", ["shot"] = "", ["log"] = "file", ["editor-call"] = "port",
+        ["build"] = "argv", ["shot"] = "yes", ["log"] = "file", ["editor-call"] = "port",
     };
     const int TextMax = 256 << 10;
     const int BuildTimeout = 1800;
@@ -28,13 +30,14 @@ public sealed class Lender
     readonly Dictionary<(string, string), Process> _procs = new();
     static readonly HttpClient Local = new() { Timeout = TimeSpan.FromSeconds(60) };
 
-    /// <summary>The verbs a space's settings here lend: the ones set up, the
-    /// stops beside the starts, and a picture once anything is.</summary>
+    /// <summary>The verbs a space's settings here lend: the ones set up and the
+    /// stops beside the starts. A picture is of the whole screen, whatever is
+    /// on it, so it is lent by name like the rest and comes with none of them.</summary>
     public static List<string> LentVerbs(JsonObject conf)
     {
-        var outp = Verbs.Where(kv => kv.Value.Length > 0 && conf[kv.Key] is JsonNode n && !(n is JsonArray a && a.Count == 0)).Select(kv => kv.Key).ToList();
+        var outp = Verbs.Where(kv => kv.Value.Length > 0 && conf[kv.Key] is JsonNode n && !(n is JsonArray a && a.Count == 0)
+                                     && (kv.Value != "yes" || Json.Truthy(n))).Select(kv => kv.Key).ToList();
         outp.AddRange(outp.Where(v => v.EndsWith("-start", StringComparison.Ordinal)).Select(v => v.Replace("-start", "-stop")).ToList());
-        if (outp.Count > 0) outp.Add("shot");
         return outp.Distinct().OrderBy(v => v, StringComparer.Ordinal).ToList();
     }
 

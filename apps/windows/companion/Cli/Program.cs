@@ -8,9 +8,10 @@ using Companion;
 //   companion remove SPACE          stop keeping it (its folder stays)
 //   companion run [--once]          keep them in step; --once stops when each is copied
 //   companion update                fetch a newer app from the controller, for the next start
-//   companion lend SPACE VERB [-- COMMAND LINE | FILE | PORT]
+//   companion lend SPACE VERB [-- COMMAND LINE | FILE | PORT | yes]
 //                                   lend a verb to a space's sessions ({folder} is its
-//                                   folder); no value takes it back
+//                                   folder; shot, a picture of the whole screen, takes
+//                                   yes); no value takes it back
 //   companion signout               forget this machine's token here
 
 static void Say(string msg) => Console.WriteLine($"companion: {msg}");
@@ -124,13 +125,13 @@ switch (cmd)
         var value = rest.Skip(2).Where(a => a != "--").ToList();
         if (!Lender.Verbs.TryGetValue(verb, out var kind) || kind.Length == 0)
         {
-            Say($"lend one of {string.Join(", ", Lender.Verbs.Where(kv => kv.Value.Length > 0).Select(kv => kv.Key))} (the stops and a picture come with them)");
+            Say($"lend one of {string.Join(", ", Lender.Verbs.Where(kv => kv.Value.Length > 0).Select(kv => kv.Key))} (the stops come with the starts)");
             return 2;
         }
         var s = Settings.Load();
         if (!s.Lend.TryGetValue(project, out var conf)) s.Lend[project] = conf = new JsonObject();
-        if (value.Count == 0) conf.Remove(verb);
-        else conf[verb] = kind == "argv" ? new JsonArray(value.Select(v => (JsonNode)v).ToArray()) : kind == "port" ? int.Parse(value[0]) : value[0];
+        if (value.Count == 0 || (kind == "yes" && value[0].ToLowerInvariant() is not ("yes" or "on" or "true" or "1"))) conf.Remove(verb);
+        else conf[verb] = kind == "argv" ? new JsonArray(value.Select(v => (JsonNode)v).ToArray()) : kind == "port" ? int.Parse(value[0]) : kind == "yes" ? true : value[0];
         if (conf.Count == 0) s.Lend.Remove(project);
         s.Save();
         var lent = Lender.LentVerbs(conf);

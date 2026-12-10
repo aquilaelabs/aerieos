@@ -7,8 +7,9 @@ with an AerieOS project, as a node's synced copy is.
     python -m bbcompanion remove PROJECT       stop keeping it (its folder stays)
     python -m bbcompanion run [--once]         keep them in step; --once stops when each is copied
     python -m bbcompanion update               fetch a newer app from the controller, for the next start
-    python -m bbcompanion lend PROJECT VERB [-- COMMAND LINE | FILE | PORT]
-                                               lend a verb to a project's sessions ({folder} is its folder);
+    python -m bbcompanion lend PROJECT VERB [-- COMMAND LINE | FILE | PORT | yes]
+                                               lend a verb to a project's sessions ({folder} is its folder;
+                                               shot, a picture of the whole screen, takes yes);
                                                no value takes it back
     python -m bbcompanion signout              forget this machine's token here
 """
@@ -95,7 +96,7 @@ def main(argv):
         from . import pc
         project, verb, value = rest[0], rest[1], [a for a in rest[2:] if a != "--"]
         if verb not in pc.VERBS or not pc.VERBS[verb]:
-            _say(f"lend one of {', '.join(v for v, k in pc.VERBS.items() if k)} (the stops and a picture come with them)")
+            _say(f"lend one of {', '.join(v for v, k in pc.VERBS.items() if k)} (the stops come with the starts)")
             return 2
         s = settings.load()
         conf = s["lend"].setdefault(project, {})
@@ -103,7 +104,10 @@ def main(argv):
         if not value:
             conf.pop(verb, None)
         else:
-            conf[verb] = value if kind == "argv" else int(value[0]) if kind == "port" else value[0]
+            conf[verb] = (value if kind == "argv" else int(value[0]) if kind == "port"
+                          else value[0].lower() in ("yes", "on", "true", "1") if kind == "yes" else value[0])
+            if not conf[verb]:
+                conf.pop(verb)
         if not conf:
             s["lend"].pop(project, None)
         settings.save(s)
