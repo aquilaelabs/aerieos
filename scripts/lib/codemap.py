@@ -1781,9 +1781,19 @@ def scan_c(text, sink):
         i += 1
 
 
+# A path put together from its parts: join(import.meta.dirname, '..', 'bb-tty')
+# names the file its last part is, which no string of it says whole. How a
+# suite that runs a script with no extension, found beside its own folder,
+# reaches it.
+JOINED = re.compile(r"""\b(?:join|resolve)\([^\n]*?['"]([\w.-]{3,})['"]\s*\)""")
+
+
 def scan_js(text, sink, line0=1, base=0):
     if line0 == 1 and base == 0:
         scan_sections(text, sink)
+    for m in JOINED.finditer(text):
+        if m.group(1).strip(".") and not text[text.rfind("\n", 0, m.start()) + 1:m.start()].lstrip().startswith("//"):
+            sink.add_draw(m.group(1), "file", line0 + text.count("\n", 0, m.start()), "")
     suffix = Path(sink.path).suffix
     JSScanner(text, sink, line0, shape_methods=suffix in SHAPE_METHODS, base=base,
               fn_words=FN_BY_SUFFIX.get(suffix, set()), words=keywords_for(suffix),
@@ -2763,10 +2773,11 @@ def suites_for(idx, paths):
                                                      or os.path.splitext(f)[0] == d["what"] for f in files):
             hits.setdefault(d["file"], set()).add(d["what"])
         elif d["kind"] == "file" and "/" in d["what"].strip("/") \
-                and any(f.startswith(d["what"].strip("/") + "/") for f in files):
+                and any(f.startswith(d["what"].strip("/") + "/") for f in files) \
+                and _thing(idx, d["what"].strip("/")):
             # a directory named whole reaches what is in it: agent.mjs names
             # scripts/agent/aerieos_agent, the package it loads and runs,
-            # and its modules each read as reached by no suite (9 Oct)
+            # and its modules each read as reached by no suite
             hits.setdefault(d["file"], set()).add(d["what"] + "/")
     for c in idx["calls"]:
         if is_test(c["file"]) and not c["qual"] and c["name"] in names:
@@ -2779,6 +2790,21 @@ def suites_for(idx, paths):
                     and c["file"].endswith(".py"):
                 hits.setdefault(c["file"], set()).add(f"{c['qual']}.{c['name']}()")
     return files, hits
+
+
+# The most files a directory may hold and still be one thing a suite runs.
+DIR_THING = 100
+_DIR_SIZES = {}
+
+
+def _thing(idx, folder):
+    """Whether a directory a suite names is a thing it loads (a package)
+    and not a place: a folder of hundreds of files, named to find something
+    else in it, reaches none of them by its name alone."""
+    key = (id(idx), folder)
+    if key not in _DIR_SIZES:
+        _DIR_SIZES[key] = sum(1 for f in idx["files"] if f.startswith(folder + "/"))
+    return _DIR_SIZES[key] <= DIR_THING
 
 
 def q_suites(idx, paths, names_only=False):

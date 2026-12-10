@@ -388,6 +388,33 @@ class FourthPass(unittest.TestCase):
             idx = codemap.build(d)
             self.assertEqual(codemap.q_suites(idx, ["scripts/inner/mod.py"]), ["test/a.mjs  (1: scripts/inner/)"])
 
+    def test_a_suite_reaches_a_script_it_names_by_the_parts_of_its_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "scripts/dash/test").mkdir(parents=True)
+            Path(d, "scripts/dash/run-tty").write_text("#!/usr/bin/env bash\nstart() {\n  echo hi\n}\n")
+            Path(d, "scripts/dash/test/a.mjs").write_text(
+                "const T = join(import.meta.dirname, '..', 'run-tty');\n")
+            Path(d, "scripts/dash/test/b.mjs").write_text(
+                "const T = join(dirname(fileURLToPath(import.meta.url)), '..', 'run-tty');\n")
+            Path(d, "scripts/dash/test/c.mjs").write_text(
+                "execFileSync('bash', [join(root, 'scripts', 'dash', 'run-tty'), `u:${x}`]);\n")
+            Path(d, "scripts/dash/test/d.mjs").write_text(
+                "// join(here, '..', 'run-tty') is how another suite finds it\nok(said('run-tty'), 'its name');\n")
+            idx = codemap.build(d)
+            got = codemap.q_suites(idx, ["scripts/dash/run-tty"], names_only=True)
+            self.assertEqual(sorted(got), ["a", "b", "c"])
+
+    def test_a_folder_of_hundreds_of_files_is_a_place_and_reaches_none_by_its_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "scripts/big").mkdir(parents=True)
+            for i in range(codemap.DIR_THING + 1):
+                Path(d, f"scripts/big/m{i}.py").write_text("def work():\n    return 1\n")
+            Path(d, "test").mkdir()
+            Path(d, "test/a.mjs").write_text("const P = 'scripts/big';\n")
+            Path(d, "test/b.mjs").write_text("const P = 'scripts/big/m3.py';\n")
+            idx = codemap.build(d)
+            self.assertEqual(codemap.q_suites(idx, ["scripts/big/m3.py"]), ["test/b.mjs  (1: scripts/big/m3.py)"])
+
     def test_a_section_under_a_bare_rule_is_read(self):
         s = scan("# " + "-" * 40 + "\n# the connection\n\nX = 1\n# " + "-" * 40 + "\n# jobs\n", "a.py")
         self.assertEqual([(x["name"], x["line"]) for x in s.sections], [("the connection", 1), ("jobs", 5)])
