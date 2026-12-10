@@ -110,6 +110,17 @@ class Rows(unittest.TestCase):
         self.assertEqual((c["tier"], c["pack"]["url"], bool(x["pack"])), ("official", "bundled:claude", True))
         self.assertFalse(any("agent" in r for r in self.rows), "no row says it is an agent any way but its kind")
 
+    def test_a_carried_agent_the_catalog_also_lists_is_one_row_with_no_node_read(self):
+        # The controller's own read, with no node's agents in it: a coding
+        # agent this release carries is a kept pack's item there too, so the
+        # catalog's official entry of the same name is that row, never a
+        # second one offered at a commit.
+        index = {"packs": INDEX["packs"] + [
+            {"name": "claude", "url": "https://example.com/c", "commit": "9" * 40, "sha256": "8" * 64, "tier": "official", "kind": "agent", "about": "a coding agent"}]}
+        rows = library.rows({"items": TC["items"]}, [], index, {"apps": []})
+        mine = [(r["kind"], r["verb"], bool(r.get("catalog"))) for r in rows if r["name"] == "claude"]
+        self.assertEqual(mine, [("agent", "update", False)])
+
     def test_toolchains_carry_the_job_in_flight(self):
         jdk, node = self.by[("toolchain", "jdk")], self.by[("toolchain", "node")]
         self.assertTrue(jdk["running"])
