@@ -833,6 +833,16 @@ esac
         self.assertLessEqual(int(job["timeout-minutes"]), 180)
         self.assertIn("scripts/dashboard/test/run.sh", runs(job))
 
+    def test_the_os_image_s_package_cache_is_taken_from_another_snapshot_s_where_its_own_is_missing(self):
+        # A tag reads its own ref's caches and the default branch's, whose
+        # weekly run keys its cache by another snapshot: the exact key alone
+        # was never there for a tag.
+        steps = load("os-image.yml")["jobs"]["appliance"]["steps"]
+        cache = next(s for s in steps if str(s.get("uses", "")).startswith("actions/cache@"))["with"]
+        self.assertEqual(cache["path"], ".mkosi-packages")
+        self.assertTrue(cache["key"].startswith("mkosi-packages-${{ hashFiles("))
+        self.assertEqual(cache["restore-keys"].split(), ["mkosi-packages-"])
+
     def test_every_artifact_a_tag_s_last_job_reads_is_kept_as_long_as_the_others(self):
         # The OS image was kept a day and the rest seven, so a failed job
         # run again the day after found no image to put on the release.
