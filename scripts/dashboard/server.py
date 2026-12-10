@@ -11552,6 +11552,15 @@ class Handler(BaseHTTPRequestHandler):
                 else self._refused("docker-write", owner) if owner and registry.is_project(owner)
                 else self._refused("docker-any")):
             return
+        # A new one's name against every space's, the ones this account does
+        # not see among them: the store keys a space and a written container
+        # alike, so a name that is a hidden space's would take that space's
+        # place in it. Said as taken and no more, where tab_verb names a
+        # space the account sees.
+        if act == "create" and devapp._slug(name):
+            mine = set(project_names(self._who()))
+            if any(devapp._slug(p) == devapp._slug(name) for p in project_names(users.ALL) if p not in mine):
+                return self._json({"error": f"{devapp._slug(name)} is taken: a container written here needs a name of its own"}, 400)
         return self._json(*containers.tab_verb(act, name, req, seen=lambda: project_names(self._who())))
 
     def _logs(self, req):
