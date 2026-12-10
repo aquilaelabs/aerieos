@@ -87,6 +87,28 @@ class AutoUpdate(World):
         nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.digest', ?) WHERE id = ?", (self.ours["digest"], self.nid))
         self.assertEqual((nodes.job_next(self.nid, 0) or {}).get("id"), "j_tool", "the job left queued runs after the update")
 
+    def test_an_update_that_installed_its_file_dates_the_agent_it_installed(self):
+        # The end of the update writes the new digest before the new agent's
+        # hello does, so the date is written with it: left to the hello,
+        # which finds the digest already there, an older agent's date stood.
+        self.runs(self.ours["version"])
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.built', '2026-11-08T03:00Z') WHERE id = ?", (self.nid,))
+        self.assertTrue(nodes.auto_update(self.nid))
+        got = nodes.job_next(self.nid, 0)
+        with mock.patch.dict(os.environ, {"AERIE_IMAGE_BUILT": "2026-12-10T14:51Z"}):
+            nodes.job_result(self.nid, got["id"], "succeeded", 0, "")
+            ag = nodes._node(self.nid)["agent"]
+            self.assertEqual((ag["digest"], ag["built"]), (self.ours["digest"], "2026-12-10T14:51Z"))
+            # ...and the hello after it keeps that date.
+            nodes.agent_built(ag, self.ours["digest"], self.ours["digest"], "2026-12-11T00:00Z")
+            self.assertEqual(ag["built"], "2026-12-10T14:51Z")
+        # An update to an agent this controller does not ship (its sources
+        # moved since) leaves no date rather than the old one.
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.digest', 'sha256:old') WHERE id = ?", (self.nid,))
+        nodes._exec("UPDATE jobs SET state = 'running', spec = json_set(spec, '$.digest', 'sha256:other') WHERE id = ?", (got["id"],))
+        nodes.job_result(self.nid, got["id"], "succeeded", 0, "")
+        self.assertNotIn("built", nodes._node(self.nid)["agent"])
+
     def test_a_refusal_for_an_agent_behind_says_press_only_where_a_press_is_what_sends_it(self):
         # Inside the window the controller sends the update by itself: the
         # line a refused job carries says to try again, not to press.
