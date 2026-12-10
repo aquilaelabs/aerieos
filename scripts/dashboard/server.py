@@ -15318,6 +15318,12 @@ class Handler(BaseHTTPRequestHandler):
                 spool.unlink()
         if r.get("error"):
             return self._restore_page(r["error"])
+        # The restart set off before the answer is written, as a landing's
+        # is: the state is swapped by now and nothing here writes again
+        # until it starts on it, so a browser gone during a long restore
+        # must not be what the restart waited for.
+        self._landed = True
+        threading.Timer(1.5, lambda: os.execv(sys.executable, [sys.executable, *sys.argv])).start()
         print(f"dashboard: a saved configuration restored here: {r.get('counts')}; restarting on its state", flush=True)
         body = (LOGIN_HTML
                 .replace("<!--TITLE-->", "restored")
@@ -15331,8 +15337,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
         self.wfile.flush()
-        self._landed = True
-        threading.Timer(1.5, lambda: os.execv(sys.executable, [sys.executable, *sys.argv])).start()
 
     def _move_page(self, error=""):
         """GET /login/move: the first run's other way in: a
@@ -15374,6 +15378,10 @@ class Handler(BaseHTTPRequestHandler):
         r, why = self._receive_move(Path(STATE))
         if why:
             return self._move_page(why)
+        # The restart set off before the answer is written, as _move_land's
+        # is: a browser gone meanwhile does not leave the dashboard serving
+        # the state it swapped, with nothing able to write.
+        threading.Timer(1.5, lambda: os.execv(sys.executable, [sys.executable, *sys.argv])).start()
         move.drop_setup_token()
         print(f"dashboard: a controller moved here from {r.get('from') or 'another home'}: {r.get('counts')}; restarting on its state", flush=True)
         body = (LOGIN_HTML
@@ -15390,7 +15398,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
-        threading.Timer(1.5, lambda: os.execv(sys.executable, [sys.executable, *sys.argv])).start()
 
     def _move_land(self):
         """POST /api/move-land: a move landed while the controller is first
