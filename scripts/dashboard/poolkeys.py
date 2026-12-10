@@ -29,6 +29,14 @@ def configure(**deps):
     globals().update({k: v for k, v in deps.items() if k in globals()})
     if "state" in deps:
         globals()["STATE"] = str(deps["state"])
+        # The file is this process's alone to read, one written under an
+        # open mode included: a kept passphrase is plain in it where no
+        # install key is loaded.
+        try:
+            if os.stat(_path()).st_mode & 0o077:
+                os.chmod(_path(), 0o600)
+        except OSError:
+            pass
 
 
 def _path():
@@ -45,7 +53,10 @@ def _load():
 
 
 def _save(d):
-    (write_json or _write)(_path(), d)
+    if write_json:
+        write_json(_path(), d, mode=0o600)
+    else:
+        _write(_path(), d)
 
 
 def _write(path, data):

@@ -15,15 +15,32 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import agentpkg  # noqa: E402
 import poolkeys  # noqa: E402
+import statefile  # noqa: E402
 
 
 class TheRecord(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
-        poolkeys.configure(state=self.d, write_json=lambda p, v: open(p, "w").write(json.dumps(v)),
+        poolkeys.configure(state=self.d, write_json=statefile.write_json,
                            seal=lambda b: b"S" + b[::-1], unseal=lambda b: b[1:][::-1], sealing=lambda: True)
         poolkeys._pending.clear()
+
+    def test_the_file_is_its_owners_alone_to_read(self):
+        path = os.path.join(self.d, "poolkeys.json")
+        poolkeys.set_key("tank", "correct horse battery", True)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        # One written under an open mode is closed when the store is next set up.
+        os.chmod(path, 0o644)
+        poolkeys.configure(state=self.d)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        # With no writer handed over, its own write is the same.
+        was = poolkeys.write_json
+        poolkeys.write_json = None
+        self.addCleanup(setattr, poolkeys, "write_json", was)
+        os.unlink(path)
+        poolkeys.set_key("fast", "another passphrase", True)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
 
     def test_kept_sealed_or_asked_and_offered_once(self):
         self.assertIn("8 to 512", poolkeys.set_key("tank", "short", True)["error"])
