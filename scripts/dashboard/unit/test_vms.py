@@ -545,6 +545,49 @@ class Agent(unittest.TestCase):
         self.assertIn("project='web'", out)
         self.assertIn("run one at a time", "".join(job.t))
 
+    def test_a_removed_vm_leaves_nothing_of_its_own_and_takes_nothing_of_another_s(self):
+        # Every disk its definition names goes, a clone's fifth among them,
+        # with the list of USB devices it was given and the hostdev last
+        # written for it; another VM's disk does not, whether the
+        # definition names it or its name reads as this VM's second disk.
+        from unittest import mock
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        dd = os.path.join(d, "disks")
+        os.makedirs(dd)
+        mine = ["bbvm-web-a.qcow2", "bbvm-web-a-d1.qcow2", "bbvm-web-a-d4.qcow2", "bbvm-web-a-d5.qcow2", "bbvm-web-a-seed.iso",
+                "bbvm-web-a_VARS.qcow2", "bbvm-web-a.xml", "bbvm-web-a.usb.json", "bbvm-web-a.hostdev.xml"]
+        theirs = ["bbvm-web-a-d2.qcow2", "bbvm-web-b.qcow2", "bbvm-web-ab.usb.json"]
+        for f in mine + theirs:
+            open(os.path.join(dd, f), "w").close()
+        xml = ("<domain><name>bbvm-web-a</name><os><nvram format='qcow2'>" + dd + "/bbvm-web-a_VARS.qcow2</nvram></os><devices>"
+               + "".join(f"<disk type='file' device='disk'><source file='{dd}/{f}'/></disk>"
+                         for f in ("bbvm-web-a.qcow2", "bbvm-web-a-d1.qcow2", "bbvm-web-a-d4.qcow2", "bbvm-web-a-d5.qcow2", "bbvm-web-b.qcow2"))
+               + f"<disk type='file' device='cdrom'><source file='{dd}/bbvm-web-a-seed.iso'/></disk>"
+               + "<disk type='file' device='cdrom'><source file='/etc/hostname'/></disk></devices></domain>")
+        here = {"bbvm-web-a", "bbvm-web-a-d2"}
+
+        def sub(argv, **kw):
+            if "dominfo" in argv:
+                return mock.Mock(returncode=0 if argv[-1] in here else 1, stdout="")
+            return mock.Mock(returncode=0, stdout=xml if "dumpxml" in argv else "", stderr="")
+
+        def vm_run(inner, job, argv, who, timeout=300, say=True):
+            if "undefine" in argv:
+                here.discard("bbvm-web-a")
+            return 0
+        job = mock.Mock()
+        with mock.patch.object(self.av, "VM_DIR", d), mock.patch.object(self.av.subprocess, "run", side_effect=sub), \
+             mock.patch.object(self.av.VmsMixin, "_vm_run", vm_run):
+            self.assertEqual(self.av.VmsMixin()._vm_remove(job, {}, "bbvm-web-a", {}), ("succeeded", 0))
+            self.assertEqual(sorted(os.listdir(dd)), sorted(theirs))
+            # One whose definition went before its files did: what carries
+            # its name goes, by name alone.
+            for f in ("bbvm-web-c.qcow2", "bbvm-web-c-d1.qcow2", "bbvm-web-c.usb.json"):
+                open(os.path.join(dd, f), "w").close()
+            self.assertEqual(self.av.VmsMixin()._vm_remove(job, {}, "bbvm-web-c", {}), ("succeeded", 0))
+            self.assertEqual(sorted(os.listdir(dd)), sorted(theirs))
+
     def test_the_domains_it_did_not_make_are_listed_and_never_ours(self):
         # A name without the prefix, or with it and without the
         # agent's marker, is somebody else's; one with both is AerieOS's

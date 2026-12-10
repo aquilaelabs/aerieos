@@ -1316,8 +1316,27 @@ class VmsMixin:
                 f"{src} stays defined until you remove it, and the two share a MAC address, so run one at a time\n")
         return "succeeded", 0
 
+    def _vm_files(self, name, who):
+        """The files in this node's VM folder that a domain's own definition
+        names and that carry its name: each of its disks, however many a
+        clone gave it, its seed and its firmware's variables. Read before
+        the domain is undefined; nothing for a definition that does not
+        read."""
+        xml = subprocess.run(VIRSH + ["dumpxml", name, "--inactive"], capture_output=True, text=True, check=False, **who).stdout
+        try:
+            dom = ET.fromstring(xml or "")
+        except ET.ParseError:
+            return []
+        ddir = os.path.join(VM_DIR, "disks")
+        named = [s.get("file") or "" for s in dom.findall("devices/disk/source")] + [(nv.text or "").strip() for nv in dom.findall("os/nvram")]
+        return [p for p in named if p and os.path.dirname(os.path.normpath(p)) == ddir
+                and os.path.basename(p).startswith((name + ".", name + "-", name + "_"))]
+
     def _vm_remove(self, job, spec, name, who):
+        ddir = os.path.join(VM_DIR, "disks")
+        files = []
         if self._vm_exists(name, who):
+            files = self._vm_files(name, who)
             subprocess.run(VIRSH + ["destroy", name], capture_output=True, check=False, **who)
             for snap in subprocess.run(VIRSH + ["snapshot-list", name, "--name"], capture_output=True, text=True,
                                        check=False, **who).stdout.split():
@@ -1326,9 +1345,18 @@ class VmsMixin:
             if self._vm_run(job, VIRSH + ["undefine", name, "--nvram"], who) != 0 \
                     and self._vm_run(job, VIRSH + ["undefine", name], who) != 0:
                 return "failed", 70
-        for suffix in (".qcow2", "-seed.iso", ".xml", "_VARS.fd", "_VARS.qcow2", *(f"-d{i}.qcow2" for i in range(1, len(DISK_DEVS)))):
+        # What its definition named, and what is kept beside its disk under
+        # its name: its seed, its XML as last written, the USB devices it was
+        # given. A further disk left by a VM whose definition is gone is
+        # known by its name alone, which is also another VM's first disk
+        # when that VM is called NAME-d1: left where such a VM is here.
+        files += [os.path.join(ddir, name + suffix) for suffix in
+                  (".qcow2", "-seed.iso", ".xml", ".clone.xml", ".hostdev.xml", ".usb.json", "_VARS.fd", "_VARS.qcow2")]
+        files += [os.path.join(ddir, f"{name}-d{i}.qcow2") for i in range(1, len(DISK_DEVS))
+                  if not self._vm_exists(f"{name}-d{i}", who)]
+        for path in files:
             with contextlib.suppress(OSError):
-                os.unlink(os.path.join(VM_DIR, "disks", name + suffix))
+                os.unlink(path)
         job.say(f"{name} removed, with its disk and its snapshots\n")
         return "succeeded", 0
 
