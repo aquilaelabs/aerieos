@@ -187,7 +187,9 @@ your sign-in, what you added to the agent and Remove.
   runs. Nothing installs or updates by itself, and each agent's own updater
   is switched off in a session where its manifest names the switch.
 - **Your sign-in on that node.** A sign-in is one account's on one node and
-  never travels to another. Claude's flow prints a link and waits for the
+  never travels to another. Each person signs in to a coding agent with
+  their own account, since a vendor's subscription terms usually cover one
+  person. Claude's flow prints a link and waits for the
   code the page gives back. Codex's, Copilot's and Grok's are device flows: the
   row shows the link and a one-time code, which you enter on OpenAI's,
   GitHub's or xAI's page; nothing is pasted back. Codex's device login has to be

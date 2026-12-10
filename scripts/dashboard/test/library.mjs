@@ -53,6 +53,12 @@ ok(MINE.length ? shelves[0]?.key === 'installed' : !shelves.some(sh => sh.key ==
    `...and what is on this node comes first (${MINE.length} installed or with an update)`);
 ok(await page.evaluate(() => !(lib.rows || []).length && Array.isArray(lib.shelves)),
    'the page holds the shelves the server picked, never the whole catalog');
+// Whose software this is, once, at the foot of the page, under the last shelf.
+ok(await page.evaluate(() => {
+  const notes = [...document.querySelectorAll('.doc .librarytab .libmakers')], g = document.querySelector('.doc .librarytab .libgroups');
+  return notes.length === 1 && notes[0] === g?.lastElementChild && notes[0].matches('.hint')
+    && notes[0].textContent.trim() === "Entries install other makers' software from each maker's own source, and are not affiliated with or endorsed by those makers.";
+}), 'the page says once, at its foot, that entries are other makers\' software from each maker\'s own source, not affiliated with or endorsed by them');
 // No pack at all is no Tool packs shelf, unless the
 // catalog has something to say over them.
 ok(await page.evaluate(async () => {

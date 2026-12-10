@@ -807,6 +807,7 @@ body.firstrun #panes{display:none}
 .librarytab .libgname{font:var(--f-sect);color:var(--ink);margin:0 0 8px;display:flex;align-items:baseline;gap:8px}
 .librarytab .libgname .dim{font:var(--f-note)}
 .librarytab .libgroup>.hint{margin:0 0 8px}
+.librarytab .libgroups>.libmakers{margin-top:20px}
 .librarytab .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
 .librarytab .lgrid>.empty{grid-column:1/-1}
 /* What narrows the list beside the search (a topic, the order, cards or

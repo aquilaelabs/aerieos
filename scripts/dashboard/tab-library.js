@@ -489,6 +489,13 @@ function libHostNote(){
   return lib.host_only ? `<div class="hint libhost">${esc(lib.name || "This node")} hosts containers only, so it is offered services and apps: toolchains, coding agents and tool packs go on the nodes where spaces build (<a href="#/machines/nodes">Nodes</a>).</div>` : "";
 }
 
+// Whose software the Library installs, said once at the foot of the page:
+// every entry is another maker's, fetched from that maker's own source,
+// and a card that names a maker claims nothing of that maker's.
+function libMakersNote(){
+  return `<div class="hint libmakers">Entries install other makers' software from each maker's own source, and are not affiliated with or endorsed by those makers.</div>`;
+}
+
 function libCards(rows, may){
   return `<div class="lgrid${libViewNow() === "list" ? " lrows" : ""}">${rows.map(r => libRow(r, may)).join("")}</div>`;
 }
@@ -619,7 +626,7 @@ function renderLibraryInto(i){
   // by its shelf and its entry, since one entry stands on two shelves.
   reflow(d.list, ".lcard[data-lrow]", e => `${e.closest("[data-libgroup]")?.dataset.libgroup || ""}:${e.dataset.lrow}`,
     () => patch(d.list, `<div data-libnode="${esc(libNode)}">${notes}${head}${libFilterBand(acts)}<div class="field libgroups">${
-      waiting ? libListSkel() : libNarrowed() || !lib.shelves ? libList(may) : libShelves(may)}</div></div>`));
+      waiting ? libListSkel() : libNarrowed() || !lib.shelves ? libList(may) : libShelves(may)}${libMakersNote()}</div></div>`));
   // A list a page at a time (the long-lists rule): its foot says how much
   // of how many, and the next page comes as the foot scrolls into view. The
   // placeholder a narrowing draws on its press has no foot: the total is
