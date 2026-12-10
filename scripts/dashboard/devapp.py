@@ -3829,6 +3829,26 @@ def instance_nodes(project):
     return {i: str((r or {}).get("node") or "") for i, r in (_load().get(project) or {}).items()}
 
 
+def named_instance(project, name):
+    """The key of the instance of `project` a typed name means: the key
+    itself where the project has one by it, else the instance whose
+    container goes by that name, as aerie devapp list prints it. A space's
+    own container is named after the space, so naming it is asking for it:
+    taken as a second instance of that name, a rebuild was put to a person
+    and their Allow then refused it as two rows driving one set of
+    containers. A name that is none of the project's stays as typed."""
+    have = _load().get(project) or {}
+    if not name or name in have:
+        return name
+    slug = _slug(name) or ""
+    if slug in have:
+        return slug
+    for inst in have:
+        if _pname(project, inst) in (name, slug):
+            return inst
+    return MAIN if slug and slug == _slug(project) else name
+
+
 def only_instance(project):
     """The instance a request means when it names none: the project's only
     recorded one, else `main`."""

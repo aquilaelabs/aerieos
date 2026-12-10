@@ -1814,6 +1814,10 @@ def request(project, instance, action, req, *, me, principal, dial="", test_cmd=
     others sharing it would want to know, and the sessions' networks told
     after a container is made, removed or given away. (payload, status)."""
     sess = me.get("session") or ""
+    # The instance a typed name means, for every verb on one that exists:
+    # its key, or the one whose container goes by that name.
+    if action != "new":
+        instance = devapp.named_instance(project, instance)
     if action == "probe":
         return probe(project, instance, req, principal)
     # On the controller's own machine docker is root over the controller, so
@@ -1870,6 +1874,11 @@ def request(project, instance, action, req, *, me, principal, dial="", test_cmd=
         why = (devapp.new_refusal(project, want)
                or devapp.compose_ok(project, devapp.field(req, "compose"))
                or devapp.override_ok(project, devapp.field(req, "override"))) if action == "new" else ""
+        # ...and a rebuild or an env for a container the space does not have,
+        # whose name another container already goes by: no Allow could make
+        # it, so nobody is asked.
+        if not why and action in ("rebuild", "env-set") and want not in (devapp._load().get(project) or {}):
+            why = devapp.name_clash(project, want)
         if why:
             return {"error": why}, 400
         text = req.get("text") if action in ("env-set", "new") else None
