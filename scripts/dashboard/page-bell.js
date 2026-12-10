@@ -606,6 +606,7 @@ function attRow(a){
       : a.held && !a.failed && !a.back ? `<div class="bsum">${esc(a.held)}</div>` : ""}
     <div class="bfoot"><span>${a.window ? "work on it is stopped"
       : a.way ? "not sent by itself: that node would refuse it"
+      : a.paused ? `no update is sent while it is ${esc(a.paused)}`
       : a.back ? "not sent again by itself: Update agent there tries it again"
       : a.held ? (a.older ? "not sent by itself: that node keeps the newer agent it runs" : "not sent by itself: it waits for a signed build")
       : a.auto ? (a.failed ? "tried again once the node is idle, or press Update agent there" : "updates itself once the node is idle")

@@ -87,6 +87,44 @@ class AutoUpdate(World):
         nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.digest', ?) WHERE id = ?", (self.ours["digest"], self.nid))
         self.assertEqual((nodes.job_next(self.nid, 0) or {}).get("id"), "j_tool", "the job left queued runs after the update")
 
+    def test_a_refusal_for_an_agent_behind_says_press_only_where_a_press_is_what_sends_it(self):
+        # Inside the window the controller sends the update by itself: the
+        # line a refused job carries says to try again, not to press.
+        self.runs(self.ours["version"])
+        n = nodes.node(self.nid)
+        self.assertTrue(nodes.auto_due(n))
+        self.assertEqual(nodes.agent_stale(n), f"box runs an older build of agent {self.ours['version']}: "
+                                               "it updates itself once it is idle, so try again shortly")
+        major, minor, build = (int(x) for x in self.ours["version"].split("."))
+        self.runs(f"{major}.{minor}.{max(0, build - 1)}")
+        self.assertRegex(nodes.agent_stale(nodes.node(self.nid)), r"this controller ships \S+: it updates itself once it is idle, so try again shortly$")
+        # A build it went back from is a person's press, and so is a
+        # version that names no window.
+        with mock.patch.object(nodes, "went_back", lambda n: "it did not start there"):
+            self.assertFalse(nodes.auto_due(nodes.node(self.nid)))
+            self.assertRegex(nodes.agent_stale(nodes.node(self.nid)), r": press Update agent on its row first$")
+        self.runs("harness")
+        self.assertRegex(nodes.agent_stale(nodes.node(self.nid)), r": press Update agent on its row first$")
+
+    def test_a_draining_or_disabled_node_is_promised_no_update(self):
+        # It is handed nothing, its own update included: none is queued,
+        # and its bell row does not say it updates itself.
+        self.runs(self.ours["version"])
+        for state in ("draining", "disabled"):
+            nodes._exec("UPDATE nodes SET state = ? WHERE id = ?", (state, self.nid))
+            self.assertFalse(nodes.auto_due(nodes.node(self.nid)), state)
+            self.assertIsNone(nodes.auto_update(self.nid), state)
+            self.assertEqual(self.queued(), [])
+            self.assertEqual(nodes._auto_tried, {}, "and no try is counted against it")
+            with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
+                row = next(a for a in nodes.attention({}) if a.get("id") == self.nid)
+            self.assertEqual((row["auto"], row["paused"]), (False, state))
+        nodes._exec("UPDATE nodes SET state = 'online' WHERE id = ?", (self.nid,))
+        with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
+            row = next(a for a in nodes.attention({}) if a.get("id") == self.nid)
+        self.assertEqual((row["auto"], row["paused"]), (True, ""))
+        self.assertTrue(nodes.auto_update(self.nid))
+
     def test_a_node_taking_only_signed_updates_is_not_sent_an_unsigned_build_by_itself(self):
         # It refuses it, and asked again it refuses it again: a failed job
         # every two minutes on a controller built from a branch.

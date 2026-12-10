@@ -3682,13 +3682,15 @@ def agent_stale(n):
     if agent_gap(n):
         return (f"{n['name']} runs agent {mine}, too old for this controller to work with: "
                 "update it from the Nodes page")
+    # Inside the window the controller sends the update by itself: nothing
+    # for a person to press, so the line says to try again.
+    todo = "it updates itself once it is idle, so try again shortly" if auto_due(n) else "press Update agent on its row first"
     if mine == ours["version"]:
         # The same number and a different file: the agent moved without its
         # version constant. Said as such, since "runs 0.6.92 and ships 0.6.92"
         # read as nonsense on a walk (docs/journeys.md, 23 Sep).
-        return f"{n['name']} runs an older build of agent {mine}: press Update agent on its row first"
-    return (f"{n['name']} runs agent {mine} and this controller ships {ours['version']}: "
-            "press Update agent on its row first")
+        return f"{n['name']} runs an older build of agent {mine}: {todo}"
+    return f"{n['name']} runs agent {mine} and this controller ships {ours['version']}: {todo}"
 
 
 def bundle_refused(n, serving=None):
@@ -3819,10 +3821,14 @@ def attention(project_nodes):
         known, way = build_held(n)
         if way:
             held = known
-        auto = auto and not back and not held
+        # Draining or disabled, it is handed nothing, its update included:
+        # no promise of one, and the row says what keeps it.
+        paused = n.get("state") if n.get("state") in ("draining", "disabled") else ""
+        auto = auto and not back and not held and not paused
         out.append({"kind": "agent", "node": n["name"], "id": n["id"],
                     "from": (n.get("agent") or {}).get("version") or "?",
                     "to": ours["version"], "window": agent_gap(n), "auto": auto, "back": back, "held": held, "way": way,
+                    "paused": paused,
                     # Newer than this controller's: from a newer window, or
                     # refusing this build for its age.
                     "newer": agent_newer(n) == "window", "older": AGENT_OLDER in held,
@@ -4075,33 +4081,38 @@ def _update_again(nid):
     return "not retried; press Update agent again when they finish"
 
 
+def auto_due(n):
+    """Whether the controller sends this node's agent update by itself once
+    the node is idle: what auto_update queues, and what a line that says a
+    node is behind reads to say whether a person has anything to press."""
+    # The same window, known on both sides: a version that names none (the
+    # suite's stub) is never a gap, but it is no proof of one either.
+    mine = agent_window(((n or {}).get("agent") or {}).get("version") or "")
+    if not mine or mine != agent_window(agent_file()["version"]):
+        return False
+    # Draining or disabled, it is handed nothing, its update included.
+    if n.get("state") != "online":
+        return False
+    # A build this node went back from is a person's to send again:
+    # no loop of update, fail and go back.
+    if went_back(n):
+        return False
+    # ...and so is one this node refuses for want of a release's signature,
+    # or for the key it is signed under: asked again it answers the same, a
+    # failed job every two minutes.
+    if build_refused(n) or unsigned_refused(n):
+        return False
+    return time.time() - fs_refused_at(n) >= FS_AGAIN_EVERY
+
+
 def auto_update(nid):
     """Queue the self-update of an idle node whose agent is behind inside the
     window, at most once every AUTO_UPDATE_EVERY seconds per node (a busy
     refusal is asked again on a later idle beat). The job, or None."""
     n = node(nid)
-    if not n or n["kind"] != "agent" or not agent_stale(n):
+    if not n or n["kind"] != "agent" or not agent_stale(n) or not auto_due(n):
         return None
-    # The same window, known on both sides: a version that names none (the
-    # suite's stub) is never a gap, but it is no proof of one either.
-    mine = agent_window((n.get("agent") or {}).get("version") or "")
-    if not mine or mine != agent_window(agent_file()["version"]):
-        return None
-    # A build this node went back from is a person's to send again:
-    # no loop of update, fail and go back.
-    if went_back(n):
-        return None
-    # ...and so is one this node refuses for want of a release's signature:
-    # asked again it answers the same, a failed job every two minutes.
-    if unsigned_refused(n):
-        return None
-    # ...and one known to refuse it for the key it is signed under.
-    if build_refused(n):
-        return None
-    now = time.time()
-    if now - fs_refused_at(n) < FS_AGAIN_EVERY:
-        return None
-    if now - _auto_tried.get(nid, 0) < AUTO_UPDATE_EVERY:
+    if time.time() - _auto_tried.get(nid, 0) < AUTO_UPDATE_EVERY:
         return None
     # Idle is nothing handed out or running, as the gate that hands the
     # update over counts it (_update_gate). A job only queued does not keep
@@ -4110,7 +4121,7 @@ def auto_update(nid):
     # waited for the other. The update goes first and the job after it.
     if _rows("SELECT 1 FROM jobs WHERE node = ? AND state IN ('assigned', 'running') LIMIT 1", (nid,)):
         return None
-    _auto_tried[nid] = now
+    _auto_tried[nid] = time.time()
     r = node_update_agent("system:auto-update", nid)
     return r if r.get("ok") else None
 

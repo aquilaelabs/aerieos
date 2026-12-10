@@ -2836,6 +2836,19 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   ok(/refuses this controller's \S+: it trusts a different key than the one this build is signed under; its Enroll script, run again on that machine, pins this controller's key$/.test(keyRow.lead || '')
      && keyRow.dead && keyRow.enroll,
      `...and its row says the same, with Update agent dead and the Enroll script live beside it (${JSON.stringify(keyRow).slice(0, 260)})`);
+  // A node draining or disabled is handed nothing, its update included:
+  // neither its bell row nor its own promises one, and Update agent is dead.
+  const pausedRow = await page.evaluate(id => { const d = document.createElement('div');
+    d.innerHTML = attRow({ kind: 'agent', node: 'box', id: 'n_paused', from: '0.9.1', to: '0.9.2', window: false, auto: false, back: '', failed: '',
+      projects: [], held: '', way: '', paused: 'draining' });
+    const bell = d.textContent.replace(/\s+/g, ' ');
+    const n = nodesList.find(x => x.id === id); if (!n) return { bell };
+    d.innerHTML = ndRowHtml({ ...n, state: 'disabled' });
+    const upd = [...d.querySelectorAll('.ndagent button')].find(b => b.textContent === 'Update agent');
+    return { bell, lead: d.querySelector('.ndagent .lead')?.textContent || '', dead: !!upd?.disabled && !upd.dataset.nd }; }, minted.id);
+  ok(/no update is sent while it is draining/.test(pausedRow.bell) && !/updates itself/.test(pausedRow.bell)
+     && /: no update is sent while it is disabled$/.test(pausedRow.lead || '') && !/press Update agent/.test(pausedRow.lead || '') && pausedRow.dead,
+     `a draining or disabled node behind is promised no update on its bell row or its own, with Update agent dead (${JSON.stringify(pausedRow).slice(0, 260)})`);
   // A node that refused this controller's bundle keeps the one it had, and
   // that is said: a row of its own in the same voice, with
   // what was wrong as one phrase and nothing of the keys that node takes
@@ -2944,8 +2957,10 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   await page.evaluate(async id => { await loadNodes(); delete nodesConf[id]; readMoved('nodes'); drawPanes(); }, minted.id);
   await page.waitForFunction(sel => /has an older build of agent \S+: press Update agent first/.test(document.querySelector(sel + ' .ndconfstate')?.textContent || ''), ROW, { timeout: 10000 });
   const sameTc = await napi('/api/toolchains', { action: 'install', names: ['jdk'], node: minted.id });
-  ok(/runs an older build of agent \S+: press Update agent on its row first/.test(sameTc.error || ''),
-     `an agent on the same number but another file is told so, on the row and in the refusal (${(sameTc.error || 'no error').slice(0, 90)})`);
+  // Inside the window the controller sends that update by itself, so the
+  // refusal says to try again; a press is named only where one sends it.
+  ok(/runs an older build of agent \S+: (it updates itself once it is idle, so try again shortly|press Update agent on its row first)/.test(sameTc.error || ''),
+     `an agent on the same number but another file is told so, on the row and in the refusal (${(sameTc.error || 'no error').slice(0, 110)})`);
   await fetch(base + '/api/v1/agent/hello', { method: 'POST',
     headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ census: CENSUS, version: '3', digest: 'sha256:' + '0'.repeat(64) }) });

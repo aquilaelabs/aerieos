@@ -1441,6 +1441,11 @@ function staleWhy(n){
   if (n.update_held)
     return `${n.name} runs agent ${mine} and refuses this controller's ${mine === ship ? "build of " : ""}${ship}: ${n.update_held}${
       n.update_way ? `; ${n.update_way}` : ""}`;
+  // Draining or disabled, it is handed nothing, its own update included:
+  // the row says so where it would have said to press Update agent.
+  if (n.state === "draining" || n.state === "disabled")
+    return `${n.name} runs ${mine === ship ? `an older build of agent ${mine}` : `agent ${mine} and this controller ${windowGap(n) ? "needs" : "ships"} ${ship}`
+      }: no update is sent while it is ${n.state}`;
   return windowGap(n)
     ? `${n.name} runs agent ${mine} and this controller needs ${ship}: press Update agent before using this node`
     : mine === ship
@@ -2149,7 +2154,7 @@ function ndRowHtml(n, lead = ""){
               : `Updating to agent ${esc(nodesAgent?.version || "")}. This row refreshes when the node reports back.`)
             : stale ? `${windowGap(n) ? "out of window" : "behind"}: ${esc(staleWhy(n))}`
             : ""}</span>
-          ${stale && n.update_held && !updating ? `<button type="button" disabled>Update agent</button>`
+          ${stale && (n.update_held || n.state === "draining" || n.state === "disabled") && !updating ? `<button type="button" disabled>Update agent</button>`
             : stale ? `<button type="button" data-nd="update-agent"${runAttr(updating, "Updating the agent")}
             title="${updating ? "Update queued: this row refreshes when the node reports back"
               : `Update the agent to ${esc(nodesAgent.version)} once its running jobs finish`}">Update agent</button>` : ""}
