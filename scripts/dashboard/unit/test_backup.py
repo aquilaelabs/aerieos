@@ -127,6 +127,41 @@ class Backup(unittest.TestCase):
         changed2, newest2 = backup._changed_since(newest)
         self.assertFalse(changed2, "a log is not a change")
 
+    def test_a_database_written_all_day_does_not_keep_the_copy_from_being_taken(self):
+        # Each node's hello writes its row twice a minute: counted with the
+        # records, the state was never quiet and no copy was ever taken.
+        backup.make("user:ann", "asked")
+        at = backup.status()["made_at"]
+        self.assertEqual(backup.due(at + 1), "")
+        (self.state / "users.json").write_text('{"users": {"ann": {}, "bo": {}}}')
+        changed_at = at + 100
+        os.utime(self.state / "users.json", (changed_at, changed_at))
+        later = changed_at + backup.QUIET_S + 5
+        for name in ("aerieos.db", "aerieos.db-wal"):
+            (self.state / name).write_bytes(b"x")
+            os.utime(self.state / name, (later, later))             # written this very second
+        self.assertEqual(backup._changed_since(at), (True, changed_at), "the newest record, not the database")
+        self.assertEqual(backup.due(changed_at + 60), "", "the records are not quiet yet")
+        self.assertEqual(backup.due(later), "the state changed")
+
+    def test_a_state_that_is_never_quiet_is_still_copied_once_a_day(self):
+        backup.make("user:ann", "asked")
+        at = backup.status()["made_at"]
+        # Only the database moved: state like the rest, copied within the day.
+        (self.state / "aerieos.db").write_bytes(b"x")
+        os.utime(self.state / "aerieos.db", (at + 50, at + 50))
+        self.assertEqual(backup.due(at + 3600), "")
+        self.assertEqual(backup.due(at + backup.AT_MOST_S), "the state changed, and the last copy was a day old")
+        # A record written every minute, never quiet a quarter of an hour.
+        (self.state / "aerieos.db").unlink()
+        now = at + backup.AT_MOST_S + 30
+        os.utime(self.state / "users.json", (now - 20, now - 20))
+        self.assertEqual(backup.due(at + 3600), "")
+        self.assertEqual(backup.due(now), "the state changed, and the last copy was a day old")
+        # Nothing changed at all: no copy of the same state, however old the last.
+        os.utime(self.state / "users.json", (at - 500, at - 500))
+        self.assertEqual(backup.due(at + 10 * backup.AT_MOST_S), "")
+
 
 if __name__ == "__main__":
     unittest.main()

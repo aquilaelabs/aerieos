@@ -2,7 +2,8 @@
 bundle a move carries (move.pack: the state without its logs, the stores,
 the secrets, and the install key what they are sealed under opens with),
 sealed under a key the backup password derives, written after
-every change to the state (a quiet quarter of an hour after the last) onto
+every change to the state (a quiet quarter of an hour after the last, and
+once a day however busy the install is) onto
 every pool of the controller's own machine (/mnt/POOL/.SLUG/backup, under the
 product's slug the folder was first made with: product.found)
 and under the state, the five newest kept in each, and downloadable. A new
@@ -32,6 +33,12 @@ LEAVE = {"logs", "ci-logs", "snapshots", "apps", "move", "backup", "backups", "c
 KEEP = 5
 QUIET_S = 15 * 60
 EVERY_S = 10 * 60
+# The longest a changed state goes without a copy, quiet or not: a day.
+AT_MOST_S = 24 * 3600
+# The database's files, under every name it has had. Each node's hello
+# writes its row there twice a minute, so they are never quiet, and what
+# they hold (the nodes, their tokens, the jobs) is state like the rest.
+DB_FILES = tuple(n + end for n in product.every("{slug}.db") for end in ("", "-wal", "-shm", "-journal"))
 SUFFIX = ".bbbackup"
 _lock = threading.Lock()
 _bundle = None                  # move.write_bundle: (dest, header, manifest_of, key) -> (manifest, counts)
@@ -132,7 +139,9 @@ def where():
 
 def _changed_since(at):
     """Whether anything under the state (its records, not its logs) was
-    written after `at`, and when the newest was."""
+    written after `at`, and when the newest was. The database is not looked
+    at here: it is written all day by the nodes' hellos, and counted with
+    the records it would say the state is never quiet (_db_changed_since)."""
     newest = 0
     for root, dirs, files in os.walk(STATE):
         rel = Path(root).relative_to(STATE)
@@ -140,11 +149,35 @@ def _changed_since(at):
             dirs[:] = []
             continue
         for f in files:
-            if rel.parts == () and f in LEAVE:
+            if rel.parts == () and (f in LEAVE or f in DB_FILES):
                 continue
             with contextlib.suppress(OSError):
                 newest = max(newest, int(os.stat(os.path.join(root, f)).st_mtime))
     return newest > at, newest
+
+
+def _db_changed_since(at):
+    """Whether the database or its log was written after `at`."""
+    for f in DB_FILES:
+        with contextlib.suppress(OSError):
+            if int(os.stat(STATE / f).st_mtime) > at:
+                return True
+    return False
+
+
+def due(now=None):
+    """Why the loop takes a copy now, or "": the records changed since the
+    last copy and have been quiet a quarter of an hour; or anything
+    changed, the database too, and the last copy is a day old, so an
+    install whose state is never quiet still has one from today."""
+    now = time.time() if now is None else now
+    last = int(_load().get("made_at") or 0)
+    changed, newest = _changed_since(last)
+    if changed and now - newest >= QUIET_S:
+        return "the state changed"
+    if (changed or _db_changed_since(last)) and now - last >= AT_MOST_S:
+        return "the state changed, and the last copy was a day old"
+    return ""
 
 
 def make(principal, why="asked"):
@@ -274,18 +307,17 @@ def restore(path, password, **kw):
 
 def start():
     """A copy after every change to the state, once it has been quiet for a
-    quarter of an hour, looked at every ten minutes; nothing without the
-    password set."""
+    quarter of an hour or the last copy is a day old (due), looked at every
+    ten minutes; nothing without the password set."""
     def loop():
         while True:
             time.sleep(EVERY_S)
             try:
                 if len(_password() or "") < 8:
                     continue
-                last = int(_load().get("made_at") or 0)
-                changed, newest = _changed_since(last)
-                if changed and time.time() - newest >= QUIET_S:
-                    r = make("system:backup", "the state changed")
+                why = due()
+                if why:
+                    r = make("system:backup", why)
                     print(f"[dashboard] backup: {r.get('name') or r.get('error')}", flush=True)
             except Exception as e:                                  # noqa: BLE001 (the loop outlives one bad pass)
                 print(f"[dashboard] backup: {type(e).__name__}: {e}", flush=True)
