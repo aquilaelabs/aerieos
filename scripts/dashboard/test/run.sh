@@ -695,6 +695,20 @@ load_line() {
     printf '[dashboard-test] load: %s on %s cores\n' "$(cut -d' ' -f1,2 /proc/loadavg 2>/dev/null)" \
         "$(nproc 2>/dev/null || echo 1)"
 }
+# suite_group_end PGID: end what is left of a suite's process group, by a
+# TERM and, for what is still there two seconds on, a KILL. Nothing where
+# the group is empty already, which it is when a suite cleaned up after
+# itself.
+suite_group_end() {
+    local g="$1" i
+    case "$g" in ''|*[!0-9]*|0|1) return 0 ;; esac
+    kill -TERM -- -"$g" 2>/dev/null || return 0
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 -- -"$g" 2>/dev/null || return 0
+        sleep 0.2
+    done
+    kill -KILL -- -"$g" 2>/dev/null || true
+}
 # A run's flaky suites kept on record (lib/flakes.py): WORKERS, the logs
 # their first failures are read from (may be none), then the suites. The
 # load on record is the one the suites failed under, FLAKE_LOAD where the
@@ -2285,6 +2299,11 @@ run_engine() {
     DASHBOARD_TEST_DIR="$S" timeout --kill-after=10 "${SUITE_TIMEOUT:-1500}" node "$1" &
     suite_pid=$!
     wait "$suite_pid" || rc=$?
+    # What the suite started and left goes with it: a suite that runs a
+    # server of its own and stops before ending it left that server up
+    # long after the run, one an engine, loading the machine under the next
+    # run. timeout made the suite a process group, and the group is ended.
+    suite_group_end "$suite_pid"
     suite_pid=""
     [ "$rc" != 124 ] && [ "$rc" != 137 ] \
         || log "FAIL  $(basename "$1") ran out of its ${SUITE_TIMEOUT:-1500} s: something in it waited on nothing"
