@@ -363,6 +363,42 @@ def _git(d, *args, stdin=None, timeout=TIMEOUT):
             "err": r.stderr.decode(errors="replace")}
 
 
+def _landed(d, name, flags, pos, head_ref):
+    """{remote ref: commit} when the remote holds everything a push named,
+    read from the remote itself, else None. A push cut at its time limit may
+    have been taken already: the remote answers before git's own last words
+    arrive. Only a push of named branches or the one HEAD is on is judged;
+    one that deletes, or takes every branch or tag, is not."""
+    if {"--all", "--tags", "--follow-tags", "--delete", "-d"} & set(flags):
+        return None
+    want = {}
+    for s in pos[1:] or ["HEAD"]:
+        src, sep, dst = s.removeprefix("+").partition(":")
+        if sep and not src:
+            return None
+        src = src or "HEAD"
+        dst = dst if sep and dst not in ("", "HEAD") else src
+        if dst == "HEAD":
+            dst = head_ref
+        if not dst.startswith("refs/"):
+            dst = f"refs/heads/{dst}"
+        got = _git(d, "rev-parse", "--verify", "--quiet", f"{src}^{{commit}}", timeout=30)
+        oid = got["out"].strip()
+        if got["code"] != 0 or not OID.fullmatch(oid) or not ref_ok(dst):
+            return None
+        want[dst] = oid
+    there = _git(d, "ls-remote", name, *sorted(want), timeout=60)
+    if there["code"] != 0:
+        return None
+    have = dict(reversed(line.split("\t", 1)) for line in there["out"].splitlines() if "\t" in line)
+    if any(have.get(ref) != oid for ref, oid in want.items()):
+        return None
+    for ref, oid in want.items():
+        if ref.startswith("refs/heads/"):
+            _git(d, "update-ref", f"refs/remotes/{name}/{ref[len('refs/heads/'):]}", oid, timeout=30)
+    return want
+
+
 def _shadow_refs(d):
     """The copy's refs after git ran, symbolic ones left out as they are in
     refs(): a fetch may point <remote>/HEAD at a branch, and moving that
@@ -717,6 +753,14 @@ def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=Tr
         else:
             r = _git(d, "fetch", *net, name)
         dry = verb == "push" and ("--dry-run" in flags or "-n" in flags)
+        if verb == "push" and r["code"] == 124 and not dry:
+            # Cut at the time limit: the remote says whether it took it.
+            if _landed(d, name, flags, pos, head_ref):
+                r = {"code": 0, "out": "", "err": f"git push gave no answer in {TIMEOUT} seconds, and "
+                     f"{name} holds what it sent: the push landed\n"}
+            else:
+                r["err"] += (f"{name} does not hold all of what it sent: aerie git ls-remote {name} says "
+                             "what is there, and the push can be given again\n")
         if r["code"] != 0 or dry:
             return r
         after = _shadow_refs(d)
