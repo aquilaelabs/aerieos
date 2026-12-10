@@ -296,8 +296,11 @@ class Job(threading.Thread):
             # this node's): the result loop posts only after a flush that
             # worked, so keeping these retried the job in this agent's count
             # forever, and every self-update failed "busy". Dropped,
-            # and the result goes on to be refused in its turn.
-            if st in (400, 401, 403, 404, 413):
+            # and the result goes on to be refused in its turn. Not a 401:
+            # that is the token, which the loop mends at its next poll (the
+            # one before tried, or this node taken back), so the log is kept
+            # and posted again with the mended one.
+            if st in (400, 403, 404, 413):
                 with self.lock:
                     left = len(self.pending)
                     self.pending.clear()
@@ -470,7 +473,9 @@ class Job(threading.Thread):
                     timeout=20)
                 if st == 200:
                     break
-                if st in (400, 401, 403, 404):
+                # A 401 is the token, not the job: tried again once the
+                # loop has mended it, and given up on with the refusals below.
+                if st in (400, 403, 404):
                     log(f"{self.job['id']}: result refused ({st}); dropping it")
                     break
             if st or (not flushed and self.refused):

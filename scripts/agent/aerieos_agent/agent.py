@@ -364,6 +364,14 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         groups = kept_lookup(("groups", user), lambda: [g.gr_gid for g in grp.getgrall() if user in g.gr_mem])
         return {"user": pw.pw_uid, "group": pw.pw_gid, "extra_groups": groups}
 
+    # One hello at a time, from its call to the token it answers being
+    # taken, and the same around a token gone back to or recovered: a hello
+    # is said on job threads beside the loop's, each answer retires the
+    # token the one before handed out, and two answered out of order would leave
+    # this node presenting a retired one. The class's, so an agent made
+    # without its start has it.
+    token_lock = threading.Lock()
+
     def take_token(self, new):
         """The controller's next token for this node: kept in
         node.json in place of the old one and used from the next call. The
@@ -406,14 +414,15 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         past = [p[0] for p in (self.state.get("past_tokens") or []) if isinstance(p, list) and p and isinstance(p[0], str)]
         if not past or not self.state.get("node_id"):
             return False
-        for i in range(0, len(past), RECOVER_CHUNK):
-            st, r = self.ctl.call("recover", {"node": self.state["node_id"], "tokens": past[i:i + RECOVER_CHUNK]}, timeout=30)
-            if st == 200 and isinstance(r.get("token"), str):
-                log("the controller knew this node by a token from before its newest (a restored record): taken back")
-                self.take_token(r["token"])
-                return True
-            if st != 401:
-                return False
+        with self.token_lock:
+            for i in range(0, len(past), RECOVER_CHUNK):
+                st, r = self.ctl.call("recover", {"node": self.state["node_id"], "tokens": past[i:i + RECOVER_CHUNK]}, timeout=30)
+                if st == 200 and isinstance(r.get("token"), str):
+                    log("the controller knew this node by a token from before its newest (a restored record): taken back")
+                    self.take_token(r["token"])
+                    return True
+                if st != 401:
+                    return False
         return False
 
     def token_back(self):
@@ -426,6 +435,10 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         call, so a controller that retired it answers as it would have, and
         nothing is weaker. Once per rotation; written first, as take_token
         writes. True when there was one to go back to."""
+        with self.token_lock:
+            return self._token_back()
+
+    def _token_back(self):
         prev, _ = getattr(self, "prev_token", None) or ("", 0)
         if not prev or prev == self.state.get("token"):
             return False
@@ -565,21 +578,23 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             ts = self.token_census()
             if ts:
                 c["tokseal"] = ts
-        st, r = self.ctl.call("hello", {"census": c,
-                                        # Which node this is, for a controller that no
-                                        # longer knows the token.
-                                        "node": self.state.get("node_id", ""),
-                                        "version": AGENT_VERSION,
-                                        "digest": own_digest(),
-                                        "running": self.running_ids(),
-                                        "keep": self.keep_report(),
-                                        # An update this node would not run and went
-                                        # back from, until one it keeps.
-                                        **({"back": back_note()} if back_note() else {}),
-                                        # A fresh token each hello.
-                                        "rotates": True}, timeout=30)
+        with self.token_lock:
+            st, r = self.ctl.call("hello", {"census": c,
+                                            # Which node this is, for a controller that no
+                                            # longer knows the token.
+                                            "node": self.state.get("node_id", ""),
+                                            "version": AGENT_VERSION,
+                                            "digest": own_digest(),
+                                            "running": self.running_ids(),
+                                            "keep": self.keep_report(),
+                                            # An update this node would not run and went
+                                            # back from, until one it keeps.
+                                            **({"back": back_note()} if back_note() else {}),
+                                            # A fresh token each hello.
+                                            "rotates": True}, timeout=30)
+            if st == 200:
+                self.take_token(r.get("token"))
         if st == 200:
-            self.take_token(r.get("token"))
             # The controller answered: an update on trial is kept.
             if not getattr(self, "hello_said", False) and trial_note() is not None and trial_passed():
                 log("the updated agent reached its controller: it is kept")

@@ -263,6 +263,19 @@ class AgentFlush(unittest.TestCase):
         self.assertEqual([c for c in calls if c[0] == "result"], [("result", 200)],
                          "no end is posted past a log that never arrived")
 
+    def test_an_end_refused_over_the_token_is_posted_again_once_it_is_mended(self):
+        # A hello on another thread rotated the token under this post: the
+        # loop mends it at its next poll, and the log and the end go then.
+        calls = self.report({"log": [401, 200], "result": [401, 200]}, give_up=3600)
+        self.assertEqual(calls, [("log", 401), ("result", 401), ("log", 200), ("result", 200)])
+        done, pending = self.flush(401)
+        self.assertFalse(done)
+        self.assertEqual(len(pending), 1, "the log is kept for the mended token")
+
+    def test_a_token_never_mended_is_given_up_on(self):
+        calls = self.report({"log": [401], "result": [401]}, give_up=0)
+        self.assertLess(len(calls), 10, calls)
+
     def test_a_log_that_did_not_arrive_is_kept(self):
         done, pending = self.flush(502)
         self.assertFalse(done)
