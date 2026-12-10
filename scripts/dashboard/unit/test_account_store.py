@@ -163,7 +163,14 @@ class Store(unittest.TestCase):
         self.assertEqual(gitcreds.linked_to("web"), (UID, self.fid))
         self.assertEqual(gitcreds.read_line("web"), LINE)
         self.assertEqual(gitcreds.linked_projects(UID), ["web"])
-        self.assertIn("password=ghp_abcdefghijklmnop0123", self.helper([str(self.d / "gitcreds" / "web"), "get"]))
+        # The space's helper answers with the space's own line and never
+        # a giver's: a person's token reaches git as a handout alone.
+        self.assertEqual(self.helper([str(self.d / "gitcreds" / "web"), "get"]), "")
+        gitcreds.keep_as_own("web", "https://x:projtoken123@github.com")
+        self.assertEqual(gitcreds.givers("web"), [(UID, self.fid)])
+        self.assertEqual(self.helper([str(self.d / "gitcreds" / "web"), "get"]), "username=x\npassword=projtoken123\n",
+                         "another person's work, handed the space's helper, gets the space's line and not the giver's")
+        gitcreds._write_givers("web", [(UID, self.fid)], keep_own=False)
         # Sealing the install's own leaves a link as it is.
         gitcreds.seal_all(again=True)
         self.assertEqual(gitcreds.linked_to("web"), (UID, self.fid))
