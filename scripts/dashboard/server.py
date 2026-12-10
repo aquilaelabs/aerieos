@@ -4143,7 +4143,7 @@ def _reset_after(principal):
     _reset_job.update(running=False, moved_to=r["moved_to"])
     print(f"dashboard: {principal} reset this controller after un-enrolling "
           f"{', '.join(x['name'] for x in _reset_job['nodes'])}; the old state is in {r['moved_to']}", flush=True)
-    threading.Timer(1.0, lambda: os.execv(sys.executable, [sys.executable, *sys.argv])).start()
+    threading.Timer(1.0, lambda: os.execv(sys.executable, sys.orig_argv)).start()
 
 
 # A controller installed bare metal, by the marker its installer
@@ -10666,7 +10666,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(r, status)
         print(f"dashboard: {self._principal()} reset this controller; the old state is in "
               f"{r['moved_to']}" + (f"; kept: {', '.join(r['kept'])}" if r["kept"] else ""), flush=True)
-        threading.Timer(1.0, lambda: os.execv(sys.executable, [sys.executable, *sys.argv])).start()
+        threading.Timer(1.0, lambda: os.execv(sys.executable, sys.orig_argv)).start()
         return self._json(r)
 
     def _checks_post(self, req):
@@ -15363,7 +15363,7 @@ class Handler(BaseHTTPRequestHandler):
         # until it starts on it, so a browser gone during a long restore
         # must not be what the restart waited for.
         self._landed = True
-        threading.Timer(1.5, lambda: os.execv(sys.executable, [sys.executable, *sys.argv])).start()
+        threading.Timer(1.5, lambda: os.execv(sys.executable, sys.orig_argv)).start()
         print(f"dashboard: a saved configuration restored here: {r.get('counts')}; restarting on its state", flush=True)
         body = (LOGIN_HTML
                 .replace("<!--TITLE-->", "restored")
@@ -15421,7 +15421,7 @@ class Handler(BaseHTTPRequestHandler):
         # The restart set off before the answer is written, as _move_land's
         # is: a browser gone meanwhile does not leave the dashboard serving
         # the state it swapped, with nothing able to write.
-        threading.Timer(1.5, lambda: os.execv(sys.executable, [sys.executable, *sys.argv])).start()
+        threading.Timer(1.5, lambda: os.execv(sys.executable, sys.orig_argv)).start()
         move.drop_setup_token()
         print(f"dashboard: a controller moved here from {r.get('from') or 'another home'}: {r.get('counts')}; restarting on its state", flush=True)
         body = (LOGIN_HTML
@@ -15470,7 +15470,7 @@ class Handler(BaseHTTPRequestHandler):
         print(f"dashboard: a controller moved here from {r.get('from') or 'another home'}: {r.get('counts')}; restarting on its state", flush=True)
         # The restart set off before the answer is written, so a browser gone
         # meanwhile does not leave the dashboard serving the state it swapped.
-        threading.Timer(1.5, lambda: os.execv(sys.executable, [sys.executable, *sys.argv])).start()
+        threading.Timer(1.5, lambda: os.execv(sys.executable, sys.orig_argv)).start()
         self._json({"ok": True, "nodes": len(r.get("nodes") or []), "from": r.get("from") or ""})
         return None
 

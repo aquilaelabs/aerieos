@@ -70,6 +70,82 @@ class Pid(unittest.TestCase):
         self.assertNotEqual(mine.pid, elsewhere.pid)
 
 
+class NoPidLeft(unittest.TestCase):
+    """Where the server left no pid, it is found by its command line: python
+    by any path, with any flags, running a dashboard/server.py."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        # A folder name of its own, so no other server on the machine answers.
+        self.dash = os.path.join(self.d, "nopid-dashboard")
+        os.makedirs(self.dash)
+        self.server = os.path.join(self.dash, "server.py")
+        with open(self.server, "w") as f:
+            f.write("import time\ntime.sleep(60)\n")
+
+    def found(self, argv):
+        p = subprocess.Popen(argv)
+        self.addCleanup(lambda: (p.kill(), p.wait()))
+        body = "dashboard_pid() { " + _fallback().replace("dashboard/server", "nopid-dashboard/server") + "; }; dashboard_pid"
+        out = subprocess.run(["bash", "-c", body], capture_output=True, text=True, check=False).stdout.split()
+        return str(p.pid) in out
+
+    def test_a_server_started_by_the_interpreters_full_path_or_with_flags(self):
+        self.assertTrue(self.found([sys.executable, self.server]), "the way a server starts itself again")
+        self.assertTrue(self.found([sys.executable, "-u", self.server]))
+        self.assertTrue(self.found(["python3", "-u", self.server]))
+
+    def test_a_command_that_only_names_the_file_is_not_the_server(self):
+        self.assertFalse(self.found(["bash", "-c", f"sleep 60; : python3 {self.server}"]))
+        self.assertFalse(self.found(["sleep", "60", self.server]))
+
+
+def _fallback():
+    """The pgrep the function runs where no pid file is, without its head."""
+    with open(LIB, encoding="utf-8") as f:
+        src = f.read()
+    import re
+    m = re.search(r"pid=\"\$\((pgrep -f '[^']+' 2>/dev/null)", src)
+    assert m, "supervise.sh looks for the server by its command line where no pid was left"
+    return m.group(1)
+
+
+class OneDefinition(unittest.TestCase):
+    def test_the_command_asks_the_supervisors_function(self):
+        with open(os.path.join(ROOT, "scripts", "aerie"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('. "$AERIE_SCRIPTS/lib/supervise.sh"', src)
+        self.assertNotIn("\ndashboard_pid() {", src, "aerie carries no second definition")
+
+    def test_the_command_reads_the_servers_folder_off_any_command_line(self):
+        with open(os.path.join(ROOT, "scripts", "aerie"), encoding="utf-8") as f:
+            src = f.read()
+        fn = src[src.index("\ndashboard_dir() {"):]
+        fn = fn[:fn.index("\n}\n") + 3]
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(os.path.join(d, "dashboard"))
+        server = os.path.join(d, "dashboard", "server.py")
+        with open(server, "w") as f:
+            f.write("import time\ntime.sleep(60)\n")
+        for argv in ([sys.executable, server], ["python3", "-u", server]):
+            p = subprocess.Popen(argv)
+            self.addCleanup(lambda p=p: (p.kill(), p.wait()))
+            with open(os.path.join(d, ".server.pid"), "w") as f:
+                f.write(f"{p.pid}\n")
+            rc, out = sh(f"{fn}\ndashboard_dir", DASHBOARD_STATE=d)
+            self.assertEqual((rc, out), (0, os.path.join(d, "dashboard") + "\n"), argv)
+
+    def test_a_server_that_starts_itself_again_keeps_its_own_command_line(self):
+        """Its flags with it: started again without -u its log was held back
+        in a buffer."""
+        with open(os.path.join(ROOT, "scripts", "dashboard", "server.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn("[sys.executable, *sys.argv]", src)
+        self.assertIn("os.execv(sys.executable, sys.orig_argv)", src)
+
+
 class Json(unittest.TestCase):
     def test_a_folders_name_cannot_spoil_the_file(self):
         for name in ('/work/plain', '/work/my "quoted" app', "/work/back\\slash", "/work/tab\there", "/work/bell\x07"):

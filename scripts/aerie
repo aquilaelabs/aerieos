@@ -39,6 +39,9 @@ AERIE_SCRIPTS="${AERIE_SCRIPTS%/*}"
 . "$AERIE_SCRIPTS/lib/sdk.sh"
 # shellcheck source=lib/preflight.sh
 . "$AERIE_SCRIPTS/lib/preflight.sh"
+# dashboard_pid, the one the supervisor asks too.
+# shellcheck source=lib/supervise.sh
+. "$AERIE_SCRIPTS/lib/supervise.sh"
 # The API client the network verbs share (lib/bbapi.py) and the programs
 # behind them (lib/*-verbs.py, lib/report.py and the rest), run by path so
 # a checkout's bb runs with the checkout's library.
@@ -5337,28 +5340,22 @@ process.exit(bad ? 1 : 0);' "$f" || jsbad+=("$f (inline)")
 # shortened (the dashboard is one Python file and one HTML file, nothing to
 # compile) and say plainly what is and is not live where it cannot.
 
-# The dashboard server process, by PID. Anchored on the script path so a
-# shell whose command line merely mentions the dashboard is never matched:
-# an unanchored pkill here once killed the real dashboard and, another time,
-# the very shell that ran it.
-dashboard_pid() {
-    # The flags matter: 15-dashboard.sh starts it as `python3 -u .../server.py`,
-    # and a pattern anchored straight from python3 to the path matched nothing,
-    # so `aerie dashboard dev` said "the dashboard is not running" while it was
-    # serving the page you were reading. Anything between python3 and the path
-    # is allowed, and the path still has to end at dashboard/server.py.
-    pgrep -f '^python3( +-[^ ]+)* +[^ ]*/dashboard/server\.py$' 2>/dev/null | head -1
-}
+# The dashboard server process is dashboard_pid (lib/supervise.sh): the pid
+# the server leaves in its state folder, held to a process that is a
+# server.py, so it is found however it was started or started itself again.
 
 # The directory the running dashboard was started from, read off its command
-# line, so "which copy is live" is a fact, not a guess from a marker file.
+# line, so "which copy is live" is a fact, not a guess from a marker file:
+# the argument that is a server.py, whatever interpreter and flags precede it.
 dashboard_dir() {
-    local pid; pid="$(dashboard_pid)" || true
+    local pid arg; pid="$(dashboard_pid)" || true
     [ -n "$pid" ] || return 1
-    # Same shape as the pattern above: the flags are skipped rather than
-    # assumed absent, or the directory comes back with "-u " on the front.
-    tr '\0' ' ' < "/proc/$pid/cmdline" \
-        | sed -E 's#^python3( +-[^ ]+)* +(.*)/server\.py *$#\2#'
+    while IFS= read -r -d '' arg; do
+        case "$arg" in
+            */server.py) printf '%s\n' "${arg%/server.py}"; return 0 ;;
+        esac
+    done < "/proc/$pid/cmdline"
+    return 1
 }
 
 cmd_dashboard() {
@@ -5418,7 +5415,9 @@ is not running; see aerie logs."
                 python3 -u "$dir/server.py" 2>&1 \
                 | "$AERIE_SCRIPTS/lib/log-split.sh" \
                     "$(bb_log_dir)/dashboard.log" dashboard &
-            sleep 1
+            # The new one leaves its pid once it has started: waited for,
+            # since the one in the file until then is the server just ended.
+            for _ in $(seq 40); do [ -z "$(dashboard_pid)" ] || break; sleep 0.25; done
             [ -n "$(dashboard_pid)" ] || die "the new dashboard did not stay up; see $(bb_log_dir)/dashboard.log"
             log "dashboard: now serving from $dir (pid $(dashboard_pid))"
             log "this lasts until the container restarts; 'aerie dashboard dev --off' puts the image's copy back"
