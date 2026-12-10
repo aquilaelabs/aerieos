@@ -189,30 +189,55 @@ function notifyJob(id, label, onEnd){
   logNote(`${label}: queued`, false);
   jobToastsCheck();
 }
-async function jobToastsCheck(){
-  for (const [id, t] of [...jobToasts]){
-    let j;
-    try{ j = await getJSON(`/api/v1/jobs?id=${encodeURIComponent(id)}`); }catch(e){ continue; }
-    // A job carries an error field of its own (a failed one's reason), so
-    // the read is good when it names the job.
-    if (!j || j.id !== id){ jobToasts.delete(id); continue; }
-    const over = ["succeeded", "failed", "canceled"].includes(j.state);
-    const line = over ? `${t.label}: ${j.state}${j.state === "failed" && toastWhy(j.error) ? " (" + toastWhy(j.error) + ")" : ""}`
-      : `${t.label}: ${j.state === "running" && j.step ? j.step : j.state}`;
-    if (t.el?.isConnected) t.el.querySelector(".tmsg").textContent = line;
-    if (!over) continue;
-    jobToasts.delete(id);
-    try{ t.onEnd?.(j); }catch(e){ console.error(e); }
-    const lv = j.state === "failed" ? "bad" : j.state === "canceled" ? "warn" : "info";
-    if (t.el?.isConnected){
-      t.el.className = "tst " + lv;
-      drawHTML(t.el.querySelector(".tic"), TOAST_ICONS[lv]);
-      t.el.left = lv === "info" ? 4000 : 7000;
-      toastTick(t.el);
+// The jobs being followed, each asked about: one check at a time (reading),
+// so a token that moves twice while one is out says a job's end once and
+// calls its onEnd once. A read that was not answered leaves its job
+// followed, and is made again in a moment as well as when the token moves.
+const JOB_TOAST_RETRY_MS = 5000;
+let jobToastsTimer = null;
+function jobToastsCheck(){
+  clearTimeout(jobToastsTimer); jobToastsTimer = null;
+  return reading("jobtoasts", async () => {
+    let unanswered = false;
+    for (const [id, t] of [...jobToasts]){
+      const j = await getJSON(`/api/v1/jobs?id=${encodeURIComponent(id)}`);
+      if (jobToasts.get(id) === t && !jobToastSaid(id, t, j)) unanswered = true;
     }
-    logNote(line, lv === "info" ? false : lv);
-    keepNotice({text: line, level: lv, kind: "job", job: id});
+    if (unanswered && !jobToastsTimer) jobToastsTimer = setTimeout(jobToastsCheck, JOB_TOAST_RETRY_MS);
+  });
+}
+// One followed job's toast brought up to what was read of it; false when
+// the read said nothing of the job either way. A job carries an error field
+// of its own (a failed one's reason), so the read is good when it names the
+// job. The controller away, a proxy's answer or a read past its limit names
+// none and is no end: the job is still followed. Only a job the controller
+// says it has not got is let go, its toast shut and whoever waits on its end
+// told.
+function jobToastSaid(id, t, j){
+  if (!j || j.id !== id){
+    if (!/^no such job/.test(j?.error || "")) return false;
+    jobToasts.delete(id);
+    if (t.el?.isConnected) toastGone(t.el);
+    try{ t.onEnd?.({id, state: "gone"}); }catch(e){ console.error(e); }
+    return true;
   }
+  const over = ["succeeded", "failed", "canceled"].includes(j.state);
+  const line = over ? `${t.label}: ${j.state}${j.state === "failed" && toastWhy(j.error) ? " (" + toastWhy(j.error) + ")" : ""}`
+    : `${t.label}: ${j.state === "running" && j.step ? j.step : j.state}`;
+  if (t.el?.isConnected) t.el.querySelector(".tmsg").textContent = line;
+  if (!over) return true;
+  jobToasts.delete(id);
+  try{ t.onEnd?.(j); }catch(e){ console.error(e); }
+  const lv = j.state === "failed" ? "bad" : j.state === "canceled" ? "warn" : "info";
+  if (t.el?.isConnected){
+    t.el.className = "tst " + lv;
+    drawHTML(t.el.querySelector(".tic"), TOAST_ICONS[lv]);
+    t.el.left = lv === "info" ? 4000 : 7000;
+    toastTick(t.el);
+  }
+  logNote(line, lv === "info" ? false : lv);
+  keepNotice({text: line, level: lv, kind: "job", job: id});
+  return true;
 }
 
 // Onto the account's record, a few at a time: a burst of toasts is one
@@ -224,7 +249,8 @@ function keepNotice(n){
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(async () => {
     const items = noticeQueue.splice(0);
-    try{ await postJSON("/api/notices", {action: "add", items}); }catch(e){ /* the toast was said */ }
+    // A refusal is not said: the toast was, and a toast for it would be kept in turn.
+    await postJSON("/api/notices", {action: "add", items});
     if (shown("notices")) loadNotices();
   }, 400);
 }

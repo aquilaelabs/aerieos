@@ -299,6 +299,51 @@ await section("a job's toast follows the job, and its end is kept", async () => 
   ok(why[0] === "its signature is not the pinned release key's" && why[1] === 'exit 4' && why[2] === ''
      && why[3] === 'could not download https://example.com/a.tgz' && why[4] === 140 && why[5] === 'jdk 21.0.13 would not start: see its log',
      `...in one sentence: a node's refusal without its keys and its console's verbs, a short reason as it is (${JSON.stringify(why)})`);
+  // A read that is not answered is no end: the job is still followed, its
+  // toast stays and nothing waiting on its end is told. The reads of the one
+  // job are stood in, and what would be kept of its end is held here.
+  const followed = await page.evaluate(async () => {
+    const id = 'j_suite_followed', realGet = getJSON, realKeep = keepNotice;
+    const out = { blips: [], kept: [] };
+    let answer = null, asked = 0, ended = [];
+    getJSON = (path, o) => path.includes('/api/v1/jobs?id=' + id) ? (asked++, Promise.resolve(answer)) : realGet(path, o);
+    keepNotice = n => { out.kept.push(n.text); };
+    try{
+      answer = { error: 'the controller did not answer', unreached: true };
+      notifyJob(id, 'a followed job', j => { ended.push(j.state); });
+      const el = jobToasts.get(id).el;
+      await jobToastsCheck();
+      out.blips.push([jobToasts.has(id), el.isConnected, ended.length]);
+      answer = { error: 'the controller answered 502 Bad Gateway' };
+      await jobToastsCheck();
+      out.blips.push([jobToasts.has(id), el.isConnected, ended.length]);
+      // Two checks asked at once over the job's end: it is said once.
+      answer = { id, state: 'succeeded' };
+      asked = 0;
+      await Promise.all([jobToastsCheck(), jobToastsCheck()]);
+      out.end = { followed: jobToasts.has(id), ended: ended.join(), asked, said: el.querySelector('.tmsg').textContent };
+      // A job the controller has not got is let go: its toast shut, its end told.
+      ended = [];
+      answer = { error: 'no such job' };
+      notifyJob(id, 'a job that is gone', j => { ended.push(j.state); });
+      jobToasts.get(id).el.id = 'suiteGoneToast';
+      await jobToastsCheck();
+      out.gone = { followed: jobToasts.has(id), ended: ended.join() };
+    }finally{
+      getJSON = realGet; keepNotice = realKeep; jobToasts.delete(id);
+      clearTimeout(jobToastsTimer); jobToastsTimer = null;
+    }
+    return out;
+  });
+  ok(JSON.stringify(followed.blips) === '[[true,true,0],[true,true,0]]',
+     `a read of a followed job that is not answered, or answered by something in between, leaves it followed and its toast up (${JSON.stringify(followed.blips)})`);
+  ok(followed.end && !followed.end.followed && followed.end.ended === 'succeeded' && followed.end.asked === 1
+     && followed.end.said === 'a followed job: succeeded' && followed.kept.join() === 'a followed job: succeeded',
+     `...its end is said, kept and told once when two checks are asked at once (${JSON.stringify(followed.end)} ${followed.kept.join(' | ')})`);
+  ok(followed.gone && !followed.gone.followed && followed.gone.ended === 'gone'
+     && await page.waitForSelector('#suiteGoneToast', { state: 'detached', timeout: 10000 }).then(() => true, () => false),
+     `...and a job the controller has not got is let go, its toast shut and whoever waited on its end told (${JSON.stringify(followed.gone)})`);
+  await page.evaluate(() => document.querySelectorAll('#toast .tst').forEach(t => t.remove()));
 });
 
 // ---- a session working with no word from its hooks is said -----------------
