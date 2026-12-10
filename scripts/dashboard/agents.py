@@ -29,7 +29,26 @@ from dataclasses import dataclass, field
 _lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
 if _lib not in sys.path:
     sys.path.append(_lib)
-import agentids  # noqa: E402
+
+
+def _own_agentids():
+    """lib/agentids.py of this tree, whatever else of that name the path
+    reaches first: a copy elsewhere (an installed bundle's, when a tool of
+    its library started this process) says where ITS rows are, and a
+    controller reading those would take a node's handed rows for its own."""
+    import importlib.util  # noqa: PLC0415
+    path = os.path.realpath(os.path.join(_lib, "agentids.py"))
+    got = sys.modules.get("agentids")
+    if got is not None and os.path.realpath(getattr(got, "__file__", "") or "") == path:
+        return got
+    spec = importlib.util.spec_from_file_location("agentids", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["agentids"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+agentids = _own_agentids()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The agents this release carries, a pack's folder each.
