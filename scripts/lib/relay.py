@@ -52,7 +52,7 @@ if tree and _repo and os.path.isdir(_repo) and os.path.realpath(here) == os.path
 # is read here, where the session wrote it, and sent as the verb's stdin: the
 # controller's copy of the tree holds no file in dist/ or /tmp, and the read
 # there said No such file for one that was here.
-stdin = None
+stdin = src = None
 if argv[:1] in (["bug"], ["roadmap"]) and "add" in argv and "--from" in argv:
     i = argv.index("--from")
     if i + 1 < len(argv) and argv[i + 1] != "-":
@@ -63,7 +63,8 @@ if argv[:1] in (["bug"], ["roadmap"]) and "add" in argv and "--from" in argv:
         except OSError as e:
             sys.exit(f"{SAY} ERROR: {src}: {e.strerror or e}")
         if len(stdin) > 1_000_000:
-            sys.exit(f"{SAY} ERROR: {src} is over a megabyte; split it into several files")
+            sys.exit(f"{SAY} ERROR: {src} is over a megabyte: nothing was added. Split its records into "
+                     "several files and add each")
         argv = argv[:i + 1] + ["-"] + argv[i + 2:]
 r = bbapi.call("/api/v1/bb", {"argv": argv, "project": project,
                               "cwd": here,
@@ -81,6 +82,12 @@ r = bbapi.call("/api/v1/bb", {"argv": argv, "project": project,
                # so its sentence comes back rather than this side's timeout.
                auth=auth, timeout=WAIT_LONG_S if argv[:1] == ["version"] and any(a in ("release", "rehearse") for a in argv[1:]) else WAIT_S)
 if r.get("error") and "code" not in r:
+    # A records file the controller would not take whole: what to do about
+    # it, where "body too large" names neither the file nor a way on.
+    if src and "too large" in str(r["error"]):
+        sys.exit(f"{SAY} ERROR: {src} is too large to send to the controller in one piece "
+                 f"({os.path.getsize(src):,} bytes): nothing was added. Split its records into several "
+                 "files and add each")
     # The controller's own sentence, and nothing of how it traveled.
     sys.exit(f"{SAY} ERROR: {r['error']}")
 if r.get("held"):

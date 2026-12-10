@@ -6477,7 +6477,9 @@ ROUTES = (
     Route("POST", "prefix", "/api/v1/jobs", "_jobs", ("handler", "jobs", "space", "node:jobs", "admin", "work"), session=("cancel",),
           instead="a session runs aerie run, build, test and emu where it is, on its space's node; a job would run "
                   "outside the session's view, so a session cannot queue one"),
-    Route("POST", "exact", "/api/v1/bb", "_bb_relay", ("handler", "bb"), session=True),
+    # A records file rides in the body (aerie bug add --from FILE): bbrelay
+    # holds it to a megabyte of text, which is more than that as JSON.
+    Route("POST", "exact", "/api/v1/bb", "_bb_relay", ("handler", "bb"), session=True, max_body=2 * 1024 * 1024),
     Route("POST", "exact", "/api/v1/claude-login", "_claude_login", ("handler", "seen"), session=True),
     Route("POST", "exact", "/api/v1/hook", "_hook", ("handler", "seen"), session=True,
           quiet=("kind", ("note", "seen", "asking", "guards", "recall", "alive", "turn", "turn-done"))),
