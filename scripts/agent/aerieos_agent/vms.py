@@ -556,7 +556,7 @@ class VmsMixin:
         # and the wall keeps the jobs account out of it.
         who = {} if own_here() else self.drop_privileges({})
         if not who and os.geteuid() == 0:
-            self._vm_dirs_roots(job)
+            self._vm_dirs_roots(job, self.drop_privileges({}))
         # Two projects' names can make one libvirt name (bbvm-foo-bar-web is
         # foo's bar-web and foo-bar's web): an action on a domain another
         # project's marker names is refused, whatever the controller asked.
@@ -572,11 +572,17 @@ class VmsMixin:
         self.hello_again(f"the VM {name}: {action}")
         return state, code
 
-    def _vm_dirs_roots(self, job):
+    def _vm_dirs_roots(self, job, account=None):
         """Where the root agent writes VMs' files, root's alone, and no link
         in them: a machine provisioned before handed them to the jobs
         account, and every write here follows a link, so one it left named
-        any file on the machine for root to write over."""
+        any file on the machine for root to write over. What that account
+        (`account`, as drop_privileges names it) still owns in them is made
+        root's too, a file as much as a folder: the owner of a definition
+        or a disk writes into it whoever the folder is, between the agent's
+        write and libvirt's read. A running VM's disk, which libvirt has
+        given to its emulator's account for the time, is left as it is."""
+        uid = (account or {}).get("user")
         for d in [VM_DIR] + [os.path.join(VM_DIR, s) for s in ("images", "disks", "iso", vmhw.VBIOS_DIR)]:
             try:
                 if os.path.islink(d):
@@ -584,14 +590,25 @@ class VmsMixin:
                     job.say(f"removed a link at {d}: this is the agent's own folder\n")
                 if not os.path.isdir(d):
                     continue
+                # The folder first: once it is root's, nothing in it changes
+                # hands under the look at each name.
+                try:
+                    st = os.lstat(d)
+                    if st.st_uid != 0 or st.st_mode & 0o022:
+                        os.lchown(d, 0, 0)
+                        os.chmod(d, 0o755)
+                except OSError as e:
+                    job.say(f"could not keep {d} the agent's own: {e}\n")
                 for e in os.scandir(d):
                     if e.is_symlink():
                         os.unlink(e.path)
                         job.say(f"removed a link at {e.path}: nothing the agent writes here may be one\n")
-                st = os.lstat(d)
-                if st.st_uid != 0 or st.st_mode & 0o022:
-                    os.lchown(d, 0, 0)
-                    os.chmod(d, 0o755)
+                        continue
+                    st = e.stat(follow_symlinks=False)
+                    if uid and st.st_uid == uid:
+                        os.lchown(e.path, 0, 0)
+                        if st.st_mode & 0o022:
+                            os.chmod(e.path, st.st_mode & 0o7755)
             except OSError as e:
                 job.say(f"could not keep {d} the agent's own: {e}\n")
 

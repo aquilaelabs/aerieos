@@ -695,6 +695,40 @@ class Agent(unittest.TestCase):
             self.assertFalse(os.path.lexists(os.path.join(d, "iso")))
             self.assertEqual(open(target).read(), "root:x:0:0\n", "the file it named untouched")
 
+    def test_what_the_jobs_account_owns_in_the_agents_vm_folders_is_made_roots(self):
+        # A machine provisioned before left the VMs' files the jobs
+        # account's: a definition or a disk it still owns is one it can
+        # write into after the folder is root's, so each is made root's,
+        # folder first; a file of another account (a running VM's disk,
+        # its emulator's for the time) is left alone.
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            dd = os.path.join(d, "disks")
+            os.makedirs(os.path.join(dd, "left-by-a-job"))
+            for f in ("bbvm-p-x.xml", "bbvm-p-x.qcow2"):
+                open(os.path.join(dd, f), "w").close()
+            os.chmod(os.path.join(dd, "bbvm-p-x.xml"), 0o666)
+            me = os.getuid()
+            if me == 0:
+                me = 4242
+                for f in ("bbvm-p-x.xml", "bbvm-p-x.qcow2", "left-by-a-job"):
+                    os.chown(os.path.join(dd, f), me, me)
+            a = self.agent.Agent.__new__(self.agent.Agent)
+            job, owned = mock.Mock(), []
+            with mock.patch.object(self.av, "VM_DIR", d), mock.patch.object(self.av.os, "lchown", lambda p, u, g: owned.append((p, u, g))):
+                a._vm_dirs_roots(job, {"user": me, "group": me})
+                got = [p for p, u, g in owned if (u, g) == (0, 0)]
+                for f in ("bbvm-p-x.xml", "bbvm-p-x.qcow2", "left-by-a-job"):
+                    self.assertIn(os.path.join(dd, f), got)
+                if os.getuid():
+                    self.assertLess(got.index(dd), got.index(os.path.join(dd, "bbvm-p-x.xml")), "the folder before what is in it")
+                self.assertEqual(os.stat(os.path.join(dd, "bbvm-p-x.xml")).st_mode & 0o777, 0o644, "and no longer anybody's to write")
+                del owned[:]
+                a._vm_dirs_roots(job, {"user": me + 1, "group": me + 1})
+                self.assertEqual([p for p, u, g in owned if os.path.dirname(p) == dd], [], "another account's file is left as it is")
+                a._vm_dirs_roots(job)
+                self.assertEqual([p for p, u, g in owned if os.path.dirname(p) == dd], [], "no account to take from: nothing is")
+
     def test_an_iso_already_here_is_taken_only_when_it_is_the_file_given(self):
         # ISOs are the node's, and the same name from another
         # person's own address answered an ask for the official one.
