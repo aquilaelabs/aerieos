@@ -99,6 +99,7 @@ function drawSetup(){
   // the field being typed in stay where they were through the redraw.
   if (setupWalking()){
     patch(el, setupWalkHtml(s));
+    setupFree(el);
     wireSetup(el, s);
     setupInOrder(el, s);
     return;
@@ -156,6 +157,7 @@ function drawSetup(){
       <div class="hint bad" id="setupWhy" hidden></div>
     </div>
   </div>`);
+  setupFree(el);
   wireSetup(el, s);
   setupInOrder(el, s);
 }
@@ -724,8 +726,10 @@ function setupHoldCard(card, why){
   card.classList.add("held");
   card.querySelectorAll("button, select, input, textarea, a.btn").forEach(x => {
     if (x.matches(SETUP_FREE)) return;
-    if (x.tagName === "A"){ x.setAttribute("aria-disabled", "true"); x.tabIndex = -1; x.classList.add("dead"); }
-    else x.disabled = true;
+    if (x.tagName !== "A") return takeAway(x);
+    // A link its markup draws dead is the markup's still when the hold lifts.
+    if (x.classList.contains("dead")) return;
+    x.setAttribute("data-taken", ""); x.setAttribute("aria-disabled", "true"); x.tabIndex = -1; x.classList.add("dead");
   });
   const body = card.querySelector(":scope > .setstepbody") || card;
   if (why && !body.querySelector(":scope > .setwhy.held")){
@@ -734,6 +738,18 @@ function setupHoldCard(card, why){
     d.textContent = why;
     body.append(d);
   }
+}
+// What the last draw's holds took, given back before this draw is wired and
+// holds again whatever still waits: a patch keeps a class and a mark the
+// page's code added, so a card whose step before it is done, or whose job
+// has ended, stayed dimmed with its links dead.
+function setupFree(el){
+  el.querySelectorAll("section.setstep.held").forEach(c => c.classList.remove("held"));
+  el.querySelectorAll(".setwhy.held").forEach(d => d.remove());
+  el.querySelectorAll("a.btn[data-taken]").forEach(a => {
+    a.removeAttribute("aria-disabled"); a.removeAttribute("tabindex"); a.classList.remove("dead");
+  });
+  giveBack(el);
 }
 function setupInOrder(el, s){
   const n = s.node || s.own;

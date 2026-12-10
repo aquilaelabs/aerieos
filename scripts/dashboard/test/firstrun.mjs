@@ -504,10 +504,18 @@ await section("a bare-metal install's first run", async () => {
       out.orderHeld = !!step('Where the spaces and containers go')?.classList.contains('held')
         && /After step \d+, The old system's disks/.test(words('Where the spaces and containers go'));
       out.orderSaid = [step('Where the spaces and containers go')?.className, titles().join('|'), [...panel().querySelectorAll('section.setstep')].map(c => c.className + ':' + (c.querySelector('h3')?.textContent || '')).join(' / ')].join(' ## ');
-      { const jobsWere = n.jobs; n.jobs = [{ id: 'j_1', apply: 'storage-adopt', step: 'mounting /mnt/disk2', started: Math.floor(Date.now() / 1000) - 400 }]; redraw({});
+      { const jobsWere = n.jobs, adoptBtn = () => step("The old system's disks")?.querySelector('[data-adopt="adopt"]'), adoptWas = adoptBtn()?.disabled;
+        n.jobs = [{ id: 'j_1', apply: 'storage-adopt', step: 'mounting /mnt/disk2', started: Math.floor(Date.now() / 1000) - 400 }]; redraw({});
+        out.jobDimmed = !!step("The old system's disks")?.classList.contains('held');
         out.jobBand = panel().querySelector('.setjobband')?.textContent.replace(/\s+/g, ' ') || '';
         out.jobHeld = step("The old system's disks")?.querySelector('[data-adopt="adopt"]')?.disabled === true;
-        n.jobs = jobsWere; redraw({}); out.jobGone = !panel().querySelector('.setjobband'); }
+        n.jobs = jobsWere; redraw({}); out.jobGone = !panel().querySelector('.setjobband');
+        // The job over, its hold is lifted: the step it held is live again,
+        // while the one after it waits on it still.
+        out.jobFreed = { held: !!step("The old system's disks")?.classList.contains('held'), dead: adoptBtn()?.disabled, was: adoptWas,
+                         taken: step("The old system's disks")?.querySelectorAll('[data-taken]').length,
+                         next: !!step('Where the spaces and containers go')?.classList.contains('held'),
+                         said: step('Where the spaces and containers go')?.querySelectorAll('.setwhy.held').length }; }
       // Adopted writable, not taken over: the walk offers no Take
       // (the parity comes after, from This machine), and
       // says where it comes from.
@@ -630,6 +638,9 @@ await section("a bare-metal install's first run", async () => {
     ok(walk.orderHeld, `...the pool step waits on the disks step, saying which (${walk.orderSaid})`);
     ok(/adopting the old system's disks/.test(walk.jobBand) && /mounting \/mnt\/disk2, 6 min so far/.test(walk.jobBand) && /One job runs on a machine at a time/.test(walk.jobBand) && walk.jobHeld && walk.jobGone,
        `...and while a system job runs every step that would start another waits, the page saying what runs, its step and how long (${walk.jobBand})`);
+    ok(walk.jobDimmed && walk.jobFreed && !walk.jobFreed.held && walk.jobFreed.dead === walk.jobFreed.was && walk.jobFreed.taken === 0
+       && walk.jobFreed.next && walk.jobFreed.said === 1,
+       `...and when the job ends its hold lifts: the step it held is live as before it, the one after it waiting still and saying so once (${JSON.stringify(walk.jobFreed)})`);
     ok(walk.noTake, '...and the walk never offers to take the array over: that comes after it, from This machine');
     ok(walk.conGen === 'Generate console login' && walk.conOffBtn === 'Shut down' && walk.conLive && walk.conNoStep,
        `...the top of the page has Generate console login and Shut down, live, and no step asks for a password (${walk.conGen}, ${walk.conOffBtn}, ${walk.conLive}, ${walk.conNoStep})`);
