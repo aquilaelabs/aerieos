@@ -104,6 +104,59 @@ class Registry(unittest.TestCase):
         registry.os.scandir = real
         self.assertEqual(sorted(k for k, r in registry.sync()["projects"].items() if r["state"] == "live"), ["alpha", "beta", "gamma"])
 
+    def test_a_change_holds_the_file_against_other_processes_and_a_look_does_not(self):
+        # A verb adopting a folder from a shell writes the same file: every
+        # read, change and save here is under the file's own lock, and a
+        # listing that changes nothing asks for no lock at all.
+        statefile = registry.statefile
+        held, asked, real_flock = [], [], statefile._flock
+
+        def writing(p, d, mode=0o644):
+            ent = statefile._locks.get(os.fspath(registry.FILE))
+            held.append(bool(ent and ent[2] is not None))
+            write_json(p, d)
+
+        def flock(key):
+            asked.append(key)
+            return real_flock(key)
+        statefile._flock = flock
+        self.addCleanup(setattr, statefile, "_flock", real_flock)
+        registry.configure(state=self.tmp, workspace=self.ws, write_json=writing)
+        registry.sync()
+        self.assertEqual(held, [True], "the first run's save")
+        (self.ws / "beta").mkdir()
+        registry.claim("beta", "Beta")
+        registry.set_name("beta", "Beta Two")
+        registry.mark("beta", "trashed")
+        registry.note_project("alpha", "p1")
+        self.assertEqual(held, [True] * 5)
+        registry.sync()                      # beta's folder is still there: live again, and saved
+        self.assertEqual(held, [True] * 6)
+        del asked[:]
+        for _ in range(3):
+            registry.sync()
+            registry.taken_dirs()
+            registry.get("alpha")
+        self.assertEqual(asked, [], "a look that changes nothing takes no lock on the file")
+
+    def test_a_save_starts_from_what_another_process_wrote_since_the_request_looked(self):
+        statefile = registry.statefile
+        self.addCleanup(statefile.end_request)
+        registry.sync()
+        statefile.begin_request()
+        self.assertIn("alpha", registry.sync()["projects"])
+        # The shell's verb, meanwhile: a folder adopted, written by another process.
+        d = json.loads(registry.FILE.read_text())
+        d["projects"]["theirs"] = {"id": d["next"], "name": "theirs", "state": "live", "at": 1}
+        d["next"] += 1
+        registry.FILE.write_text(json.dumps(d))
+        (self.ws / "theirs").mkdir()
+        (self.ws / "mine").mkdir()
+        r = registry.claim("mine", "mine")
+        on_disk = json.loads(registry.FILE.read_text())["projects"]
+        self.assertEqual({k for k, v in on_disk.items() if v["state"] == "live"}, {"alpha", "theirs", "mine"})
+        self.assertNotEqual(r["id"], on_disk["theirs"]["id"], "and no id is handed out twice")
+
     def test_an_empty_workspace_is_a_disk_not_there_not_every_project_gone(self):
         # A purge has no way back, and the disk may only be late.
         (self.ws / "beta").mkdir()

@@ -31,6 +31,44 @@ class ScriptedSetup(unittest.TestCase):
         b = self.run_lib("users-verbs.py", "claim", os.path.join(DASH, "users.py"), "second", AERIE_USERS_PW="longenough1")
         self.assertNotEqual(b.returncode, 0)
 
+    def stamped_as_a_first_start_would(self, what):
+        sys.path.insert(0, DASH)
+        import stateversion
+        self.assertEqual(stateversion.read(self.state)[0], stateversion.current(), what)
+        self.assertEqual(stateversion.refusal(self.state, "0.9.0"), "", f"{what}: the first start takes the folder")
+
+    def test_a_token_minted_before_the_first_start_leaves_a_stamped_store(self):
+        t = self.run_lib("nodes-verbs.py", "enroll-token", os.path.join(DASH, "nodes.py"), "box1")
+        self.assertEqual(t.returncode, 0, t.stderr)
+        self.assertTrue(os.path.exists(os.path.join(self.state, "aerieos.db")))
+        self.stamped_as_a_first_start_would("a node's enrollment token")
+
+    def test_a_folder_adopted_before_the_first_start_leaves_a_stamped_store(self):
+        os.makedirs(os.path.join(self.ws, "seeded"))
+        a = self.run_lib("projects-adopt.py", DASH, AERIE_ADOPT_DIR="seeded")
+        self.assertEqual(a.returncode, 0, a.stderr)
+        self.assertTrue(os.path.exists(os.path.join(self.state, "projects.json")))
+        self.stamped_as_a_first_start_would("an adopted folder")
+        # One refused writes nothing, and stamps nothing.
+        other = tempfile.mkdtemp()
+        b = self.run_lib("projects-adopt.py", DASH, AERIE_ADOPT_DIR="not-there", DASHBOARD_STATE=other)
+        self.assertNotEqual(b.returncode, 0)
+        self.assertEqual(os.listdir(other), [])
+
+    def test_a_session_token_minted_before_the_first_start_leaves_a_stamped_store(self):
+        t = self.run_lib("users-verbs.py", "token", os.path.join(DASH, "users.py"), "alpha", "")
+        self.assertEqual(t.returncode, 0, t.stderr)
+        self.stamped_as_a_first_start_would("a session token")
+
+    def test_a_verb_on_a_store_that_has_started_leaves_its_stamp_alone(self):
+        with open(os.path.join(self.state, "state.json"), "w") as f:
+            f.write('{"state": 3, "by": "an older build"}')
+        with open(os.path.join(self.state, "users.json"), "w") as f:
+            f.write('{"users": {}}')
+        os.makedirs(os.path.join(self.ws, "seeded"))
+        self.assertEqual(self.run_lib("projects-adopt.py", DASH, AERIE_ADOPT_DIR="seeded").returncode, 0)
+        self.assertEqual(json.load(open(os.path.join(self.state, "state.json")))["state"], 3)
+
     def test_a_password_changed_from_the_shell_drops_the_accounts_sign_ins(self):
         users_py = os.path.join(DASH, "users.py")
         self.assertEqual(self.run_lib("users-verbs.py", "claim", users_py, "boss", AERIE_USERS_PW="longenough1").returncode, 0)

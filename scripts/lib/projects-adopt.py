@@ -10,6 +10,8 @@ the folder and the name, DASHBOARD_STATE and WORKSPACE say where.
 import os
 import re
 import sys
+
+import dash
 from say import SAY
 
 sys.path.insert(0, sys.argv[1])
@@ -22,8 +24,12 @@ if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", folder):
     sys.exit(f"{SAY} ERROR: {folder!r} is not a folder name under {ws}")
 if not os.path.isdir(os.path.join(ws, folder)):
     sys.exit(f"{SAY} ERROR: there is no folder {ws}/{folder}")
-registry.configure(state=os.environ.get("DASHBOARD_STATE", "/config"), workspace=ws, write_json=registry.statefile.write_json)
+state = os.environ.get("DASHBOARD_STATE", "/config")
+registry.configure(state=state, workspace=ws, write_json=registry.statefile.write_json)
 if registry.get(folder):
     sys.exit(f"{SAY} ERROR: {folder} is a space already, or was one: the registry never hands a folder out twice")
+# On a folder that never started this record is its first: stamped, as a
+# first start stamps a fresh one, before it is written.
+dash.stamp_if_fresh(sys.argv[1], state, dash.fresh_store(sys.argv[1], state))
 r = registry.claim(folder, name or folder)
 print(f"{folder} is a space, shown as {r['name']} (P{r['id']})")

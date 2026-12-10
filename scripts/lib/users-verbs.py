@@ -26,23 +26,19 @@ users.configure(state=os.environ["DASHBOARD_STATE"], write_json=users.statefile.
 
 
 def stamp_if_fresh(fresh):
-    """The owner made from a shell on a new install, before its first start:
-    the store is stamped with this build's state, as a first start
-    stamps a fresh one, or that start reads a users file with no stamp as a
-    /config from before the stamp and refuses it."""
-    if not fresh:
-        return
-    sv = dash.load("stateversion", dash.beside(py))
-    if sv.read(os.environ["DASHBOARD_STATE"])[0] is None:
-        sv.stamp(os.environ["DASHBOARD_STATE"], sv.current())
+    """The owner made from a shell on a new install, before its first start,
+    leaves a stamped store (dash.stamp_if_fresh)."""
+    dash.stamp_if_fresh(dash.beside(py), os.environ["DASHBOARD_STATE"], fresh)
 
 
 def fresh_store():
-    sv = dash.load("stateversion", dash.beside(py))
-    return sv.read(os.environ["DASHBOARD_STATE"])[0] is None and not sv.used(os.environ["DASHBOARD_STATE"])
+    return dash.fresh_store(dash.beside(py), os.environ["DASHBOARD_STATE"])
 
 
 def token():
+    # The signing key is made and written at the first token: on a folder
+    # that never started that is its first record, stamped like any other.
+    stamp_if_fresh(fresh_store())
     uid = ""
     if args[1]:
         uid = (users.load()["users"].get(args[1]) or {}).get("uid") or ""

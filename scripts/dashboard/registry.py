@@ -23,6 +23,7 @@ makes a repository: a folder made by hand on the share is not one. On the
 first run every folder already there is recorded, which is the whole
 migration.
 """
+import contextlib
 import json
 import os
 import re
@@ -45,6 +46,11 @@ NAMED = ("live", "repos")
 NAME_MAX = 100
 
 _lock = threading.RLock()
+# The file held against every other process too (a verb adopting a folder
+# from a shell while the server brings its records in step): taken inside
+# _lock by whatever reads the records, changes them and saves, and never by
+# a look that changes nothing, which a status read makes many times.
+_file = statefile.FileLock(lambda: FILE)
 _cache = {"mtime": None, "data": None}
 # Whether this process has read or written the records' file: one that was
 # there and is gone is a state being moved away, not a first run.
@@ -85,6 +91,16 @@ def _save(d):
     statefile.forget(FILE)
     m = statefile.sig(FILE)
     _cache.update(mtime=m, data=d if m is not None else None)
+
+
+@contextlib.contextmanager
+def _writing():
+    """For a read of the records, a change and a save as one: this
+    process's threads held, then every other process, so the records
+    loaded inside are the file as it is and no other writer's save is
+    lost under this one."""
+    with _lock, _file:
+        yield
 
 
 def _add(d, dirname, name, state="live"):
@@ -145,50 +161,66 @@ def sync():
             # Nothing is recorded into the emptied folder, where a record
             # with no stamp beside it is a state no start takes.
             return d
-        ps, changed = d["projects"], first
-        if first:
-            for name in sorted(live):
-                _add(d, name, unique_name(name, but=name))
-            for name in sorted(gone - live):
-                # A numbered delete from before ids (X-2) was X.
-                _add(d, name, re.sub(r"-\d+$", "", name), "trashed")["legacy"] = True
-        # A name stored before GitHub's rules held here ("Tundra Lens", or a
-        # clash numbered "Name (2)") is brought to them once, as it would have
-        # been given: numbered if another live project already has it. A
-        # repository's name alone: a project's keeps its spaces and
-        # punctuation.
-        for name, r in ps.items():
-            was = str(r.get("name") or "")
-            if was and r.get("state") != "repos" and not r.get("project") and clean_name(was) != was:
-                r["name"] = clean_name(was) or name
-                if r.get("state") == "live":
-                    r["name"] = unique_name(r["name"], but=name)
-                changed = True
-        # Not a folder of the projects there, and records say there were: the
-        # disk is not (not mounted yet, a stick's hold, a move landed before
-        # its folder was named), not every project gone at once. A purge has
-        # no way back and takes the owners with it.
-        absent = not live and not gone
-        for name, r in ps.items():
-            st = r.get("state")
-            if st == "live" and name not in live:
-                if absent:
-                    continue
-                r["state"] = "trashed" if name in gone else "purged"
-                changed = True
-            elif st == "trashed" and name in live and name not in gone:
-                # Put back by hand with a mv: the same folder, so the same
-                # project. One made by hand while the trashed one is still
-                # in the trash is not, and stays unlisted.
-                r["name"] = unique_name(str(r.get("name") or name), but=name)
-                r["state"] = "live"
-                changed = True
-            elif st == "trashed" and name not in gone and name not in live:
-                r["state"] = "purged"
-                changed = True
-        if changed:
+        if not _bring(d, live, gone, first):
+            return d
+        # Something to save: under the file's lock, and from the file as it
+        # is now where another process wrote it since this pass read it.
+        with _file:
+            if first != (not FILE.exists()) or (not first and statefile.sig(FILE) != _cache["mtime"]):
+                _cache.update(mtime=None, data=None)
+                first = not FILE.exists()
+                d = _load()
+                if not _bring(d, live, gone, first):
+                    return d
             _save(d)
         return d
+
+
+def _bring(d, live, gone, first):
+    """The records in `d` brought in step with the folders found (sync):
+    whether anything changed."""
+    ps, changed = d["projects"], first
+    if first:
+        for name in sorted(live):
+            _add(d, name, unique_name(name, but=name))
+        for name in sorted(gone - live):
+            # A numbered delete from before ids (X-2) was X.
+            _add(d, name, re.sub(r"-\d+$", "", name), "trashed")["legacy"] = True
+    # A name stored before GitHub's rules held here ("Tundra Lens", or a
+    # clash numbered "Name (2)") is brought to them once, as it would have
+    # been given: numbered if another live project already has it. A
+    # repository's name alone: a project's keeps its spaces and
+    # punctuation.
+    for name, r in ps.items():
+        was = str(r.get("name") or "")
+        if was and r.get("state") != "repos" and not r.get("project") and clean_name(was) != was:
+            r["name"] = clean_name(was) or name
+            if r.get("state") == "live":
+                r["name"] = unique_name(r["name"], but=name)
+            changed = True
+    # Not a folder of the projects there, and records say there were: the
+    # disk is not (not mounted yet, a stick's hold, a move landed before
+    # its folder was named), not every project gone at once. A purge has
+    # no way back and takes the owners with it.
+    absent = not live and not gone
+    for name, r in ps.items():
+        st = r.get("state")
+        if st == "live" and name not in live:
+            if absent:
+                continue
+            r["state"] = "trashed" if name in gone else "purged"
+            changed = True
+        elif st == "trashed" and name in live and name not in gone:
+            # Put back by hand with a mv: the same folder, so the same
+            # project. One made by hand while the trashed one is still
+            # in the trash is not, and stays unlisted.
+            r["name"] = unique_name(str(r.get("name") or name), but=name)
+            r["state"] = "live"
+            changed = True
+        elif st == "trashed" and name not in gone and name not in live:
+            r["state"] = "purged"
+            changed = True
+    return changed
 
 
 def is_project(dirname):
@@ -273,7 +305,7 @@ def claim_repos(name):
     """A new project: its key, a directory nothing has had, made from
     its name, and its record under the name, refused where another project
     has it. The record with its key, or {error}."""
-    with _lock:
+    with _writing():
         d = _load()
         shown = title(name)
         if not shown or not any(ch.isalnum() for ch in shown):
@@ -290,7 +322,7 @@ def drop_repos(key):
     """A project deleted (only with no repository left in it): purged,
     so its key and id are never handed out again, as a deleted
     repository's are."""
-    with _lock:
+    with _writing():
         d = _load()
         r = d["projects"].get(key)
         if r is not None and r.get("state") == "repos":
@@ -339,7 +371,7 @@ def new_dir(base):
 
 def claim(dirname, name):
     """Record a new project's directory under its shown name."""
-    with _lock:
+    with _writing():
         d = _load()
         r = d["projects"].get(dirname)
         shown = unique_name(clean_name(name) or dirname, but=dirname)
@@ -356,7 +388,7 @@ def forget(dirname):
     git init failing): its record goes, so its folder is free again and the
     next try with the name lands in it rather than in NAME-2. Only a
     record whose folder is not there: nothing was ever kept under it."""
-    with _lock:
+    with _writing():
         d = _load()
         if dirname in d["projects"] and not (WORKSPACE / dirname).exists():
             d["projects"].pop(dirname)
@@ -373,7 +405,7 @@ def live_dirs():
 def set_name(dirname, name):
     """A rename: the shown name alone, a repository's by GitHub's rules and a
     project's a title, unique among its own kind. {ok} or {error}."""
-    with _lock:
+    with _writing():
         d = _load()
         r = d["projects"].get(dirname)
         if r is None or r.get("state") not in NAMED:
@@ -395,7 +427,7 @@ def note_project(dirname, key):
     """The project a repository last belonged to, kept on its record as it
     goes to the trash: what the trash says it belonged to, and where
     a restore puts it back."""
-    with _lock:
+    with _writing():
         d = _load()
         r = d["projects"].get(str(dirname or ""))
         if r is not None:
@@ -411,7 +443,7 @@ def last_project(dirname):
 def mark(dirname, state):
     """A project's directory moved to the trash, back, or deleted for good.
     Back, its name gets a number when a live project took it meanwhile."""
-    with _lock:
+    with _writing():
         d = _load()
         r = d["projects"].get(dirname)
         if r is None:

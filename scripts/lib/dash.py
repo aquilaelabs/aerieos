@@ -56,6 +56,28 @@ def statefile(here):
     return sf
 
 
+def fresh_store(here, state):
+    """Whether STATE is a folder no controller has started on and nothing
+    has written a record into: no stamp and none of the records a used one
+    holds (stateversion, from the dashboard directory HERE)."""
+    sv = load("stateversion", here)
+    return sv.read(state)[0] is None and not sv.used(state)
+
+
+def stamp_if_fresh(here, state, fresh):
+    """A record made from a shell on a new install, before its first start:
+    the folder is stamped with this build's state, as a first start stamps a
+    fresh one, or that start reads a record with no stamp beside it as a
+    /config from before the stamp and refuses it. FRESH is fresh_store's
+    answer from before the verb wrote anything; every verb that can make the
+    first record of a folder asks it and calls this."""
+    if not fresh:
+        return
+    sv = load("stateversion", here)
+    if sv.read(state)[0] is None:
+        sv.stamp(state, sv.current())
+
+
 # Which account this session belongs to, for the notebook's logs: the session's word
 # says a session wrote it, and with two people each running one that does not
 # say whose. Read from the users file the way `aerie settings` reads the commit

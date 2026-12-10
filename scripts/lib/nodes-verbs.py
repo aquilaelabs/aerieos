@@ -141,7 +141,11 @@ def enroll_token():
         if i + 1 >= len(rest):
             sys.exit(f"{SAY} ERROR: --user needs the account the node's jobs run as")
         user = rest[i + 1]
-    nodes.configure(state=os.environ["DASHBOARD_STATE"])
+    # Opening the store makes its database: on a folder that never started
+    # that is its first record, so the folder is stamped before it is made.
+    state = os.environ["DASHBOARD_STATE"]
+    dash.stamp_if_fresh(dash.beside(py), state, dash.fresh_store(dash.beside(py), state))
+    nodes.configure(state=state)
     r = nodes.enroll_mint("user:shell", name, user=user, own="--own" in rest)
     need(r)
     print(r["token"])
