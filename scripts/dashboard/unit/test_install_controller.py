@@ -594,6 +594,81 @@ class Rollback(unittest.TestCase):
         self.assertIn("unknown option: --rollback", r.stderr)
 
 
+class TheAccountIsKnownAsItsOwn(unittest.TestCase):
+    """The record of the accounts the installer made is what lets a second
+    --install take its own account: it is written the moment the account is
+    made, and it outlives a --purge whose account could not be removed.
+    Run as the bash it is under a scratch prefix, with the system's account
+    tools standing in: `accounts` is the machine's passwd, one name a line."""
+    TOOLS = r'''
+ACC="$AERIE_INSTALL_ROOT/accounts"; touch "$ACC"
+id() { if [ "$1" = -u ] && [ -n "${2:-}" ]; then grep -qx "$2" "$ACC"; elif [ "$1" = -nG ]; then echo; else command id "$@"; fi; }
+useradd() { for a; do :; done; echo "$a" >> "$ACC"; }
+userdel() { [ -z "${BUSY:-}" ] || return 8; grep -vx "$1" "$ACC" > "$ACC.new" || true; mv "$ACC.new" "$ACC"; }
+passwd() { :; }; getent() { return 2; }; usermod() { :; }; gpasswd() { :; }
+install() { case " $* " in *" -g "*) [ -z "${NO_GROUP:-}" ] || return 1 ;; esac; for a; do :; done; mkdir -p "$a"; }
+ACCOUNT=aerie; DOCKER_GROUP=0
+'''
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.made = os.path.join(self.root, "etc", "aerieos-controller", "made-accounts")
+
+    def run_(self, body, **env):
+        return sh(self.TOOLS + body, env=env, root=self.root)
+
+    def record(self):
+        try:
+            with open(self.made, encoding="utf-8") as f:
+                return f.read().split()
+        except OSError:
+            return None
+
+    def test_an_account_made_is_recorded_before_anything_else_can_fail(self):
+        r = self.run_("make_account", NO_GROUP="1")
+        self.assertNotEqual(r.returncode, 0, "the folder's group could not be set, and the run stopped")
+        self.assertEqual(self.record(), ["aerie"])
+        r = self.run_("make_account")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("made by an earlier run", r.stdout)
+        self.assertEqual(self.record(), ["aerie"], "named once")
+
+    def test_a_purge_that_cannot_remove_the_account_keeps_its_record(self):
+        self.assertEqual(self.run_("make_account").returncode, 0)
+        os.makedirs(os.path.join(self.root, "etc", "aerieos-controller", "secrets"))
+        os.makedirs(os.path.join(self.root, "var", "lib", "aerieos-controller", "config"))
+        r = self.run_("purge_state", BUSY="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("could not be removed", r.stderr)
+        self.assertIn("the account aerie stays", r.stdout)
+        self.assertEqual(self.record(), ["aerie"])
+        self.assertEqual(os.listdir(os.path.dirname(self.made)), ["made-accounts"], "the settings and the secrets went")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "var", "lib", "aerieos-controller")))
+        r = self.run_("make_account")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("made by an earlier run", r.stdout)
+
+    def test_a_purge_that_removes_it_leaves_nothing(self):
+        self.assertEqual(self.run_("make_account").returncode, 0)
+        r = self.run_("purge_state")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("and aerie are gone", r.stdout)
+        self.assertFalse(os.path.exists(os.path.dirname(self.made)))
+
+    def test_an_account_that_was_here_before_is_never_taken_or_removed(self):
+        with open(os.path.join(self.root, "accounts"), "w", encoding="utf-8") as f:
+            f.write("aerie\n")
+        r = self.run_("make_account")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not one this installer made", r.stderr)
+        r = self.run_("purge_state")
+        self.assertIn("the account aerie stays", r.stdout)
+        with open(os.path.join(self.root, "accounts"), encoding="utf-8") as f:
+            self.assertEqual(f.read().split(), ["aerie"])
+        self.assertFalse(os.path.exists(os.path.dirname(self.made)), "no record is made of an account it did not make")
+
+
 if __name__ == "__main__":
     unittest.main()
 

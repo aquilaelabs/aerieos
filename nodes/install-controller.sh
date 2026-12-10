@@ -565,9 +565,13 @@ make_account() {
             || die "${ACCOUNT} is already an account on this machine, and not one this installer made: run again with --account NAME, a name that is not taken"
         printf '   there already, made by an earlier run\n'
     else
+        # The record's folder first and the record straight after the
+        # account, with nothing between that can fail: an account made and
+        # not recorded is one the next run refuses as somebody else's.
+        install -d -m 0750 "$ETC"
         useradd --system --user-group --home-dir "$VAR/home" --no-create-home --shell /bin/bash "$ACCOUNT"
-        install -d -m 0750 -o root -g "$ACCOUNT" "$ETC"
         grep -qx "$ACCOUNT" "$MADE" 2>/dev/null || echo "$ACCOUNT" >> "$MADE"
+        install -d -m 0750 -o root -g "$ACCOUNT" "$ETC"
     fi
     passwd -l "$ACCOUNT" >/dev/null 2>&1 || true
     # The image's kvm dance, for the emulator a controller never runs now
@@ -580,6 +584,32 @@ make_account() {
     elif id -nG "$ACCOUNT" | tr ' ' '\n' | grep -qx docker; then
         gpasswd -d "$ACCOUNT" docker >/dev/null 2>&1 || true
         printf '   taken out of the docker group (no --docker this run)\n'
+    fi
+}
+
+# purge_state: what --purge ends with, the state and the settings gone and
+# the account with them where this installer made it. The record of the
+# accounts it made is kept, in a folder otherwise empty, for as long as one
+# of them is still on the machine (an account whose processes still run is
+# not removed), so the next --install knows the account as its own.
+purge_state() {
+    local made="" kept="" a
+    grep -qx "$ACCOUNT" "$MADE" 2>/dev/null && made=1
+    if [ -n "$made" ]; then
+        userdel "$ACCOUNT" >/dev/null 2>&1 || warn "the account ${ACCOUNT} could not be removed: userdel ${ACCOUNT}"
+    fi
+    while IFS= read -r a; do
+        if [ -n "$a" ] && id -u "$a" >/dev/null 2>&1; then kept="${kept}${a}"$'\n'; fi
+    done < <(cat "$MADE" 2>/dev/null || true)
+    rm -rf "$VAR" "$ETC"
+    if [ -n "$kept" ]; then
+        install -d -m 0750 "$ETC"
+        printf '%s' "$kept" > "$MADE"
+    fi
+    if [ -n "$made" ] && ! id -u "$ACCOUNT" >/dev/null 2>&1; then
+        printf '   the state, the env file, the secrets and %s are gone; the spaces stay\n' "$ACCOUNT"
+    else
+        printf '   the state, the env file and the secrets are gone; the account %s stays; the spaces stay\n' "$ACCOUNT"
     fi
 }
 
@@ -1251,19 +1281,7 @@ cmd_remove() {
     rm -rf "$RELEASES" "$SHIM"
     rm -f "$OPT"
     if [ "$PURGE" = 1 ]; then
-        # Whether this installer made the account, read before the folder
-        # that records it goes, which made the answer always no.
-        local made=""
-        grep -qx "$ACCOUNT" "$MADE" 2>/dev/null && made=1
-        rm -rf "$VAR" "$ETC"
-        if [ -n "$made" ]; then
-            userdel "$ACCOUNT" >/dev/null 2>&1 || warn "the account ${ACCOUNT} could not be removed: userdel ${ACCOUNT}"
-        fi
-        if [ -n "$made" ] && ! id -u "$ACCOUNT" >/dev/null 2>&1; then
-            printf '   the state, the env file, the secrets and %s are gone; the spaces stay\n' "$ACCOUNT"
-        else
-            printf '   the state, the env file and the secrets are gone; the account %s stays; the spaces stay\n' "$ACCOUNT"
-        fi
+        purge_state
     else
         printf '   the state (%s), the env file, the secrets and %s stay: --install puts the controller back on them\n' \
             "$VAR/config" "$ACCOUNT"
