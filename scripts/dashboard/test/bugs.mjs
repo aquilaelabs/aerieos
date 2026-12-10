@@ -734,8 +734,13 @@ const twoId = read().find(b => b.title === 'two people will edit this one').id;
 await page.evaluate(() => notebooks.get('alpha').reloadBugs());
 await page.waitForFunction(i => !!document.querySelector(`#bugList .bug[data-id="${i}"]`),
                            twoId, { timeout: 15000 });
-await page.click(`#bugList .bug[data-id="${twoId}"] summary`);
-await page.click(`#bugList .bug[data-id="${twoId}"] .bEdit`);
+// The row opened and Edit pressed in the turn that finds them: the report
+// just filed moved the tracker's revision, the poll's read of it draws the
+// list again whenever it lands, and a row drawn again between the pointer
+// going down on Edit and coming up was never pressed. Once the form is in
+// the row, a draw leaves the list alone.
+await page.evaluate(i => { const d = document.querySelector(`#bugList .bug[data-id="${i}"]`);
+  d.open = true; d.querySelector('.bEdit').click(); }, twoId);
 await page.waitForSelector('.bugform .bfTitle', { timeout: 10000 });
 await page.fill('.bugform .bfRepro', "the operator's repro, typed at length");
 // The other writer, after the form was opened and before it is saved.
