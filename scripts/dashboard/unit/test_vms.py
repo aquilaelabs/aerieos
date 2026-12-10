@@ -1030,6 +1030,61 @@ class Agent(unittest.TestCase):
             self.assertIn("the host uses Kingston DataTraveler", said[-1])
             self.assertTrue(ok({"type": "pci", "addr": "0000:01:00.0"}, {"type": "usb", "vendor": "0x0781", "product": "0x5583"}))
 
+    def test_a_card_is_woken_for_its_vbios_only_when_nothing_else_has_it(self):
+        # The throwaway VM takes the card from whatever holds it: not
+        # started for a card this machine's own driver has, nor for one a
+        # running VM holds; where it is started, every step has a time
+        # limit, the domain is taken away again when a step hangs, and it
+        # is of this machine's own architecture.
+        from unittest import mock
+        hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        addr = "0000:01:00.0"
+        dev = f"{root}/bus/pci/devices/{addr}"
+        os.makedirs(dev)
+        for k, v in (("class", "0x030000\n"), ("rom", "")):
+            with open(f"{dev}/{k}", "w") as f:
+                f.write(v)
+        out = os.path.join(root, "vbios")
+        held = ("<domain><devices><hostdev mode='subsystem' type='pci' managed='yes'><source>"
+                "<address domain='0x0000' bus='0x01' slot='0x00' function='0x0'/></source></hostdev></devices></domain>")
+        ran, said, running, defined = [], [], [], []
+
+        def sub(argv, **kw):
+            verb = argv[3]
+            ran.append((verb, kw.get("timeout")))
+            if verb == "define":
+                defined.append(open(argv[4]).read())
+            if verb == "start" and "hangs" in running:
+                raise subprocess.TimeoutExpired(argv, kw["timeout"])
+            text = "\n".join(n for n in running if n != "hangs") + "\n" if verb == "list" else held if verb == "dumpxml" else ""
+            return subprocess.CompletedProcess(argv, 0, text, "")
+
+        def dump():
+            del ran[:], said[:]
+            with mock.patch.object(hw.subprocess, "run", side_effect=sub), mock.patch.object(hw.time, "sleep", lambda s: None):
+                return hw.vbios_dump(addr, out, said.append, sys_root=root)
+        os.symlink("/nonexistent/drivers/nvidia", f"{dev}/driver")
+        self.assertEqual(dump(), "")
+        self.assertEqual(ran, [])
+        self.assertIn("this machine's own driver (nvidia) has the card", "".join(said))
+        os.unlink(f"{dev}/driver")
+        os.symlink("/nonexistent/drivers/vfio-pci", f"{dev}/driver")
+        running.append("bbvm-web-games")
+        self.assertEqual(dump(), "")
+        self.assertEqual([v for v, _ in ran], ["list", "dumpxml"])
+        self.assertIn("bbvm-web-games is running with the card", "".join(said))
+        del running[:]
+        self.assertEqual(dump(), "")
+        self.assertEqual([v for v, _ in ran], ["list", "define", "start", "destroy", "undefine"])
+        self.assertTrue(all(t for _, t in ran), ran)
+        self.assertIn(f"arch='{os.uname().machine}'", defined[-1])
+        running.append("hangs")
+        self.assertEqual(dump(), "")
+        self.assertEqual([v for v, _ in ran][-3:], ["start", "destroy", "undefine"])
+        self.assertEqual(os.listdir(out), [], "the throwaway VM's file does not stay")
+
     def test_a_vm_goes_on_the_lan_only_by_an_interface_the_host_has(self):
         # A host with no default route has no interface to name: the ask is
         # refused in a sentence, and the XML is never written with an empty

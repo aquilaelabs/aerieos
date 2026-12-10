@@ -722,11 +722,43 @@ def vbios_keep(addr, b64, out_dir, say):
     return name
 
 
+def _virsh(args, timeout=30):
+    """One virsh command with a time limit: what ran, or None where it did
+    not run or did not end in time."""
+    try:
+        return subprocess.run(["virsh", "-c", "qemu:///system", *args], capture_output=True, text=True,
+                              timeout=timeout, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def card_busy(addr, sys_root="/sys"):
+    """Why the PCI card at `addr` is not one to take for a moment, or "":
+    a driver of this machine's own has it (its screen, its containers'
+    work), or a VM is running with it."""
+    drv = f"{sys_root}/bus/pci/devices/{addr}/driver"
+    name = os.path.basename(os.readlink(drv)) if os.path.islink(drv) else ""
+    if name and name != "vfio-pci":
+        return f"this machine's own driver ({name}) has the card"
+    r = _virsh(["list", "--name"], 15)
+    if r is None or r.returncode != 0:
+        return "libvirt did not say which VMs are running"
+    for vm in [n.strip() for n in r.stdout.splitlines() if n.strip()][:128]:
+        x = _virsh(["dumpxml", vm], 15)
+        if x is None or x.returncode != 0:
+            return f"libvirt did not say what {vm} holds"
+        if any(d.get("type") == "pci" and d.get("addr") == addr for d in read(x.stdout).get("devices") or []):
+            return f"{vm} is running with the card"
+    return ""
+
+
 def vbios_dump(addr, out_dir, say, sys_root="/sys"):
     """A GPU's vBIOS read through sysfs, the way the usual dump script
     does it: the VGA function only; a throwaway domain started and
     destroyed with the card in it to wake its ROM when the first read comes
-    back short; kept under the VM host's own folder by its PCI address.
+    back short, only for a card nothing else has (card_busy), each step of
+    it within its time and the domain taken away again however the steps
+    went; kept under the VM host's own folder by its PCI address.
     Root's. Returns the file's name, or "" with why said."""
     if not PCI_RE.fullmatch(addr):
         say(f"refused: {addr} is not a PCI address\n")
@@ -757,25 +789,36 @@ def vbios_dump(addr, out_dir, say, sys_root="/sys"):
         return data
 
     data = read_rom()
-    if len(data) < 70_000:
+    busy = card_busy(addr, sys_root) if len(data) < 70_000 else ""
+    if busy:
+        # Waking it takes the card from whatever has it: never from this
+        # machine's own driver or from a VM that is running with it.
+        say(f"the first read was short, and the card is not woken with a throwaway VM: {busy}\n")
+    elif len(data) < 70_000:
         # A card the host booted on keeps its ROM shadowed until a guest has
         # had it once: a domain with the card in it, started and destroyed.
         say("the first read was short: waking the card with a throwaway VM, then reading again\n")
         tmp = "bbvm-vbios-wake"
+        arch = os.uname().machine
+        machine = "q35" if arch == "x86_64" else "virt"
         xml = (f"<domain type='kvm'><name>{tmp}</name><memory unit='MiB'>256</memory><vcpu>1</vcpu>"
-               "<os><type arch='x86_64' machine='q35'>hvm</type></os><devices>"
+               f"<os><type arch='{arch}' machine='{machine}'>hvm</type></os><devices>"
                f"<hostdev mode='subsystem' type='pci' managed='yes'><source><address "
                + " ".join(f"{k}='{v}'" for k, v in _pci_parts(addr).items()) + "/></source></hostdev></devices></domain>")
         path = os.path.join(out_dir, tmp + ".xml")
-        with open(path, "w") as f:
-            f.write(xml)
-        virsh = ["virsh", "-c", "qemu:///system"]
-        subprocess.run(virsh + ["define", path], capture_output=True, check=False)
-        subprocess.run(virsh + ["start", tmp], capture_output=True, check=False)
-        time.sleep(9)
-        subprocess.run(virsh + ["destroy", tmp], capture_output=True, check=False)
-        subprocess.run(virsh + ["undefine", tmp], capture_output=True, check=False)
-        os.unlink(path)
+        try:
+            with open(path, "w") as f:
+                f.write(xml)
+            _virsh(["define", path], 30)
+            if _virsh(["start", tmp], 60) is not None:
+                time.sleep(9)
+        finally:
+            _virsh(["destroy", tmp], 30)
+            _virsh(["undefine", tmp], 30)
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
         data = read_rom()
     if len(data) < 2_000:
         say("no vBIOS came back: the card may need binding to vfio-pci at boot first, or it is the one the "
