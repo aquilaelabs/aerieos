@@ -232,12 +232,12 @@ function packMachineState(r, absent = ""){
     : packState(st === "nocard" ? "installed, no card now" : "installed, Docker not configured", "warn");
 }
 // A toolchain, a pack or an agent with nothing else to say of it: installed,
-// behind what is out, a copy an earlier manifest made, or installed in a
-// version nobody could read.
+// behind what is out, a copy an earlier manifest made, or on a node that
+// has not listed its store yet, where nobody knows whether it is there.
 function packHeldState(r){
   if (r.installed && !r.update && r.receipt?.stale) return packState("installed from an earlier manifest", "warn");
   if (r.installed) return packState(r.update ? "software update available" : "installed", r.update ? "warn" : "ok");
-  if (r.unknown) return packState("installed, version unknown");
+  if (r.unknown) return packState("not reported by the node yet");
   return packState("");
 }
 // The version installed, as a pill, or "" where there is none to name: a

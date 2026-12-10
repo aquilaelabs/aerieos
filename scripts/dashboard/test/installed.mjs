@@ -30,6 +30,27 @@ ok(await page.evaluate(() => inst.rows.filter(r => r.kind === 'agent' && !r.inst
    'a coding agent a node is known not to hold is not a row here, whichever it is: the Library installs it');
 ok(await page.$$eval('.doc .installedtab [data-instact="install"]', bs => bs.every(b => b.dataset.instkind === 'service')) && await page.$('.doc .installedtab [data-libact]') === null,
    'nothing installs from here but a configured service: the Library installs');
+// A node that has not listed its store says nothing of what it holds: its
+// rows say so, never installed, and the head counts them apart from what
+// is installed.
+{
+  const unsaid = await page.evaluate(() => {
+    const kept = inst;
+    inst = { ...kept, error: '', name: 'quietbox', rows: [
+      { kind: 'toolchain', tier: 'official', name: 'zz-one', label: 'Zz one', about: '', version: '', latest: '', pinned: [], platforms: [], terms: [], credits: [], maker: '', unknown: true, installed: false },
+      { kind: 'toolchain', tier: 'official', name: 'zz-two', label: 'Zz two', about: '', version: '', latest: '', pinned: [], platforms: [], terms: [], credits: [], maker: '', unknown: true, installed: false }] };
+    try{
+      readMoved('installed'); drawPanes();
+      const tab = document.querySelector('.doc .installedtab');
+      return { head: tab?.querySelector('.pghead')?.textContent.replace(/\s+/g, ' ').trim() || '',
+               hint: tab?.querySelector('.instunsaid')?.textContent || '',
+               states: [...(tab?.querySelectorAll('.irow[data-irow^="toolchain:zz-"] .state') || [])].map(s => s.textContent.trim()) };
+    }finally{ inst = kept; readMoved('installed'); drawPanes(); }
+  });
+  ok(/\b0 installed/.test(unsaid.head) && /\b2 not reported yet/.test(unsaid.head) && /quietbox has not reported/.test(unsaid.hint)
+     && unsaid.states.length === 2 && unsaid.states.every(s => /not reported by the node yet/.test(s) && !/installed/.test(s)),
+     `a node that has not listed its store draws its rows as not reported, never as installed, and its head counts them apart (${JSON.stringify(unsaid)})`);
+}
 
 // ---- an agent's page: its sign-in -------------------------
 await section("an agent's page", async () => {

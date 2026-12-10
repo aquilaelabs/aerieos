@@ -311,11 +311,15 @@ function renderInstalledInto(i){
       unmet.map(([r, ps]) => `${esc(r)}: ${esc(ps.join(" "))}`).join("; ")}. ${inst.sandbox && may.install
         ? `<button type="button" data-instsysdeps title="install these on ${esc(inst.name || "the node")} without reinstalling the toolchains">Install system packages</button>`
         : "This node's owner installs them: the agent does not administer the machine."}</div></div>` : "";
-  // One line: what is installed, and what wants updating.
+  // One line: what is installed, what wants updating, and how many rows
+  // are of a node that has not listed its store, which says nothing of
+  // whether they are there.
+  const unsaid = rows.filter(r => r.unknown && !r.installed).length;
   const head = pageHead({line: [
     {value: rows.filter(r => r.installed).length, label: "installed"},
     due ? {value: due, label: due === 1 ? "update due" : "updates due", tone: "warn"} : null,
-  ]});
+    unsaid ? {value: unsaid, label: "not reported yet"} : null,
+  ]}) + (unsaid ? `<div class="field"><div class="hint instunsaid">${esc(inst.name || "This node")} has not reported what its store holds: each row says so until it does.</div></div>` : "");
   // Where it is all kept, at the foot of what is kept there.
   const where = inst.store?.root ? `<div class="field"><div class="hint">Kept in <code>${esc(inst.store.root)}</code>${
     inst.store.free_mb ? `, ${esc(humanBytes(inst.store.free_mb * 1048576))} free` : ""}.</div></div>` : "";
