@@ -884,6 +884,48 @@ def _db_snapshot():
         return None
 
 
+def _stores_under_state():
+    """The stores kept under the state that a bundle carries with it, each
+    as its path below the state: what is packed from where it is, outside
+    the freeze. One the state's walk leaves out anyway (LEAVE) is not
+    among them."""
+    out = []
+    for path in (store_paths() or {}).values():
+        try:
+            rel = Path(os.path.abspath(path)).relative_to(os.path.abspath(STATE))
+        except (ValueError, TypeError):
+            continue
+        if rel.parts and rel.parts[0] not in LEAVE and not rel.parts[0].startswith(NEVER_PACKED) and rel not in out:
+            out.append(rel)
+    return sorted(out)
+
+
+def _copy_records(src, dest, leave, big):
+    """What the state holds besides its stores, copied into `dest` as it is
+    at this moment: every file and link the walk would pack (_tar_tree),
+    but for the top names in `leave` and the folders in `big`. Raises
+    OSError or shutil.Error where a file cannot be copied."""
+    src, dest = Path(src), Path(dest)
+    dest.mkdir(mode=0o700)
+    skip = {src / rel for rel in big}
+    for at, dirs, files in os.walk(src):
+        here = Path(at)
+        if here == src:
+            dirs[:] = [d for d in dirs if d not in leave and not d.startswith(NEVER_PACKED)]
+            files = [f for f in files if f not in leave and not f.startswith(NEVER_PACKED)]
+        # A link to a folder goes as the link it is, never walked into.
+        links = [d for d in dirs if (here / d).is_symlink()]
+        dirs[:] = sorted(d for d in dirs if d not in links and here / d not in skip)
+        to = dest / here.relative_to(src)
+        to.mkdir(parents=True, exist_ok=True)
+        for name in sorted(files + links):
+            p = here / name
+            if p.is_symlink():
+                os.symlink(os.readlink(p), to / name)
+            elif p.is_file():
+                shutil.copy2(p, to / name)
+
+
 def _tar_carried(tar):
     """Into `tar`, under secrets/, what the root helper packs of a secrets
     folder this account cannot read: its count, 0 where the helper cannot
@@ -918,18 +960,41 @@ def _pack_into(tar, repos=False, carry_key=False, stores=None):
     # a copy read across a write is torn. The file and its log are left out
     # of the walk, the snapshot put in their place.
     # ...and the files beside it at that same moment: no state file lands
-    # while the database is copied and the state is walked (statefile.frozen),
-    # so the bundle is not an account from before a change and its secrets
-    # from after it.
-    with statefile.frozen():
-        snap = _db_snapshot()
-        try:
-            counts["state"] = _tar_tree(tar, STATE, "state", leave=LEAVE | (set(DB_FILES) if snap else set()))
-            if snap:
-                tar.add(str(snap), arcname=f"state/{_db_name(STATE)}", recursive=False)
-        finally:
-            if snap:
-                snap.unlink(missing_ok=True)
+    # while the database and the records are copied (statefile.frozen), so
+    # the bundle is not an account from before a change and its secrets
+    # from after it. Only that copy is taken under the freeze. The stores
+    # kept under the state (the relays, the Git view's trees, the daily
+    # snapshots, the images) are no record of any moment and can be many
+    # gigabytes: they are walked from where they are once writes go on
+    # again, with the packing and the sealing of all of it, so no save
+    # waits minutes on a bundle.
+    big = _stores_under_state()
+    copy = STATE / f".move-records-{os.getpid()}-{threading.get_ident()}"
+    snap = None
+    try:
+        with statefile.frozen():
+            snap = _db_snapshot()
+            leave = LEAVE | (set(DB_FILES) if snap else set())
+            try:
+                _copy_records(STATE, copy, leave, big)
+            except (OSError, shutil.Error):
+                # No room for the copy, or a file of it unreadable: the
+                # state is walked as it is, under the freeze, which is slow
+                # and still one moment.
+                shutil.rmtree(copy, ignore_errors=True)
+                copy = None
+                counts["state"] = _tar_tree(tar, STATE, "state", leave=leave)
+        if copy is not None:
+            counts["state"] = _tar_tree(tar, copy, "state")
+            for rel in big:
+                counts["state"] += _tar_tree(tar, STATE / rel, f"state/{rel.as_posix()}")
+        if snap:
+            tar.add(str(snap), arcname=f"state/{_db_name(STATE)}", recursive=False)
+    finally:
+        if snap:
+            snap.unlink(missing_ok=True)
+        if copy is not None:
+            shutil.rmtree(copy, ignore_errors=True)
     for kind, path in (store_paths() or {}).items():
         if path and not paths.inside(path, STATE) and (kind in stores if stores is not None else kind not in STORES_OFF):
             counts[kind] = _tar_tree(tar, path, f"stores/{kind}")

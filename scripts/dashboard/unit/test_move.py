@@ -1000,6 +1000,51 @@ class Move(unittest.TestCase):
             self.assertFalse([n for n in names if ".install-key" in n], f"carry_key={carry}: the state's key folder stays out")
             self.assertEqual("install-key" in names, carry)
 
+    def _state_with_a_store(self):
+        (self.state / "gitrelay" / "alpha.git").mkdir(parents=True)
+        (self.state / "gitrelay" / "alpha.git" / "HEAD").write_text("bare\n")
+        (self.state / "notes" / "deep").mkdir(parents=True)
+        (self.state / "notes" / "deep" / "a.json").write_text('{"a": 1}')
+        os.chmod(self.state / "users.json", 0o600)
+        os.symlink("users.json", self.state / "link.json")
+        return mock.patch.object(move, "store_paths", lambda: {"gitrelay": str(self.state / "gitrelay"), "logs": str(self.state / "logs")})
+
+    def test_no_save_waits_while_a_store_under_the_state_is_packed(self):
+        # The records are one moment, copied under the freeze; the relays
+        # and the other stores are walked after it, so a save made while
+        # gigabytes of them are packed lands at once, and is not in the bundle.
+        import threading
+        landed, real = [], move._tar_tree
+
+        def walking(tar, src, arc, leave=()):
+            if Path(src) == self.state / "gitrelay":
+                t = threading.Thread(target=lambda: (move.statefile.write_json(self.state / "users.json", {"users": {"late": {}}}), landed.append(1)))
+                t.start()
+                t.join(3)
+            return real(tar, src, arc, leave)
+        with self._state_with_a_store(), mock.patch.object(move, "_tar_tree", walking):
+            raw, counts = move.pack()
+        self.assertEqual(landed, [1], "the save did not wait for the pack")
+        tf = tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz")
+        self.assertEqual(sorted(n for n in tf.getnames() if n.startswith("state/")),
+                         ["state/gitrelay/alpha.git/HEAD", "state/link.json", "state/notes/deep/a.json", "state/users.json"])
+        self.assertEqual(counts["state"], 4)
+        self.assertEqual(json.loads(tf.extractfile("state/users.json").read()), {"users": {"ann": {}}}, "the records as they were at the one moment")
+        self.assertEqual(tf.getmember("state/users.json").mode & 0o777, 0o600)
+        self.assertTrue(tf.getmember("state/link.json").issym())
+        self.assertEqual([p.name for p in self.state.iterdir() if p.name.startswith(".move-")], [], "the copy is gone after")
+
+    def test_a_state_with_no_room_for_the_copy_is_still_packed_whole(self):
+        def full(src, dst, **kw):
+            raise OSError(28, "No space left on device")
+        with self._state_with_a_store(), mock.patch.object(move.shutil, "copy2", full):
+            raw, counts = move.pack()
+        names = tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz").getnames()
+        self.assertEqual(sorted(n for n in names if n.startswith("state/")),
+                         ["state/gitrelay/alpha.git/HEAD", "state/link.json", "state/notes/deep/a.json", "state/users.json"])
+        self.assertEqual(counts["state"], 4)
+        self.assertEqual([p.name for p in self.state.iterdir() if p.name.startswith(".move-")], [])
+
     def test_the_database_goes_as_a_snapshot_never_a_file_copy(self):
         # The server writes its database all the while; a copy of the
         # file read across a write is torn. What a backup reads is whole,
