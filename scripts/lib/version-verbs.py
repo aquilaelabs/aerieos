@@ -234,6 +234,8 @@ if argv and argv[0] == "release":
     if rel.get("section"):
         print(f"the changelog's section for it is commit {rel['section']}, pushed to the branch: pull it "
               "(aerie git pull) before the next commit")
+    if rel.get("folded"):
+        print(f"the section of {rel['folded']}, which no tag carries, went into it: its lines go out with this release")
     forge = rel.get("forge") or {}
     if forge.get("url"):
         print(f"the release: {forge['url']}")

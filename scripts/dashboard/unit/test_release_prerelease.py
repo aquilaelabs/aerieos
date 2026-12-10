@@ -131,6 +131,56 @@ class PreRelease(unittest.TestCase):
         self.assertEqual(self.release(pre="beta").get("tag"), f"v1.1.0-beta.{n + 3}")
         self.assertIn("error", self.release(pre="Not ok"))
 
+    def test_a_withdrawn_release_s_lines_go_out_with_the_next_under_its_number(self):
+        # Its section stayed closed under the number taken back, so the
+        # next release, cut under another, published notes that left out
+        # everything the withdrawn one held.
+        self.log("A new thing", "Added")
+        first = self.release(dev=True)
+        self.assertIn(f"## {first['target']}: ", (self.app / "CHANGELOG.md").read_text())
+        # Withdrawn: the release and its tag taken back, here too.
+        self.git("tag", "-d", first["tag"])
+        self.commit_file("fix.py", "ok = True\n", "the fix the withdrawal was for")
+        self.log("What was wrong is put right", "Fixed")
+        n = int(self.git("rev-list", "--count", "HEAD"))
+        self.assertEqual(version.release_plan("app", dev=True)["tag"], f"v1.1.0-dev.{n + 1}")
+        r = self.release(dev=True)
+        self.assertEqual((r.get("tag"), r.get("folded")), (f"v1.1.0-dev.{n + 1}", first["target"]), r)
+        text = (self.app / "CHANGELOG.md").read_text()
+        self.assertNotIn(f"## {first['target']}", text, "no section under the number that was taken back")
+        mine = text.split(f"## 1.1.0-dev.{n + 1}: ", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("- A new thing", mine)
+        self.assertIn("- What was wrong is put right", mine)
+        self.assertEqual(self.git("status", "--porcelain"), "", "one commit, nothing left in the tree")
+        # ...and with nothing logged since, the withdrawn section alone is the next one's.
+        self.git("tag", "-d", r["tag"])
+        self.commit_file("more.py", "more = 1\n", "more work")
+        n = int(self.git("rev-list", "--count", "HEAD"))
+        self.assertEqual(version.release_plan("app", dev=True)["tag"], f"v1.1.0-dev.{n + 1}")
+        r2 = self.release(dev=True)
+        self.assertEqual((r2.get("tag"), r2.get("folded")), (f"v1.1.0-dev.{n + 1}", r["target"]), r2)
+        text = (self.app / "CHANGELOG.md").read_text()
+        self.assertIn("- A new thing", text.split(f"## 1.1.0-dev.{n + 1}: ", 1)[1].split("\n## ", 1)[0])
+        self.assertEqual(text.count("- A new thing"), 1)
+
+    def test_a_section_a_tag_carries_or_this_commit_s_own_is_left_as_it_is(self):
+        self.log("A new thing", "Added")
+        first = self.release(dev=True)
+        # Released, and work after it: the next release leaves the first's section alone.
+        self.log("Another", "Added")
+        r = self.release(dev=True)
+        self.assertNotIn("folded", r)
+        text = (self.app / "CHANGELOG.md").read_text()
+        self.assertIn(f"## {first['target']}: ", text)
+        self.assertEqual(version._untagged_pre("app"), "")
+        # A section written for this very commit and not tagged yet, as a
+        # rehearsal leaves it: tagged here, never folded.
+        self.git("tag", "-d", r["tag"])
+        self.assertEqual(version._untagged_pre("app"), r["target"])
+        again = self.release(dev=True)
+        self.assertEqual((again.get("tag"), again.get("section"), again.get("folded")), (r["tag"], None, None), again)
+        self.assertIn(f"## {r['target']}: ", (self.app / "CHANGELOG.md").read_text())
+
     def test_no_lines_no_section_commit(self):
         n = int(self.git("rev-list", "--count", "HEAD"))
         r = self.release(dev=True)

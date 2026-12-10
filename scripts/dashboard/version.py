@@ -1051,6 +1051,40 @@ def _owes_section(project, comp=""):
     return bool(changelog is not None and where is not None and changelog.unreleased(where))
 
 
+def _untagged_pre(project, comp=""):
+    """The version the changelog's newest section is closed under, where it
+    is a pre-release's and no tag here carries it, or "": a release that was
+    withdrawn (its tag is taken back with it), or a section a rehearsal
+    wrote under a number the work after it moved. Its lines are nobody's
+    release yet."""
+    where = _sub(project, comp)
+    if changelog is None or where is None:
+        return ""
+    secs = [x for x in changelog.sections(changelog.read(where) or "") if x["title"] != "Unreleased"]
+    m = re.match(r"([0-9][^\s:]*)", secs[0]["title"]) if secs else None
+    newest = m.group(1) if m else ""
+    if not newest or not changelog.is_pre(newest):
+        return ""
+    prefix = f"{comp}-v" if comp else "v"
+    if _git(project, "rev-parse", "--verify", "--quiet", f"refs/tags/{prefix}{newest}") is not None:
+        return ""
+    return newest
+
+
+def _stale_section(project, comp, tgt, label):
+    """The pre-release section a pre-release cut from this commit folds back
+    into Unreleased first, or "": the newest section where no tag carries
+    it (_untagged_pre) and it is not this very commit's own, which a
+    rehearsal wrote for the tag about to be made. Left closed, the next
+    release, cut under another number, published notes that left out
+    everything the withdrawn one held."""
+    stale = _untagged_pre(project, comp)
+    if not stale:
+        return ""
+    here, _ = _pre_tgt(project, comp, tgt, label)
+    return "" if stale == here else stale
+
+
 def _pre_tgt(project, comp, tgt, label, ahead=0):
     """`tgt` with its pre-release part: X.Y.Z-LABEL.N, N the ordinal of the
     commit the tag will be on (`ahead` commits from HEAD). (tgt, error)."""
@@ -1330,8 +1364,9 @@ def _plan_in_tree(project, comp, dev, stable, label):
     if sha is None:
         return {"error": no_history(project)}
     # A pre-release writes its changelog section in a commit of its own
-    # first, so its tag is on the commit after this one.
-    ahead = 1 if dev and _owes_section(project, comp) else 0
+    # first, so its tag is on the commit after this one: for what is under
+    # Unreleased, or for a withdrawn release's section folded back into it.
+    ahead = 1 if dev and (_owes_section(project, comp) or _stale_section(project, comp, tgt, label)) else 0
     base = tgt
     if dev:
         # The dev build's own number, as its stamp reads it: the branch's
@@ -1613,12 +1648,8 @@ def rehearsal_section(project, comp="", env=None):
     here, err = _pre_tgt(project, comp, tgt, "dev")
     if err:
         return {"error": err}
-    secs = [x for x in changelog.sections(changelog.read(where) or "") if x["title"] != "Unreleased"]
-    m = re.match(r"([0-9][^\s:]*)", secs[0]["title"]) if secs else None
-    newest = m.group(1) if m else ""
-    prefix = f"{comp}-v" if comp else "v"
-    untagged = bool(newest) and changelog.is_pre(newest) \
-        and _git(project, "rev-parse", "--verify", "--quiet", f"refs/tags/{prefix}{newest}") is None
+    newest = _untagged_pre(project, comp)
+    untagged = bool(newest)
     owed = _owes_section(project, comp)
     if not owed and (not untagged or newest == here):
         return {}
@@ -1655,7 +1686,10 @@ def _release_in_tree(project, comp, env, may_push, push, label):
     # A pre-release writes its changelog section first, in a commit of its
     # own, and is tagged on that commit; a stable one does when no
     # bump wrote its section, gathering the pre-releases since the last.
-    section = _owes_section(project, comp) if dev else _owes_stable_section(project, comp, tgt)
+    # ...and a pre-release takes with it the section of one before it that
+    # no tag carries: a release withdrawn, whose lines were never anybody's.
+    stale = _stale_section(project, comp, tgt, label) if dev else ""
+    section = (_owes_section(project, comp) or bool(stale)) if dev else _owes_stable_section(project, comp, tgt)
     if dev:
         # The dev build's own number, as its stamp reads it: the branch's
         # line where that is newer than VERSION, so a 0.9.0 branch
@@ -1727,7 +1761,22 @@ def _release_in_tree(project, comp, env, may_push, push, label):
         return {"error": why}
     wrote = ""
     if section:
+        before = None
+        if stale:
+            # A tag elsewhere that this tree never fetched is a release all
+            # the same: its section stays as it is.
+            prefix = f"{comp}-v" if comp else "v"
+            if push and _remote_has_tag(project, f"{prefix}{stale}", env):
+                return {"error": f"the changelog's newest section is {stale}'s, whose tag is on the remote and not here: "
+                                 "fetch the tags, then release again"}
+            before = changelog.read(where)
+            if not changelog.unroll(where, stale):
+                return {"error": f"the changelog's section for {stale}, which no tag carries, could not be folded back "
+                                 "into Unreleased"}
         if why := _section_commit(project, comp, tgt, env=env, keep=None if dev else _stable_keep(project, comp)):
+            if before is not None:
+                # Nothing was committed: the file as it was.
+                (where / changelog.FILE).write_text(before, encoding="utf-8")
             return {"error": why}
         sha = _git(project, "rev-parse", "--short=7", "HEAD") or sha
         wrote = sha
@@ -1747,7 +1796,8 @@ def _release_in_tree(project, comp, env, may_push, push, label):
     if _git(project, "tag", "-a", name, "-m", msg, env=env) is None:
         return {"error": f"could not create the tag {name}"}
     out = {"ok": True, "tag": name, "sha": sha, "target": tgt, "pushed": False,
-           **({"section": wrote} if wrote else {}), **({"note": owed} if owed else {})}
+           **({"section": wrote} if wrote else {}), **({"folded": stale} if stale and wrote else {}),
+           **({"note": owed} if owed else {})}
     if not push:
         return out
     if not may_push:
