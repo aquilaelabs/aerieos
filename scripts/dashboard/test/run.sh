@@ -160,6 +160,22 @@ if [ -z "${AERIE_TEST_HOLD:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ] && [ -z "${A
         printf '[dashboard-test] a fixture is kept from %s, not this tree (%s): not attaching to it\n' "$KEEP_ORIGIN" "$_here_root" >&2
     elif kill -0 "${KEEP_PID:-0}" 2>/dev/null; then
         [ $# -gt 0 ] || { printf '[dashboard-test] ERROR: a fixture is kept (%s): name a suite or a probe to run against it, or aerie tests keep stop\n' "$KEEP_URL" >&2; exit 1; }
+        # What is asked is read before anything runs: an option that needs
+        # worlds of its own is refused here, never taken for a suite's name
+        # after the suites before it have run, and so is a name that is no
+        # suite.
+        for t in "$@"; do
+            case "$t" in
+                --loaded)
+                    printf '[dashboard-test] ERROR: --loaded runs a suite beside a whole run'"'"'s load, each in a world of its own, and a fixture is kept (%s): aerie tests keep stop, then run it again. Nothing ran\n' "$KEEP_URL" >&2; exit 2 ;;
+                --at|--at=*)
+                    printf '[dashboard-test] ERROR: --at runs a commit from a copy of its own, and a fixture is kept (%s) from this tree: aerie tests keep stop, then run it again. Nothing ran\n' "$KEEP_URL" >&2; exit 2 ;;
+                -*)
+                    printf '[dashboard-test] ERROR: %s is not an option of a run attached to the kept fixture (--engine NAME is). Nothing ran\n' "$t" >&2; exit 2 ;;
+                /*) [ -f "$t" ] || { printf '[dashboard-test] ERROR: no such probe: %s. Nothing ran\n' "$t" >&2; exit 2; } ;;
+                *)  [ -f "$HERE/${t%.mjs}.mjs" ] || { printf '[dashboard-test] ERROR: no suite named %s in %s. Nothing ran\n' "${t%.mjs}" "$HERE" >&2; exit 2; } ;;
+            esac
+        done
         # One attached run at a time, as a fresh run is. The keeper
         # holds the harness's lock, so an attached run keeps its own beside
         # it: two pages on the test account in one kept world fight over its
