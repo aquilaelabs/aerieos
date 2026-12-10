@@ -5459,8 +5459,10 @@ cmd_map() {
     if [ "${1:-}" = addresses ] && [ $# -eq 1 ]; then
         # As a command of its own rather than cmd_roadmap in this process:
         # on a node the roadmap is the controller's, and only the dispatch a
-        # command starts with relays it there.
-        "$0" roadmap | python3 "$AERIE_LIB/codemap.py" --root "$root" addresses -
+        # command starts with relays it there. Every item whole: the
+        # addresses are in the details and the steps, which the bare
+        # listing leaves out.
+        "$0" roadmap --full | python3 "$AERIE_LIB/codemap.py" --root "$root" addresses -
         return
     fi
     python3 "$AERIE_LIB/codemap.py" --root "$root" "$@"

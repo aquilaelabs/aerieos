@@ -53,6 +53,27 @@ class Listing(unittest.TestCase):
         self.assertNotIn("steps open", out)
         self.assertEqual(self.run_verbs("list", "--full"), out)
 
+    def test_map_addresses_reads_the_list_whole(self):
+        """The addresses a plan names are in its details and steps, so the
+        verb that checks them asks for every item whole: fed the bare
+        listing it found none and said 0 addresses."""
+        with open(os.path.join(REPO, "scripts", "aerie"), encoding="utf-8") as f:
+            src = f.read()
+        body = src[src.index("\ncmd_map() {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn('"$0" roadmap --full | python3 "$AERIE_LIB/codemap.py" --root "$root" addresses -', body)
+        with tempfile.TemporaryDirectory() as d:
+            item = dict(ITEM, info="see scripts/lib/say.py ~9999 (no_such_name_here)")
+            with open(os.path.join(d, "roadmap.json"), "w", encoding="utf-8") as f:
+                json.dump({"projects": {"alpha": [item]}}, f)
+            env = dict(os.environ, DASHBOARD_STATE=d)
+            full = subprocess.run([sys.executable, VERBS, ROADMAP, "alpha", "--full"], capture_output=True,
+                                  text=True, timeout=60, check=False, cwd="/", env=env).stdout
+            bare = subprocess.run([sys.executable, VERBS, ROADMAP, "alpha"], capture_output=True,
+                                  text=True, timeout=60, check=False, cwd="/", env=env).stdout
+        self.assertIn("~9999", full)
+        self.assertNotIn("~9999", bare)
+
 
 if __name__ == "__main__":
     unittest.main()
