@@ -2749,13 +2749,27 @@ def census_unknown(c):
     return [k for k in c if k not in CENSUS_KEYS] if isinstance(c, dict) else []
 
 
+def _finite(v):
+    """What a node sent with every number that is not one (NaN, an
+    infinity) read as nothing: Python's JSON reads and writes those words,
+    a browser's refuses the whole answer that carries one, and one node's
+    number is on pages every account reads."""
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None
+    if isinstance(v, dict):
+        return {k: _finite(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_finite(x) for x in v]
+    return v
+
+
 def _census(c):
     """What a node says about itself, kept to the fields the row shows.
     Whitelisted rather than stored whole: a census is a JSON blob from a
     machine that could be lying, and the row is rendered from it. The
     plain fields come from CENSUS_INTS and CENSUS_STRINGS, the rest from
     CENSUS's rows in turn, and a key none of them reads is said once."""
-    c = c if isinstance(c, dict) else {}
+    c = _finite(c) if isinstance(c, dict) else {}
     out = {}
     for k in census_unknown(c):
         if k not in _census_said and len(_census_said) < CENSUS_SAID_MOST:
@@ -6462,7 +6476,7 @@ def heartbeat(nid, sample, addr, running=0):
         n = _node(nid)
         if not n:
             return
-        s = sample if isinstance(sample, dict) else {}
+        s = _finite(sample) if isinstance(sample, dict) else {}
         clean = {"at": int(time.time())}
         for k in ("cpu_pct", "load1", "mem_used_mb", "mem_mb"):
             with contextlib.suppress(TypeError, ValueError):
@@ -8283,7 +8297,7 @@ def job_log(node_id, job_id, chunks, step=None):
     report) never doubles a line. The answer carries the cancel flag: a
     runner posts output every half second, so this is how one that is busy
     hears it should stop."""
-    got = _rows("SELECT node, state, cancel FROM jobs WHERE id = ?", (job_id,))
+    got = _rows("SELECT node, state, cancel, error FROM jobs WHERE id = ?", (job_id,))
     # A job with no row is one this side dropped while the agent still ran it
     # (a probe forgotten once its row said finished). Refusing the post kept
     # it forever: the agent posts its log before its result and retries a
@@ -8296,6 +8310,13 @@ def job_log(node_id, job_id, chunks, step=None):
         return {"ok": True, "stored": 0, "gone": True}
     if got[0]["node"] != node_id:
         return {"error": "not this node's job"}
+    # A job that ended takes no more of its log, or a node could fill each
+    # of its old jobs to the cap again: taken and stored nowhere, as for a
+    # job with no row. One this side called lost is still the node's to
+    # finish (job_result takes its late end), so its lines are kept.
+    lost = got[0]["state"] == "failed" and str(got[0]["error"] or "").startswith(("node lost", "lost:"))
+    if got[0]["state"] not in ("assigned", "running") and not lost:
+        return {"ok": True, "stored": 0, "ended": True}
     now = int(time.time())
     n = 0
     with _lock:
