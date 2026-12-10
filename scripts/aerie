@@ -6,6 +6,22 @@
 #
 set -euo pipefail
 
+# A reader that closes early (aerie status | head) ends this quietly, as it
+# does any command. A shell started with the pipe signal ignored cannot take
+# it back, and every write after the close would then say "write error:
+# Broken pipe"; so such a start begins again with the signal as it is by
+# default, after which the test below is false.
+if [ -r "/proc/$$/status" ]; then
+    _k="" _v=""
+    while read -r _k _v; do [ "$_k" != SigIgn: ] || break; done < "/proc/$$/status" || true
+    if [ "$_k" = SigIgn: ] && (( 0x$_v & 0x1000 )); then
+        exec python3 -c 'import os, signal, sys
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+os.execvp("bash", ["bash", *sys.argv[1:]])' "$0" "$@"
+    fi
+    unset _k _v
+fi
+
 # The library next to this script, not a fixed /opt path: identical in the
 # image (both live in /opt/aerieos/scripts), and it means a dry-run from a
 # checkout uses that checkout's library instead of silently mixing new
