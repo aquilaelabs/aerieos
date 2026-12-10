@@ -1436,9 +1436,11 @@ function staleWhy(n){
   if (windowGap(n) && a.length && b.length && (a[0] > b[0] || (a[0] === b[0] && a[1] > b[1])))
     return `${n.name} runs agent ${mine}, newer than this controller works with`;
   // It would refuse this build: what keeps it, where Update agent
-  // could only fail there.
+  // could only fail there, and the way out where the controller knows one
+  // (the Enroll script beside the dead button).
   if (n.update_held)
-    return `${n.name} runs agent ${mine} and refuses this controller's ${mine === ship ? "build of " : ""}${ship}: ${n.update_held}`;
+    return `${n.name} runs agent ${mine} and refuses this controller's ${mine === ship ? "build of " : ""}${ship}: ${n.update_held}${
+      n.update_way ? `; ${n.update_way}` : ""}`;
   return windowGap(n)
     ? `${n.name} runs agent ${mine} and this controller needs ${ship}: press Update agent before using this node`
     : mine === ship

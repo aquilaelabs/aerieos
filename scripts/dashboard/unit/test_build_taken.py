@@ -57,5 +57,70 @@ class Taken(unittest.TestCase):
             self.assertEqual(nodes.agent_sig_key(), "")
 
 
+class Held(unittest.TestCase):
+    """What keeps a node from the build, known before it is sent, and the
+    way out: a signed build too, where the node trusts none of its keys."""
+
+    def held(self, signed_by, names=(REL, SPARE), spare_said="", **rep):
+        said = {"release_spare_sig": {"key": spare_said, "build": 1, "build_sig": "0" * 128}} if spare_said else {}
+        with mock.patch.object(nodes, "agent_sig_key", lambda: signed_by), \
+                mock.patch.object(nodes, "agent_sig", lambda digest=None: "ab" * 64 if signed_by else ""), \
+                mock.patch.object(nodes, "agent_spare_said", lambda: said), \
+                mock.patch.object(nodes.enrollscript, "release_keys", lambda: list(names)):
+            return nodes.build_held(box(**rep)), nodes.build_refused(box(**rep)), nodes.held_said(box(**rep))
+
+    def test_a_node_that_trusts_only_another_key_is_known_to_refuse_a_release_and_its_enroll_script_is_the_way(self):
+        # A node of a controller somebody built, moved to a release's: the
+        # key added at its console is the only one it trusts.
+        got, why, said = self.held(REL, release_also=[MINE[:16]])
+        self.assertEqual(got, (nodes.BUILD_OTHER_KEY, nodes.WAY_ENROLL))
+        self.assertEqual(why, nodes.BUILD_OTHER_KEY)
+        self.assertEqual(said, "it trusts a different key than the one this build is signed under; "
+                               "its Enroll script, run again on that machine, pins this controller's key")
+        # ...and one that pinned another release key, the same.
+        self.assertEqual(self.held(REL, release_key=OTHER[:16], release_spare=MINE[:16])[0][1], nodes.WAY_ENROLL)
+
+    def test_the_mirror_a_builders_key_the_build_does_not_name_is_the_consoles_to_trust(self):
+        # It pinned the release key and this controller's build is signed
+        # by its builder: the Enroll script would pin the same key again.
+        got, _why, said = self.held(MINE, release_key=REL[:16], release_spare=SPARE[:16])
+        self.assertEqual(got, (nodes.BUILD_OTHER_KEY, nodes.WAY_CONSOLE))
+        self.assertNotIn("Enroll", said)
+        # A builder whose build names its own key: the script pins it.
+        self.assertEqual(self.held(MINE, names=(MINE,), release_key=REL[:16])[0][1], nodes.WAY_ENROLL)
+
+    def test_a_node_that_takes_it_or_checks_nothing_is_not_held(self):
+        for rep in ({}, {"release_key": REL[:16]}, {"release_also": [REL[:16]]},
+                    {"release_key": OTHER[:16], "unsigned_ok": True}):
+            self.assertEqual(self.held(REL, **rep)[0], ("", ""), rep)
+
+    def test_an_unsigned_build_is_held_as_ever_with_no_way_said(self):
+        self.assertEqual(self.held("", release_key=REL[:16])[0], ("the build is unsigned", ""))
+        self.assertEqual(self.held("", release_key=REL[:16])[2], "the build is unsigned")
+        self.assertEqual(self.held("", release_key=REL[:16], unsigned_ok=True)[0], ("", ""))
+
+    def test_a_spare_the_build_states_under_the_release_key_is_not_a_known_refusal(self):
+        # A node holding the release key and no spare pins the spare from
+        # the statement during the update, and then takes the build.
+        self.assertEqual(self.held(SPARE, spare_said=SPARE, release_key=REL[:16])[0], ("", ""))
+        # With a spare of its own it keeps that one, and a statement of
+        # another key than the signer's names nothing for this build.
+        self.assertEqual(self.held(SPARE, spare_said=SPARE, release_key=REL[:16], release_spare=OTHER[:16])[1], nodes.BUILD_OTHER_KEY)
+        self.assertEqual(self.held(MINE, spare_said=SPARE, release_key=REL[:16])[1], nodes.BUILD_OTHER_KEY)
+        # A key added at the console signs for a build and never for this.
+        self.assertEqual(self.held(SPARE, spare_said=SPARE, release_also=[MINE[:16]])[1], nodes.BUILD_OTHER_KEY)
+
+    def test_a_signature_whose_key_the_build_does_not_name_is_the_nodes_to_judge(self):
+        with mock.patch.object(nodes, "agent_sig_key", lambda: ""), mock.patch.object(nodes, "agent_sig", lambda digest=None: "ab" * 64):
+            self.assertEqual(nodes.build_held(box(release_key=REL[:16])), ("", ""))
+
+    def test_nothing_it_says_carries_a_key_or_a_command(self):
+        for by, rep in ((REL, {"release_also": [MINE[:16]]}), (MINE, {"release_key": REL[:16]}), ("", {"release_key": REL[:16]})):
+            said = self.held(by, **rep)[2]
+            self.assertNotRegex(said, r"[0-9a-f]{8}|sudo|release-key|-agent\b")
+            self.assertNotIn("—", said)
+            self.assertLess(len(said.split()), 30)
+
+
 if __name__ == "__main__":
     unittest.main()

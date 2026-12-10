@@ -101,6 +101,45 @@ class AutoUpdate(World):
             got = nodes.job_add("user:test", {"node": self.nid}, "exec", {"cmd": ["true"]})
         self.assertTrue(got.get("agent_behind"), "a build it takes is worth the wait")
 
+    def test_a_node_that_trusts_another_key_than_the_build_s_is_known_and_said_everywhere(self):
+        # A signed build the node trusts none of the keys of: nothing is
+        # sent by itself or on a press, no session waits for an update,
+        # and every line says what keeps it and the way out.
+        self.runs(self.ours["version"])
+        self.pins()
+        rel = "ab" * 32
+        with mock.patch.object(nodes, "agent_sig", lambda digest=None: "ab" * 64), \
+                mock.patch.object(nodes, "agent_sig_key", lambda: rel), \
+                mock.patch.object(nodes.enrollscript, "release_keys", lambda: [rel]):
+            n = nodes.node(self.nid)
+            self.assertEqual(nodes.build_refused(n), nodes.BUILD_OTHER_KEY)
+            self.assertIsNone(nodes.auto_update(self.nid))
+            self.assertEqual(self.queued(), [], "nothing queued for a node that will refuse it")
+            said = nodes.node_update_agent("user:test", self.nid)
+            self.assertFalse(said.get("job"))
+            way = "it trusts a different key than the one this build is signed under; " \
+                  "its Enroll script, run again on that machine, pins this controller's key"
+            self.assertEqual(said.get("error"), f"box refuses this controller's agent: {way}")
+            self.assertEqual(nodes.agent_stale(n), f"box runs agent {self.ours['version']} and refuses this controller's build of "
+                                                   f"{self.ours['version']}: {way}")
+            self.assertNotIn("Update agent", nodes.agent_stale(n))
+            got = nodes.job_add("user:test", {"node": self.nid}, "exec", {"cmd": ["true"]})
+            self.assertFalse(got.get("agent_behind"), "no wait for an update that is never sent")
+            self.assertIn("Enroll script", got.get("error", ""))
+            with mock.patch.object(nodes, "turns_of", lambda n: []):
+                row = nodes.tab_view([nodes.node(self.nid)], True)["nodes"][0]
+            self.assertEqual((row.get("update_held"), row.get("update_way")), (nodes.BUILD_OTHER_KEY, nodes.WAY_ENROLL))
+            with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
+                bell = next(a for a in nodes.attention({}) if a.get("id") == self.nid)
+            self.assertEqual((bell["auto"], bell["held"], bell["way"]), (False, nodes.BUILD_OTHER_KEY, nodes.WAY_ENROLL))
+            self.assertEqual(self.queued(), [])
+            # Signed under the key it pinned, it is sent as ever.
+            with mock.patch.object(nodes, "agent_sig_key", lambda: "2eb9add8c0659630" + "0" * 48):
+                with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
+                    bell = next(a for a in nodes.attention({}) if a.get("id") == self.nid)
+                self.assertEqual((bell["auto"], bell["held"], bell["way"]), (True, "", ""))
+                self.assertTrue(nodes.auto_update(self.nid))
+
     def test_with_a_signature_or_unsigned_builds_allowed_it_is_sent(self):
         self.runs(self.ours["version"])
         self.pins()

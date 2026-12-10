@@ -590,6 +590,9 @@ function attRow(a){
   // A node from a newer window than this controller's (one gone back to an
   // older image) is held as one from an older is, and said as newer: an
   // update would send it back, which a node that pinned a key refuses.
+  // One that trusts another key than this build is signed under (a.way)
+  // says so with the way out, whatever its last update said, and is not
+  // said to wait for a signed build: the build is signed.
   return `<div class="bnote att${a.window ? " bad" : ""}">
     <div class="bt">${a.window ? `${esc(a.node)}'s agent is out of window` : `Agent update on ${esc(a.node)}`}</div>
     <div class="bsum">runs agent ${esc(a.from)}${a.newer ? ", newer than" : " and"} this controller ships ${esc(a.to)}${a.window
@@ -599,8 +602,10 @@ function attRow(a){
       a.projects.map(p => esc(projLabel(p))).join(", ")}</pre></details>` : ""}
     ${a.back ? `<div class="bsum bad">it took the update and went back to the agent it had: it ${esc(a.back)}</div>` : ""}
     ${a.failed && !a.back ? `<div class="bsum bad">its last update failed: ${esc(a.failed)}</div>` : ""}
-    ${a.held && !a.failed && !a.back ? `<div class="bsum">${esc(a.held)}</div>` : ""}
+    ${a.way ? `<div class="bsum">${esc(a.held)}; ${esc(a.way)}</div>`
+      : a.held && !a.failed && !a.back ? `<div class="bsum">${esc(a.held)}</div>` : ""}
     <div class="bfoot"><span>${a.window ? "work on it is stopped"
+      : a.way ? "not sent by itself: that node would refuse it"
       : a.back ? "not sent again by itself: Update agent there tries it again"
       : a.held ? (a.older ? "not sent by itself: that node keeps the newer agent it runs" : "not sent by itself: it waits for a signed build")
       : a.auto ? (a.failed ? "tried again once the node is idle, or press Update agent there" : "updates itself once the node is idle")

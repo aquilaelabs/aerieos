@@ -3675,7 +3675,7 @@ def agent_stale(n):
     # One that will not take this build is told what keeps it: a
     # press of Update agent, or a wait for the controller's own, could only
     # be refused there.
-    held = build_refused(n)
+    held = held_said(n)
     if held:
         return (f"{n['name']} runs agent {mine} and refuses this controller's "
                 f"{'build of ' if mine == ours['version'] else ''}{ours['version']}: {held}")
@@ -3814,10 +3814,15 @@ def attention(project_nodes):
         # It takes only a signed release and this build is not one: held, and
         # said, where the row promised an update that was refused each time.
         held = unsigned_refused(n) if auto and not back else ""
+        # It trusts none of the keys this build is signed under: held
+        # whatever its window, and the row says the way out.
+        known, way = build_held(n)
+        if way:
+            held = known
         auto = auto and not back and not held
         out.append({"kind": "agent", "node": n["name"], "id": n["id"],
                     "from": (n.get("agent") or {}).get("version") or "?",
-                    "to": ours["version"], "window": agent_gap(n), "auto": auto, "back": back, "held": held,
+                    "to": ours["version"], "window": agent_gap(n), "auto": auto, "back": back, "held": held, "way": way,
                     # Newer than this controller's: from a newer window, or
                     # refusing this build for its age.
                     "newer": agent_newer(n) == "window", "older": AGENT_OLDER in held,
@@ -4090,6 +4095,9 @@ def auto_update(nid):
     # asked again it answers the same, a failed job every two minutes.
     if unsigned_refused(n):
         return None
+    # ...and one known to refuse it for the key it is signed under.
+    if build_refused(n):
+        return None
     now = time.time()
     if now - fs_refused_at(n) < FS_AGAIN_EVERY:
         return None
@@ -4119,7 +4127,7 @@ def node_update_agent(principal, node_id):
         return {"ok": True, "current": True, "version": ours["version"]}
     # Not sent where the node would refuse it: the job could only
     # fail there, and its failure said less than this.
-    held = build_refused(n)
+    held = held_said(n)
     if held:
         return {"error": f"{n['name']} refuses this controller's agent: {held}"}
     # One already on its way is the one: a second press, or a press beside
@@ -4260,17 +4268,63 @@ def build_taken(n):
     return False, "will not take this controller's builds: " + ("they are signed by a key it does not trust" if by else "they are unsigned")
 
 
+# What keeps a node from the build this controller ships, in a few words
+# with no key in them, and the one thing a person does about it: said after
+# the first by the lines that say the node is behind.
+BUILD_UNSIGNED = "the build is unsigned"
+BUILD_OTHER_KEY = "it trusts a different key than the one this build is signed under"
+WAY_ENROLL = "its Enroll script, run again on that machine, pins this controller's key"
+WAY_CONSOLE = "that machine's own console can trust this build's key"
+
+
+def build_held(n):
+    """(why, way): what keeps this node from taking the build this
+    controller ships, in a few words, and the way out as one phrase; ("",
+    "") where nothing is known to keep it. Read off what the node reports
+    of its console's trust (build_taken). An unsigned build is refused by
+    a node that checks signatures and does not allow unsigned builds at its
+    console, and has no way said here. A signed one is refused by a node
+    that trusts keys, none of them the one the build is signed under: a
+    node moved between a controller somebody built and a release's, either
+    way round. Its Enroll script pins the keys this build names
+    (enrollscript.release_keys) and keeps the ones added at its console
+    (the agent's cli.py), so it is the way out where the build is signed
+    under one of those; under any other key, the trust is that machine's
+    console's to give.
+
+    Not known to be refused: a node that holds the release key and no
+    spare, sent a build its spare signed with the release key's own word
+    for that spare beside it, which pins the spare during the update (the
+    agent's take_spare); and a signature whose key this build does not
+    name. A signature a node did not accept for any other reason is held
+    after its answer (unsigned_refused)."""
+    if build_taken(n)[0]:
+        return "", ""
+    if not agent_sig():
+        return BUILD_UNSIGNED, ""
+    by = agent_sig_key()
+    if not by:
+        return "", ""
+    rep = (n or {}).get("reported") or {}
+    said = agent_spare_said().get("release_spare_sig") or {}
+    if rep.get("release_key") and not rep.get("release_spare") and said.get("key") == by:
+        return "", ""
+    return BUILD_OTHER_KEY, WAY_ENROLL if by in enrollscript.release_keys() else WAY_CONSOLE
+
+
 def build_refused(n):
     """What keeps this node from taking the build this controller ships, in
     a few words, or "" where nothing is known to: what the lines that say a
     node is behind say in place of Update agent, which that node could only
-    refuse. Only an unsigned build is known before it is sent (a
-    node that checks signatures and does not allow unsigned builds at its
-    console); a signature is the node's to judge, and one it did not accept
-    is held after its answer (unsigned_refused)."""
-    if agent_sig() or build_taken(n)[0]:
-        return ""
-    return "the build is unsigned"
+    refuse (build_held, whose way out those lines say after it)."""
+    return build_held(n)[0]
+
+
+def held_said(n):
+    """build_held as one phrase, the way out after a semicolon where there
+    is one: what a refusal says after the node's name."""
+    why, way = build_held(n)
+    return f"{why}; {way}" if way else why
 
 
 def agent_sig(digest=None):
@@ -9315,9 +9369,11 @@ def tab_view(rows, admin):
             # would refuse it: Update agent is dead, and its row
             # says why.
             if admin and agent_stale(n):
-                held = build_refused(n)
+                held, way = build_held(n)
                 if held:
                     n["update_held"] = held
+                if way:
+                    n["update_way"] = way
             # Its channel in a phrase, where it is plain http.
             if channel_said(n):
                 n["channel_said"] = channel_said(n)

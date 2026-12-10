@@ -2813,6 +2813,29 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   ok(/takes only agent updates a release signed/.test(heldRow.held) && /not sent by itself: it waits for a signed build/.test(heldRow.held)
      && !/updates itself once the node is idle/.test(heldRow.held) && !heldRow.bad && /updates itself once the node is idle/.test(heldRow.plain),
      `a node held for a signed build says so on its bell row, not in red, and is not promised an update (${heldRow.held.slice(0, 200)})`);
+  // One that trusts another key than a signed build's is not said to wait
+  // for a signed build: its bell row says what keeps it and the way out, in
+  // one sentence with no command and no key, and its own row the same with
+  // Update agent dead beside the Enroll script.
+  const keyRow = await page.evaluate(id => { const d = document.createElement('div');
+    const held = 'it trusts a different key than the one this build is signed under',
+      way = "its Enroll script, run again on that machine, pins this controller's key";
+    const html = attRow({ kind: 'agent', node: 'box', id: 'n_key', from: '0.9.1', to: '0.9.2', window: false, auto: false, back: '', failed: '',
+      projects: [], held, way });
+    d.innerHTML = html; const bell = d.textContent.replace(/\s+/g, ' ');
+    const n = nodesList.find(x => x.id === id); if (!n) return { bell, bad: /class="bsum bad"/.test(html) };
+    d.innerHTML = ndRowHtml({ ...n, update_held: held, update_way: way });
+    const btns = [...d.querySelectorAll('.ndagent button')];
+    const upd = btns.find(b => b.textContent === 'Update agent');
+    return { bell, bad: /class="bsum bad"/.test(html), lead: d.querySelector('.ndagent .lead')?.textContent || '',
+             dead: !!upd?.disabled && !upd.dataset.nd, enroll: btns.some(b => b.dataset.nd === 'reenroll-now' && !b.disabled) }; }, minted.id);
+  ok(/it trusts a different key than the one this build is signed under; its Enroll script, run again on that machine, pins this controller's key/.test(keyRow.bell)
+     && /not sent by itself: that node would refuse it/.test(keyRow.bell) && !/waits for a signed build|updates itself/.test(keyRow.bell)
+     && !keyRow.bad && !/sudo|release-key|[0-9a-f]{8}/.test(keyRow.bell),
+     `a node that trusts another key than this build's says so on its bell row with the way out, and is not said to wait for a signed build (${keyRow.bell.slice(0, 220)})`);
+  ok(/refuses this controller's \S+: it trusts a different key than the one this build is signed under; its Enroll script, run again on that machine, pins this controller's key$/.test(keyRow.lead || '')
+     && keyRow.dead && keyRow.enroll,
+     `...and its row says the same, with Update agent dead and the Enroll script live beside it (${JSON.stringify(keyRow).slice(0, 260)})`);
   // A node that refused this controller's bundle keeps the one it had, and
   // that is said: a row of its own in the same voice, with
   // what was wrong as one phrase and nothing of the keys that node takes
