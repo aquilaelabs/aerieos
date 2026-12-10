@@ -2484,7 +2484,7 @@ function rnDec(w){
 // were saved, so nothing typed elsewhere goes with it. `end` is the answer
 // to a running session, from the bar's two buttons.
 async function rnSubmit(sect, end = false){
-  const name = rnFor;
+  const name = rnFor, opens = rnOpens;
   const bar = document.querySelector(`.rnbar[data-rnbar="${sect}"]`);
   const fail = m => { rnBarSay(sect, m); return false; };
   rnBarSay(sect, "");
@@ -2494,8 +2494,22 @@ async function rnSubmit(sect, end = false){
   // were opened (another person, another window): refused once, naming it,
   // so their change is not written over unseen; a
   // second press writes this one's over it. Read against the project as it
-  // is now, the poll asked first.
+  // is now, the poll asked first. The one form is every space's in turn, so
+  // what this save sends is read from it before that wait, and a save whose
+  // settings were closed or opened on another space meanwhile sends nothing.
+  // The name and the remote are their own sections' alone.
+  const to = sect === "project" ? $("rnName").value : projLabel(name);
+  const token = sect === "repo" ? $("rnToken").value.trim() : "";
+  const auth = sect === "repo" && rnAuthPick && rnAuthPick !== rnAuthNow ? rnAuthPick : "";
+  const clear_token = sect === "repo" && rnClearToken && !token;
+  const addrNow = $("rnAddr").value.trim();
+  const address = sect === "repo" && !$("rnAddrField").hidden && rnAuthOpts?.url && addrNow && addrNow !== rnAuthOpts.url
+    ? addrNow : "";
+  const tokenKept = !!(rnAuthOpts?.token && !rnClearToken) || !!token;
+  const httpsPicked = sect === "repo" && rnAuthPick === "https";
+  const ftpChange = sect === "files" ? rnFtpChange() : null;
   await refresh().catch(() => {});
+  if (rnFor !== name || rnOpens !== opens) return false;
   const now = rnPrefsOf((state?.projects || []).find(x => x.name === name));
   const theirs = mine.filter(k => k !== "version" && String(now[k] ?? "") !== String(rnPrefWas[k] ?? "")
                                && String(now[k] ?? "") !== String(enc[k] ?? ""));
@@ -2511,14 +2525,6 @@ async function rnSubmit(sect, end = false){
   const {start} = rnSectChanges(sect, enc);
   const prefsChanged = mine.some(k => k !== "version" && String(enc[k] ?? "") !== String(rnPrefWas[k] ?? ""));
   const running = !!myLiveSession(name);
-  // The name and the remote are their own sections' alone.
-  const to = sect === "project" ? $("rnName").value : projLabel(name);
-  const token = sect === "repo" ? $("rnToken").value.trim() : "";
-  const auth = sect === "repo" && rnAuthPick && rnAuthPick !== rnAuthNow ? rnAuthPick : "";
-  const clear_token = sect === "repo" && rnClearToken && !token;
-  const addrNow = $("rnAddr").value.trim();
-  const address = sect === "repo" && !$("rnAddrField").hidden && rnAuthOpts?.url && addrNow && addrNow !== rnAuthOpts.url
-    ? addrNow : "";
   if (!to.trim()) return fail("a new name is needed");
   if (merged.capture_days !== "" && !/^\d{1,3}$/.test(merged.capture_days))
     return fail("captures kept is a number of days, 0 to 365");
@@ -2528,7 +2534,7 @@ async function rnSubmit(sect, end = false){
     return fail("dev builds kept is a number of builds, 0 to 99");
   // The one combination this will not write: authenticating with a token it
   // is being told to throw away.
-  if (sect === "repo" && rnAuthPick === "https" && !((rnAuthOpts?.token && !rnClearToken) || token))
+  if (httpsPicked && !tokenKept)
     return fail("pick a credential that will exist: there will be no access token after this save");
   const renaming = to.trim().replace(/\s+/g, " ") !== projLabel(name);
   const needRename = renaming || !!token || !!auth || clear_token || !!address;
@@ -2581,7 +2587,6 @@ async function rnSubmit(sect, end = false){
       const j = await postJSON("/api/version", {project: name, action: "policy", policy: enc.version});
       if (j.error) return stop(j.error);
     }
-    const ftpChange = sect === "files" ? rnFtpChange() : null;
     if (ftpChange){
       const why = await rnSaveFtp(name, ftpChange);
       if (why) return stop(why);

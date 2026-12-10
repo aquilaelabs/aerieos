@@ -2769,6 +2769,35 @@ ok(/locked by an administrator/.test(await page.$eval('#rnPrefHint', e => e.text
 await page.click('#rnCancel');
 writeFileSync(`${DIR}/state/locked-projects.json`, JSON.stringify({ delta: { by: 'u_0000aaaa', admin: true } }));   // the fixture's own lock, kept
 await refreshUntil(page, () => !(state?.projects || []).some(p => p.name === 'gamma' && p.locked), { timeout: 15000 });
+// The one form is every space's in turn. A Save waits on a read of the
+// spaces before it sends, and one whose settings were opened on another
+// space during that wait sends nothing: read after the wait, the name it
+// sent was the other space's.
+await section("a Save whose settings moved to another space sends nothing", async () => {
+  const sent = [];
+  const hold = async route => {
+    sent.push(route.request().url().replace(/^.*\/api\//, '') + ' ' + (route.request().postData() || ''));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'held by the suite' }) });
+  };
+  await page.route('**/api/rename', hold);
+  await page.route('**/api/prefs', hold);
+  const r = await page.evaluate(async () => {
+    renameProject('alpha');
+    document.getElementById('rnName').value = 'alpha renamed';
+    const real = window.refresh;
+    // The wait, stood in: the settings are opened on another space in it.
+    window.refresh = async () => { window.refresh = real; renameProject('gamma'); };
+    let saved;
+    try{ saved = await rnSubmit('project'); }finally{ window.refresh = real; }
+    const out = { saved, now: rnFor, name: document.getElementById('rnName').value };
+    closeRename();
+    return out;
+  });
+  await page.unroute('**/api/rename', hold);
+  await page.unroute('**/api/prefs', hold);
+  ok(r.saved === false && r.now === 'gamma' && !sent.length,
+     `nothing is sent for the space whose settings were left, and the other's form is as it opened (${JSON.stringify(r)} ${sent.join(' | ').slice(0, 120)})`);
+});
 // ep.silon is linked and cannot push, which is the third state the chain has
 // to have an answer for: not a form to fill in, and not an empty box either.
 await pjMenu('ep.silon');
