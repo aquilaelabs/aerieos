@@ -1002,9 +1002,22 @@ await section("tool packs (R77)", async () => {
      `Remove is refused while a node holds the pack, saying where, with nothing asked, and the route refuses it too (${refused})`);
   const { rmSync } = await import('node:fs');
   rmSync(`${DIR}/sandboxdata/census-extra.json`, { force: true });
-  ok(await heldBy(false), '...and once that store no longer holds it...');
+  // Until the route Remove itself asks says no node holds it: the node's
+  // row reading not installed is true of an answer with no such row too,
+  // and a press made before the registry let go is refused in the words
+  // already on the form, which nothing below would tell from no press.
+  const free = () => untilTrue(async () => { const w = await api('/api/toolpacks', { action: 'where', name: 'hexkit' });
+    return !w.error && Array.isArray(w.installed) && !w.installed.length; }, 30000, 500);
+  ok(await heldBy(false) && await free(), '...and once that store no longer holds it...');
+  const before = page.dialogs.length;
   await page.click('#tpmodal [data-tprm="hexkit"]');
-  await page.waitForFunction(() => !(toolchains?.items || []).some(i => i.name === 'hexkit'), null, { timeout: 20000 });
+  // Where the wait runs out, what the page says of the press: the form
+  // still up and its words, a question still open, and what was asked.
+  await page.waitForFunction(() => !(toolchains?.items || []).some(i => i.name === 'hexkit'), null, { timeout: 20000 })
+    .catch(async e => { throw new Error(`${String(e.message).split('\n')[0]}; the page then: ${JSON.stringify(await page.evaluate(() => ({
+      form: !document.getElementById('tpmodal')?.hidden, said: document.querySelector('#tpmodal .hint.bad')?.textContent || '',
+      asking: !!document.querySelector('.modal.askdlg:not([hidden])'), reading: !!readingOf('toolchains').busy,
+      rows: (toolchains?.items || []).length })).catch(() => null))}; asked: ${JSON.stringify(page.dialogs.slice(before))}`); });
   await page.evaluate(() => loadLibrary());
   await page.waitForFunction(() => lib && !lib.rows.some(r => r.kind === 'pack' && r.name === 'hexkit'), null, { timeout: 20000 });
   ok(!await page.$('.doc .librarytab .lcard[data-lrow="pack:hexkit"]'), '...Remove takes it out of the catalog, and its card goes');
