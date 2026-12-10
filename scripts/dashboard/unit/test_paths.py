@@ -89,6 +89,54 @@ class Paths(unittest.TestCase):
         self.assertIn("already holds gitrelay", paths.set_path("gitview", str(self.root / "one"))["error"])
         self.assertIn("not a kind", paths.set_path("nope", "/tmp/x")["error"])
 
+    def test_a_place_inside_the_stores_own_folder_is_refused(self):
+        # Its entries would be moved into one of themselves and the old
+        # folder cleared after, the new one with it.
+        at = self.root / "pool" / "aerie"
+        self.assertTrue(paths.set_path("project-snapshots", str(at)).get("ok"))
+        (at / "days").mkdir()
+        (at / "days" / "kept.json").write_text("kept")
+        r = paths.set_path("project-snapshots", str(at / "snaps"))
+        self.assertEqual(r.get("error"), f"{at / 'snaps'} is inside the folder project-snapshots is in now", r)
+        self.assertFalse(paths._moving, "nothing was started")
+        self.assertEqual((at / "days" / "kept.json").read_text(), "kept")
+        self.assertEqual(paths.of("project-snapshots"), at)
+        self.assertIn("inside the folder", paths.problem("project-snapshots", str(at / "a" / "b")))
+        # A folder beside it whose name begins the same is another place.
+        self.assertEqual(paths.problem("project-snapshots", str(at) + "-2"), "")
+        # The default, where the store is now a folder above it.
+        (self.root / "state" / "paths.json").write_text('{"gitview": "%s"}' % (self.root / "state"))
+        paths.statefile.forget(self.root / "state" / "paths.json")
+        self.assertIn("inside the folder gitview is in now", paths.set_path("gitview", "").get("error", ""))
+
+    def test_what_arrived_while_the_copy_ran_stays_where_it_is(self):
+        # Across two filesystems an entry is copied, then removed: one
+        # written into the old place meanwhile is in no copy.
+        src = paths.of("gitview")
+        (src / "a").mkdir(parents=True)
+        (src / "a" / "f").write_text("kept")
+        to = self.root / "other-disk" / "gitview"
+        real_rename, real_copytree = os.rename, paths.shutil.copytree
+
+        def rename(a, b):
+            if Path(a).parent == src:
+                raise OSError(18, "Invalid cross-device link")
+            return real_rename(a, b)
+
+        def copytree(a, b, **kw):
+            (src / "late").mkdir()
+            (src / "late" / "g").write_text("written during the copy")
+            return real_copytree(a, b, **kw)
+        paths.os.rename, paths.shutil.copytree = rename, copytree
+        self.addCleanup(setattr, paths.os, "rename", real_rename)
+        self.addCleanup(setattr, paths.shutil, "copytree", real_copytree)
+        self.assertTrue(paths.set_path("gitview", str(to)).get("moving"))
+        self.wait("gitview")
+        self.assertEqual(paths.of("gitview"), to)
+        self.assertEqual((to / "a" / "f").read_text(), "kept")
+        self.assertFalse((src / "a").exists(), "what was copied is removed")
+        self.assertEqual((src / "late" / "g").read_text(), "written during the copy")
+
     def test_a_store_from_a_bundle_lands_only_at_a_path_of_its_own(self):
         state, ws = self.root / "state", self.root / "ws"
         ok = lambda name, path: paths.carried_problem(name, path, state, ws)   # noqa: E731

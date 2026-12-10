@@ -123,6 +123,12 @@ def problem(name, path):
     if pinned(name):
         return f"{name} is {pinned(name)}"
     p = str(path or "").strip()
+    # A place inside the folder the store is in now: its entries would be
+    # moved into one of themselves, and the old folder's clearing after the
+    # move would take the new one with everything in it.
+    cur = os.path.realpath(of(name))
+    if os.path.realpath(p or default(name)).startswith(cur.rstrip("/") + "/"):
+        return f"{p or default(name)} is inside the folder {name} is in now"
     if not p:
         return ""
     if not p.startswith("/") or "\0" in p or any(x in ("..", ".") for x in p.split("/")):
@@ -224,8 +230,11 @@ def _commit(name, want):
 def _move(name, cur, want):
     """Each entry across: a rename where both are on one filesystem, else a
     copy and then the original's removal. The setting flips only once all of
-    it is there; an error leaves the old place in use and says what."""
+    it is there; an error leaves the old place in use and says what. Only
+    an entry that was copied is removed from the old place: one that
+    arrived there while the copy ran is in no copy, and stays."""
     try:
+        copied = []
         for entry in list(cur.iterdir()):
             dest = want / entry.name
             try:
@@ -235,8 +244,9 @@ def _move(name, cur, want):
                     shutil.copytree(entry, dest, symlinks=True)
                 else:
                     shutil.copy2(entry, dest, follow_symlinks=False)
+                copied.append(entry)
         _commit(name, want)
-        for entry in list(cur.iterdir()):
+        for entry in copied:
             if entry.is_dir() and not entry.is_symlink():
                 shutil.rmtree(entry, ignore_errors=True)
             else:
