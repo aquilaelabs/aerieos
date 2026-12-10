@@ -346,6 +346,32 @@ await section("a job's toast follows the job, and its end is kept", async () => 
   await page.evaluate(() => document.querySelectorAll('#toast .tst').forEach(t => t.remove()));
 });
 
+// ---- a row's link to a job opens the job -----------------------------------
+await section("a bell row's link to its job opens the job", async () => {
+  const r = await page.evaluate(() => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    el.innerHTML = attRow({ kind: 'scan', what: 'failed', node: 'box', said: 'the scanner left with 2', job: 'j_suite_scan', key: 'scan:box' })
+      + attRow({ kind: 'disk', what: 'failing', bad: true, node: 'box', id: 'n_suite', said: 'sdb reports that it is failing', key: 'disk:n_suite:sdb' });
+    const realJob = openJob, realStorage = openStorageTab, out = { opened: [], after: 0 };
+    openJob = id => { out.opened.push('job ' + id); };
+    openStorageTab = id => { out.opened.push('storage ' + id); };
+    try{
+      wireNeeds(el, () => { out.after++; });
+      const press = a => { const e = new MouseEvent('click', { bubbles: true, cancelable: true }); a.dispatchEvent(e); return e.defaultPrevented; };
+      const log = [...el.querySelectorAll('.acts a')].find(a => /^its log$/i.test(a.textContent.trim()));
+      out.log = log ? press(log) : null;
+      const st = el.querySelector('[data-bstorage]');
+      out.storage = st ? press(st) : null;
+    }finally{ openJob = realJob; openStorageTab = realStorage; el.remove(); }
+    return out;
+  });
+  ok(r.log === true && r.opened[0] === 'job j_suite_scan',
+     `a failed scan's Its log opens the scan's job and goes nowhere else (${JSON.stringify(r)})`);
+  ok(r.storage === true && r.opened[1] === 'storage n_suite' && r.after === 2,
+     `...and every such link puts the drawer away as it leaves, a storage row's among them (${JSON.stringify(r)})`);
+});
+
 // ---- a session working with no word from its hooks is said -----------------
 // A coding agent passes over a hook it cannot run, so a session whose
 // hooks are gone works on with no gate and says nothing. The heartbeat still

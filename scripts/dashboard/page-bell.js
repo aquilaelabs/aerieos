@@ -500,7 +500,7 @@ function attRow(a){
       <div class="bsum">${a.what === "failed" ? esc(a.said) : `${esc(a.said)} ${/,/.test(a.said) ? "are" : "is"} out`}</div>
       <div class="bfoot"><span>on the Scanners page</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          ${a.job ? `<a href="#" data-bjob="${esc(a.job)}">its log</a>` : ""}
+          ${a.job ? `<a href="#" data-bschedjob="${esc(a.job)}">Its log</a>` : ""}
           <a href="#" data-bscanners="1">Scanners page</a></span></div></div>`;
   }
   // The controller's own machine's storage (R164 step 3): a disk SMART
@@ -1132,7 +1132,8 @@ function wireNeeds(root, after = () => {}){
     sectOpen["git:ci"] = true;
     openNotebook(a.dataset.bci, "git");
   });
-  // ...and a release's signing to the project's Signing view.
+  // ...and a run's job (a schedule's, a failed scan's) to its row on the
+  // Jobs page, its log open.
   root.querySelectorAll("[data-bschedjob]").forEach(a => a.onclick = e => {
     e.preventDefault(); after(); openJob(a.dataset.bschedjob);
   });
@@ -1217,10 +1218,6 @@ function wireNeeds(root, after = () => {}){
     if (await controllerUpdate(a)) after();
   });
   // ...and an nginx update to the nginx tab on that node.
-  root.querySelectorAll("[data-bstorage]").forEach(a => a.onclick = e => {
-    e.preventDefault();
-    openStorageTab(a.dataset.bstorage);
-  });
   root.querySelectorAll("[data-bnginx]").forEach(a => a.onclick = e => {
     e.preventDefault();
     after();
