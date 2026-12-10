@@ -6752,6 +6752,11 @@ def setup_finished():
 _landing_lock = threading.Lock()
 
 
+# How long a press of Check now waits for a look at the same space's CI that
+# is already going.
+CI_WATCH_WAIT_S = 60
+
+
 # The answers that say a post was refused, which the audit keeps no row of:
 # not signed in, not allowed, and no such space, which is what an account
 # that does not see a space is told of it.
@@ -10346,11 +10351,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def _ci_watch(self, req):
         """POST /api/ci-watch: look at a project's CI now (ciwatch.look),
-        for an account that sees the project; the answer is what it found."""
+        for an account that sees the project; the answer is what it found.
+        A look already going is waited for CI_WATCH_WAIT_S at most, and the
+        answer is then what the last look kept, so one that hangs does not
+        hold a thread for every press after it."""
         if not (name := self._project_asked(req)):
             return
         # One already looking: this waits for it, then looks itself.
+        end = time.monotonic() + CI_WATCH_WAIT_S
         while not ciwatch.claim(name):
+            if time.monotonic() >= end:
+                return self._json(ciwatch.read(name))
             time.sleep(0.5)
         try:
             return self._json(ciwatch.look(name))
