@@ -1063,6 +1063,23 @@ await section("the welcome panel", async () => {
   await quiet(2500);
   ok(await page.$eval('#aboutModal', e => e.hidden),
      'an administrator who has not read the guide is not shown it on sign-in: Home\'s Getting started is theirs');
+  // ...and is still told of an update, never having closed About: the
+  // one who runs the updates is the one who reads what changed.
+  await prefs({ welcome_seen: false, image_seen: 'ffffffffffffffffffffffffffffffffffffffff' });
+  await page.reload(); await ready(page);
+  const told = await page.waitForSelector('#updatedBand:not([hidden])', { timeout: 15000 }).then(() => true, () => false);
+  ok(told && /^Updated to \S/.test(await page.$eval('#updatedSay', e => e.textContent)) && await page.$eval('#aboutModal', e => e.hidden),
+     '...and one who never closed About is told Updated to its version on a build they have not seen, with no guide over Home');
+  // A first sign-in has met no build before this one: nothing was
+  // updated, so nothing is said, and this build is noted as the one the
+  // account started on.
+  await prefs({ welcome_seen: false, image_seen: '' });
+  await page.reload(); await ready(page);
+  const noted = await page.waitForFunction(async () => (await (await fetch('/api/status')).json()).welcome.image_seen === 'abc1234def5678901234567890abcdef12345678', null, { timeout: 10000 })
+    .then(() => true, () => false);
+  await quiet(800);
+  ok(noted && await page.$eval('#updatedBand', e => e.hidden) && await page.$eval('#aboutModal', e => e.hidden),
+     '...and a first sign-in is not told Updated to: the build it starts on is noted with nothing said');
   await page.click('#bAbout');
   await page.waitForSelector('#aboutModal:not([hidden])', { timeout: 15000 });
   await page.click('.abswitch [data-ab="guide"]');

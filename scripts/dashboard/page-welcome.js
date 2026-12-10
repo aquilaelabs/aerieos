@@ -279,8 +279,8 @@ function drawBuild(img){
 
 // ---- the welcome panel: the guide, and the changelog ----------------------
 
-// Opened by itself, once each: on the guide for an account that has not
-// read it, else on the changelog for an image this account has not seen.
+// Said by itself, once each: the guide opened for an account that has not
+// read it, else the line for an image this account has not seen.
 // Decided on the first poll, when the account and the image are known.
 let welcomed = false;
 function welcomeOnce(){
@@ -291,8 +291,20 @@ function welcomeOnce(){
   const w = state.welcome, rev = state.image?.rev || "";
   // An administrator has Home's Getting started for this, and a
   // guide over it would be two at once; a person invited later has none.
-  if (!w.seen){ if (!state?.can?.admin) openAbout("guide"); }
-  else if (rev && w.image_seen !== rev) updatedShow();
+  // Closing the guide notes the build with it.
+  if (!w.seen && !state?.can?.admin){ openAbout("guide"); return; }
+  // An account that has met no build yet was not updated from one: this
+  // build is noted as the one it started on, with nothing said, so the
+  // next is the first it is told of. That is an administrator who never
+  // closed About, who is told of every update after as anybody is.
+  if (!w.seen && !w.image_seen){
+    if (rev){
+      w.image_seen = rev;
+      postJSON("/api/users", {action: "prefs", prefs: {image_seen: rev}}).catch(() => {});
+    }
+    return;
+  }
+  if (rev && w.image_seen !== rev) updatedShow();
 }
 
 // A build this account has not seen: one line under the header, Updated to
