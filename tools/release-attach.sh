@@ -25,6 +25,12 @@
 # after RELEASE_WAIT_S is named, the release stays a draft and this exits 3.
 # One published already is left as it is. A release that is not a dev build
 # is never published here: its owner reads it first.
+#
+# What GitHub is asked is asked again where it did not answer (four times,
+# RELEASE_RETRY_S apart), and an answer that never comes ends this with 5
+# and nothing changed after it: no answer is never read as "no release",
+# "a draft" or "published already". An upload that failed is sent again,
+# what it left of the file taken off first.
 set -euo pipefail
 
 tag="${1:?tag}"; shift
@@ -40,11 +46,43 @@ while [ $# -gt 0 ]; do
 done
 repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY}"
 
+# ask ARGS...: what `gh api ARGS` answers, on stdout, asked again where it
+# failed. Its failure is this script's end where it is called outright,
+# and the caller's to pass on where it is called for its answer: an empty
+# answer is GitHub's own word that there is nothing, never a call that
+# failed.
+ask() {
+    local try out
+    for try in 1 2 3 4; do
+        if out="$(gh api "$@")"; then
+            [ -z "$out" ] || printf '%s\n' "$out"
+            return 0
+        fi
+        [ "$try" -lt 4 ] || break
+        echo "release-attach: GitHub did not answer $1 (try $try of 4): asking again" >&2
+        sleep "${RELEASE_RETRY_S:-15}"
+    done
+    echo "release-attach: GitHub did not answer $1, so nothing more is done for $tag: run this job again" >&2
+    return 5
+}
+
 # The release with this tag, drafts included: every release listed, since
-# GET /releases/tags/TAG does not see a draft.
+# GET /releases/tags/TAG does not see a draft. Nothing where there is none.
 find_release() {
-    gh api "repos/$repo/releases?per_page=100" --paginate \
-        --jq ".[] | select(.tag_name == \"$tag\") | .id" 2>/dev/null | head -1
+    local rows
+    rows="$(ask "repos/$repo/releases?per_page=100" --paginate \
+        --jq ".[] | select(.tag_name == \"$tag\") | .id")" || return 5
+    printf '%s\n' "${rows%%$'\n'*}"
+}
+
+# Whether the release is a draft, in GitHub's own word: true or false.
+is_draft() {
+    local d
+    d="$(ask "repos/$repo/releases/$id" --jq '.draft')" || return 5
+    case "$d" in
+        true|false) printf '%s\n' "$d" ;;
+        *) echo "release-attach: GitHub did not say whether release $id is a draft (\"$d\")" >&2; return 5 ;;
+    esac
 }
 
 # A draft published from GitHub's form with its tag field lost goes out
@@ -52,21 +90,23 @@ find_release() {
 # default branch (2 Nov, v0.9.0-dev.4818): nothing that reads releases by
 # tag sees it, and the next job here would make a second release. One
 # titled for this tag under such a name gets the tag back and the invented
-# tag taken off, if the token may; its files and notes stay.
+# tag taken off, if the token may; its files and notes stay. Nothing where
+# there is none, or where the token may not.
 mend_untagged() {
     local row rid stray
-    row="$(gh api "repos/$repo/releases?per_page=100" --paginate \
-        --jq ".[] | select(.name == \"$tag\" and (.tag_name | startswith(\"untagged-\"))) | \"\\(.id) \\(.tag_name)\"" 2>/dev/null | head -1)"
-    [ -n "$row" ] || return 1
+    row="$(ask "repos/$repo/releases?per_page=100" --paginate \
+        --jq ".[] | select(.name == \"$tag\" and (.tag_name | startswith(\"untagged-\"))) | \"\\(.id) \\(.tag_name)\"")" || return 5
+    row="${row%%$'\n'*}"
+    [ -n "$row" ] || return 0
     rid="${row%% *}"; stray="${row#* }"
-    gh api --method PATCH "repos/$repo/releases/$rid" -f tag_name="$tag" >/dev/null || return 1
+    gh api --method PATCH "repos/$repo/releases/$rid" -f tag_name="$tag" >/dev/null || return 0
     gh api --method DELETE "repos/$repo/git/refs/tags/$stray" >/dev/null 2>&1 || true
     echo "release $rid was published as $stray: its tag set back to $tag" >&2
     echo "$rid"
 }
 
-id="$(find_release || true)"
-[ -n "$id" ] || id="$(mend_untagged || true)"
+id="$(find_release)" || exit 5
+[ -n "$id" ] || id="$(mend_untagged)" || exit 5
 if [ -z "$id" ]; then
     pre=(--draft)
     # Any name after the version is a pre-release: -dev.N, -rc.N.
@@ -78,7 +118,7 @@ if [ -z "$id" ]; then
     fi
     # Created a moment ago, which the list may not show at once.
     for _ in 1 2 3 4 5 6; do
-        id="$(find_release || true)"
+        id="$(find_release)" || exit 5
         [ -n "$id" ] && break
         sleep 5
     done
@@ -89,21 +129,36 @@ else
     # A published release is what people downloaded: no file of it is
     # replaced or added after, whatever job asks. A re-run's files
     # go on a release cut again from a fixed commit.
-    if [ "${#files[@]}" -gt 0 ] && [ "$(gh api "repos/$repo/releases/$id" --jq '.draft')" = false ]; then
-        echo "release-attach: $tag is published, and a published release's files are not changed: cut another" >&2
-        exit 4
+    if [ "${#files[@]}" -gt 0 ]; then
+        draft="$(is_draft)" || exit 5
+        if [ "$draft" = false ]; then
+            echo "release-attach: $tag is published, and a published release's files are not changed: cut another" >&2
+            exit 4
+        fi
     fi
 fi
 
 for f in "${files[@]}"; do
     name="$(basename "$f")"
-    # An asset of the same name goes first: the uploads API refuses a duplicate.
-    for aid in $(gh api "repos/$repo/releases/$id/assets?per_page=100" --paginate \
-                   --jq ".[] | select(.name == \"$name\") | .id"); do
-        gh api --method DELETE "repos/$repo/releases/assets/$aid" >/dev/null
+    sent=""
+    for try in 1 2 3 4; do
+        # An asset of the same name goes first: the uploads API refuses a
+        # duplicate, and an upload that broke off leaves one of its name.
+        same="$(ask "repos/$repo/releases/$id/assets?per_page=100" --paginate \
+                    --jq ".[] | select(.name == \"$name\") | .id")" || exit 5
+        for aid in $same; do
+            ask --method DELETE "repos/$repo/releases/assets/$aid" >/dev/null || exit 5
+        done
+        if gh api --method POST -H "Content-Type: application/octet-stream" \
+               "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$name" --input "$f" >/dev/null; then
+            sent=1
+            break
+        fi
+        [ "$try" -lt 4 ] || break
+        echo "release-attach: $name did not upload (try $try of 4): sending it again" >&2
+        sleep "${RELEASE_RETRY_S:-15}"
     done
-    gh api --method POST -H "Content-Type: application/octet-stream" \
-        "https://uploads.github.com/repos/$repo/releases/$id/assets?name=$name" --input "$f" >/dev/null
+    [ -n "$sent" ] || { echo "release-attach: $name could not be uploaded to $tag's release: run this job again" >&2; exit 5; }
     echo "  $name"
 done
 
@@ -120,7 +175,9 @@ count="$(bash "$here/release-missing.sh" "$whole" "$ver" | wc -l)"
 missing=()
 end=$(( $(date +%s) + ${RELEASE_WAIT_S:-900} ))
 while :; do
-    mapfile -t have < <(gh api "repos/$repo/releases/$id/assets?per_page=100" --paginate --jq '.[].name')
+    names="$(ask "repos/$repo/releases/$id/assets?per_page=100" --paginate --jq '.[].name')" || exit 5
+    have=()
+    [ -z "$names" ] || mapfile -t have <<< "$names"
     mapfile -t missing < <(bash "$here/release-missing.sh" "$whole" "$ver" "${have[@]}")
     [ "${#missing[@]}" -eq 0 ] && break
     [ "$(date +%s)" -lt "$end" ] || break
@@ -130,10 +187,12 @@ if [ "${#missing[@]}" -gt 0 ]; then
     echo "release $id is not whole: ${missing[*]} still missing, so it stays a draft" >&2
     exit 3
 fi
-if [ "$(gh api "repos/$repo/releases/$id" --jq '.draft')" != "true" ]; then
+draft="$(is_draft)" || exit 5
+if [ "$draft" = false ]; then
     echo "release $id was published already, whole now ($count files)"
     exit 0
 fi
 # The tag goes with it: GitHub drops a draft's tag patched without one.
-gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -F prerelease=true -f make_latest=false -f tag_name="$tag" >/dev/null
+# Asked again where it failed: a draft published twice is published once.
+ask --method PATCH "repos/$repo/releases/$id" -F draft=false -F prerelease=true -f make_latest=false -f tag_name="$tag" >/dev/null || exit 5
 echo "release $id published: whole ($count files)"

@@ -15,6 +15,20 @@ TOOL = os.path.join(HERE, "..", "..", "..", "tools", "release-attach.sh")
 # test writes: no release, then the one `release create` made.
 FAKE_GH = r'''#!/usr/bin/env bash
 echo "$*" >> "$GH_LOG"
+# A call GitHub does not answer: one whose words match GH_FAIL, the first
+# GH_FAIL_TIMES times it is made (every time, with none said).
+if [ -n "${GH_FAIL:-}" ]; then
+  # shellcheck disable=SC2254
+  case "$*" in
+    $GH_FAIL)
+      n="$(cat "$GH_LOG.fails" 2>/dev/null || echo 0)"
+      if [ "$n" -lt "${GH_FAIL_TIMES:-99}" ]; then
+        echo $((n + 1)) > "$GH_LOG.fails"
+        echo "gh: HTTP 502: Bad Gateway" >&2
+        exit 1
+      fi ;;
+  esac
+fi
 case "$1 $2" in
   "api repos/*/releases?per_page=100"*|"api repos/"*"/releases?per_page=100")
     case "$*" in
@@ -61,7 +75,7 @@ class ReleaseAttach(unittest.TestCase):
         self.env = dict(os.environ, PATH=self.d + os.pathsep + os.environ["PATH"], GITHUB_REPOSITORY="x/y",
                         GH_TOKEN="t", GH_RELEASES=self.releases, GH_LOG=self.log, GH_TAG="v1.2.3-dev.9",
                         GH_ASSETS=os.path.join(self.d, "assets.txt"), GH_DRAFT=os.path.join(self.d, "draft.txt"),
-                        RELEASE_WAIT_S="0", RELEASE_POLL_S="0")
+                        RELEASE_WAIT_S="0", RELEASE_POLL_S="0", RELEASE_RETRY_S="0")
         self.list = os.path.join(self.d, ".release-files")
         with open(self.list, "w", encoding="utf-8") as f:
             f.write("# what every release carries\naerieos-controller-@VER@.tar.gz\naerieos-os-@VER@.iso\naerieos-app-@VER@.apk\n\n")
@@ -69,9 +83,79 @@ class ReleaseAttach(unittest.TestCase):
         with open(self.f, "wb") as f:
             f.write(b"iso")
 
-    def run_tool(self, *a, tag="v1.2.3-dev.9"):
-        return subprocess.run(["bash", TOOL, tag, *a], env=dict(self.env, GH_TAG=tag), capture_output=True, text=True,
+    def run_tool(self, *a, tag="v1.2.3-dev.9", **env):
+        return subprocess.run(["bash", TOOL, tag, *a], env=dict(self.env, GH_TAG=tag, **env), capture_output=True, text=True,
                               timeout=60, check=False)
+
+    def test_a_list_github_did_not_answer_is_never_read_as_no_release(self):
+        # An empty id from a call that failed made a second draft, which is
+        # what this script is there to prevent.
+        with open(self.releases, "w", encoding="utf-8") as f:
+            json.dump([{"id": 777, "tag_name": "v1.2.3-dev.9", "draft": True}], f)
+        r = self.run_tool(self.f, GH_FAIL="api repos/x/y/releases[?]per_page=100*")
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertIn("GitHub did not answer repos/x/y/releases?per_page=100, so nothing more is done for v1.2.3-dev.9", r.stderr)
+        self.assertEqual(len([c for c in self.calls() if c.startswith("api repos/x/y/releases?per_page=100")]), 4, "asked four times")
+        self.assertFalse([c for c in self.calls() if c.startswith("release create") or "uploads.github.com" in c])
+        # One that answers at the third asking finds the draft, and none is made.
+        os.unlink(self.log)
+        os.unlink(self.log + ".fails")
+        r = self.run_tool(self.f, GH_FAIL="api repos/x/y/releases[?]per_page=100*", GH_FAIL_TIMES="2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("release 777 is v1.2.3-dev.9's", r.stdout)
+        self.assertFalse([c for c in self.calls() if c.startswith("release create")], "one draft, never two")
+        self.assertTrue([c for c in self.calls() if "/releases/777/assets?name=aerieos-os-1.2.3-dev.9.iso" in c])
+
+    def test_whether_it_is_published_is_github_s_own_word_or_nothing_is_changed(self):
+        # A read that failed skipped the published guard, and the files
+        # people downloaded were replaced.
+        with open(self.releases, "w", encoding="utf-8") as f:
+            json.dump([{"id": 777, "tag_name": "v1.2.3-dev.9", "draft": False}], f)
+        with open(self.env["GH_DRAFT"], "w", encoding="utf-8") as f:
+            f.write("false\n")
+        r = self.run_tool(self.f, GH_FAIL="api repos/x/y/releases/777 --jq .draft")
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertFalse([c for c in self.calls() if "uploads.github.com" in c or "--method" in c], "nothing replaced")
+        # ...and neither is an answer that is no yes or no.
+        os.unlink(self.log)
+        with open(self.env["GH_DRAFT"], "w", encoding="utf-8") as f:
+            f.write("null\n")
+        r = self.run_tool(self.f)
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertIn("did not say whether release 777 is a draft", r.stderr)
+        self.assertFalse([c for c in self.calls() if "uploads.github.com" in c or "--method" in c])
+
+    def test_a_draft_github_did_not_answer_for_is_not_said_published_already(self):
+        # A failed read printed "was published already" and passed: a green
+        # seal, the release still a draft, and nothing started after it.
+        with open(self.releases, "w", encoding="utf-8") as f:
+            json.dump([{"id": 777, "tag_name": "v1.2.3-dev.9", "draft": True}], f)
+        self.has("aerieos-controller-1.2.3-dev.9.tar.gz", "aerieos-os-1.2.3-dev.9.iso", "aerieos-app-1.2.3-dev.9.apk")
+        r = self.run_tool("--publish-when-whole", self.list, GH_FAIL="api repos/x/y/releases/777 --jq .draft")
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertNotIn("published", r.stdout)
+        self.assertFalse([c for c in self.calls() if "PATCH" in c])
+        # The list of its files that did not come is not a release with none.
+        os.unlink(self.log)
+        os.unlink(self.log + ".fails")
+        r = self.run_tool("--publish-when-whole", self.list, GH_FAIL="api repos/x/y/releases/777/assets*")
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertNotIn("still missing", r.stderr)
+
+    def test_an_upload_that_failed_is_sent_again(self):
+        with open(self.releases, "w", encoding="utf-8") as f:
+            json.dump([{"id": 777, "tag_name": "v1.2.3-dev.9", "draft": True}], f)
+        r = self.run_tool(self.f, GH_FAIL="*uploads.github.com*", GH_FAIL_TIMES="2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("did not upload (try 2 of 4): sending it again", r.stderr)
+        self.assertEqual(len([c for c in self.calls() if "uploads.github.com" in c]), 3)
+        self.assertIn("  aerieos-os-1.2.3-dev.9.iso", r.stdout)
+        # One that never goes up is a failure, and the file is not said to be on the release.
+        os.unlink(self.log)
+        os.unlink(self.log + ".fails")
+        r = self.run_tool(self.f, GH_FAIL="*uploads.github.com*")
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertNotIn("  aerieos-os-1.2.3-dev.9.iso", r.stdout)
 
     def has(self, *names):
         with open(self.env["GH_ASSETS"], "w", encoding="utf-8") as f:
