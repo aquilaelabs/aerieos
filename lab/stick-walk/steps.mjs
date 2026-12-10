@@ -286,7 +286,7 @@ export const steps = {
   },
   async consolepw({ page, BASE, args }){
     await page.goto(BASE); await sleep(4000);
-    const r = await page.evaluate(async pw => { await loadNodes(); const n = (nodesList || []).find(x => x.config?.own); const j = await (await postJSON('/api/v1/nodes', { action: 'console', id: n?.id, password: pw })).json(); return { id: n?.id, j, held: state?.held }; }, args[0]);
+    const r = await page.evaluate(async pw => { await loadNodes(); const n = (nodesList || []).find(x => x.config?.own); const j = await postJSON('/api/v1/nodes', { action: 'console', id: n?.id, password: pw }); return { id: n?.id, j, held: state?.held }; }, args[0]);
     console.log(JSON.stringify(r));
     for (let i = 0; i < 20; i++){ await sleep(2000); const d = await page.evaluate(async id => (await (await fetch('/api/v1/jobs?id=' + id)).json()), r.j.job); if (['succeeded','failed','canceled'].includes(d.state)){ console.log(d.state, String(d.log || '').slice(0, 500)); break; } }
   },
