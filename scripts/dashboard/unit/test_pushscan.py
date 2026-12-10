@@ -177,6 +177,8 @@ class Okayed(unittest.TestCase):
         self.assertEqual([f["line"] for f in pushscan.fresh("alpha", changed)], [2, 15, 1], "the changed token is asked about again")
         rec = pushscan._load()["alpha"][got[0]["key"]]
         self.assertEqual((rec["by"], rec["path"], rec["kind"]), ("ada", "config.py", "a GitHub token"))
+        with open(os.path.join(self.tmp, "pushok.json")) as f:
+            self.assertNotIn("ghp_", f.read(), "the approved line itself is not kept")
 
     def test_okaying_nothing_writes_nothing(self):
         pushscan.okay("alpha", [], "ada")

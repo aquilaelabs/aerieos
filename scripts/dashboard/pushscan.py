@@ -14,8 +14,9 @@ a placeholder (`${VAR}`, `<your token>`, `changeme`, `example`), a value
 read from the environment, a documentation address (example.com,
 localhost, 192.0.2.x), and a line okayed before.
 
-The whitelist is STATE/pushok.json: {project: {key: {at, by, path, text}}},
-written by okay and read by fresh. Nothing here runs git: gitrelay.py
+The whitelist is STATE/pushok.json: {project: {key: {at, by, path, kind}}},
+written by okay and read by fresh; the line itself is never kept, since an
+approved line may be a real secret. Nothing here runs git: gitrelay.py
 makes the diff in its own repository and hands the text over.
 """
 import hashlib
@@ -202,7 +203,7 @@ def okay(project, findings, by=""):
         rows = d.setdefault(str(project), {})
         now = int(time.time())
         for f in findings:
-            rows[f["key"]] = {"at": now, "by": by or "", "path": f["path"], "text": f["text"][:80], "kind": f["kind"]}
+            rows[f["key"]] = {"at": now, "by": by or "", "path": f["path"], "kind": f["kind"]}
         write_json(_file(), d)
 
 
