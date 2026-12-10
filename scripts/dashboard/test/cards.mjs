@@ -1230,6 +1230,27 @@ print(json.dumps({"kept": [s["title"] for s in kept], "held": held, "series": se
   await page.waitForFunction(
     () => !/a thing/.test(document.querySelector('#abLog')?.textContent || ''),
     null, { timeout: 15000 });
+  // A read that fails is said and never kept as the answer: the changelog
+  // and the guide are each read again at the next look.
+  const reread = await page.evaluate(async () => {
+    const real = getJSON, away = { error: 'the controller did not answer', unreached: true };
+    const out = {};
+    abLogLoaded = false; abGuideDoc = null;
+    getJSON = (path, o) => path === '/api/welcome' || path === '/api/help?doc=' + AB_GUIDE_DOC ? Promise.resolve(away) : real(path, o);
+    try{
+      await abLoadLog();
+      out.log = { said: document.querySelector('#abLog').textContent.trim(), kept: abLogLoaded };
+      await abLoadGuide();
+      out.guide = { kept: abGuideDoc !== null };
+    }finally{ getJSON = real; }
+    await abLoadLog();
+    await abLoadGuide();
+    out.back = { log: abLogLoaded && !!document.querySelector('#abLog h4'), guide: !!abGuideDoc?.text };
+    return out;
+  });
+  ok(reread.log.said === 'The changelog could not be read: the controller did not answer.' && !reread.log.kept && !reread.guide.kept,
+     `a changelog or a guide whose read failed says so in a sentence and is not kept as the answer (${JSON.stringify(reread)})`);
+  ok(reread.back.log && reread.back.guide, `...and each is read again at the next look (${JSON.stringify(reread.back)})`);
 
   await page.click('#aboutClose');
   await page.waitForSelector('#aboutModal', { state: 'hidden' });

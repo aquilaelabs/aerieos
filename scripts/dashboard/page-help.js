@@ -12,7 +12,10 @@
 "use strict";
 
 let helpIndex = null, helpErr = "", helpCur = "";
-const helpDocs = {};                 // name -> {name, title, text} | {error}
+// name -> {name, title, text}, or {error} for a read that failed: said in the
+// article's place, and never kept as the doc, which is read again the next
+// time it is opened.
+const helpDocs = {};
 const helpAsked = new Set();         // reads on their way
 let helpQ = "", helpHits = null, helpMore = 0, helpTimer = 0, helpAnchor = "";
 
@@ -23,10 +26,8 @@ function openHelp(){
 function loadHelp(){
   return reading("help", async () => {
     if (!helpIndex){
-      try{
-        const j = await getJSON("/api/help");
-        if (j.error) helpErr = j.error; else { helpIndex = j; helpErr = ""; }
-      }catch(e){ helpErr = "the docs could not be read: " + e; }
+      const j = await getJSON("/api/help");
+      if (j.error) helpErr = j.error; else { helpIndex = j; helpErr = ""; }
       if (!helpCur && helpIndex) helpCur = helpIndex.home;
       readMoved("help"); drawPanes();
     }
@@ -35,11 +36,9 @@ function loadHelp(){
 }
 
 async function helpRead(name){
-  if (helpDocs[name] || helpAsked.has(name)) return;
+  if ((helpDocs[name] && !helpDocs[name].error) || helpAsked.has(name)) return;
   helpAsked.add(name);
-  try{
-    helpDocs[name] = await getJSON("/api/help?doc=" + encodeURIComponent(name));
-  }catch(e){ helpDocs[name] = {error: "could not be read: " + e}; }
+  helpDocs[name] = await getJSON("/api/help?doc=" + encodeURIComponent(name));
   helpAsked.delete(name);
   readMoved("help"); drawPanes();
 }
@@ -118,11 +117,13 @@ function helpResults(){
 async function helpSearch(){
   const q = helpQ.trim();
   if (q.length < 2){ helpHits = null; readMoved("help"); drawPanes(); return; }
-  try{
-    const j = await getJSON("/api/help?q=" + encodeURIComponent(q));
-    if (q !== helpQ.trim()) return;               // typed on meanwhile
-    helpHits = j.results || []; helpMore = j.more || 0;
-  }catch(e){ helpHits = []; }
+  const j = await getJSON("/api/help?q=" + encodeURIComponent(q));
+  if (q !== helpQ.trim()) return;               // typed on meanwhile
+  // A search that was not answered found nothing either way: what is on
+  // show stays, never drawn as no line holding the words. A refusal is said;
+  // the controller away is the poll's to say.
+  if (j.error){ if (!j.unreached) notify(j.error, true); return; }
+  helpHits = j.results || []; helpMore = j.more || 0;
   readMoved("help"); drawPanes();
 }
 

@@ -14,7 +14,7 @@
 // administrator" section is left out for an account that is not one.
 const AB_GUIDE_DOC = "start-here";
 const AB_ADMIN_HEAD = "## As an administrator";
-let abGuideDoc = null;       // {text} | {error}, read once
+let abGuideDoc = null;       // {text}, read once; a read that failed is said and made again at the next open
 let abGuideTitles = {};      // doc name -> title, from the Help listing
 
 function abGuideText(text, admin){
@@ -35,15 +35,15 @@ async function abLoadGuide(){
   const el = $("abGuide");
   if (!abGuideDoc){
     drawHTML(el, skel("lines", 8));
-    try{
-      const [doc, index] = await Promise.all([getJSON("/api/help?doc=" + AB_GUIDE_DOC), getJSON("/api/help")]);
-      abGuideDoc = doc;
-      if (!index.error) abGuideTitles = helpTitles(index);
+    const [doc, index] = await Promise.all([getJSON("/api/help?doc=" + AB_GUIDE_DOC), getJSON("/api/help")]);
+    if (!index.error) abGuideTitles = helpTitles(index);
+    if (doc.error){
+      if (abPage === "guide") drawHTML(el, `<p class="hint bad">The guide could not be read: ${esc(doc.error)}.</p>`);
+      return;
     }
-    catch(e){ abGuideDoc = {error: "the guide could not be read: " + e}; }
+    abGuideDoc = doc;
   }
   if (abPage !== "guide") return;
-  if (abGuideDoc.error){ drawHTML(el, `<p class="hint bad">${esc(abGuideDoc.error)}</p>`); return; }
   drawHTML(el, wikiMarkdown(abGuideText(abGuideDoc.text, state?.can?.admin !== false), abGuideTitles));
   // A link to another doc opens it on the Help page.
   el.querySelectorAll("a.wklink[data-page]").forEach(a => a.onclick = e => {
@@ -145,9 +145,10 @@ function abLoadLog(){
   return reading("welcome.log", async () => {
     const el = $("abLog");
     drawHTML(el, `${skel("lines")}`);
-    let j;
-    try{ j = await getJSON("/api/welcome"); }
-    catch(e){ drawHTML(el, `<p class="dim">changelog: ${esc(String(e))}</p>`); return; }
+    const j = await getJSON("/api/welcome");
+    // A read that failed says so and is made again at the next look: kept,
+    // it read as an image with no changelog for the page's life.
+    if (j.error){ drawHTML(el, `<p class="dim">The changelog could not be read: ${esc(j.error)}.</p>`); return; }
     abLogLoaded = true;
     abDrawLog(j);
   });

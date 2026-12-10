@@ -308,6 +308,17 @@ await section("a bare-metal install's first run", async () => {
       own: !!setupSteps().own, bare: state?.bare_metal, read: await (await fetch('/api/storage')).json() }));
     ok(false, `the disks step drew no disks (${JSON.stringify(why).slice(0, 900)})`);
   }
+  // A read of the machine's storage that fails leaves the card as it was
+  // read, its disks and what was picked on them with it.
+  const keptOwn = await page.evaluate(async () => {
+    const real = getJSON, was = setupDisks.own;
+    getJSON = (path, o) => path === '/api/storage'
+      ? Promise.resolve({ error: 'the controller did not answer', unreached: true }) : real(path, o);
+    try{ await setupDisksLoad(); }finally{ getJSON = real; }
+    return { had: !!was, same: setupDisks.own === was, disks: !!document.querySelector('#setupPanel .setdisk') };
+  });
+  ok(keptOwn.had && keptOwn.same && keptOwn.disks,
+     `...and a read of its storage that fails leaves the card and its disks as they were read (${JSON.stringify(keptOwn)})`);
   const card = await page.evaluate(() => {
     const s = [...document.querySelectorAll('#setupPanel .setstep')].find(x => x.querySelector('h3')?.textContent === 'Your disks');
     return { second: [...document.querySelectorAll('#setupPanel .setstep h3')][1]?.textContent, rows: s.querySelectorAll('.setdisk').length,

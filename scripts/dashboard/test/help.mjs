@@ -95,6 +95,30 @@ for (const [W, H] of [[1280, 900], [393, 852]]){
     return { head: !!t.querySelector('thead'), split };
   });
   ok(!tbl.head && !tbl.split.length, `${at}: a table with an empty head has none, and no word of its first column breaks (${JSON.stringify(tbl)})`);
+  // A doc's read that fails is said in its place and never kept as the doc:
+  // opened again it is read again. A search that is not answered leaves what
+  // was found on show.
+  const again = await page.evaluate(async () => {
+    const real = getJSON, away = { error: 'the controller did not answer', unreached: true };
+    const out = {};
+    delete helpDocs.install;
+    getJSON = (path, o) => path === '/api/help?doc=install' || path.startsWith('/api/help?q=') ? Promise.resolve(away) : real(path, o);
+    try{
+      await helpRead('install');
+      out.said = helpDocs.install?.error || '';
+      const was = helpHits = [{ doc: 'install', title: 'Install', heading: '', anchor: '', text: 'a line found before' }];
+      helpQ = 'session token';
+      await helpSearch();
+      out.hitsKept = helpHits === was;
+    }finally{ getJSON = real; helpQ = ''; helpHits = null; }
+    await helpRead('install');
+    out.read = !!helpDocs.install?.text;
+    readMoved('help'); drawPanes();
+    return out;
+  });
+  ok(again.said === 'the controller did not answer' && again.read,
+     `${at}: a doc whose read failed says so and is read again when it is opened again (${JSON.stringify(again)})`);
+  ok(again.hitsKept, `${at}: a search that is not answered leaves what was found on show`);
   ok(page.errors.length === 0, `${at}: zero console errors (${page.errors.join(' | ').slice(0, 200)})`);
   await page.close();
 }

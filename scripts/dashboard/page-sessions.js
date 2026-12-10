@@ -220,8 +220,7 @@ const othersOn = p => withMe(p).filter(n => n !== state?.me);
 // stays at fifteen.
 function liveRefresh(){
   return reading("live", async () => {
-    let j;
-    try{ j = await getJSON("/api/live"); }catch(e){ return; }
+    const j = await getJSON("/api/live");
     if (!state || !j || j.error) return;
     // Your own sessions starting or ending are what the cards' Manage agent,
     // a project's header and its settings read off the status read's session

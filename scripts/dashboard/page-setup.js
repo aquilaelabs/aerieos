@@ -393,8 +393,9 @@ function setupWalkPick(to){
 }
 function setupLandLoad(){
   return reading("setup.land", async () => {
-    try{ setupLand = (await getJSON("/api/move")).land || null; }
-    catch(e){ /* the step says it is waiting */ }
+    // A read that failed leaves what was read before: the step says it is waiting.
+    const j = await getJSON("/api/move");
+    if (!j.error) setupLand = j.land || null;
     drawSetup();
   });
 }
@@ -574,10 +575,11 @@ const setupDisks = {lose: 1, layout: "", use: new Set(), adv: false, own: null, 
 function setupDisksLoad(){
   return reading("setup.disks", async () => {
     setupDisks.at = Date.now();
-    try{
-      const j = await getJSON("/api/storage");
-      setupDisks.own = (j.nodes || []).find(n => n.own) || null;
-    }catch(e){ /* the card says it is waiting */ }
+    // A read that failed leaves the machine as it was last read, the card
+    // and what was picked on it with it; with none read yet the card says
+    // it is waiting.
+    const j = await getJSON("/api/storage");
+    if (!j.error) setupDisks.own = (j.nodes || []).find(n => n.own) || null;
     drawSetup();
   });
 }
