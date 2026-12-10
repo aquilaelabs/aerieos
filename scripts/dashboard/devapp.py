@@ -4229,12 +4229,17 @@ def risks(project, cfg):
         # was root on the node for the asking (the audit of 26 Sep). A data
         # share (/mnt/..., /srv, /media) is the ordinary case the row lists
         # and is not repeated here; the root, the system directories and
-        # the socket are.
+        # the socket are. So is another space's tree: a container that
+        # mounts it reads and writes work that is not this space's, on a
+        # node as on the controller, and the node sends what it wrote back
+        # as that space's own change.
         for host in _bind_sources(sv):
             if host == "/var/run/docker.sock" or host.endswith("/docker.sock"):
                 out.append(f"{name} mounts the docker socket: every container on the node, and root through it")
             elif _system_path(host) or _behind_wall(host, tree):
                 out.append(f"{name} mounts {host} of the host: the node's own system, not a share")
+            elif _others_tree(host, project):
+                out.append(f"{name} mounts {host}: files of another space, not this one's")
             else:
                 # ...and a path in the tree that is a link out of it, where
                 # this side can see it: judged by where it leads, not by its
@@ -4242,12 +4247,16 @@ def risks(project, cfg):
                 real = _resolved(host)
                 if real and real != os.path.normpath(host) and (_system_path(real) or _behind_wall(real, tree)):
                     out.append(f"{name} mounts {host}, a link to {real} of the host: the node's own system, not a share")
+                elif real and real != os.path.normpath(host) and _others_tree(real, project):
+                    out.append(f"{name} mounts {host}, a link to {real}: files of another space, not this one's")
         # What compose reads off the host as it starts or builds, not a bind
         # and so not above: an env file, a build's folders.
         for host in _read_sources(sv):
             if (_system_path(host) and not host.startswith(tree) and os.path.basename(host) != "instance.env") \
                     or _behind_wall(host, tree):
                 out.append(f"{name} reads {host} of the host into itself: the node's own system, not a share")
+            elif _others_tree(host, project):
+                out.append(f"{name} reads {host} into itself: files of another space, not this one's")
     # A named volume whose driver options bind a host path is a bind by
     # another name, and no service's volumes list shows where it leads.
     for key, vol in sorted(((cfg.get("volumes") if isinstance(cfg, dict) else None) or {}).items()):
@@ -4256,13 +4265,42 @@ def risks(project, cfg):
         if dev.startswith("/") and "bind" in str((opts or {}).get("o") or "") + str((opts or {}).get("type") or ""):
             if dev.endswith("/docker.sock") or _system_path(dev) or _behind_wall(dev, tree):
                 out.append(f"the volume {key} is {dev} of the host by another name: the node's own system, not a share")
+            elif _others_tree(dev, project):
+                out.append(f"the volume {key} is {dev} by another name: files of another space, not this one's")
     # A top-level secret or config from a file is a bind by another name.
     for kind in ("secrets", "configs"):
         for key, item in sorted(((cfg.get(kind) if isinstance(cfg, dict) else None) or {}).items()):
             host = str(item.get("file") or "") if isinstance(item, dict) else ""
             if host and (_system_path(host) or _behind_wall(host, tree)):
                 out.append(f"{key} ({kind[:-1]}) is read from {host} of the host: the node's own system, not a share")
+            elif host and _others_tree(host, project):
+                out.append(f"{key} ({kind[:-1]}) is read from {host}: files of another space, not this one's")
     return out
+
+
+def _others_tree(host, project):
+    """Whether a host path is in the workspace and not this space's own:
+    another space's tree or worktrees, the workspace whole, or a folder
+    that holds it. This space's own are its tree, the tree an instance of
+    it pinned to a ref is built from (work_tree) and its sessions'
+    worktrees. The workspace is at one path on the controller and on a
+    node, so the answer is the same wherever the container runs."""
+    path = os.path.normpath(str(host))
+    ws = os.path.normpath(str(WORKSPACE))
+    if not path.startswith("/"):
+        return False
+    if path != ws and not path.startswith(ws + "/"):
+        return path != "/" and ws.startswith(path + "/")
+    parts = [p for p in path[len(ws):].split("/") if p]
+    if not parts:
+        return True
+    if parts[0] == project:
+        return False
+    if parts[0] == ".worktrees":
+        return len(parts) < 2 or parts[1] != project
+    if parts[0].endswith("-build") and parts[0].startswith(_slug(project) + "-"):
+        return parts[0] not in {f"{_slug(project)}-{_slug(i)}-build" for i in instances(project)}
+    return True
 
 
 def _resolved(host):
