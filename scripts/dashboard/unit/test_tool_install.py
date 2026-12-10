@@ -248,6 +248,13 @@ class Install(unittest.TestCase):
         self.assertEqual((st, r), (400, {"error": "hexkit: it needs root on the node (its touches say so): "
                                                  "an administrator installs it on sandbox from the Library"}))
         self.assertEqual(self.jobs, [])
+        # One that names system packages is held the same way, whatever
+        # its manifest says of root: a node installs those as root.
+        self.packs["hexkit"] = {"name": "hexkit", "manifest": {"touches": {"root": False}, "system": {"apt": ["libusb-1.0-0"]}}}
+        r, st = self.ask("hexkit", mode="auto")
+        self.assertEqual((st, r), (400, {"error": "hexkit: it installs system packages on the node, which is root's work: "
+                                                 "an administrator installs it on sandbox from the Library"}))
+        self.assertEqual(self.jobs, [])
 
     def test_the_node_is_the_one_the_session_runs_on(self):
         both = ("n1", "n2")

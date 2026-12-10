@@ -139,6 +139,23 @@ class Repository(unittest.TestCase):
         self.assertTrue(r.get("ok"), r)
         self.assertTrue(r["pack"]["hosted"] and r["pack"]["url"] == self.url)
 
+    def test_a_pack_that_names_system_packages_is_an_administrators_whatever_it_says(self):
+        # A node installs system packages as root, so the manifest's own
+        # word that it needs none is not what decides.
+        said = f"hexkit: {toolpacks.SYSTEM_REFUSED}"
+        for touches in ({}, {"root": False}):
+            commit = self.commit(dict(GOOD, system={"apt": ["libusb-1.0-0"]}, touches=touches, label=f"Hex kit {len(touches)}"), "Look before you leap.")
+            self.assertEqual(toolpacks.add(self.url, commit, "cur").get("error"), said)
+            with self.mirrored():
+                self.assertEqual(toolpacks.add(self.url, commit, "cur").get("error"), said)
+            self.assertEqual(toolpacks.packs(), {})
+        m = dict(GOOD, system={"dnf": ["libusb1"]})
+        m.pop("guidance")
+        self.assertEqual(toolpacks.add_staged(toolpacks.stage(json.dumps(m))["staged"], "cur").get("error"), said)
+        self.assertTrue(toolpacks.add_staged(toolpacks.stage(json.dumps(m))["staged"], "ann", may_root=True).get("ok"))
+        self.assertTrue(toolpacks.needs_root({"system": {"apt": ["x"]}}) and toolpacks.needs_root({"touches": {"root": True}}))
+        self.assertFalse(toolpacks.needs_root({"system": {"apt": []}, "touches": {"root": False}}) or toolpacks.needs_root({}) or toolpacks.needs_root(None))
+
     def test_a_pack_kept_here_is_not_replaced_by_its_name_from_elsewhere(self):
         commit = toolpacks.fetch(self.url)["commit"]
         with self.mirrored():

@@ -890,7 +890,8 @@ def validate(m, shipped=(), official=False):
     out["framework"] = packformat.said(packformat.framework_of(m) or (fmt, 0))
     # What it touches: the hosts its install fetches from and
     # whether it needs root on the node, said on Look before it is added; a
-    # pack that needs root is an administrator's to add.
+    # pack that needs root is an administrator's to add, and so is one that
+    # names system packages, whatever it says here (needs_root).
     tch = m.get("touches") if m.get("touches") is not None else {}
     if not isinstance(tch, dict):
         errors.append("touches is an object: hosts (the names its install fetches from) and root (true or false)")
@@ -1459,8 +1460,8 @@ def add_staged(staged, by, shipped=(), may_root=False, official=False, source=""
             return got
         m = got["manifest"]
         name = m["name"]
-        if (m.get("touches") or {}).get("root") and not may_root:
-            return {"error": f"{name}: {ROOT_REFUSED}"}
+        if needs_root(m) and not may_root:
+            return {"error": f"{name}: {root_refused(m)}"}
         if not fits(m):
             return {"error": _unfit_why(m)}
         with _lock:
@@ -1535,6 +1536,21 @@ def _from_said(rec):
 
 
 ROOT_REFUSED = "it needs root on the node (its touches say so): an administrator adds it"
+SYSTEM_REFUSED = "it installs system packages on the node, which is root's work: an administrator adds it"
+
+
+def needs_root(m):
+    """Whether a pack is an administrator's to add and to put on a node: it
+    says root of itself (touches.root), or it names system packages, which
+    a node installs as root whatever the manifest says of itself."""
+    m = m if isinstance(m, dict) else {}
+    system = m.get("system") if isinstance(m.get("system"), dict) else {}
+    return bool((m.get("touches") or {}).get("root")) or any(system.values())
+
+
+def root_refused(m):
+    """The refusal's words for a pack needs_root names."""
+    return ROOT_REFUSED if ((m or {}).get("touches") or {}).get("root") else SYSTEM_REFUSED
 running_version = lambda: ""    # noqa: E731 (this build's version, set by the server)
 
 
@@ -1605,8 +1621,8 @@ def add(url, commit, by, shipped=(), sha256="", tier="url", path="", may_root=Fa
     if got.get("error"):
         return got
     # One that needs root is an administrator's to add.
-    if (got.get("manifest") or {}).get("touches", {}).get("root") and not may_root:
-        return {"error": f"{got['manifest']['name']}: {ROOT_REFUSED}"}
+    if needs_root(got.get("manifest")) and not may_root:
+        return {"error": f"{got['manifest']['name']}: {root_refused(got['manifest'])}"}
     # ...and one that does not name this release line is not added (step 6).
     if got.get("manifest") and not fits(got["manifest"]):
         return {"error": _unfit_why(got["manifest"])}

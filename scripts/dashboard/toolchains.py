@@ -2941,6 +2941,13 @@ def session_install(project, req, *, mine, uid="", mode="ask", asker="", shown="
     return r, (400 if r.get("error") else 200)
 
 
+def _pack_root(manifest):
+    """Why a kept pack is an administrator's to put on a node, or "": the
+    first half of the refusal toolpacks words for adding it."""
+    import toolpacks  # noqa: PLC0415
+    return toolpacks.root_refused(manifest).split(":")[0] if toolpacks.needs_root(manifest) else ""
+
+
 def session_do(held, by, pack_by="", may_root=False):
     """Install what a session asked for on the node it asked from: a pack
     not yet kept here is added first, at the pin the ask held (as
@@ -2963,9 +2970,9 @@ def session_do(held, by, pack_by="", may_root=False):
                 return r
             refresh_packs()
             added = True
-        elif ((rec.get("manifest") or {}).get("touches") or {}).get("root") and not may_root:
+        elif not may_root and _pack_root(rec.get("manifest")):
             # Added by an administrator, and still theirs to put on a node.
-            return {"error": f"{name}: it needs root on the node (its touches say so): "
+            return {"error": f"{name}: {_pack_root(rec.get('manifest'))}: "
                              f"an administrator installs it on {n['name']} from the Library"}
     kept = f"{name} is added to the catalog here, and " if added else ""
     if name in node_whole(n):
