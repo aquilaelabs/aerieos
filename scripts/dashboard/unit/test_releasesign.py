@@ -688,6 +688,33 @@ class Own(Base):
         self.assertNotIn("an old line", REL["v0.7.0"]["body"])
         self.assertEqual(REL["v0.7.0"]["body"].count("Signed by AerieOS:"), 1)
 
+    def test_a_published_sealed_release_s_apk_is_not_signed_again_even_when_asked(self):
+        # Asked again for a release that was out, the APK was replaced and
+        # the seal then failed, leaving a published file its signed list
+        # does not name.
+        ARTS[21] = handed("v0.7.0")
+        releasesign.check("app")
+        REL["v0.7.0"]["draft"] = False
+        REL["v0.7.0"]["assets"] += [{"id": 300, "name": "SHA256SUMS"}, {"id": 301, "name": "SHA256SUMS.sig"}]
+        n = len(SEEN)
+        r = releasesign.check("app", force=True, again="v0.7.0")
+        self.assertEqual((r["signed"], r["failed"], len(self.signed)), ([], [], 1))
+        self.assertFalse([1 for m, p, _ in SEEN[n:] if m in ("POST", "PATCH", "DELETE") or "/actions/artifacts/" in p],
+                         "nothing fetched, nothing replaced")
+        row = self.rows()[0]
+        self.assertEqual(row["state"], "not signed again")
+        self.assertIn("v0.7.0 is published with a signed list of its files, and no file of a published release is replaced", row["why"])
+        last = json.loads((self.tmp / "release-signing.json").read_text())["app"]["last"]
+        self.assertEqual(last["said"], ["v0.7.0 was not signed again: the runs above say why"])
+        self.assertFalse([a for a in releasesign.attention(["app"]) if a["bad"]], "and it is no failure")
+        # A draft that is sealed is signed again, and its list made again after.
+        REL["v0.7.0"]["draft"] = True
+        self.assertEqual(releasesign.check("app", force=True, again="v0.7.0")["signed"], ["v0.7.0"])
+        # ...and so is a published release that carries no signed list.
+        REL["v0.7.0"]["draft"] = False
+        REL["v0.7.0"]["assets"] = [a for a in REL["v0.7.0"]["assets"] if not a["name"].startswith("SHA256SUMS")]
+        self.assertEqual(releasesign.check("app", force=True, again="v0.7.0")["signed"], ["v0.7.0"])
+
     def test_a_refusal_is_asked_for_a_tag_asked_again_too(self):
         # Asking again is no way around whose run it is.
         ARTS[21] = handed("v0.7.0")

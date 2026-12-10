@@ -639,6 +639,16 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
         self.assertIn("contains(inputs.tag, '-dev.')", last["if"])
         self.assertIn('bash tools/release-attach.sh "$TAG" --publish-when-whole .release-files', last["run"])
         self.assertIn("gh workflow run publish-release.yml", last["run"])
+        # ...started for a release just published and for one published
+        # already, in the words release-attach.sh says each with: the seal
+        # run again is the way back where the first start failed.
+        import re
+        said = re.search(r"grep -qE \"([^\"]+)\" whole\.log", last["run"]).group(1).split("|")
+        with open(os.path.join(WF, "..", "..", "tools", "release-attach.sh"), encoding="utf-8") as f:
+            attach = f.read()
+        self.assertEqual(len(said), 2)
+        for words in said:
+            self.assertIn(words.strip(), attach)
         # The tag is never written into a script: it reaches each step by its environment.
         for s in steps:
             self.assertNotIn("${{ inputs.tag }}", str(s.get("run") or ""))

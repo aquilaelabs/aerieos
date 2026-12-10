@@ -15,6 +15,13 @@
 # id, then each file as it lands. --notes and --title are used only when the
 # release is made here; a release that exists keeps its own.
 #
+# A published release is what people downloaded: no file of it is replaced
+# or added after, whatever job asks, and a job that asks ends with 4. One
+# exception that changes nothing: where every file handed over is on the
+# published release already, byte for byte, each is left as it is and this
+# goes on, so the seal run again for a release that is out (which makes the
+# same list and the same signature) passes and reaches its last step.
+#
 # --publish-when-whole LIST is the seal's last step (seal-release.yml):
 # a dev build's release goes out by itself, and only once
 # every file LIST names (.release-files, @VER@ the version, * a pattern) is
@@ -105,6 +112,39 @@ mend_untagged() {
     echo "$rid"
 }
 
+# on_release FILE: whether the release carries a file of FILE's name with
+# FILE's very bytes: by its size, then by the sha256 GitHub says of it, or,
+# where it says none, by the file itself fetched and hashed. 1 where it
+# does not, 5 where GitHub did not answer.
+on_release() {
+    local f="$1" name row aid size digest mine got try
+    name="$(basename "$f")"
+    row="$(ask "repos/$repo/releases/$id/assets?per_page=100" --paginate \
+        --jq ".[] | select(.name == \"$name\") | \"\\(.id) \\(.size) \\(.digest // \"\")\"")" || return 5
+    row="${row%%$'\n'*}"
+    [ -n "$row" ] || return 1
+    read -r aid size digest <<< "$row"
+    [ "$size" = "$(stat -c %s "$f")" ] || return 1
+    mine="$(sha256sum "$f")"; mine="${mine%% *}"
+    if [ -n "$digest" ]; then
+        [ "$digest" = "sha256:$mine" ]
+        return
+    fi
+    got="$(mktemp)"
+    for try in 1 2 3 4; do
+        if gh api -H "Accept: application/octet-stream" "repos/$repo/releases/assets/$aid" > "$got"; then
+            digest="$(sha256sum "$got")"; rm -f "$got"
+            [ "${digest%% *}" = "$mine" ]
+            return
+        fi
+        [ "$try" -lt 4 ] || break
+        sleep "${RELEASE_RETRY_S:-15}"
+    done
+    rm -f "$got"
+    echo "release-attach: GitHub did not hand over $name to compare, so nothing more is done for $tag: run this job again" >&2
+    return 5
+}
+
 id="$(find_release)" || exit 5
 [ -n "$id" ] || id="$(mend_untagged)" || exit 5
 if [ -z "$id" ]; then
@@ -132,8 +172,17 @@ else
     if [ "${#files[@]}" -gt 0 ]; then
         draft="$(is_draft)" || exit 5
         if [ "$draft" = false ]; then
-            echo "release-attach: $tag is published, and a published release's files are not changed: cut another" >&2
-            exit 4
+            for f in "${files[@]}"; do
+                rc=0
+                on_release "$f" || rc=$?
+                [ "$rc" != 5 ] || exit 5
+                if [ "$rc" != 0 ]; then
+                    echo "release-attach: $tag is published, and a published release's files are not changed: cut another ($(basename "$f") is not on it as this job made it)" >&2
+                    exit 4
+                fi
+            done
+            echo "release $id is published and carries ${#files[@]} of these very files already: nothing of it is changed"
+            files=()
         fi
     fi
 fi

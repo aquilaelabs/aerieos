@@ -23,10 +23,13 @@
 # their own machine, and it stays a draft for that.
 #
 # Run again for a release that is sealed, it makes the same list and the
-# same signature, and a published release is left published. Run after a
-# file of the release was replaced (the app signed again), it says what
-# changed in a warning on the run and replaces the list, each file vouched
-# for as above.
+# same signature, and a published release is left as it is, file for file:
+# the run passes, and its last step starts publish-release.yml again, which
+# moves the image tags where an earlier start of it failed. Run after a
+# file of a draft was replaced (the app signed again), it says what changed
+# in a warning on the run and replaces the list, each file vouched for as
+# above. No file of a published release is replaced, its list among them
+# (tools/release-attach.sh), and the controller signs no app again for one.
 name: seal release
 
 on:
@@ -166,8 +169,10 @@ jobs:
       # tags, and one never got its image. The list just attached was the
       # last of them, so this finds the release whole; one that is not
       # stays a draft, the missing file named. One published already is
-      # left as it is. A pre-release of another name stays a draft for its
-      # owner to read.
+      # left as it is, and what follows a publication is started for it
+      # again: it moves nothing that is where it belongs, and it is the
+      # way back where the start below failed after the release went out.
+      # A pre-release of another name stays a draft for its owner to read.
       - name: A dev build's release goes out once it is whole
         if: steps.tag.outputs.seal == 'true' && contains(inputs.tag, '-dev.')
         shell: bash
@@ -180,6 +185,6 @@ jobs:
           # A release this job's own token publishes starts no workflow
           # (GitHub's rule), so what follows a publication, the image tags
           # people follow moved onto this build, is started by name.
-          if grep -q " published: whole" whole.log; then
+          if grep -qE " published: whole| was published already, whole now" whole.log; then
             gh workflow run publish-release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG"
           fi

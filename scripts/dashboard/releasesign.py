@@ -584,6 +584,21 @@ def _carried(rel, was):
     return ""
 
 
+def _settled(rel, tag):
+    """Why the release `rel` of `tag` takes no APK signed again, in a
+    sentence, or "": it is published and carries the signed list of its
+    files (SHA256SUMS), which names the APK it carries by its bytes. No
+    file of a published release is replaced, the list among them (the
+    seal's own rule), so an APK signed again would be a published file the
+    list does not name. A draft's is replaced and sealed again; a release
+    with no such list is its space's own to replace a file of."""
+    names = {a.get("name") for a in rel.get("assets") or [] if isinstance(a, dict)}
+    if rel.get("draft") is False and "SHA256SUMS" in names:
+        return (f"{tag} is published with a signed list of its files, and no file of a published release is "
+                "replaced: its APK stays as it was signed, and one signed again goes on a release cut again")
+    return ""
+
+
 def _has_release(repo, token, tag):
     """Whether `tag` has a release on GitHub, a draft counted."""
     try:
@@ -648,6 +663,8 @@ def _sign_run(project, repo, token, rid, aid, tag, was=None, replace=False):
             return {"error": f"there is no release for {tag} on GitHub to attach the APK to"}
         if not replace and (kept := _carried(rel, was)):
             return {"kept": kept}
+        if replace and (why := _settled(rel, tag)):
+            return {"settled": why}
         z = os.path.join(d, "artifact.zip")
         _download(repo, aid, token, z)
         try:
@@ -784,6 +801,12 @@ def check(project, force=False, again=""):
             last["runs"].append({"run": rid, "tag": tag, "state": "not signed again",
                                  "why": f"{tag}'s release already carries {r['kept']}, and a later run replaces it "
                                         f"only when a person asks: aerie sign release --again {tag} --why \"...\""})
+            continue
+        if r.get("settled"):
+            # A person asked for a tag whose release is out and sealed:
+            # nothing fetched, signed or replaced, no failure, and the
+            # reason on the look's row, which the ask's answer points at.
+            last["runs"].append({"run": rid, "tag": tag, "state": "not signed again", "why": r["settled"]})
             continue
         redone = redone or redo
         # The APK is on the release: the workflows that sign the release's

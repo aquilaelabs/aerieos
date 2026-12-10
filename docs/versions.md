@@ -102,9 +102,13 @@ When the controller was down, or could not start the run (the bell says so,
 and the Signing view), a person starts it: the repository's Actions page,
 **seal release**, **Run workflow**, from the tag, with the tag typed as its
 input. Run again for a release that is sealed and published, it makes the
-same list and changes nothing. Run after a file was replaced (the Android
-app signed again with `aerie sign release --again`), it says what changed
-in a warning on the run and replaces the list.
+same list, changes nothing, and starts `publish-release.yml` again, which
+is the way back where the image tags were not moved the first time. Run
+after a file of a draft was replaced (the Android app signed again with
+`aerie sign release --again`), it says what changed in a warning on the
+run and replaces the list. No file of a published release is replaced, its
+signed list among them: `aerie sign release --again` says so for a release
+that is out with its list, and a fix goes on a release cut again.
 
 Two things the controller's start of it needs, as `aerie version rehearse`
 does: the space's token allowed to start workflows (Actions, write), and

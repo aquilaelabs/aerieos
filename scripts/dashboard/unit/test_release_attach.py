@@ -53,7 +53,18 @@ EOF
     ;;
   "api repos/"*"/assets?per_page=100")
     # Its files by name, where the test wrote some (--publish-when-whole asks).
-    case "$*" in *".[].name"*) [ -f "$GH_ASSETS" ] && cat "$GH_ASSETS" ;; *) echo "" ;; esac ;;
+    case "$*" in
+      *".[].name"*) [ -f "$GH_ASSETS" ] && cat "$GH_ASSETS" ;;
+      # One file's id, size and the sha256 GitHub says of it, where the
+      # test wrote rows of "NAME ID SIZE [DIGEST]".
+      *".digest"*)
+        name="$(printf '%s' "$*" | sed -n 's/.*select(.name == "\([^"]*\)").*/\1/p')"
+        [ -f "$GH_ASSETS.rows" ] && grep "^$name " "$GH_ASSETS.rows" | cut -d' ' -f2- ;;
+      *) echo "" ;;
+    esac ;;
+  "api -H")
+    # A file's own bytes, by its id.
+    cat "$GH_ASSETS.served/${4##*/}" ;;
   "api repos/"*"/releases/"[0-9]*)
     case "$*" in *".draft"*) cat "$GH_DRAFT" 2>/dev/null || echo true ;; esac ;;
   "api --method")
@@ -173,6 +184,55 @@ class ReleaseAttach(unittest.TestCase):
         self.assertIn("is published, and a published release's files are not changed", r.stderr)
         with open(self.log, encoding="utf-8") as f:
             self.assertNotIn("uploads.github.com", f.read())
+
+    def test_a_published_release_s_very_files_handed_over_again_are_left_and_the_job_goes_on(self):
+        # The seal run again for a release that is out makes the same list
+        # and the same signature: it failed at the attach every time, so it
+        # never reached the step that moves the image tags.
+        import hashlib
+        with open(self.releases, "w", encoding="utf-8") as f:
+            json.dump([{"id": 777, "tag_name": "v1.2.3-dev.9", "draft": False}], f)
+        with open(self.env["GH_DRAFT"], "w", encoding="utf-8") as f:
+            f.write("false\n")
+        sums, sig = os.path.join(self.d, "SHA256SUMS"), os.path.join(self.d, "SHA256SUMS.sig")
+        for path, body in ((sums, b"aa  one\n"), (sig, b"-----BEGIN SSH SIGNATURE-----\n")):
+            with open(path, "wb") as f:
+                f.write(body)
+        served = self.env["GH_ASSETS"] + ".served"
+        os.makedirs(served)
+        with open(os.path.join(served, "42"), "wb") as f:
+            f.write(b"-----BEGIN SSH SIGNATURE-----\n")
+
+        def rows(*lines):
+            with open(self.env["GH_ASSETS"] + ".rows", "w", encoding="utf-8") as f:
+                f.write("".join(ln + "\n" for ln in lines))
+        # The list by the sha256 GitHub says of it, the signature (GitHub
+        # says none of it) by its own bytes fetched.
+        rows(f"SHA256SUMS 41 8 sha256:{hashlib.sha256(b'aa  one' + bytes([10])).hexdigest()}", "SHA256SUMS.sig 42 30")
+        self.has("aerieos-controller-1.2.3-dev.9.tar.gz", "aerieos-os-1.2.3-dev.9.iso", "aerieos-app-1.2.3-dev.9.apk")
+        r = self.run_tool(sums, sig, "--publish-when-whole", self.list)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("release 777 is published and carries 2 of these very files already: nothing of it is changed", r.stdout)
+        self.assertIn("was published already, whole now", r.stdout)
+        self.assertFalse([c for c in self.calls() if "uploads.github.com" in c or "--method" in c], "nothing sent, nothing taken off")
+        # Another list, the same size or not, is refused as any other file is, and so is a file it does not carry.
+        for lines in ((f"SHA256SUMS 41 8 sha256:{'0' * 64}", "SHA256SUMS.sig 42 30"),
+                      (f"SHA256SUMS 41 9 sha256:{hashlib.sha256(b'aa  one' + bytes([10])).hexdigest()}", "SHA256SUMS.sig 42 30"),
+                      ("SHA256SUMS.sig 42 30",)):
+            os.unlink(self.log)
+            rows(*lines)
+            r = self.run_tool(sums, sig)
+            self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+            self.assertIn("a published release's files are not changed: cut another (SHA256SUMS is not on it as this job made it)", r.stderr)
+            self.assertFalse([c for c in self.calls() if "uploads.github.com" in c or "--method" in c])
+        # ...and a signature whose bytes differ.
+        os.unlink(self.log)
+        rows(f"SHA256SUMS 41 8 sha256:{hashlib.sha256(b'aa  one' + bytes([10])).hexdigest()}", "SHA256SUMS.sig 42 30")
+        with open(os.path.join(served, "42"), "wb") as f:
+            f.write(b"-----BEGIN SSH SIGNATURE+++++\n")
+        r = self.run_tool(sums, sig)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("(SHA256SUMS.sig is not on it as this job made it)", r.stderr)
 
     def test_a_dev_build_s_release_is_published_once_every_file_is_on_it(self):
         # Two dev builds were published from the git
