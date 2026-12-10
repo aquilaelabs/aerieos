@@ -15,7 +15,11 @@ still there for a probe to look at. A probe is a scratch Playwright script
 (importing `./lib.mjs`) that asks the page a question, which is how a
 session finds out what a page really fetches or what a variable holds. The
 kept world is not put back between runs, and a change to the dashboard's
-python needs a fresh keep; `aerie tests keep stop` ends it.
+python needs a fresh keep; `aerie tests keep stop` ends it. An attached
+suite runs each engine in that one world in turn, so an engine after the
+first meets what the ones before it left: its failure there is said as no
+verdict, and `--engine NAME` on a fresh keep is that engine's own. `--loaded`
+and `--at` need worlds of their own and are refused while a fixture is kept.
 
 `aerie dashboard trace [SECONDS]` prints what the dashboard was asked over
 that window, by endpoint and by who asked, from a ring the server keeps in

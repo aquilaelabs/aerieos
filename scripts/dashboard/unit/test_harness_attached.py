@@ -3,7 +3,8 @@ scratch harness folder with a stand-in for node.
 
 What is asked is read before anything runs: --loaded was taken for a second
 suite's name, so the suite ran unloaded and the run then ended on a cp of
---loaded.mjs."""
+--loaded.mjs. And every engine runs in the one kept world in turn, so a later
+engine's failure there is said as what it is."""
 import os
 import shutil
 import stat
@@ -87,6 +88,29 @@ class Attached(unittest.TestCase):
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
             self.assertEqual(self.ran(r), [], args)
             self.assertIn(said, r.stderr)
+
+    def test_a_later_engines_failure_on_the_used_world_is_said_as_no_verdict(self):
+        # Every engine runs in the one kept world in turn: the second and
+        # third meet what the first used up, where a whole run gives each a
+        # fresh one, and their failures read as the suite's.
+        r = self.attached("signin", fail_in="firefox webkit")
+        self.assertEqual(r.returncode, 1, "a failure is still a failure")
+        self.assertEqual(self.ran(r), [["signin.mjs", "chromium"], ["signin.mjs", "firefox"], ["signin.mjs", "webkit"]])
+        self.assertIn("[firefox] runs in the world chromium left, not a fresh one", r.stdout)
+        self.assertIn("[webkit] runs in the world chromium firefox left, not a fresh one", r.stdout)
+        self.assertIn("WARN: signin.mjs failed in firefox webkit on a kept world the engines before had used", r.stderr)
+        self.assertIn("aerie dashboard test signin --engine NAME", r.stderr)
+
+    def test_the_first_engines_failure_is_its_own_and_one_engine_says_nothing_more(self):
+        r = self.attached("signin", fail_in="chromium")
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("WARN:", r.stderr)
+        r = self.attached("signin", engines="firefox", fail_in="firefox")
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("WARN:", r.stderr)
+        self.assertNotIn("not a fresh one", r.stdout)
+        r = self.attached("signin")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
 
 
 if __name__ == "__main__":

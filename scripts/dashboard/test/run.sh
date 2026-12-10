@@ -207,11 +207,19 @@ if [ -z "${AERIE_TEST_HOLD:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ] && [ -z "${A
                 /*) f="$KEEP_HERE/_probe-$(basename "${t%.mjs}").mjs"; cp "$t" "$f" ;;
                 *)  f="$KEEP_HERE/${t%.mjs}.mjs"; cp "$HERE/${t%.mjs}.mjs" "$f" ;;
             esac
+            # One kept world, and every engine runs in it in turn: the
+            # first finds it as the keep left it, and each after it finds
+            # what the engines before made and used up, where a whole run
+            # gives each a fresh one. So a later engine's failure here is
+            # said for what it is, with the run that is its own verdict.
+            before=() later=()
             for e in $(test_engines); do
                 if ! suite_takes "$f" "$e"; then
                     printf '[dashboard-test] [%s] skip %s: %s\n' "$e" "$(basename "$f")" "$(suite_why "$f")"; continue
                 fi
                 printf '[dashboard-test] == %s [%s] == (attached to the kept fixture at %s)\n' "$(basename "$f")" "$e" "$KEEP_URL"
+                [ "${#before[@]}" -eq 0 ] \
+                    || printf '[dashboard-test] [%s] runs in the world %s left, not a fresh one\n' "$e" "${before[*]}"
                 # The kept world's own environment, the same as a fresh run sets
                 # below: its private tmux server, its git config, and none of the
                 # node's or the session's own variables (SCRUB). Without it a suite
@@ -221,8 +229,13 @@ if [ -z "${AERIE_TEST_HOLD:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ] && [ -z "${A
                     DASHBOARD_TEST_URL="$KEEP_URL" DASHBOARD_TEST_CHROME="$KEEP_CHROME" \
                     DASHBOARD_TEST_ENGINE="$e" PLAYWRIGHT_BROWSERS_PATH="$PW_BROWSERS" \
                     AERIE_TEST_ORIGIN="${KEEP_ORIGIN:-$_here_root}" \
-                    DASHBOARD_TEST_DIR="$KEEP_S" timeout --kill-after=10 "${SUITE_TIMEOUT:-1500}" node "$f" || rc=1
+                    DASHBOARD_TEST_DIR="$KEEP_S" timeout --kill-after=10 "${SUITE_TIMEOUT:-1500}" node "$f" \
+                    || { rc=1; [ "${#before[@]}" -eq 0 ] || later+=("$e"); }
+                before+=("$e")
             done
+            [ "${#later[@]}" -eq 0 ] \
+                || printf '[dashboard-test] WARN: %s failed in %s on a kept world the engines before had used, which is no verdict on %s: aerie tests keep for a fresh world, then aerie dashboard test %s --engine NAME, one engine a keep\n' \
+                    "$(basename "$f")" "${later[*]}" "${later[*]}" "$(basename "${f%.mjs}")" >&2
             case "$f" in */_probe-*) rm -f "$f" ;; esac
         done
         exit "$rc"
