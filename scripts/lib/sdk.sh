@@ -976,7 +976,38 @@ sdk_check() {
     # run there, so every row after it went unasked and the node's check
     # job failed, exit 1 or git's 128, and was queued again. In an
     # || its probe runs to its row whatever one command in it says.
-    for n in $names; do sdk_check_one "$n" || true; done
+    #
+    # Most rows ask a different service, and one after another the waits add
+    # up to a minute and more on a full catalog. So the rows are asked
+    # several at once, each writing its line to a file of its own, and
+    # printed in the order asked. The android:* rows share one answer of
+    # sdkmanager's, kept two minutes: they go one after another in a lane
+    # of their own so it is asked once.
+    local tmp i=0 lane="" at=0
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/bb-check.XXXXXX" 2>/dev/null)" || tmp=""
+    if [ -z "$tmp" ]; then
+        for n in $names; do sdk_check_one "$n" || true; done
+        return 0
+    fi
+    for n in $names; do
+        i=$((i + 1))
+        case "$n" in
+            android:*) lane="$lane $i:$n" ;;
+            *)  { sdk_check_one "$n" || true; } > "$tmp/$i" &
+                at=$((at + 1))
+                # SDK_CHECK_AT_ONCE rows at a time, a batch waited whole.
+                [ "$at" -lt "${SDK_CHECK_AT_ONCE:-8}" ] || { wait; at=0; } ;;
+        esac
+    done
+    local e
+    for e in $lane; do { sdk_check_one "${e#*:}" || true; } > "$tmp/${e%%:*}"; done
+    wait
+    local k=1
+    while [ "$k" -le "$i" ]; do
+        [ ! -f "$tmp/$k" ] || { cat "$tmp/$k"; rm -f "$tmp/$k"; }
+        k=$((k + 1))
+    done
+    rmdir "$tmp" 2>/dev/null || true
 }
 
 # aerie toolchains update NAME: bring an installed toolchain up to date, each the way

@@ -11,7 +11,7 @@ import subprocess
 import time
 import urllib.request
 import zipfile
-from . import keyops, storage
+from . import jobs, keyops, storage
 from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, NotHeld, fs_holds, root_docker_env
 from .stores import tc_root, tc_scope
 from .backends import pkg_backend
@@ -461,12 +461,19 @@ class WorkMixin:
             self.hello()
             return ("failed", 1) if bad else ("succeeded", 0)
         if action == "check":
-            # apt's lists brought current first, as root, so the census after
-            # the check says what the driver would update to.
+            # apt's lists brought current, as root, so the census after the
+            # check says what the driver would update to: beside the rows'
+            # own asking, since neither waits on the other and the lists
+            # alone take half a minute.
+            lists = None
             if _gpu_card() and os.access(SANDBOX_BIN, os.X_OK):
                 self.refresh_sandbox_tool(job)
-                self._sh(job, [SANDBOX_BIN, "gpu-driver", "refresh"], timeout=300)
-                self.hello_again("the GPU driver check refreshed apt")
+                # A process of its own, its words kept for the log's end: the
+                # job holds one watched process at a time, the rows' check.
+                with contextlib.suppress(OSError):
+                    lists = subprocess.Popen([SANDBOX_BIN, "gpu-driver", "refresh"], stdin=subprocess.DEVNULL,
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                             errors="replace", start_new_session=True)
             # What is newer upstream, asked from HERE rather than from the
             # controller, because the answer is about this store: the version
             # a recipe would fetch is the same everywhere, but what is
@@ -476,10 +483,22 @@ class WorkMixin:
             # of this job's log.
             job.step("checking")
             job.say(f"== aerie toolchains check {' '.join(names)}\n")
-            return job.exec({"argv": ["bash", os.path.join(into, "scripts", "aerie"),
-                                       "toolchains", "check", *names],
-                              "cwd": store, "timeout": spec.get("timeout") or 900,
-                              "env": sdk_env(self.state)})
+            ended = job.exec({"argv": ["bash", os.path.join(into, "scripts", "aerie"),
+                                        "toolchains", "check", *names],
+                               "cwd": store, "timeout": spec.get("timeout") or 900,
+                               "env": sdk_env(self.state)})
+            if lists is not None:
+                said = ""
+                try:
+                    if getattr(job, "canceled", False):
+                        raise subprocess.TimeoutExpired(lists.args, 0)
+                    said = lists.communicate(timeout=300)[0] or ""
+                except subprocess.TimeoutExpired:
+                    jobs.Job._kill(lists)
+                    lists.wait()
+                job.say("$ " + " ".join(lists.args) + "\n" + said)
+                self.hello_again("the GPU driver check refreshed apt")
+            return ended
         bad = 0
         # The catalog the bundle carries, for where each toolchain lives:
         # what an update or a removal would pull out from under whatever is
