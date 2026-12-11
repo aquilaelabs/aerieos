@@ -400,9 +400,14 @@ class FourthPass(unittest.TestCase):
                 "execFileSync('bash', [join(root, 'scripts', 'dash', 'run-tty'), `u:${x}`]);\n")
             Path(d, "scripts/dash/test/d.mjs").write_text(
                 "// join(here, '..', 'run-tty') is how another suite finds it\nok(said('run-tty'), 'its name');\n")
+            Path(d, "README.md").write_text("hello\n")
+            Path(d, "scripts/dash/test/e.mjs").write_text(
+                "writeFileSync(join(src, 'README.md'), 'x');\n")
             idx = codemap.build(d)
             got = codemap.q_suites(idx, ["scripts/dash/run-tty"], names_only=True)
             self.assertEqual(sorted(got), ["a", "b", "c"])
+            # A file a suite made in a scratch folder is not the tree's of that name.
+            self.assertNotIn("e", codemap.q_suites(idx, ["README.md"], names_only=True))
 
     def test_a_folder_of_hundreds_of_files_is_a_place_and_reaches_none_by_its_name(self):
         with tempfile.TemporaryDirectory() as d:

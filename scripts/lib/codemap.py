@@ -1784,16 +1784,35 @@ def scan_c(text, sink):
 # A path put together from its parts: join(import.meta.dirname, '..', 'bb-tty')
 # names the file its last part is, which no string of it says whole. How a
 # suite that runs a script with no extension, found beside its own folder,
-# reaches it.
-JOINED = re.compile(r"""\b(?:join|resolve)\([^\n]*?['"]([\w.-]{3,})['"]\s*\)""")
+# reaches it. Read where the join starts at the script's own folder, or
+# spells the path in two parts or more (join(root, 'scripts', 'bb-tty')); a
+# file the suite made in a scratch folder (join(src, 'README.md')) is not.
+JOINED = re.compile(r"""\b(?:join|resolve)\(([^\n()]*(?:\([^\n()]*(?:\([^\n()]*\))?[^\n()]*\))?[^\n()]*)\)""")
+JOIN_HOME = re.compile(r"""^\s*(?:import\.meta\.dirname|__dirname|dirname\(fileURLToPath\(import\.meta\.url\)\))""")
+JOIN_PART = re.compile(r"""['"]([\w.-]+)['"]""")
+
+
+def joined_file(args):
+    """The file a join's arguments name, or ""."""
+    parts = JOIN_PART.findall(args)
+    last = args.rstrip().endswith(("'", '"')) and parts and parts[-1]
+    if not last or len(last) < 3 or not last.strip("."):
+        return ""
+    if JOIN_HOME.match(args):
+        return last
+    # From elsewhere, the path its parts spell: that whole path is what must
+    # be the tree's for the join to name it.
+    named = [x for x in parts if x not in (".", "..")]
+    return "/".join(named) if len(named) >= 2 else ""
 
 
 def scan_js(text, sink, line0=1, base=0):
     if line0 == 1 and base == 0:
         scan_sections(text, sink)
     for m in JOINED.finditer(text):
-        if m.group(1).strip(".") and not text[text.rfind("\n", 0, m.start()) + 1:m.start()].lstrip().startswith("//"):
-            sink.add_draw(m.group(1), "file", line0 + text.count("\n", 0, m.start()), "")
+        f = joined_file(m.group(1))
+        if f and not text[text.rfind("\n", 0, m.start()) + 1:m.start()].lstrip().startswith("//"):
+            sink.add_draw(f, "file", line0 + text.count("\n", 0, m.start()), "")
     suffix = Path(sink.path).suffix
     JSScanner(text, sink, line0, shape_methods=suffix in SHAPE_METHODS, base=base,
               fn_words=FN_BY_SUFFIX.get(suffix, set()), words=keywords_for(suffix),
