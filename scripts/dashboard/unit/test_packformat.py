@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import agentwords  # noqa: E402
 import catalogindex  # noqa: E402
 import library  # noqa: E402
 import nasapps  # noqa: E402
@@ -96,6 +97,51 @@ class Unread(unittest.TestCase):
         self.assertEqual(got["unread"], ["verbz", "later_word"])
         self.assertNotIn("unread", toolpacks.validate(m, official=m.get("tier") == "official")[0])
         self.assertEqual(packformat.unread("not a manifest"), [])
+
+    # A slip of the hand inside an object is named as one at the top is, by
+    # its dotted path, and the manifest is taken or refused as it was.
+    SLIPS = {"agent.hooks.promt_fires": True, "agent.modles": True, "agent.signin.flow.code_aftr": True, "install.kering": True,
+             "agent.launch.modl_args": False}
+
+    def test_a_key_it_does_not_read_inside_an_object_is_named_by_its_path(self):
+        m = json.loads((KEPT / "7" / "harrier.json").read_text())
+        self.assertIn("flow", m["agent"]["signin"])
+        for path, taken in self.SLIPS.items():
+            doc = json.loads(json.dumps(m))
+            at = doc
+            for part in path.split(".")[:-1]:
+                at = at[part]
+            at[path.rsplit(".", 1)[1]] = "a slip"
+            self.assertEqual(packformat.unread(doc), [path])
+            got, errors = toolpacks.validate(doc, official=True)
+            if taken:
+                self.assertEqual(errors, [], path)
+                self.assertEqual(got["unread"], [path])
+            else:
+                # agent.launch is read whole, so its validator refuses the key, as before.
+                self.assertIsNone(got, path)
+                self.assertTrue(any("modl_args, which this AerieOS does not read" in e for e in errors), errors)
+
+    def test_a_list_s_item_is_named_by_its_place_and_a_maker_s_own_is_nobody_s_at_any_level(self):
+        m = {"name": "hexkit", "install": {"fetch": [{"url": "u"}, {"url": "u", "shaa256": "s"}]}, "verbs": {"dump": {"abuot": ""}},
+             "config": [{"name": "a", "kind": "list", "fields": [{"name": "b", "lable": ""}]}],
+             "layout": {"env": {"HEXKIT_HOME": ""}}, "agent": {"hooks": {"x-mine": 1}, "x-notes": ""}, "x-top": 1}
+        self.assertEqual(packformat.unread(m), ["install.fetch[2].shaa256", "verbs.dump.abuot", "config[1].fields[1].lable"])
+
+    def test_a_validator_holds_an_object_to_the_keys_the_format_says(self):
+        self.assertEqual(toolpacks.FLOW_KEYS, frozenset(packformat.keys_of("agent.signin.flow")))
+        self.assertEqual(packformat.FETCH_KEYS, frozenset(packformat.keys_of("install.fetch")))
+        self.assertEqual(packformat.TOP_KEYS, frozenset(packformat.KEYS))
+        self.assertEqual(toolpacks.PACK_AGENT_EVENTS, packformat.keys_of("agent.hooks.events"))
+        self.assertEqual(packformat.keys_of("agent.launch.resume.store")[:3], ("own", "at", "find"))
+        self.assertEqual(packformat.keys_of("verbs"), (), "a verb's name is the manifest's own")
+        # A key the format learns is one its validator takes and its report knows, at once.
+        view = {"tmp": "tool-{uid}", "later": "x"}
+        self.assertIsNone(agentwords._view(view, []))
+        with mock.patch.dict(packformat.KEYS["agent"]["launch"]["view"], {"later": None}):
+            self.assertEqual(agentwords._view(view, []), {"tmp": "tool-{uid}"})
+            self.assertEqual(packformat.unread({"agent": {"launch": {"view": view}}}), [])
+        self.assertEqual(packformat.unread({"agent": {"launch": {"view": view}}}), ["agent.launch.view.later"])
 
 
 class Going(unittest.TestCase):

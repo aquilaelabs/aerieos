@@ -55,8 +55,8 @@ FIRST = ("after-dashdash", "flag", "none")
 MODEL_FROM = ("list", "router", "space")
 STATE_FROM = ("hooks", "title")
 LOGS = ("messages", "rollout", "events", "acp", "export")
-LAUNCH_KEYS = ("base", "model_args", "model_env", "effort_args", "env", "env_from", "own_server", "hook_trust", "briefing", "respawn",
-               "first_prompt", "signed_in", "resume", "trust", "more_dirs", "view")
+# The keys of agent.launch and of each object in it are the format's
+# (packformat.KEYS), which _only holds each to.
 # A folder's name under /tmp, {uid} where the account's number goes.
 VIEW_TMP = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 # What an env_from value may stand a part of this start in for.
@@ -81,9 +81,11 @@ def _marks(v):
                                                             and not x.isspace() and x not in "<>{}\\\"'`$" for x in v)
 
 
-def _only(d, keys, what, errors):
-    """A dict's keys held to the ones this build reads; False (with the
-    reason said) for anything else."""
+def _only(d, what, errors):
+    """A dict's keys held to the ones this build reads, the format's keys of
+    the object at `what` (packformat.keys_of); False (with the reason said)
+    for anything else."""
+    keys = packformat.keys_of(what)
     if not isinstance(d, dict):
         errors.append(f"{what} is an object")
         return False
@@ -122,7 +124,7 @@ def _env_names(v, what, errors):
 
 def _briefing(b, errors, official):
     what = "agent.launch.briefing"
-    if not _only(b, ("how", "flag", "args", "env", "file"), what, errors):
+    if not _only(b, what, errors):
         return None
     how = b.get("how")
     if how not in BRIEFING or (how == "config" and not official):
@@ -157,7 +159,7 @@ def _respawn(r, errors):
     what = "agent.launch.respawn"
     if isinstance(r, list):
         return _words(r, what, errors, most=6) if r else []
-    if not _only(r, ("newest", "flag", "else"), what, errors):
+    if not _only(r, what, errors):
         return None
     if not (isinstance(r.get("newest"), str) and re.fullmatch(r"[a-z0-9-]{0,16}", r["newest"])) \
             or not (isinstance(r.get("flag"), str) and FLAG.fullmatch(r["flag"])):
@@ -175,7 +177,7 @@ def _respawn(r, errors):
 
 def _signed_in(c, command, errors):
     what = "agent.launch.signed_in"
-    if not _only(c, ("status", "out_squeezed", "out_starts", "here", "plan", "env", "file", "field", "comments"), what, errors):
+    if not _only(c, what, errors):
         return None
     out = {}
     if c.get("status") is not None:
@@ -220,7 +222,7 @@ def _signed_in(c, command, errors):
 
 def _resume(r, errors, official):
     what = "agent.launch.resume"
-    if not _only(r, ("args", "store"), what, errors):
+    if not _only(r, what, errors):
         return None
     args = _words(r.get("args"), f"{what}.args", errors, most=4, placeholders=("{id}",))
     if not args or sum("{id}" in w for w in args) != 1:
@@ -230,8 +232,7 @@ def _resume(r, errors, official):
     st = r.get("store")
     if st is None:
         return out
-    keys = ("own", "at", "find", "name", "path", "put", "only_here", "has", "bring")
-    if not _only(st, keys, f"{what}.store", errors):
+    if not _only(st, f"{what}.store", errors):
         return None
     ways = [k for k in ("own", "at", "find", "has") if st.get(k) is not None]
     if len(ways) != 1 or (ways[0] == "own" and not (official and st["own"] is True)):
@@ -274,7 +275,7 @@ def _resume(r, errors, official):
 
 def _trust(t, errors, official):
     what = "agent.launch.trust"
-    if not _only(t, ("how", "file", "table", "line", "key", "comments"), what, errors):
+    if not _only(t, what, errors):
         return None
     how = t.get("how")
     if how == "own" and official:
@@ -300,7 +301,7 @@ def _trust(t, errors, official):
 
 def _hook_trust(t, errors):
     what = "agent.launch.hook_trust"
-    if not _only(t, ("script", "home_env", "home", "arg", "bypass"), what, errors):
+    if not _only(t, what, errors):
         return None
     if not (isinstance(t.get("script"), str) and FILE.fullmatch(t["script"]) and isinstance(t.get("home_env"), str) and ENV.fullmatch(t["home_env"])
             and isinstance(t.get("home"), str) and REL.fullmatch(t["home"]) and isinstance(t.get("arg"), str) and FLAG.fullmatch(t["arg"])
@@ -318,7 +319,7 @@ def _view(v, errors):
     process's number, which each view (a pid namespace of its own) has to
     have for itself."""
     what = "agent.launch.view"
-    if not _only(v, ("tmp", "own"), what, errors):
+    if not _only(v, what, errors):
         return None
     out = {}
     if v.get("tmp") is not None:
@@ -343,7 +344,7 @@ def launch_checked(raw, command, errors, official=False, model_from="list"):
     """An adapter's `launch` held to its shape and cut down to what the
     launcher's writer reads, or None with the reasons added to `errors`.
     `command` is the agent's own program, which a status verb runs."""
-    if not _only(raw, LAUNCH_KEYS, "agent.launch", errors):
+    if not _only(raw, "agent.launch", errors):
         return None
     bad = len(errors)
     out: dict = {}
@@ -407,7 +408,7 @@ def launch_checked(raw, command, errors, official=False, model_from="list"):
             out[k] = fn(raw[k])
     if raw.get("first_prompt") is not None:
         fp = raw["first_prompt"]
-        if not _only(fp, ("how", "flag"), "agent.launch.first_prompt", errors) or fp.get("how") not in FIRST \
+        if not _only(fp, "agent.launch.first_prompt", errors) or fp.get("how") not in FIRST \
                 or (fp.get("how") == "flag" and not (isinstance(fp.get("flag"), str) and FLAG.fullmatch(fp["flag"]))):
             errors.append(f"agent.launch.first_prompt.how is one of {', '.join(FIRST)}, with flag (the option a first prompt goes after) for flag")
         else:
@@ -445,7 +446,7 @@ def beside_checked(a, errors, official=False):
             out["state_from"] = a["state_from"]
     if a.get("title") is not None:
         t = a["title"]
-        ok = _only(t, ("working", "waiting", "fresh"), "agent.title", errors) and _marks(t.get("working")) \
+        ok = _only(t, "agent.title", errors) and _marks(t.get("working")) \
             and (t.get("waiting") is None or _marks(t["waiting"])) and (t.get("fresh") is None or (isinstance(t["fresh"], str) and bool(TITLE_WORDS.fullmatch(t["fresh"]))))
         if not ok:
             errors.append("agent.title says the marks its program sets at the head of its pane's title: working (up to 8 single "
@@ -465,7 +466,7 @@ def beside_checked(a, errors, official=False):
             out["log"] = a["log"]
     if a.get("page") is not None:
         pg = a["page"]
-        if not _only(pg, ("guards", "plugins", "extras"), "agent.page", errors) \
+        if not _only(pg, "agent.page", errors) \
                 or not all(isinstance(pg.get(k, ""), str) and len(pg.get(k, "")) <= 400 and "\n" not in pg.get(k, "") for k in ("guards", "extras")) \
                 or not isinstance(pg.get("plugins", False), bool):
             errors.append("agent.page says in a sentence which of AerieOS's guards hold for it (guards) and where its own extras are changed (extras)")
@@ -474,7 +475,7 @@ def beside_checked(a, errors, official=False):
     if a.get("mcp") is not None:
         m = a["mcp"]
         how = [k for k in ("key", "table") if isinstance(m, dict) and m.get(k) is not None]
-        if not _only(m, ("file", "key", "table"), "agent.mcp", errors) or not (isinstance(m.get("file"), str) and REL.fullmatch(m["file"])) \
+        if not _only(m, "agent.mcp", errors) or not (isinstance(m.get("file"), str) and REL.fullmatch(m["file"])) \
                 or len(how) != 1 or not (isinstance(m[how[0]], str) and KEY.fullmatch(m[how[0]])):
             errors.append("agent.mcp is where it keeps an account's MCP servers, under the account's home: file, and key (a JSON file's) or table (a TOML file's)")
         else:
@@ -482,8 +483,8 @@ def beside_checked(a, errors, official=False):
     if a.get("plugins") is not None:
         p = a["plugins"]
         en = p.get("enabled") if isinstance(p, dict) else None
-        if not _only(p, ("installed", "enabled"), "agent.plugins", errors) or not (isinstance(p.get("installed"), str) and REL.fullmatch(p["installed"])) \
-                or (en is not None and not (isinstance(en, dict) and set(en) <= {"file", "key"} and isinstance(en.get("file"), str) and REL.fullmatch(en["file"])
+        if not _only(p, "agent.plugins", errors) or not (isinstance(p.get("installed"), str) and REL.fullmatch(p["installed"])) \
+                or (en is not None and not (isinstance(en, dict) and set(en) <= set(packformat.keys_of("agent.plugins.enabled")) and isinstance(en.get("file"), str) and REL.fullmatch(en["file"])
                                             and isinstance(en.get("key"), str) and KEY.fullmatch(en["key"]))):
             errors.append("agent.plugins is where it keeps the plugins an account installed (installed) and the setting that says which are on (enabled: file and key)")
         else:
@@ -515,7 +516,7 @@ def hooks_place_checked(h, errors, official=False):
             out["keep"] = "others"
     if h.get("log") is not None:
         lg = h["log"]
-        if not _only(lg, ("from", "else", "under", "file"), "agent.hooks.log", errors) or lg.get("from") not in ("payload", "search", "own") \
+        if not _only(lg, "agent.hooks.log", errors) or lg.get("from") not in ("payload", "search", "own") \
                 or (lg.get("from") == "own" and not official) \
                 or not all(lg.get(k) is None or (isinstance(lg[k], str) and GLOB.fullmatch(lg[k]) and "*" not in lg[k]) for k in ("else", "under", "file")) \
                 or (lg.get("from") == "search" and not (lg.get("under") and lg.get("file"))):

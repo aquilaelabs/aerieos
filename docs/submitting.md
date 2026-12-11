@@ -270,7 +270,12 @@ maintainer will read.
 pack**, and give it your repository (or paste the manifest, or upload the
 folder). **Look** reads the manifest and shows what it would fetch and run,
 every verb with the exact words it runs, its terms and what it touches, or
-says in a sentence what is wrong with the manifest. **Add** keeps it, as
+says in a sentence what is wrong with the manifest. It names, on a line of
+its own, each key it does not read, wherever it is, by its dotted path
+(Not read by this AerieOS: `agent.hooks.promt_fires`): a key AerieOS does
+not know is passed over rather than refused, so a misspelled one would turn
+its feature off in silence. Put each right, or start a note of your own
+with `x-`. **Add** keeps it, as
 Sideloaded. Install it on a node from its card, tick it in a space's
 **Settings**, **Toolchains**, and run its verbs from a session there
 (`aerie tool hexkit dump FILE`). [Adding one](tool-packs.md#adding-one) has
@@ -339,7 +344,10 @@ AerieOS's own validators as every supported release carries them.
    The first line fetches each AerieOS release the catalog supports
    (`aerieos-releases` lists them); the second holds your entry to every
    one that reads its format. It prints each problem in a sentence and
-   ends `0 problems` when there are none. Where the first line says no
+   ends `0 problems` when there are none. A key every release it asks
+   leaves unread is one, and a key only some of them name (a release from
+   before naming keys inside an object names the top alone) is said as a
+   note: each by its dotted path, as **Look** names it. Where the first line says no
    release is listed yet, name AerieOS's branch for it to fetch instead:
    `tools/aerieos-checkouts.sh main`.
 

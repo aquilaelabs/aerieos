@@ -1087,11 +1087,22 @@ top of a manifest passes one over: half a download's hold, half a sign-in
 or half a launch read would do the wrong thing in silence, so those are
 read whole or not at all.
 
-A key at the top that an AerieOS does not read is never an error, and
-**Look** names it before the pack is added (Not read by this AerieOS), so
-a misspelt key is seen and not lost. A key that starts with `x-` is the
-maker's own: it is never read, never named, and no later format will give
-it a meaning, so notes for your own tools can live in a manifest for good.
+A key that an AerieOS does not read, at the top or inside any object this
+page describes, is named whether it is passed over or refused: **Look**
+says each on a line of its own before the pack is added (Not read by this
+AerieOS), by its dotted path, a list's item by its place from 1
+(`agent.hooks.promt_fires`, `install.fetch[2].sha265`), so a misspelled key
+is seen and not lost, and the catalog's check names it the same way. One
+AerieOS's list of the keys there are is one table in its code, which its
+validators read too, so what it checks and what it names never differ.
+What is the tool's or the agent's own is not a key of the format and is
+never named: a verb's name, a variable under `env`, a package manager under
+`system`, a hook's answer and its file's `handler`, `entry` and `with`, and
+how a newer pin is found (`track`, `found`), whose words are each
+resolver's. A key that starts with `x-` is the maker's own, at any level:
+it is never read, never named, and no later format will give it a meaning,
+so notes for your own tools can live in a manifest for good. Releases up
+to 0.9.0-dev.7247 name the keys at the top alone.
 
 **What a release may do.** A patch release of AerieOS (1.0.x) moves
 neither number. A minor release (1.x) may add keys an older AerieOS passes
@@ -1113,11 +1124,13 @@ writes the newer form. None is marked today.
 
 **How the catalog holds it.** The catalog's own check reads every entry
 with the readers of each AerieOS release it serves, and asks each which
-keys of an entry's newest manifest it left unread. A key that every release
-asked leaves unread was checked by nobody, and the entry is refused until
-the key is put right, starts with `x-`, or the AerieOS that reads it is
-named; a key only the older releases pass over is said as a note, and so is
-one marked as going. Each release also reads the manifests every other
+keys of an entry's newest manifest it left unread, at every level where
+the release names them there. A key that every release asked leaves unread
+was checked by nobody, and the entry is refused until the key is put right,
+starts with `x-`, or the AerieOS that reads it is named; a key only some
+releases name (one inside an object, while a release that names the top
+alone is still served, or one only the older releases pass over) is said as
+a note, and so is one marked as going. Each release also reads the manifests every other
 release keeps (below) as far as its own format goes, so a manifest written
 in a format that one release reads and another refuses fails there, before
 an entry like it could reach an install.

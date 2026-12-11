@@ -200,7 +200,7 @@ PACK_AGENT_SHAPES = ("grouped", "flat")
 PACK_AGENT_PAYLOADS = ("snake", "camel")
 # `start` is a conversation's start, for an agent handed the briefing by its
 # hooks (briefing.how hook); the rest are AerieOS's guards.
-PACK_AGENT_EVENTS = ("pre", "prompt", "stop", "recall", "asking", "start")
+PACK_AGENT_EVENTS = packformat.AGENT_EVENTS
 PACK_AGENT_NEEDS = ("pre", "prompt", "stop")
 PACK_AGENT_BRIEFING = ("flag-text", "flag-file", "env-file", "hook", "none")
 # When its prompt event is raised: once for each thing a person sends, or
@@ -208,9 +208,10 @@ PACK_AGENT_BRIEFING = ("flag-text", "flag-file", "env-file", "hook", "none")
 # first of a turn alone.
 PACK_AGENT_PROMPT_FIRES = ("once", "each-call")
 # What a payload's paths may name, and a tool's arguments under `args`.
-PACK_AGENT_PATHS = ("session", "cwd", "tool", "input", "prompt", "stop_active", "transcript", "call")
-PACK_AGENT_ARGS = ("command", "file", "pattern")
-PACK_AGENT_ANSWERS = ("refuse", "pass", "say", "approve")
+# Each is the format's own (packformat.KEYS).
+PACK_AGENT_PATHS = tuple(k for k in packformat.keys_of("agent.hooks.payload") if k != "args")
+PACK_AGENT_ARGS = packformat.keys_of("agent.hooks.payload.args")
+PACK_AGENT_ANSWERS = packformat.AGENT_ANSWERS
 DOTTED = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,40}(\.[A-Za-z_][A-Za-z0-9_]{0,40}){0,5}$")
 # A template is JSON an agent reads, so what it may hold is narrow: keys
 # that are names, numbers, true and false, and strings that are either one
@@ -265,7 +266,7 @@ def _hooks_data(h, errors):
     payload, answers), each None where it names a shape or gives none."""
     doc = h.get("document")
     if doc is not None:
-        ok = isinstance(doc, dict) and set(doc) <= {"under", "with", "keep", "handler", "entry", "entries"}
+        ok = isinstance(doc, dict) and set(doc) <= set(packformat.keys_of("agent.hooks.document"))
         under = doc.get("under") if ok else None
         if not (ok and isinstance(under, list) and 1 <= len(under) <= 4 and all(isinstance(k, str) and TEMPLATE_KEY.fullmatch(k) for k in under)):
             errors.append("agent.hooks.document is an object: under (the keys down to its events), handler, entry, and optionally with, keep and entries")
@@ -367,7 +368,7 @@ def hooks_checked(h, errors, official=False):
         errors.append(f"agent.hooks.events names no {', '.join(missing)}: an agent that cannot take AerieOS's guards is not listed")
     tools = h.get("tools") if isinstance(h.get("tools"), dict) else {}
     for k, v in tools.items():
-        if k not in ("shell", "edit", "grep") or not (isinstance(v, list) and len(v) <= 8 and all(isinstance(t, str) and TOOL_NAME.fullmatch(t) for t in v)):
+        if k not in packformat.keys_of("agent.hooks.tools") or not (isinstance(v, list) and len(v) <= 8 and all(isinstance(t, str) and TOOL_NAME.fullmatch(t) for t in v)):
             errors.append("agent.hooks.tools maps shell, edit and grep to the agent's own tool names")
     # Its own tools that keep its list of what it is doing (7.6), which a
     # session held while AerieOS is away may still use.
@@ -382,7 +383,7 @@ def hooks_checked(h, errors, official=False):
         errors.append("agent.hooks.prompt_fires each-call is for an agent answered from hooks.answers")
     out = {"file": str(h.get("file") or ""), "shape": h.get("shape") or "", "payload": paths or h.get("payload"),
            "events": {k: v for k, v in evs.items() if k in PACK_AGENT_EVENTS},
-           "tools": {k: list(v) for k, v in tools.items() if k in ("shell", "edit", "grep") and isinstance(v, list)}}
+           "tools": {k: list(v) for k, v in tools.items() if k in packformat.keys_of("agent.hooks.tools") and isinstance(v, list)}}
     if document:
         out["document"] = document
     if answers:
@@ -566,8 +567,8 @@ def _pack_agent(name, a, errors, newer=False, official=False):
 FLOW_WORDS = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .,:;'()/&-]{1,79}$")
 FLOW_URL = re.compile(r"^https://[a-z0-9][a-z0-9-]{0,62}(?:\.[a-z0-9][a-z0-9-]{0,62}){1,6}(?:/[A-Za-z0-9._~/-]{0,120})?$")
 FLOW_SEND = re.compile(r"^[A-Za-z0-9]{0,8}$")
-# Every key of a flow this build reads.
-FLOW_KEYS = frozenset(("answers", "url", "prompt", "code_after", "refused", "kept", "logout", "ends", "who", "forget"))
+# Every key of a flow this build reads: the format's (packformat.KEYS).
+FLOW_KEYS = frozenset(packformat.keys_of("agent.signin.flow"))
 
 
 def _signin_flow(f, out, errors):

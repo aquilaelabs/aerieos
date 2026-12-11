@@ -122,24 +122,61 @@ FORMATS = {
 }
 
 
-# The keys a manifest carries at its top that this build reads. A key that
-# is not one of these is passed over, never refused: that is how the
+# The keys a manifest carries that this build reads are KEYS (below), at
+# every level. A key at the top or in an object that takes keys freely that
+# is not one of them is passed over, never refused: that is how the
 # framework's second number adds one that an earlier AerieOS leaves out.
-# So that a misspelt key is not passed over in silence, a manifest's check
-# names the ones it did not read (unread); and so that a maker can keep
-# notes of their own in a manifest for good, a key that starts with `x-` is
-# theirs: never read, never named, and never a key a later format takes.
-TOP_KEYS = frozenset(("name", "label", "about", "format", "framework", "tier", "kind", "platforms", "terms", "maker", "credits",
-                      "touches", "works_with", "install", "layout", "system", "verbs", "guidance", "icon", "config", "notes",
-                      "agent", "shipped", "service", "images"))
+# So that a misspelled key is not passed over in silence, a manifest's check
+# names each one it did not read by its dotted path (unread); and so that a
+# maker can keep notes of their own in a manifest for good, a key that
+# starts with `x-` is theirs, at any level: never read, never named, and
+# never a key a later format takes.
 OWN_PREFIX = "x-"
 
 
 def unread(doc):
-    """The top-level keys of a manifest this build does not read, in the
-    order they are written: a key of a later version of the framework, or a
-    slip of the hand. Not a maker's own (x-...), which are nobody's to read."""
-    return [str(k) for k in doc if isinstance(k, str) and k not in TOP_KEYS and not k.startswith(OWN_PREFIX)] if isinstance(doc, dict) else []
+    """The keys of a manifest this build does not read, at every level, in
+    the order they are written, each by its dotted path (agent.hooks.
+    prompt_fires; a list's item by its place from 1, install.fetch[2].url):
+    a key of a later version of the framework, or a slip of the hand. A key
+    at the top is its bare name, as a build that read the top alone said
+    it. Not a maker's own (x-...), which are nobody's to read, and nothing
+    inside an object the tool itself writes (a template, a variable's
+    name), which KEYS marks as the manifest's own."""
+    out: list = []
+    if isinstance(doc, dict):
+        _unread_in(doc, KEYS, "", out)
+    return out
+
+
+def _unread_in(v, part, path, out):
+    """unread's walk: `v` held to `part` of KEYS, at `path`."""
+    if isinstance(v, list) and isinstance(part, list):
+        for i, item in enumerate(v):
+            _unread_in(item, part[0], f"{path}[{i + 1}]", out)
+    elif isinstance(v, dict) and isinstance(part, dict):
+        for k, x in v.items():
+            if not isinstance(k, str) or k.startswith(OWN_PREFIX):
+                continue
+            at = f"{path}.{k}" if path else k
+            if ANY in part:
+                _unread_in(x, part[ANY], at, out)
+            elif k in part:
+                _unread_in(x, part[k], at, out)
+            else:
+                out.append(at)
+
+
+def keys_of(path):
+    """The keys KEYS knows of the object at a dotted path (agent.launch),
+    in the order they are written there: what a validator holds that object
+    to. () for a path KEYS does not lay out as an object."""
+    part = KEYS
+    for step in path.split(".") if path else []:
+        part = part[0] if isinstance(part, list) and part else part
+        part = part.get(step) if isinstance(part, dict) else None
+    part = part[0] if isinstance(part, list) and part else part
+    return tuple(part) if isinstance(part, dict) and ANY not in part else ()
 
 
 # The keys that are going: {key: what to write in its place, a sentence
@@ -434,7 +471,7 @@ HELD_FORMAT = 5
 FETCH_MAX = 256
 HTTPS = re.compile(r"^https://[A-Za-z0-9.-]{1,253}(:\d{1,5})?/[\x21-\x7e]{0,1900}$")
 REL = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9._/-]{1,200}$")
-FETCH_KEYS = frozenset(("url", "sha256", "to", "platform", "signed", "version", "track", "found"))
+# The keys a declared download carries are KEYS' (FETCH_KEYS, below).
 # A publisher's keys an entry carries: a few, each an armored public key
 # under a plain file name, which a signature's `keys` names.
 KEY_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -850,6 +887,120 @@ def lock_of(locks, to):
         if isinstance(lk, dict) and isinstance(lk.get("to"), str) and str(to).startswith(lk["to"] + "/"):
             return lk
     return None
+
+
+# ---- the keys the format knows ----------------------------------------------
+# Every key a pack's manifest can carry, at every level, said once. Each
+# validator holds an object to the keys its part of this tree names
+# (keys_of: toolpacks.py, agentwords.py and the checks above), and unread
+# names whatever a manifest carries outside it, so nothing a person writes
+# is passed over in silence and no second list is kept by hand. A part is
+#   None         a value read as it stands: a word, a list of words, or
+#                something that is not walked (a shipped row's recipe,
+#                toolchains.py's and AerieOS's own; how a newer pin is
+#                found, `track` and `found`, whose words are each
+#                resolver's and read by the tool that proposes a pin, never
+#                by an install; a hook's answer or file, which is the
+#                agent's own JSON);
+#   {key: part}  an object with these keys, in this order;
+#   [part]       a list, each of its items that part;
+#   {ANY: part}  an object whose keys are the manifest's own (a verb's
+#                name, a variable, a package manager, an image's name),
+#                each value that part.
+# What a key means, and what it may hold, is its validator's; this is only
+# which keys there are. A key is added here in the change that teaches a
+# validator to read it, and never taken out while a listed release's
+# manifests carry it.
+ANY = "*"
+OWN = {ANY: None}
+# AerieOS's events an agent's own are named for: the guards, and `start`
+# (a conversation's start) for one handed the briefing by its hooks.
+AGENT_EVENTS = ("pre", "prompt", "stop", "recall", "asking", "start")
+# What a hook's answer to one of them is written for.
+AGENT_ANSWERS = ("refuse", "pass", "say", "approve")
+_CONFIG_FIELD: dict = {"name": None, "label": None, "kind": None, "help": None, "required": None, "scope": None, "env": None,
+                       "choices": [{"value": None, "label": None}]}
+_CONFIG_FIELD["fields"] = [_CONFIG_FIELD]
+KEYS = {
+    "name": None, "label": None, "about": None, "format": None, "framework": None, "tier": None, "kind": None,
+    "platforms": None, "terms": [{"label": None, "url": None, "accept": None}], "maker": None,
+    "credits": [{"name": None, "maker": None}], "touches": {"hosts": None, "root": None}, "works_with": None,
+    "install": {
+        "steps": None, "verify": None,
+        "fetch": [{"url": None, "sha256": None, "to": None, "platform": None, "signed": {"sig": None, "keys": None},
+                   "version": None, "track": None, "found": None}],
+        "keyring": OWN, "online": None,
+        # A lock's keys by its kind are LOCK_KEYS', which lock_checked holds it to.
+        "lock": [{k: (OWN if k == "for" else None) for k in ("kind", "to", "requirements", *sorted(set().union(*LOCK_KEYS.values()) - {"kind", "to", "requirements"}))}],
+        "local_disk": None,
+    },
+    "layout": {"bin": None, "env": OWN, "tool": None},
+    "system": OWN,
+    "verbs": {ANY: {"about": None, "usage": None, "run": None}},
+    "guidance": None, "icon": None,
+    "config": [_CONFIG_FIELD],
+    "notes": {"url": None, "from": None, "file": None},
+    "agent": {
+        "name": None, "product": None, "provider": None, "command": None,
+        # How it is launched (pack format 6, agentwords.launch_checked)...
+        "launch": {
+            "base": None, "model_args": None, "model_env": OWN, "effort_args": None, "env": OWN, "env_from": OWN,
+            "own_server": None, "hook_trust": {"script": None, "home_env": None, "home": None, "arg": None, "bypass": None},
+            "briefing": {"how": None, "flag": None, "args": None, "env": None, "file": None},
+            "respawn": {"newest": None, "flag": None, "else": None},
+            "first_prompt": {"how": None, "flag": None},
+            "signed_in": {"status": None, "out_squeezed": None, "out_starts": None, "here": None, "plan": None, "env": None,
+                          "file": None, "field": None, "comments": None},
+            "resume": {"args": None, "store": {"own": None, "at": None, "find": None, "name": None, "path": None, "put": None,
+                                               "only_here": None, "has": None, "bring": None}},
+            "trust": {"how": None, "file": None, "table": None, "line": None, "key": None, "comments": None},
+            "more_dirs": None,
+            "view": {"tmp": None, "own": None},
+        },
+        # ...or the older words for the same, read as the launch words they are.
+        "env": OWN, "briefing": {"how": None, "flag": None, "env": None}, "respawn": None,
+        "first_prompt": {"how": None, "flag": None}, "model_flag": None,
+        "hooks": {
+            "file": None, "shape": None,
+            "document": {"under": None, "with": None, "keep": None, "handler": None, "entry": None,
+                         "entries": {ev: None for ev in AGENT_EVENTS}},
+            "payload": {"session": None, "cwd": None, "tool": None, "input": None, "prompt": None, "stop_active": None,
+                        "transcript": None, "call": None, "args": {"command": None, "file": None, "pattern": None}},
+            "answers": {ev: dict.fromkeys(AGENT_ANSWERS) for ev in AGENT_EVENTS},
+            "events": {ev: None for ev in AGENT_EVENTS},
+            "tools": {"shell": None, "edit": None, "grep": None},
+            "plan": None, "prompt_fires": None, "background": {"arg": None, "is": None, "most": None},
+            "home_env": None, "home": None, "keep": None, "log": {"from": None, "else": None, "under": None, "file": None},
+            "matchers": OWN,
+        },
+        "signin": {
+            "login": None, "file": None, "env": None,
+            "flow": {"answers": [{"when": None, "send": None}], "url": None, "prompt": None, "code_after": None, "refused": None,
+                     "kept": None, "logout": None, "ends": None,
+                     "who": {"file": None, "email": None, "plan": None, "key": None, "key_named": None, "named": None},
+                     "forget": {"keys": None, "like": None, "file": None}},
+        },
+        "allow": {"how": None, "says": None, "rule": None, "flag": None, "file": None},
+        "transcripts": {"dir": None, "file": None, "session_key": None},
+        "models": None,
+        # What stands beside its launch (agentwords.beside_checked).
+        "efforts": None, "model_from": None, "state_from": None,
+        "title": {"working": None, "waiting": None, "fresh": None}, "pasted": None, "log": None,
+        "page": {"guards": None, "plugins": None, "extras": None},
+        "mcp": {"file": None, "key": None, "table": None},
+        "plugins": {"installed": None, "enabled": {"file": None, "key": None}},
+        # What one of AerieOS's own agents said before pack format 7, with
+        # a recipe and jobs of its own: known, so not named, and refused
+        # whole by toolpacks.validate in the one sentence it has for that.
+        "install": None, "update_job": None, "login_job": None, "logout_job": None, "latest_url": None, "reported": None,
+        "state": None, "tool": None, "rev": None, "guards": None,
+    },
+    "shipped": None,
+    "service": {"kind": None},
+    "images": OWN,
+}
+TOP_KEYS = frozenset(KEYS)
+FETCH_KEYS = frozenset(keys_of("install.fetch"))
 
 
 def files_checked(raw, what="source.files"):
