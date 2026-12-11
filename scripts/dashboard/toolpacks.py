@@ -511,8 +511,12 @@ def _pack_agent(name, a, errors, newer=False, official=False):
             # the manifest is not refused for it.
             del errors[before:]
     _agent_allow(a, out, errors)
-    if (out.get("allow") or {}).get("how") == "hook" and not ((answers or {}).get("pre") or {}).get("approve"):
-        errors.append("agent.allow.how hook needs hooks.answers.pre to say how a tool is approved (an approve)")
+    # Its hook answers for the lines that need no asking: in its own word
+    # (an approve), or as a flat-shaped agent's hook answers before a tool,
+    # with a decision, which says yes as it says no.
+    if (out.get("allow") or {}).get("how") == "hook" and not ((answers or {}).get("pre") or {}).get("approve") \
+            and not (out["hooks"].get("shape") == "flat" and not answers):
+        errors.append("agent.allow.how hook needs hooks.answers.pre to say how a tool is approved (an approve), or the flat shape, whose decision says it")
     tr = a.get("transcripts") if isinstance(a.get("transcripts"), dict) else {}
     td, tf = tr.get("dir", ""), tr.get("file", "")
     if td and not (isinstance(td, str) and REL.fullmatch(td)):

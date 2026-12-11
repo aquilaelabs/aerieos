@@ -665,6 +665,47 @@ class Held(unittest.TestCase):
         self.assertNotIn("dataset.claude", bell)
 
 
+class Approval(unittest.TestCase):
+    """A line that need not be asked about is answered yes only for an agent
+    whose manifest says its hook answers for it (allow.how hook), whatever
+    the shape of its hooks: one told nothing asks, as its page says."""
+    def answer(self, row, raw):
+        out = io.StringIO()
+        with mock.patch.object(HOOK, "adapter", lambda a: row), mock.patch.object(HOOK, "plan", lambda *a: []), \
+                mock.patch.object(HOOK.sys, "stdin", io.StringIO(json.dumps(raw))), mock.patch.dict(os.environ, {"AERIE_TREE": ""}), \
+                contextlib.redirect_stdout(out):
+            HOOK.main([row["id"], "pre", "web", "sam"])
+        return out.getvalue()
+
+    def test_every_agent_is_approved_as_its_manifest_says_and_no_other_way(self):
+        for name, m in CARRIED.items():
+            row = kept_row(m)
+            if row["hooks"].get("shape") in ("settings", "plugin"):
+                continue        # its settings or its plugin carry no answer of this script's
+            for line in ("aerie version", "ls"):
+                said = self.answer(row, CALLS[name](line))
+                yes = (row.get("allow") or {}).get("how") == "hook"
+                self.assertEqual('"allow"' in said or "approve" in said, yes, (name, line, said))
+
+    def test_copilot_is_told_nothing_and_asks_as_its_page_says(self):
+        row = kept_row(CARRIED["copilot"])
+        self.assertEqual(row["allow"]["how"], "none")
+        self.assertTrue(row["allow"].get("says"))
+        self.assertEqual(self.answer(row, CALLS["copilot"]("aerie version")), "")
+
+    def test_a_flat_agent_may_say_its_hook_answers_and_is_then_approved(self):
+        m = copy.deepcopy(CARRIED["copilot"])
+        m["agent"]["allow"] = {"how": "hook"}
+        row, errors = kept_row(m), toolpacks.validate(copy.deepcopy(m), official=True)[1]
+        self.assertEqual(errors, [])
+        self.assertEqual(json.loads(self.answer(row, CALLS["copilot"]("aerie version"))), {"permissionDecision": "allow"})
+        self.assertEqual(self.answer(row, CALLS["copilot"]("aerie run -- make")), "", "a command of the session's own is asked about")
+        # ...and a grouped one, whose answer is its exit, cannot say it.
+        g = copy.deepcopy(CARRIED["grok"])
+        g["agent"]["allow"] = {"how": "hook"}
+        self.assertTrue(any("allow.how hook" in e for e in toolpacks.validate(g, official=True)[1]))
+
+
 class Fallbacks(unittest.TestCase):
     """An agent that is named is that one, its pack here or not: only a
     record that names none is the first agent's."""

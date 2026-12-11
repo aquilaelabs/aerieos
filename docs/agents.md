@@ -297,8 +297,9 @@ files, and git's `status`, `log`, `diff` and the like), alone or joined by a
 pipe. The second list is `scripts/lib/cmdreads.py`; a line that writes a
 file, runs another program, or holds anything the shell would fill in is not
 on it and is asked about as ever. An agent whose own check already lets
-plain reads through is left to it; one that takes a hook's yes is answered
-there.
+plain reads through is left to it; one whose manifest says its hook answers
+for these (`allow.how` `hook`) is answered yes there, and one told nothing
+asks for both, as its Installed page says.
 
 Every coding agent has a permission check of its own, and none of them knows
 a space's Agents may: Claude Code's rules and, in its auto mode, a
@@ -348,10 +349,13 @@ word and match a subcommand only for git, gh, npm and their like: a rule
 for one `aerie` verb matched nothing, and one for all of `aerie` would let
 `aerie run` through, so it asks, its Installed page says why, and its own
 prompt's "don't ask again for aerie in this repo" is the person's to press;
-OpenCode is started with every command allowed already; an agent
-whose rules live in the person's own settings file by its hook's answer
-before a tool, which approves one of these verbs typed alone and nothing
-joined to it. A session picks
+OpenCode is started with every command allowed already; and an agent
+whose rules live in the person's own settings file says `hook`, and is
+answered by its hook before a tool, which approves one of these verbs typed
+alone and nothing joined to it: in its own word where its manifest writes
+its answers (`hooks.answers.pre.approve`), or as a decision where its hooks
+file is the flat shape. Only a manifest that says `hook` is answered so;
+the shape of an agent's hooks never says it alone. A session picks
 this up when it starts: one already running keeps the rules it began with
 until it is restarted. Claude Code's rule form is its documentation's and
 Codex CLI's was checked with its own `execpolicy check`; Grok Build's and

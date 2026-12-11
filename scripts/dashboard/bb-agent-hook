@@ -1216,10 +1216,9 @@ def main(argv):
     if event == "stop":
         mark_drop(agent, sid, "stop")
     # What a hook had to say to the model (a rule's text, a note), passed on
-    # where the agent reads a hook's output; Copilot's before a tool reads
-    # only a decision, so nothing goes there.
-    if proto == "decision" and event == "pre" and call.get("tool_name") == "Bash" \
-            and need_not_ask((call.get("tool_input") or {}).get("command")):
+    # where the agent reads a hook's output; an agent whose answer before a
+    # tool is a decision reads only that, so nothing goes there.
+    if approves(agent, proto, event, call):
         # Its answer before a tool is a decision, so a yes is one too.
         print(json.dumps({"permissionDecision": "allow"}))
         return 0
@@ -1365,6 +1364,21 @@ def need_not_ask(cmd):
     return own_verb(cmd) or cmdreads.reads_only(cmd)
 
 
+def approves(agent, proto, event, call):
+    """Whether this call is answered yes before it runs, so the agent does
+    not ask its person: a line that need not be asked about (need_not_ask),
+    for an agent whose manifest says its hook answers for those (allow.how
+    hook) and whose answer before a tool can say yes (a decision, or its
+    own approve). The one rule for every protocol: an agent whose manifest
+    says it is told nothing, or told another way, is never answered yes
+    here, whatever its hooks file's shape."""
+    if event != "pre" or call.get("tool_name") != "Bash" or proto not in ("decision", "answers"):
+        return False
+    if ((adapter(agent) or {}).get("allow") or {}).get("how") != "hook":
+        return False
+    return need_not_ask((call.get("tool_input") or {}).get("command"))
+
+
 def _answer(pack, event, kind, **words):
     """One answer from the adapter's templates: `kind` for this event, a
     pass where it gives none, {} where it gives neither."""
@@ -1431,8 +1445,7 @@ def answered(agent, event, raw, call, proj, who):
     if event == "stop":
         mark_drop(agent, sid, "stop")
         mark_drop(agent, sid, "turn")
-    if event == "pre" and "approve" in (answers.get("pre") or {}) and (pack.get("allow") or {}).get("how") == "hook" \
-            and call.get("tool_name") == "Bash" and need_not_ask((call.get("tool_input") or {}).get("command")):
+    if "approve" in (answers.get("pre") or {}) and approves(agent, "answers", event, call):
         # What it need not ask about (its adapter's allow, how hook): an
         # aerie verb the controller decides, or a line that only reads,
         # approved in its own word since it has no rule AerieOS can hand it
