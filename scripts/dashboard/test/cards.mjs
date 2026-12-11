@@ -638,7 +638,7 @@ await section("the card's notice", async () => {
   ok(await line() === '', 'a space whose node takes sessions carries no notice');
   await plant({ session_at: 'shed', locked: false,
                 session_why: "alpha's sessions run on shed, which is offline. Sessions run on a "
-                           + 'node and nowhere else (this container carries no Claude Code), so '
+                           + 'node and nowhere else (this container carries no coding agent), so '
                            + 'the way on is that machine coming back, or another node in the '
                            + "space's settings." });
   ok(/offline/.test(await line()),

@@ -2523,8 +2523,8 @@ def session_target(project, claude=False, node="", uid=""):
     # `claude` is a question of its own. A project's SHELL follows its node
     # (the tree is that machine's mount and its toolchains are what a build
     # there uses), and a project with NO node still gets a shell here, on the
-    # same share. What it does not get is a Claude session: this container
-    # carries no Claude Code, so the answer is a
+    # same share. What it does not get is a coding agent session: this container
+    # carries no coding agent, so the answer is a
     # refusal that says what to do rather than a conversation that cannot
     # build anything.
     """Where a session on this project runs (roadmap #24, phase 10b):
@@ -2672,7 +2672,7 @@ def session_target(project, claude=False, node="", uid=""):
     return {"where": "refused", "name": name, "waiting": waiting,
             "why": why + ("." if passing else
                           ". Sessions run on a node and nowhere else (this container "
-                          "carries no Claude Code), so the way on is that machine "
+                          "carries no coding agent), so the way on is that machine "
                           "coming back, or another node in the space's settings.")}
 
 def ctr_target(name, instance):
@@ -7388,7 +7388,7 @@ class Handler(BaseHTTPRequestHandler):
         mode = (prefs.get(project) or {}).get(dial) or "ask"
         if mode == "deny":
             does, named = DIALS[dial]
-            self._json({"error": f"{project}'s settings say Claude does not {does} (Agents may: {named}){instead}"}, 403)
+            self._json({"error": f"{project}'s settings say a coding agent does not {does} (Agents may: {named}){instead}"}, 403)
             return None
         # ...and never past what the session's account may do (DIAL_ACTION).
         if (action := DIAL_ACTION.get(dial)) and (why := users._session_account_why(self._who() or {}, action, project)):

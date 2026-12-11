@@ -176,7 +176,7 @@ class Clients(unittest.TestCase):
         self.assertEqual(len(GOT), n)
 
     def test_release_refused_says_why(self):
-        ANSWER["release-sign"] = (403, {"error": "app's settings say Claude does not sign its builds"})
+        ANSWER["release-sign"] = (403, {"error": "app's settings say a coding agent does not sign its builds"})
         r = self.sign("--release", "", "again")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("does not sign its builds", r.stderr)

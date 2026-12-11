@@ -169,7 +169,7 @@ function nbAnalysisView({$, nb, project}){
     } else if (!d.text){
       status = "none";
       body = `<div class="field"><div class="sub dim">No rules, no open roadmap `
-           + `items and no open bugs, so a session here starts on CLAUDE.md alone.`
+           + `items and no open bugs, so a session here starts on the space's own instructions alone.`
            + `</div></div>`;
     } else {
       // A part that has started saying less is seen here before a session
@@ -191,7 +191,7 @@ function nbAnalysisView({$, nb, project}){
       // under them.
       body = `<div class="field prefield">
         <div class="actbar"><span class="state">Every session started here is handed this, on top of `
-        + `the space's CLAUDE.md.</span><span class="sp"></span><button type="button" id="preCopy">Copy</button></div>
+        + `the space's own instructions.</span><span class="sp"></span><button type="button" id="preCopy">Copy</button></div>
         <textarea class="pretext" id="preRead" readonly rows="16" spellcheck="false"
           aria-label="what a session started here is sent">${esc(preFlow(d.text))}</textarea>
         <div id="preParts">${factGrid((d.parts || []).map(x => [x.name,

@@ -184,7 +184,7 @@ def fix(project, where):
     except OSError as e:
         return {"error": f"cannot write {name}: {e.strerror or e}"}
     return {"ok": True, "file": f"{folder}/{base}", "line": i + 1, "from": old, "to": new,
-            "out": f"{name}:{num} now names {new}: commit it, or send it to Claude, from Changes"}
+            "out": f"{name}:{num} now names {new}: commit it, or send it to a session, from Changes"}
 
 
 # ---- one look --------------------------------------------------------------------

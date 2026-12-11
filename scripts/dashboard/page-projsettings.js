@@ -12,7 +12,7 @@
 // ---- a project's settings: model, effort, color and the dials ----------
 
 // The Claude card: the standing model/effort every send applies. Options are
-// the same tables the send box used to carry; "Claude's default" is the empty
+// the same tables the send box used to carry; "the agent's default" is the empty
 // value, which sends no switch at all.
 // What each policy MEANS, since the stored word is a permission level and
 // the question the operator is answering is "how much of this may Claude
@@ -913,9 +913,9 @@ function rnDrawForms(){
     yours: formBox({state: RN_STATE, fields: [
       `<div class="fcell fwide"><div class="hint">Yours alone; the other sections are the space's, for everybody on it.</div></div>`,
       formField("rnReply", "Replies", `<select id="rnReply" aria-label="how wordy an agent's replies to you are here">
-        <option value="">Claude's default</option><option value="minimal">minimal: the answer and what is left</option></select>`),
-      formField("rnAsks", "Questions", `<select id="rnAsks" aria-label="how often Claude asks you questions here">
-        <option value="more">more: checked with you before a judgment call</option><option value="">Claude's default</option>
+        <option value="">the agent's default</option><option value="minimal">minimal: the answer and what is left</option></select>`),
+      formField("rnAsks", "Questions", `<select id="rnAsks" aria-label="how often a coding agent asks you questions here">
+        <option value="more">more: checked with you before a judgment call</option><option value="">the agent's default</option>
         <option value="fewer">fewer: routine calls made, not asked</option><option value="rarely">rarely: only when going on would be unsafe or useless</option></select>`),
       `<div class="fcell fwide"><div class="hint" id="rnPrefHint"></div></div>`,
       formField("rnGitName", "Commit name", `<input id="rnGitName" type="text" autocomplete="off" spellcheck="false" maxlength="120" aria-label="name your commits here carry">`, {attrs: "data-rncode"}),

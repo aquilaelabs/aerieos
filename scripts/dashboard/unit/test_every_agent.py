@@ -713,7 +713,7 @@ class Screens(unittest.TestCase):
     from its row, on the controller and on a node alike."""
     def test_every_agents_title_is_read_by_its_own_marks(self):
         import server
-        for name, m in CARRIED.items():
+        for name in CARRIED:
             a = agents.get(name)
             t = a.title or {}
             if a.state_from == "title":
@@ -760,7 +760,7 @@ class Screens(unittest.TestCase):
             sent = []
             with mock.patch.object(notify, "run", lambda argv, timeout=0: {"code": 1, "out": ""}), \
                     mock.patch.object(notify, "on_node", lambda s: {"node_id": "n1", "node_name": "shed"}), \
-                    mock.patch.object(notify, "node_tell", lambda *a, **k: sent.append(k) or {"sent": True}), \
+                    mock.patch.object(notify, "node_tell", lambda *a, sent=sent, **k: sent.append(k) or {"sent": True}), \
                     mock.patch.object(notify, "folded", server.session_folded):
                 notify.tell(sess, "a long line", [sess])
             self.assertEqual(sent[0].get("folded"), a.pasted, name)
@@ -774,7 +774,7 @@ class Screens(unittest.TestCase):
                 if argv[0] == "send-keys" and "-l" in argv:
                     screen["typed"] = True
                 return ""
-            me = mock.Mock(sessions_now=lambda: [{"name": sess}], _tmux=pane)
+            me = mock.Mock(sessions_now=lambda sess=sess: [{"name": sess}], _tmux=pane)
             with mock.patch("time.sleep", lambda _s: None):
                 got = node.SessionsMixin.tell(me, mock.Mock(), {"session": sess, "text": "a long line " * 30, **({"folded": a.pasted} if a.pasted else {})})
             self.assertEqual(got, ("succeeded", 0) if a.pasted else ("failed", 3), name)
@@ -790,6 +790,48 @@ class Screens(unittest.TestCase):
                     self.assertEqual(sess.steady(f"{mark} task"), "~ task", a.id)
                 for mark in (a.title or {}).get("waiting") or ():
                     self.assertEqual(sess.steady(f"{mark} task"), f"{mark} task", a.id)
+
+
+class Words(unittest.TestCase):
+    """Where any coding agent is meant, a person reads "coding agent" or a
+    session, never one agent's name: a message, a hint and a pill say no
+    carried agent's name or product, nor one agent's own folder."""
+    NAMES = sorted({m["agent"][k] for m in CARRIED.values() for k in ("name", "product") if m["agent"].get(k)} | {"CLAUDE.md"})
+
+    def clean(self, text, what):
+        for n in self.NAMES:
+            self.assertNotIn(n, text, f"{what} says {n} where any agent is meant")
+
+    def test_the_servers_words_name_no_agent(self):
+        import brief
+        import git
+        import roadmap
+        import tempfile
+        for k, v in roadmap.LOOK.items():
+            self.clean(v, f"roadmap.LOOK[{k}]")
+            self.assertNotIn(".claude", v)
+        self.assertIn("aerie memory", roadmap.LOOK["memory"])
+        with tempfile.TemporaryDirectory() as d:
+            self.clean(brief.write(d, "a brief"), "brief.write")
+        with mock.patch.object(git, "OWNER_UID", lambda: "u_1"), mock.patch.object(git, "OWNER_NAME", lambda: "olga"), \
+                mock.patch.object(git, "SESSION_OPEN", lambda p: True), mock.patch.object(git, "WORKING", lambda p, u: True):
+            for action, args in (("switch", {"branch": "x"}), ("merge", {"from": "x"})):
+                with contextlib.suppress(Exception):
+                    said = git.in_use("web", action, args, "u_1")
+                    if said:
+                        self.clean(said, f"git.in_use {action}")
+
+    def test_the_sources_say_no_agent_where_any_is_meant(self):
+        # The lines a person reads, as their files say them.
+        for f, gone in (("git.py", ("ask Claude", "Claude session is working", "Claude session is running", "merge to Claude")), ("ciwatch.py", ("send it to Claude",)),
+                        ("memory.py", ("Claude sees it",)), ("server.py", ("settings say Claude", "carries no Claude Code")),
+                        ("page-projsettings.js", ("Claude's default", "how often Claude asks")), ("tab-nodes.js", ("Claude sessions ticked",)),
+                        ("nb-sessions.js", ('|| "Claude"',)), ("nb-analysis.js", ("CLAUDE.md alone", "space's CLAUDE.md")),
+                        ("brief.py", ("first Claude session",)), ("roadmap.py", ("cat ~/.claude",))):
+            with open(os.path.join(DASH, f), encoding="utf-8") as fh:
+                text = fh.read()
+            for g in gone:
+                self.assertNotIn(g, text, f"{f} still says {g}")
 
 
 class Fallbacks(unittest.TestCase):

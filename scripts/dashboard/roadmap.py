@@ -1931,8 +1931,7 @@ def send(project, item_id, step=None, sessions=(), also_told=False, note="", pre
 # read them every time would be worse than one that never read them at all.
 LOOK = {
     "roadmap": "the shared to-do list for this space (`aerie roadmap`)",
-    "memory": ("my notes about how you work here "
-               "(`cat ~/.claude/projects/$(pwd | tr / -)/memory/*.md`)"),
+    "memory": "my notes about how you work here (`aerie memory`)",
 }
 
 

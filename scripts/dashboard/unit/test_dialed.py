@@ -98,15 +98,15 @@ class Dial(unittest.TestCase):
     def test_deny_is_refused_in_the_dial_s_sentence(self):
         said = {
             ("release", "; a person cuts it with Release on the Artifacts view"):
-                "alpha's settings say Claude does not release it (Agents may: Tag and publish a release); "
+                "alpha's settings say a coding agent does not release it (Agents may: Tag and publish a release); "
                 "a person cuts it with Release on the Artifacts view",
             ("sign", "; a person signs from the Artifacts view"):
-                "alpha's settings say Claude does not sign its builds (Agents may: Sign a build); "
+                "alpha's settings say a coding agent does not sign its builds (Agents may: Sign a build); "
                 "a person signs from the Artifacts view",
             ("sign", "; a person presses Look for unsigned APKs now in the Signing view"):
-                "alpha's settings say Claude does not sign its builds (Agents may: Sign a build); "
+                "alpha's settings say a coding agent does not sign its builds (Agents may: Sign a build); "
                 "a person presses Look for unsigned APKs now in the Signing view",
-            ("keys", ""): "alpha's settings say Claude does not manage its signing keys (Agents may: Manage signing keys)",
+            ("keys", ""): "alpha's settings say a coding agent does not manage its signing keys (Agents may: Manage signing keys)",
         }
         for (dial, instead), words in said.items():
             stand, _, _ = lifted(answers("deny"))
@@ -184,7 +184,7 @@ class Changes(unittest.TestCase):
     def test_deny_refuses_a_session_before_a_plan_is_made(self):
         for act, (_, instead) in self.WORDS.items():
             said, log = self.run_one(act, SESSION, "deny")
-            self.assertEqual(said, [(403, {"error": "alpha's settings say Claude does not release it "
+            self.assertEqual(said, [(403, {"error": "alpha's settings say a coding agent does not release it "
                                                     "(Agents may: Tag and publish a release)" + instead})])
             self.assertEqual([row[0] for row in log], ["prefs.get"], act)
 

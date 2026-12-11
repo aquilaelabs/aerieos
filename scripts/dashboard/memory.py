@@ -397,7 +397,7 @@ def payload(project, live=(), home=None):
                "text": f"the index points at {h}, which is not here"}
               for h in sorted(listed - present)]
     issues += [{"level": "warning",
-                "text": f"{f} is not in the index: Claude sees it only when "
+                "text": f"{f} is not in the index: a coding agent sees it only when "
                         "recall surfaces it, not at the start of every session"}
                for f in sorted(present - listed)]
     # The third kind (roadmap #4): a [[name]] inside a memory naming no

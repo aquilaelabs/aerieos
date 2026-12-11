@@ -95,7 +95,7 @@ branch belongs to the session that works on it: checked out in that account's
 worktree, or `claude/<name>` for an account that exists, and the space
 directory's branch is the owner's; main is everybody's. A user merges only
 their own. An admin may merge anyone's, is asked each time with the owner
-named, and is refused while that person's Claude session is working, because
+named, and is refused while that person's coding agent session is working, because
 a branch mid-prompt holds half a change. A merge into the space directory
 waits only while the session standing in it is working. The space
 directory is the owner's working tree: from the Git view nobody else

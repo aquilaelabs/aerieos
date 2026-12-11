@@ -381,14 +381,14 @@ print(json.dumps(g._done(said, "fetched", ${JSON.stringify(`${DIR}/ws/beta`)})))
      'a name that is not one, or one taken, is refused');
   tmuxNew('claude-beta', `${DIR}/ws/beta`);
   const held = await act('switch', { name: main });
-  ok(held.status === 409 && /your Claude session is running/.test(held.error),
+  ok(held.status === 409 && /your coding agent session is running/.test(held.error),
      "Switch is refused while the owner's session stands in the directory, and says it is theirs");
   // A merge into the tree waits only while that session is WORKING: at its
   // prompt it sees the changed files when it next reads them, and one merely
   // open refused the operator's own merge.
   execFileSync('tmux', ['select-pane', '-t', '=claude-beta:', '-T', '\u25d0 Building the thing']);
   const busyMerge = await act('merge', { name: main });
-  ok(busyMerge.status === 409 && /your Claude session is working in this directory/.test(busyMerge.error || ''),
+  ok(busyMerge.status === 409 && /your coding agent session is working in this directory/.test(busyMerge.error || ''),
      `a merge into the tree waits while the session there is working (${busyMerge.error})`);
   execFileSync('tmux', ['select-pane', '-t', '=claude-beta:', '-T', '\u2733 Claude Code']);
   const idleMerge = await act('merge', { name: main });
@@ -487,7 +487,7 @@ print(json.dumps(g._done(said, "fetched", ${JSON.stringify(`${DIR}/ws/beta`)})))
     git('checkout', '-q', '-b', 'clashB'); writeFileSync(`${B}/clash.txt`, 'from B\n');
     git('add', 'clash.txt'); git('commit', '-q', '-m', 'B');
     const c = await act('merge', { name: 'clashA' });
-    ok(/does not merge/.test(c.error || '') && /hands the merge to Claude/.test(c.error || ''),
+    ok(/does not merge/.test(c.error || '') && /hands the merge to a session/.test(c.error || ''),
        `a conflicting merge says so and names what finishes it (${String(c.error).slice(0, 60)})`);
     ok((await api('what=status')).files.some(f => f.state === 'conflict'),
        '...and leaves the conflict standing, for the Changes section to offer');

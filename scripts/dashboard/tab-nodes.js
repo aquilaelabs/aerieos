@@ -859,7 +859,7 @@ function nodeFeaturesSection(n){
   const others = [];
   if (!n.config?.host_only)
     others.push(elsewhere("sessions", "Sessions", !!r.session?.user,
-      r.session?.user ? `Sessions run here as ${esc(r.session.user)}, kept off Docker and root.` : "No session account on this machine: enrolling it again with Claude sessions ticked makes one.",
+      r.session?.user ? `Sessions run here as ${esc(r.session.user)}, kept off Docker and root.` : "No session account on this machine: enrolling it again with Sessions run on it ticked makes one.",
       `<button type="button" data-nd="reenroll" title="a new script for this machine, with the ticks changed">Enroll again…</button>`));
   others.push(elsewhere("door", "SSH door", !!r.door?.installed,
     r.door?.installed ? `${esc(r.door.kind)}, opened and shut under Sessions.` : "A way in for ssh through a tunnel; its token is given in the enroll script.",

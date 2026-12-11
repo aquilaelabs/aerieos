@@ -75,7 +75,7 @@ def write(dest, text):
     except OSError as e:
         return f"could not write the brief: {e}"
     _exclude(dest)
-    return "brief kept for the first Claude session"
+    return "brief kept for the first coding agent session"
 
 
 def _exclude(dest):

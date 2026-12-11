@@ -509,7 +509,7 @@ def _no_drivers(repo, merging=False):
     return {"error": f"this repository defines {named} in its own .git/config. Git runs the "
                      f"programs those name, the dashboard does not run a tree's own programs, "
                      f"and what it stored would be the unfiltered bytes. Do this one from a "
-                     f"terminal, or ask Claude"}
+                     f"terminal, or ask a coding agent"}
 
 
 def _git(repo, *args, timeout=20):
@@ -1176,7 +1176,7 @@ def not_yours(repo, action, args, uid, kind="", admin=False):
         if not admin:
             return {"error": f"the space directory is {who}'s working tree: only {who} can {what}"}
         if WORKING and WORKING(Path(repo).name, owner):
-            return {"error": f"{who}'s Claude session is working in the space directory: "
+            return {"error": f"{who}'s coding agent session is working in the space directory: "
                              f"{what} when it is waiting"}
         if not args.get("confirmed"):
             return {"confirm": f"{ask.format(who=who)}\n\nThe space directory is {who}'s working tree."}
@@ -1437,7 +1437,7 @@ def act(repo, action, args, env=None, may_push=True):
             return {"error": "there are uncommitted changes: commit or discard them first, so a pull cannot land on top of them"}
         r = _run(repo, "pull", "--ff-only", env=env, timeout=NET_TIMEOUT)
         if r["code"] and "diverged" in r["out"] or r["code"] and "Not possible to fast-forward" in r["out"]:
-            return {"error": "the branch and its upstream have both moved: this only fast-forwards; merge or rebase from a shell, or ask Claude"}
+            return {"error": "the branch and its upstream have both moved: this only fast-forwards; merge or rebase from a shell, or ask a coding agent"}
         return _done(r, "pulled", repo)
     if action == "push":
         if not may_push:
@@ -1559,7 +1559,7 @@ def act(repo, action, args, env=None, may_push=True):
             # would throw that away to say the same sentence.
             if any(f["state"] == "conflict" for f in status(repo).get("files", [])):
                 return {"error": f"{name} does not merge into {into} cleanly: the files are "
-                                 "under Changes, with the button that hands the merge to Claude"}
+                                 "under Changes, with the button that hands the merge to a session"}
             _run(repo, "merge", "--abort", env=env)
             return {"error": r["out"] or "could not merge"}
         return _done(r, f"merged {name} into {into}")
@@ -1576,7 +1576,7 @@ def act(repo, action, args, env=None, may_push=True):
         r = _run(repo, "revert", "--no-edit", *extra, sha, env=env)
         if r["code"]:
             _run(repo, "revert", "--abort", env=env)
-            return {"error": "the revert does not apply cleanly, so it was abandoned; ask Claude to do it by hand"}
+            return {"error": "the revert does not apply cleanly, so it was abandoned; ask a coding agent to do it by hand"}
         return _done(r, "reverted")
     if action == "commit":
         msg = " ".join(str(args.get("message") or "").split())
@@ -1859,10 +1859,10 @@ def in_use(project, action, args, uid):
     whose = "your" if uid == owner_uid else f"{OWNER_NAME()}'s"
     if switching:
         if SESSION_OPEN(project):
-            return (f"{whose} Claude session is running in this directory; end it "
+            return (f"{whose} coding agent session is running in this directory; end it "
                     "before switching the branch under it")
     elif WORKING(project, owner_uid):
-        return f"{whose} Claude session is working in this directory; merge when it is waiting"
+        return f"{whose} coding agent session is working in this directory; merge when it is waiting"
     return ""
 
 

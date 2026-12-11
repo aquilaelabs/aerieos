@@ -426,8 +426,8 @@ it is a thing to check rather than to read every time.
 
 Two settings shape that string without touching what you read in the
 notebook. Each person's **Replies** pick in a space's settings says how
-wordy Claude's replies to them are there, and their
-**Questions** pick how often Claude asks them, more, fewer or rarely; both
+wordy a coding agent's replies to them are there, and their
+**Questions** pick how often it asks them, more, fewer or rarely; both
 ride the block as its own part and
 govern the replies and the asks only, so the notebook, commits and files are
 written as ever.

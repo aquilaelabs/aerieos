@@ -49,7 +49,7 @@ function convRows(project, rows, theirs = false, editing = ""){
     <div class="artrow" data-key="${esc(r.id)}" data-cvrow="${esc(r.id)}">
       <div class="grow">
         <div class="top">${r.label ? `<b class="cvlabel">${esc(r.label)}</b> <span class="dim" title="${esc(fmtTime(r.at * 1000))}">${esc(ago(r.at))}</span>`
-            : `<b title="${esc(fmtTime(r.at * 1000))}">${esc(ago(r.at))}</b>`} <span class="pill cvagent" title="the coding agent this conversation is with">${esc(agentById(r.agent)?.name || "Claude")}</span> <span class="dim">${esc(size(r.bytes))}${
+            : `<b title="${esc(fmtTime(r.at * 1000))}">${esc(ago(r.at))}</b>`} <span class="pill cvagent" title="the coding agent this conversation is with">${esc(agentAsker(r))}</span> <span class="dim">${esc(size(r.bytes))}${
           theirs ? ` · ${esc(r.by || "")}'s` : ""}</span>${r.kept ? ` <span class="pill" title="${r.gone ? "its agent no longer has it: this is the copy kept on the controller" : "a copy is kept on the controller, past its agent's own cleanup"}">${r.gone ? "kept copy" : "kept"}</span>` : ""}${
           r.shared ? ` <span class="pill">visible to every session</span>` : ""}</div>
         ${r.first ? `<div class="dim first">${esc(r.first)}</div>` : ""}
