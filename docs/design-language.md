@@ -708,6 +708,8 @@ are actions, not settings, and act on the press.
 
 **What a setting tells somebody else is said on the page.** A setting whose point is what the install says to anyone outside it (Count this install) says what is told, and when it last was, in its section's own line, in the plain voice: the help mark carries the reasons, never the disclosure alone.
 
+A section's Save answers on its press: the button it was turns busy and the section's verbs go dead before anything is read or sent, and once the save is in, the bar says Saved in the muted voice until the next change in that section.
+
 ### files
 
 Applies to: scripts/dashboard/index.html, scripts/dashboard/page-*.css, scripts/dashboard/page-boot.js; script, module, file, load, stylesheet, layer
@@ -1369,6 +1371,8 @@ A page reached by a press rather than by its tab (the operator, 29 Oct: nginx an
 Applies to: scripts/dashboard/page-poll.js, scripts/dashboard/page-welcome.js, scripts/dashboard/page-boot.js; restart, restarting, updated, what changed, away
 
 The page across a controller restart is one calm state, said on purpose (Perch, the operator 13 Nov). Reads that stop landing after the page had been reading are a restart for 90 seconds: the page stays drawn as it was, one band under the header in the note voice (#awayBand: AerieOS is restarting, N seconds so far; This device is offline, where the browser says it has no network) with a 3px bar of --note, the brand in --dim and the doctor's dot in --line, the presses of the page and the dock dead (pointer-events none at .55: the panes' buttons, pickers and ticks, and a dialog's confirming press, its Cancel live), and the status asked for every two seconds. Past the grace, for a page that never read, and for a page failing on an answer, it is the red light and the red line, which names AerieOS on every edition and carries a reason only where the page failed on an answer. A new run reloads the page, which paints its kept copy of the first pane (inert, no ids) where the placeholder's shapes went until the first read draws it, its scroll put back. A build the account has not seen is one line under the header (#updatedBand, --panel, --ink): Updated to VERSION and What changed, which opens the changelog; the next press elsewhere puts it away and acknowledges it. The changelog never opens by itself.
+
+ A page brought back from the background takes down the band and the red line that reads failing while it was hidden put up, and a read that fails in its first ten seconds back is asked again at once and not counted.
 
 ### a notebook (Web app)
 
