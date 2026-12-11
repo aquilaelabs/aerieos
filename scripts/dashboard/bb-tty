@@ -2131,27 +2131,17 @@ agent_launch() {
     # Through a launcher, always, not only when the prompt happens to be
     # long today. A path that is exercised on every session is one that
     # works; a fallback taken only past 16KB is one nobody finds out about
-    # until a notebook grows. If the file cannot be written, the command
-    # goes to tmux directly, which is what used to happen and is still
-    # right for a short one.
-    if launcher="$(LAUNCH_AGENT="$agent" agent_launcher "$proj" \
-                      "$HOME/.claude/projects/$(tree_slug "$dir")" \
-                      "${cmd[@]}" "${prompt[@]}")"; then
-        in_view "$proj" "$dir" "$launcher"
-        start "$(sess "${agent}-${proj}${slot_tail}")" "$dir" "${RUN[@]}"
-    else
-        # Nowhere to write it. The command without the block still fits on
-        # tmux's command line, and a session that starts knowing less is
-        # worth more than one that refuses to start at all, which is what
-        # passing the block here would produce for any real roadmap.
-        echo "WARNING: could not write the launcher for '${proj}'," >&2
-        echo "so this session starts without the space's roadmap and bugs," >&2
-        echo "and on claude's own model rather than the one set for it." >&2
-        echo "Everything else about it is the same. Check that ${HOME:-\$HOME}/.cache" >&2
-        echo "is writable." >&2
-        in_view "$proj" "$dir" "${cmd[@]}"
-        start "$(sess "${agent}-${proj}${slot_tail}")" "$dir" "${RUN[@]}"
-    fi
+    # until a notebook grows. If the file cannot be written, the session
+    # does not start: the launcher is what names the agent and its account
+    # to its hooks (AERIE_AGENT, AERIE_AGENT_WHO), and an agent whose hooks
+    # are not in its settings ran its bare command with none of its guards,
+    # every agent but Claude alike.
+    launcher="$(LAUNCH_AGENT="$agent" agent_launcher "$proj" \
+                   "$HOME/.claude/projects/$(tree_slug "$dir")" \
+                   "${cmd[@]}" "${prompt[@]}")" \
+        || bad "This ${agent_name:-$agent} session cannot start, because its launcher could not be written in ${HOME:-\$HOME}/.cache and without it the agent would run with none of its guards."
+    in_view "$proj" "$dir" "$launcher"
+    start "$(sess "${agent}-${proj}${slot_tail}")" "$dir" "${RUN[@]}"
 }
 
 # agent_session: a coding agent's session, step by step; see the head of

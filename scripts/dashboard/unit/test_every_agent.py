@@ -427,6 +427,35 @@ class OwnFiles(unittest.TestCase):
         self.assertNotIn('/preamble.txt"', text)
 
 
+class Launcher(unittest.TestCase):
+    """A session whose launcher cannot be written does not start: its bare
+    command would run with none of the guards the launcher names it to."""
+    def launch(self, agent, written):
+        import shlex
+        import subprocess
+        stubs = (f"agent_launcher() {{ {'echo /c/' + agent + '-run.sh' if written else 'return 1'}; }}\n"
+                 "tree_slug() { printf x; }\nsess() { printf %s \"$1\"; }\n"
+                 "in_view() { RUN=(\"view\" \"$3\"); echo \"in_view $*\"; }\nstart() { echo \"start $*\"; }\n")
+        script = ("set -euo pipefail\n" + tty_function("bad") + stubs + tty_function("agent_launch")
+                  + f"agent={agent} agent_name={shlex.quote(CARRIED.get(agent, {}).get('agent', {}).get('name', agent))} proj=web dir=/w/web slot_tail='' HOME=/h\n"
+                  "cmd=(" + agent + " --flag) prompt=()\nagent_launch\n")
+        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
+
+    def test_no_agent_runs_its_bare_command(self):
+        for agent in IDS:
+            r = self.launch(agent, False)
+            self.assertEqual(r.returncode, 1, agent)
+            self.assertNotIn("start", r.stdout, agent)
+            self.assertNotIn("in_view", r.stdout, agent)
+            said = r.stderr.strip()
+            self.assertEqual(said.count("\n"), 0, said)
+            self.assertIn("cannot start", said)
+            self.assertIn("guards", said)
+            r = self.launch(agent, True)
+            self.assertEqual(r.returncode, 0, (agent, r.stderr))
+            self.assertIn(f"in_view web /w/web /c/{agent}-run.sh", r.stdout)
+
+
 def script_at(path, name):
     loader = importlib.machinery.SourceFileLoader(name, path)
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
