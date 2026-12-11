@@ -908,14 +908,13 @@ body.firstrun #panes{display:none}
   background:var(--panel2,var(--panel));border:var(--hair) solid var(--line);border-radius:var(--r-s,4px);white-space:pre}
 .librarytab .lcard .tpseen{display:flex;flex-direction:column;gap:3px}
 .librarytab .lcard.skcard .lcicon{background:var(--line)}
-/* A pack's or an app's own icon: its picture fills the square, the
-   kind's glyph kept under it for one that does not load. */
-.librarytab .lcicon.own,:is(.entrytab,.thingtab,.apppanel) .lcicon.own{overflow:hidden;background:none;--sheen:none}
-.librarytab .lcicon.own img,:is(.entrytab,.thingtab,.apppanel) .lcicon.own img{width:100%;height:100%;object-fit:contain;display:block}
+/* A pack's or an app's own icon: in the same tile as the kind's glyph and no
+   larger than it, so a card with one stands level with a card without; the
+   glyph is kept under it for one that does not load. */
+.librarytab .lcicon.own img,:is(.entrytab,.thingtab,.apppanel) .lcicon.own img{width:19px;height:19px;object-fit:contain;display:block}
 .librarytab .lcicon.own>svg,:is(.entrytab,.thingtab,.apppanel) .lcicon.own>svg{display:none}
-.librarytab .lcicon.own.broken,:is(.entrytab,.thingtab,.apppanel) .lcicon.own.broken{background:color-mix(in srgb, var(--accent) 14%, var(--panel))}
 .librarytab .lcicon.own.broken img,:is(.entrytab,.thingtab,.apppanel) .lcicon.own.broken img{display:none}
-.librarytab .lcicon.own.broken>svg,:is(.entrytab,.apppanel) .lcicon.own.broken>svg{display:block}
+.librarytab .lcicon.own.broken>svg,:is(.entrytab,.thingtab,.apppanel) .lcicon.own.broken>svg{display:block}
 /* An app's panel in New container (the design's app-panel rule): the
    first band, set apart from the name, the node and the definition under it
    on the page's ground, headed as the app's Library card is (its icon, its

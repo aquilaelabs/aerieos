@@ -944,6 +944,19 @@ await section("tool packs (R77)", async () => {
     ok(served.src.includes(iconAt.slice(0, 12)) && served.w > 0 && served.type === 'image/svg+xml' && /sandbox/.test(served.csp)
        && /default-src 'none'/.test(served.csp) && served.sniff === 'nosniff' && !served.ran,
        `its card draws the icon from the pack's own address at its pin, served as an image with no script run (${JSON.stringify(served)})`);
+    // A pack's own icon stands level with a kind's glyph: the same tile, and
+    // a picture no larger than the glyph, on the card and on its own page.
+    const sizes = await page.evaluate(() => {
+      const of = i => { const m = i.matches('.own') ? i.querySelector('img') : i.querySelector('svg'), t = getComputedStyle(i);
+        return { w: i.offsetWidth, h: i.offsetHeight, bg: t.backgroundColor, mw: m.getBoundingClientRect().width, mh: m.getBoundingClientRect().height }; };
+      const own = document.querySelector('.doc.on .librarytab .lcard[data-lrow="pack:hexkit"] .lcicon.own:not(.broken)');
+      // The same kind's glyph beside it, as a card with no icon of its own draws it.
+      own.insertAdjacentHTML('afterend', libIcon({ kind: 'pack' }));
+      const stock = own.nextElementSibling, got = { own: [of(own)], stock: [of(stock)] };
+      stock.remove();
+      return got; });
+    ok(sizes.own.length && sizes.stock.length && sizes.own.every(o => sizes.stock.every(s => o.w === s.w && o.h === s.h && o.bg === s.bg && o.mw <= s.mw && o.mh <= s.mh)),
+       `a pack's own icon sits in the glyph's tile and is no larger than it (${JSON.stringify(sizes.own[0])} by ${JSON.stringify(sizes.stock[0])})`);
     // An entry this AerieOS does not take is not shown at all:
     // one written in a pack format this build has not met,
     // and one whose manifest names other release lines than this one. The

@@ -649,7 +649,7 @@ function renderLibraryInto(i){
 function libIcon(r){
   const glyph = (LIB_ICONS[r.kind] || LIB_ICONS.toolchain)();
   return r.icon && /^\/api\/pack-icon\?/.test(r.icon)
-    ? `<span class="lcicon own"><img src="${esc(r.icon)}" alt="" loading="lazy" decoding="async" width="36" height="36">${glyph}</span>`
+    ? `<span class="lcicon own"><img src="${esc(r.icon)}" alt="" loading="lazy" decoding="async" width="19" height="19">${glyph}</span>`
     : `<span class="lcicon">${glyph}</span>`;
 }
 
