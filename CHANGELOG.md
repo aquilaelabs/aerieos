@@ -29,6 +29,7 @@
 - Copilot asks before the aerie commands and plain reads, as its Installed page says, and a coding agent is approved for them only where its manifest says so (f0f9322)
 - While AerieOS is away, Gemini, Any model and any coding agent somebody adds may keep their own notes, as the refusal says they may (5c86ed5)
 - A house rule's check that sent a turn back is checked again at the next turn for every coding agent, not let through once after an interruption (1a4d6ee)
+- Every coding agent's sessions and worktrees are read the same way: a second session's builds are listed, another person's Codex branch is shown as theirs, the Sessions page opens every agent's sessions, a session just started is no longer shown at work or asking, and the first agent's sign-in is no longer read as signed out when its file cannot be read (8213e72)
 
 ## 0.9.0-dev.7247: 2026-12-11
 

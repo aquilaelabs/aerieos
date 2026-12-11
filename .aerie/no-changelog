@@ -2,3 +2,8 @@
 4d8acfd the same pin the catalog serves already
 0eb7ca7 a release step, moved to the index that lists the release
 7ad827a AerieOS's own CI, nothing an install runs
+34c37fa the test runner's own library path; nothing shipped behaves differently
+fe29029 the same behavior for Claude Code, said by its manifest where code said it
+f6622d4 the same behavior for Claude Code, said by its manifest where code said it
+5913cb7 the same behavior for Claude Code, said by its manifest where code said it
+0f2e889 the node agent's number and lint counts
