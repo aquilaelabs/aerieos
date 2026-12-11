@@ -72,7 +72,36 @@ EDIT = {"apply_patch", "edit", "create", "write", "str_replace_editor", "write_f
 # ...and searches a file's contents with (Codex has none: it runs rg in its
 # shell, which the rule guard reads).
 GREP = {"grep", "Grep", "search_file_content"}
-PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add|Delete) File: (.+)$", re.M)
+PATCH_FILE = re.compile(r"^\s*\*\*\* (?:(?:Update|Add|Delete) File|Move to): (.+)$", re.M)
+# The arguments an edit tool names its file in, by the usual names; an
+# agent's own are its adapter's (hooks.payload.args.file).
+PATH_KEYS = ("file_path", "path", "filePath", "notebook_path", "target_file", "TargetFile")
+
+
+def edit_paths(spec, own=()):
+    """Every file an edit names, in its order and once each: each string
+    argument under a name a file goes by, and every file a patch in any
+    string argument names, its moves' new names among them. A patch that
+    edits several files was walled and noted by its first alone, and one
+    under a key nobody had listed (OpenCode's patchText, a command) named
+    none, so it met no wall at all."""
+    keys, out = set(PATH_KEYS) | set(own), []
+
+    def visit(v, key):
+        if isinstance(v, str):
+            got = [m.strip() for m in PATCH_FILE.findall(v)]
+            if not got and key in keys and v.strip() and "\n" not in v:
+                got = [v.strip()]
+            out.extend(p for p in got if p not in out)
+        elif isinstance(v, dict):
+            for k, x in v.items():
+                visit(x, k)
+        elif isinstance(v, list):
+            for x in v:
+                visit(x, key)
+
+    visit(spec, "")
+    return out
 
 
 def adapter(agent):
@@ -185,16 +214,11 @@ def as_claude(agent, raw):
         out["tool_name"], out["tool_input"] = "Bash", {"command": str(cmd or "")}
         out["detached"], out["detached_how"] = detached(hooks, spec)
     elif name in edit:
-        path = ""
-        if isinstance(spec, dict):
-            path = _at(spec, ["file_path", "path", "filePath", *_names(argnames.get("file"))]) or ""
-            if not path:
-                m = PATCH_FILE.search(str(spec.get("input") or spec.get("patch") or ""))
-                path = m.group(1).strip() if m else ""
-        elif isinstance(spec, str):
-            m = PATCH_FILE.search(spec)
-            path = m.group(1).strip() if m else ""
-        out["tool_name"], out["tool_input"] = "Edit", {"file_path": path}
+        # Every file it names, from every string argument: the wall and the
+        # note take each one (edit_paths), the guards the first.
+        paths = edit_paths(spec, _names(argnames.get("file")))
+        out["tool_name"], out["tool_input"] = "Edit", {"file_path": paths[0] if paths else ""}
+        out["edit_paths"] = paths
     elif name in grep:
         pat = _at(spec, ["pattern", "query", *_names(argnames.get("pattern"))]) or "" if isinstance(spec, dict) else str(spec or "")
         out["tool_name"], out["tool_input"] = "Grep", {"pattern": str(pat)}
@@ -444,6 +468,31 @@ def plan(event, call, proj, who):
             continue
         steps.append((_argv(script, args, proj, who), timeout))
     return steps
+
+
+def handed(event, call, proj, who):
+    """plan's steps with the payload each is handed, (argv, timeout,
+    payload): an edit's note once for every file the edit names, so a patch
+    of three files is three notes and not its first file's alone."""
+    paths = [p for p in call.get("edit_paths") or [] if p]
+    for argv, timeout in plan(event, call, proj, who):
+        if os.path.basename(argv[0]) == "bb-work-note" and len(paths) > 1:
+            for p in paths:
+                yield argv, timeout, {**call, "tool_input": {**(call.get("tool_input") or {}), "file_path": p}}
+        else:
+            yield argv, timeout, call
+
+
+def walled(call):
+    """Why an edit is refused, or "": every file it names held to the wall,
+    and the whole call refused where any one of them is."""
+    if call.get("tool_name") != "Edit":
+        return ""
+    for p in call.get("edit_paths") or [(call.get("tool_input") or {}).get("file_path", "")]:
+        why = wall(p, call.get("cwd") or "")
+        if why:
+            return why
+    return ""
 
 
 # What a session is told when its gate cannot be run at all.
@@ -1082,19 +1131,18 @@ def main(argv):
         if mark_read(agent, sid, "stop") is not None:
             call["stop_hook_active"] = True
     said = []
-    why = wall((call.get("tool_input") or {}).get("file_path", ""), call.get("cwd") or "") \
-        if event == "pre" and call.get("tool_name") == "Edit" else ""
+    why = walled(call) if event == "pre" else ""
     if why:
         if proto == "decision":
             print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": why}))
             return 0
         print(why, file=sys.stderr)
         return 2
-    for cmd, timeout in plan(event, call, proj, who):
+    for cmd, timeout, payload in handed(event, call, proj, who):
         # Before a tool, the guards run here: the call waits on them, and
         # each is quick. The other events' steps (a turn waited for, the
         # checks at a stop) keep their own process and its time limit.
-        code, out, err = run_here(cmd, call) if event == "pre" else run(cmd, call, timeout)
+        code, out, err = run_here(cmd, payload) if event == "pre" else run(cmd, payload, timeout)
         reason = refusal(code, out, err)
         if out.strip() and not reason:
             said.append(out.strip())
@@ -1292,11 +1340,11 @@ def answered(agent, event, raw, call, proj, who):
         if isinstance(where, dict) and not where.get("stop_active"):
             call["stop_hook_active"] = mark_read(agent, sid, "stop") is not None
     said, refused = [], ""
-    if event == "pre" and call.get("tool_name") == "Edit":
-        refused = wall((call.get("tool_input") or {}).get("file_path", ""), call.get("cwd") or "")
+    if event == "pre":
+        refused = walled(call)
     if not refused:
-        for cmd, timeout in plan(event, call, proj, who):
-            code, out, err = run(cmd, call, timeout)
+        for cmd, timeout, payload in handed(event, call, proj, who):
+            code, out, err = run(cmd, payload, timeout)
             refused = refusal(code, out, err)
             if refused:
                 break

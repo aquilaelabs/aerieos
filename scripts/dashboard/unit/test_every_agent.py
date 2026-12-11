@@ -217,6 +217,79 @@ class Trees(unittest.TestCase):
                 self.assertEqual(r.stdout, f"{ws}/.worktrees/web/u_0123abcd{tail}", r.stderr[-300:])
 
 
+def edit_call(m, tool, args):
+    """An edit tool's call as this agent's hooks hand it over, in its own
+    payload's words (its manifest's hooks.payload)."""
+    where = m["agent"]["hooks"].get("payload")
+    where = HOOK.PAYLOADS.get(where, HOOK.PAYLOADS["snake"]) if isinstance(where, str) else where
+    first = lambda p: p if isinstance(p, str) else p[0]  # noqa: E731
+    raw = {}
+    for key, value in (("tool", tool), ("input", args), ("cwd", "")):
+        cur, parts = raw, first(where[key]).split(".")
+        for k in parts[:-1]:
+            cur = cur.setdefault(k, {})
+        cur[parts[-1]] = value
+    return raw
+
+
+PATCH = ("*** Begin Patch\n*** Update File: src/a.py\n@@\n-x\n+y\n*** Update File: src/b.py\n*** Move to: {moved}\n"
+         "*** Add File: src/new.py\n+z\n*** End Patch\n")
+
+
+class Edits(unittest.TestCase):
+    """An edit is held by every file it names, whichever agent made it and
+    whatever it calls the argument the patch is in."""
+    TREE_AT = "/workspace/.worktrees/web/u_0123abcd-codex"
+
+    def env(self, **more):
+        return mock.patch.dict(os.environ, {"AERIE_TREE": self.TREE_AT, "WORKSPACE": "/workspace", "AERIE_CLAUDE_SHARE": "/workspace/.claude",
+                                            "AERIE_AGENT_WHO": "u_0123abcd", "AERIE_WORKS": "", "AERIE_WORK_DIRS": "", **more})
+
+    def calls(self, moved):
+        """(agent, its call in Claude's shape) for every carried agent, every
+        key a patch may come under and the shapes it comes in."""
+        patch = PATCH.format(moved=moved)
+        for name, m in CARRIED.items():
+            tools = (m["agent"]["hooks"].get("tools") or {}).get("edit") or ["apply_patch"]
+            with mock.patch.object(HOOK, "adapter", lambda a, m=m: m["agent"]):
+                for args in (patch, {"input": patch}, {"patch": patch}, {"patchText": patch}, {"command": ["apply_patch", patch]},
+                             {"command": f"apply_patch <<'EOF'\n{patch}EOF"}, {"anything": {"nested": [patch]}}):
+                    yield name, args, HOOK.as_claude(name, edit_call(m, tools[0], args))
+
+    def test_every_file_a_patch_names_is_read_under_any_key(self):
+        for name, args, call in self.calls("src/c.py"):
+            self.assertEqual(call["tool_name"], "Edit", (name, args))
+            self.assertEqual(call["edit_paths"], ["src/a.py", "src/b.py", "src/c.py", "src/new.py"], (name, args))
+            self.assertEqual(call["tool_input"]["file_path"], "src/a.py", (name, args))
+
+    def test_an_edit_is_refused_where_any_file_it_names_is_walled(self):
+        with self.env():
+            for moved, out in (("/workspace/web/main.py", True), ("/workspace/.worktrees/web/u_0123abcd/x.py", True),
+                               ("src/c.py", False),
+                               (f"{TREE_AT_SHARE}/projects/x/memory/a.md", False)):
+                for name, args, call in self.calls(moved):
+                    why = HOOK.walled(call)
+                    self.assertEqual(bool(why), out, (name, moved, args, why))
+                    if out:
+                        self.assertIn(moved, why)
+
+    def test_every_file_an_edit_names_is_noted(self):
+        for name, args, call in self.calls("src/c.py"):
+            notes = [p["tool_input"]["file_path"] for argv, _t, p in HOOK.handed("pre", call, "web", "u_0123abcd")
+                     if os.path.basename(argv[0]) == "bb-work-note"]
+            self.assertEqual(notes, ["src/a.py", "src/b.py", "src/c.py", "src/new.py"], (name, args))
+
+    def test_a_plain_edit_of_one_file_is_one_file(self):
+        for name, m in CARRIED.items():
+            tools = (m["agent"]["hooks"].get("tools") or {}).get("edit") or ["Edit"]
+            with mock.patch.object(HOOK, "adapter", lambda a, m=m: m["agent"]):
+                call = HOOK.as_claude(name, edit_call(m, tools[0], {"file_path": "src/a.py", "old_string": "x", "new_string": "*** not a patch"}))
+            self.assertEqual(call["edit_paths"], ["src/a.py"], name)
+
+
+TREE_AT_SHARE = "/workspace/.claude/u_0123abcd"
+
+
 class Transcripts(unittest.TestCase):
     """A session's view keeps the conversations of every agent's tree in
     every slot on the disk, not only the first agent's first."""
