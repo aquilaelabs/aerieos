@@ -12,6 +12,7 @@
 
 - Check for updates on a node takes about a quarter of the time it did: it asks about several entries at once (ee8efea)
 - The new pool form never offers a disk that has something mounted on it, and says how many are in use (c65f916)
+- A coding agent may run pgrep -f to list processes; it is still refused where a loop waits on it or a kill is fed by it (28b4b8f)
 
 ### Fixed
 
