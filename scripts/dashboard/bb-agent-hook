@@ -1195,6 +1195,11 @@ def main(argv):
         # has none, so no agent is sent back for ever by a check that fails.
         if mark_read(agent, sid, "stop") is not None:
             call["stop_hook_active"] = True
+    elif event == "prompt":
+        # A person's prompt opens a turn, and a stop refused in the last one
+        # is that turn's: its mark kept let the first stop of a later turn
+        # go unchecked.
+        mark_drop(agent, sid, "stop")
     said = []
     why = walled(call) if event == "pre" else ""
     if why:
@@ -1396,6 +1401,12 @@ def answered(agent, event, raw, call, proj, who):
         return _answer(pack, event, "say", text=text) if text else _answer(pack, event, "pass")
     if event == "prompt" and hooks.get("prompt_fires") == "each-call" and not turn_opens(agent, raw, call):
         return _answer(pack, event, "pass")
+    if event == "prompt":
+        # A turn opens (for an agent that raises this before every call to
+        # its model, only the call turn_opens found opens one): a stop
+        # refused in the last turn is let go of, so the next turn's first
+        # stop is checked again.
+        mark_drop(agent, sid, "stop")
     if event == "stop":
         keep(agent, raw)
         settle(agent, raw)

@@ -456,6 +456,64 @@ class Launcher(unittest.TestCase):
             self.assertIn(f"in_view web /w/web /c/{agent}-run.sh", r.stdout)
 
 
+def payload(m, **things):
+    """A hook's payload in this agent's own words: each of AerieOS's names
+    (session, prompt, ...) at the first path its manifest gives it."""
+    where = m["agent"]["hooks"].get("payload")
+    where = HOOK.PAYLOADS.get(where, HOOK.PAYLOADS["snake"]) if isinstance(where, str) else where
+    raw = {}
+    for key, value in things.items():
+        if key not in where:
+            continue
+        cur, parts = raw, (where[key] if isinstance(where[key], str) else where[key][0]).split(".")
+        for k in parts[:-1]:
+            cur = cur.setdefault(k, {})
+        cur[parts[-1]] = value
+    return raw
+
+
+class StopMark(unittest.TestCase):
+    """A stop refused in one turn is let go of when the next turn opens,
+    for every agent, so a later turn's first stop is checked again."""
+    SID = "conv-1"
+
+    def setUp(self):
+        import tempfile
+        self.home = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.home, True))
+
+    def hook(self, m, event, raw):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"HOME": self.home, "AERIE_TREE": ""}), mock.patch.object(HOOK, "adapter", lambda a: m["agent"]), \
+                mock.patch.object(HOOK, "plan", lambda *a: []), mock.patch.object(HOOK, "keep", lambda *a: None), \
+                mock.patch.object(HOOK, "settle", lambda *a: None), mock.patch.object(sys, "stdin", io.StringIO(json.dumps(raw))), \
+                contextlib.redirect_stdout(out):
+            return HOOK.main([m["name"], event, "web", "u_0123abcd"])
+
+    def marked(self, name):
+        with mock.patch.dict(os.environ, {"HOME": self.home}):
+            return HOOK.mark_read(name, self.SID, "stop")
+
+    def test_every_agents_refused_stop_is_let_go_at_its_next_prompt(self):
+        for name, m in CARRIED.items():
+            with mock.patch.dict(os.environ, {"HOME": self.home}):
+                self.assertTrue(HOOK.mark_write(name, self.SID, "stop", "1"))
+            self.hook(m, "prompt", payload(m, session=self.SID, prompt="next thing", call=0))
+            self.assertIsNone(self.marked(name), name)
+
+    def test_one_that_asks_before_every_call_keeps_it_within_the_turn(self):
+        m = copy.deepcopy(CARRIED["grok"])
+        m["name"] = "kite2"
+        m["agent"]["hooks"].update(prompt_fires="each-call", answers={"prompt": {"pass": {}}, "stop": {"pass": {}}, "pre": {"pass": {}}})
+        self.hook(m, "prompt", payload(m, session=self.SID, prompt="do it"))
+        with mock.patch.dict(os.environ, {"HOME": self.home}):
+            HOOK.mark_write("kite2", self.SID, "stop", "1")
+        self.hook(m, "prompt", payload(m, session=self.SID, prompt="do it"))
+        self.assertEqual(self.marked("kite2"), "1", "a call inside the same turn is no new turn")
+        self.hook(m, "prompt", payload(m, session=self.SID, prompt="something else"))
+        self.assertIsNone(self.marked("kite2"))
+
+
 def script_at(path, name):
     loader = importlib.machinery.SourceFileLoader(name, path)
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
