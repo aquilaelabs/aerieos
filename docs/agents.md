@@ -51,6 +51,7 @@ name as its `id`:
 | `models`, `efforts` | what Start offers for it |
 | `model_from` | where those are read: its own `list`, the space's model `router`, or the `space`'s own dialog (the pick is each account's kept one for the space, read by the launcher) |
 | `state_from` | where working and waiting are read: what its `hooks` last said, or the `title` its program sets on its pane |
+| `title`, `pasted` | the marks its program sets at the head of its pane's title (working, waiting, and the words of a title with no task), and how its input box starts the placeholder for a long line typed in |
 | `log` | the shape of the conversation log its program writes, which is how its conversations are read back: `messages`, `rollout`, `events`, `acp`, `export` |
 | `signin` | how it signs in: the words that start it (`login`) and how it goes (`flow`) |
 | `allow` | how it is told a command needs no asking |

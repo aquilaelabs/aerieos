@@ -700,7 +700,8 @@ def _agent_uses(a):
     brought, each (version, what it is)."""
     # How its shell tool runs a command in the background (7.6).
     h = (a or {}).get("hooks") or {}
-    out = [((7, 6), f"agent.hooks.{k}") for k in ("background", "plan") if h.get(k) is not None]
+    out = [((7, 6), f"agent.hooks.{k}") for k in ("background", "plan") if h.get(k) is not None] \
+        + [((7, 6), f"agent.{k}") for k in ("title", "pasted") if (a or {}).get(k) is not None]
     flow = ((a or {}).get("signin") or {}).get("flow")
     if not flow:
         return out

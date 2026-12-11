@@ -77,6 +77,8 @@ class Agent:
     page: dict = field(default=None, compare=False, hash=False)  # what the page says of it in its own words: `guards`, which of AerieOS's guards hold for it and through what; `plugins`, that it has plugins of its own an account adds, listed with its MCP servers; `extras`, how those are changed
     mcp: dict = field(default=None, compare=False, hash=False)  # where it keeps the MCP servers an account set it up with (scripts/lib/login-list.py reads their names): a JSON file and key, or a TOML file and table
     plugins: dict = field(default=None, compare=False, hash=False)  # where it keeps the plugins an account installed, and the setting that says which are on (login-list.py)
+    title: dict = field(default=None, compare=False, hash=False)  # the marks its program sets at the head of its pane's title (state_from title): working, waiting, and fresh, the words of a title with no task
+    pasted: str = ""        # how its input box starts the placeholder for a long line typed in, which counts as that line's echo (notify.tell)
 
     @property
     def signs_in(self):
@@ -142,7 +144,7 @@ def row_of(name, adapter):
            "signin": {"login": list(a.get("login") or []), **({"flow": si["flow"]} if isinstance(si.get("flow"), dict) and si["flow"] else {})},
            "transcripts": {k: str(tr.get(k) or "") for k in ("dir", "file", "session_key")},
            "models": list(a.get("models") or [])}
-    for k in ("allow", "efforts", "model_from", "state_from", "log", "page", "mcp", "plugins"):
+    for k in ("allow", "efforts", "model_from", "state_from", "title", "pasted", "log", "page", "mcp", "plugins"):
         if a.get(k) not in (None, "", [], {}):
             row[k] = a[k]
     return row
@@ -154,7 +156,8 @@ def agent_of(row, **more):
                  transcripts=row["transcripts"]["dir"], row=row, allow=allow_checked(row.get("allow"))[0], signin=row["signin"],
                  hooks=row["hooks"], launch=row["launch"], models=tuple(row["models"]), efforts=tuple(row.get("efforts") or ()),
                  model_from=row.get("model_from") or "list", log=row.get("log") or "events", state_from=row.get("state_from") or "hooks",
-                 page=row.get("page"), mcp=row.get("mcp"), plugins=row.get("plugins"), **more)
+                 page=row.get("page"), mcp=row.get("mcp"), plugins=row.get("plugins"),
+                 title=row.get("title") or {}, pasted=str(row.get("pasted") or ""), **more)
 
 
 def ordered(agents):

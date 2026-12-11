@@ -21,7 +21,7 @@ copied to.
     launch     base, model_args, effort_args, env, env_from, own_server,
                hook_trust, briefing, respawn, first_prompt, signed_in,
                resume, trust, more_dirs, view
-    beside it  efforts, model_from, state_from, log, page, mcp, plugins
+    beside it  efforts, model_from, state_from, title, pasted, log, page, mcp, plugins
     its hooks  home_env, home, keep, log, matchers (hooks_place)
 
 Unknown keys are refused by name: a word this build does not know is a word
@@ -67,6 +67,18 @@ def _note(k):
     """Whether a key is a note for whoever reads the file, which nothing
     reads."""
     return isinstance(k, str) and k.startswith("//")
+
+
+# The words a title or an input box shows, as a manifest says them: one
+# line of printable words, no markup.
+TITLE_WORDS = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .,:;'()#/&-]{0,39}$|^\[[A-Za-z0-9 .,:;'()#/&-]{1,39}$")
+
+
+def _marks(v):
+    """Whether a title's marks are said as a manifest says them: up to 8
+    single characters, none a letter, a digit, a space or markup."""
+    return isinstance(v, list) and 1 <= len(v) <= 8 and all(isinstance(x, str) and len(x) == 1 and x.isprintable() and not x.isalnum()
+                                                            and not x.isspace() and x not in "<>{}\\\"'`$" for x in v)
 
 
 def _only(d, keys, what, errors):
@@ -417,6 +429,21 @@ def beside_checked(a, errors, official=False):
             errors.append(f"agent.state_from is one of {', '.join(STATE_FROM)}")
         else:
             out["state_from"] = a["state_from"]
+    if a.get("title") is not None:
+        t = a["title"]
+        ok = _only(t, ("working", "waiting", "fresh"), "agent.title", errors) and _marks(t.get("working")) \
+            and (t.get("waiting") is None or _marks(t["waiting"])) and (t.get("fresh") is None or (isinstance(t["fresh"], str) and bool(TITLE_WORDS.fullmatch(t["fresh"]))))
+        if not ok:
+            errors.append("agent.title says the marks its program sets at the head of its pane's title: working (up to 8 single "
+                          "characters, each a frame of its working mark), and optionally waiting (the same, for its waiting mark) "
+                          "and fresh (the words its title says before it has a task, which are no task)")
+        else:
+            out["title"] = {k: (list(t[k]) if k != "fresh" else t[k]) for k in ("working", "waiting", "fresh") if t.get(k) is not None}
+    if a.get("pasted") is not None:
+        if not (isinstance(a["pasted"], str) and TITLE_WORDS.fullmatch(a["pasted"])):
+            errors.append("agent.pasted is how its input box starts the placeholder it shows for a long line typed into it, e.g. [Pasted text")
+        else:
+            out["pasted"] = a["pasted"]
     if a.get("log") is not None:
         if a["log"] not in LOGS:
             errors.append(f"agent.log is the shape of the conversation log its program writes, one of {', '.join(LOGS)}")
@@ -495,5 +522,5 @@ def says_more(a):
     """Whether an adapter says any of the words this module holds: what
     makes its manifest one of the pack format that brought them."""
     h = a.get("hooks") if isinstance(a.get("hooks"), dict) else {}
-    return a.get("launch") is not None or any(a.get(k) is not None for k in ("efforts", "model_from", "state_from", "log", "page", "mcp", "plugins")) \
+    return a.get("launch") is not None or any(a.get(k) is not None for k in ("efforts", "model_from", "state_from", "title", "pasted", "log", "page", "mcp", "plugins")) \
         or any(h.get(k) is not None for k in ("home_env", "home", "keep", "log", "matchers")) or h.get("shape") in ("settings", "plugin")

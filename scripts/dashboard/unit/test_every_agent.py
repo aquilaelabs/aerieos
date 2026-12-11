@@ -706,6 +706,92 @@ class Approval(unittest.TestCase):
         self.assertTrue(any("allow.how hook" in e for e in toolpacks.validate(g, official=True)[1]))
 
 
+class Screens(unittest.TestCase):
+    """What a session's pane title and its input box show is its manifest's
+    to say: the marks of working and waiting, the words of a title with no
+    task, and the placeholder of a long line typed in, read for each agent
+    from its row, on the controller and on a node alike."""
+    def test_every_agents_title_is_read_by_its_own_marks(self):
+        import server
+        for name, m in CARRIED.items():
+            a = agents.get(name)
+            t = a.title or {}
+            if a.state_from == "title":
+                self.assertTrue(t.get("working"), f"{name} reads its state from its title, so says its marks")
+            for mark in t.get("working") or ():
+                self.assertEqual(server.title_state(a, f"{mark} Fix the login"), ("working", "Fix the login"), name)
+            for mark in t.get("waiting") or ():
+                self.assertEqual(server.title_state(a, f"{mark} Fix the login"), ("waiting", "Fix the login"), name)
+                if t.get("fresh"):
+                    self.assertEqual(server.title_state(a, f"{mark} {t['fresh']}"), ("waiting", ""), name)
+            self.assertEqual(server.title_state(a, "hostname"), ("waiting", ""), name)
+            if not t:
+                # Marks it never said are nobody's: another agent's spinner is no work of this one's.
+                self.assertEqual(server.title_state(a, "◐ Fix the login"), ("waiting", ""), name)
+        self.assertEqual(agents.get("claude").title, {"working": list("◐◓◑◒"), "waiting": ["✳"], "fresh": "Claude Code"})
+
+    def test_a_title_and_a_placeholder_are_held_to_their_shape(self):
+        import agentwords
+        for bad in ({"working": []}, {"working": ["ab"]}, {"working": ["a"]}, {"working": ["<"]}, {"working": ["*"], "shape": 1},
+                    {"working": ["*"], "fresh": "$(id)"}, "x"):
+            errors = []
+            self.assertNotIn("title", agentwords.beside_checked({"title": bad}, errors) or {}, bad)
+            self.assertTrue(errors, bad)
+        for bad in ("", "x" * 41, "a\nb", 5, "<b>"):
+            errors = []
+            agentwords.beside_checked({"pasted": bad}, errors)
+            self.assertTrue(errors, bad)
+        errors = []
+        self.assertEqual(agentwords.beside_checked({"title": {"working": ["*", "+"]}, "pasted": "[Folded"}, errors),
+                         {"title": {"working": ["*", "+"]}, "pasted": "[Folded"})
+        self.assertEqual(errors, [])
+
+    def test_every_agents_folded_line_counts_as_its_echo_where_its_pane_is(self):
+        import notify
+        import server
+        for name in CARRIED:
+            a = agents.get(name)
+            sess = "u_0123abcd~" + agents.session_name(name, "web")
+            fold = server.session_folded(sess)
+            self.assertEqual(fold, a.pasted, name)
+            # On the controller: the placeholder is the echo for the agent that says one, and for no other.
+            self.assertEqual(notify._arrived("> [Pasted text #1]", "a long line", fold), 1 if fold == "[Pasted text" else 0, name)
+            # ...and on a node, handed with the tell job.
+            sent = []
+            with mock.patch.object(notify, "run", lambda argv, timeout=0: {"code": 1, "out": ""}), \
+                    mock.patch.object(notify, "on_node", lambda s: {"node_id": "n1", "node_name": "shed"}), \
+                    mock.patch.object(notify, "node_tell", lambda *a, **k: sent.append(k) or {"sent": True}), \
+                    mock.patch.object(notify, "folded", server.session_folded):
+                notify.tell(sess, "a long line", [sess])
+            self.assertEqual(sent[0].get("folded"), a.pasted, name)
+            import agentpkg
+            node = agentpkg.load("every_agent_tell")
+            screen = {"typed": False}
+
+            def pane(argv, screen=screen, fold=a.pasted):
+                if argv[0] == "capture-pane":
+                    return ("> " + (fold or "nothing like the line") + " #1") if screen["typed"] else "> "
+                if argv[0] == "send-keys" and "-l" in argv:
+                    screen["typed"] = True
+                return ""
+            me = mock.Mock(sessions_now=lambda: [{"name": sess}], _tmux=pane)
+            with mock.patch("time.sleep", lambda _s: None):
+                got = node.SessionsMixin.tell(me, mock.Mock(), {"session": sess, "text": "a long line " * 30, **({"folded": a.pasted} if a.pasted else {})})
+            self.assertEqual(got, ("succeeded", 0) if a.pasted else ("failed", 3), name)
+
+    def test_a_node_stills_every_agents_working_frames_and_keeps_its_waiting_mark(self):
+        import agentpkg
+        node = agentpkg.load("every_agent_frames")
+        rows = tuple(a.row for a in agents.rows())
+        sess = node.module("sessions")
+        with mock.patch.object(sess, "agent_rows", lambda bundle="": rows):
+            for a in agents.rows():
+                for mark in (a.title or {}).get("working") or ():
+                    self.assertEqual(sess.steady(f"{mark} task"), "~ task", a.id)
+                for mark in (a.title or {}).get("waiting") or ():
+                    self.assertEqual(sess.steady(f"{mark} task"), f"{mark} task", a.id)
+
+
 class Fallbacks(unittest.TestCase):
     """An agent that is named is that one, its pack here or not: only a
     record that names none is the first agent's."""

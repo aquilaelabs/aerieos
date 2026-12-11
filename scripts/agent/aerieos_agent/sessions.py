@@ -15,6 +15,7 @@ import time
 from . import legacy, names
 from .base import (
     agent_prefixes,
+    agent_rows,
     DOCKER_BIN,
     FIREWALL_CMD,
     FIREWALL_EVERY_S,
@@ -169,13 +170,22 @@ def _release_root(exe, src, home):
     return "" if os.path.realpath(root) in homes or root in ("/", "/usr", "/usr/local") else root
 
 
-def steady(title):
+def waiting_marks():
+    """Every agent's waiting mark, as its row says it (agent.title.waiting):
+    what a program whose state is read from its title sets at the head of it
+    while it waits, which is no frame of a working mark."""
+    return {m for r in agent_rows() for m in ((r.get("title") or {}).get("waiting") or ()) if isinstance(m, str) and len(m) == 1}
+
+
+def steady(title, keep=None):
     """A session's title with the frame of its working mark taken out: an
     agent at work turns a mark at the head of its title several times a
-    second, and which frame a look caught is not a change to send. The
-    waiting mark is left, so working and waiting still differ."""
+    second, and which frame a look caught is not a change to send. A mark
+    an agent's row says is its waiting one (`keep`, waiting_marks) is left,
+    so working and waiting still differ."""
     title = str(title or "")
-    if len(title) > 1 and title[1] == " " and title[0] != "✳" and ord(title[0]) > 127 and not title[0].isalnum():
+    keep = waiting_marks() if keep is None else keep
+    if len(title) > 1 and title[1] == " " and title[0] not in keep and ord(title[0]) > 127 and not title[0].isalnum():
         return "~" + title[1:]
     return title
 
@@ -206,7 +216,8 @@ class SessionWatch:
         if not self.agent.session_up:
             return
         rows = self.agent.sessions_now() or []
-        key = sorted((r.get("name", ""), steady(r.get("title", ""))) for r in rows)
+        keep = waiting_marks()
+        key = sorted((r.get("name", ""), steady(r.get("title", ""), keep)) for r in rows)
         if key == self.last:
             return
         if self.last is not None:
@@ -734,8 +745,8 @@ class SessionsMixin:
             self._tmux(["kill-session", "-t", "=" + name])
 
     def tell(self, job, spec):
-        """One line into a Claude session here, and Enter only if it
-        visibly arrived: the notebook's Send to Claude, run where the pane
+        """One line into an agent's session here, and Enter only if it
+        visibly arrived: the notebook's Send to a session, run where the pane
         is. The controller's notify.tell does exactly this in its own tmux
         and cannot in this one, so the rule is repeated rather than
         approximated: a session waiting at its prompt echoes what is typed
@@ -751,17 +762,21 @@ class SessionsMixin:
         if sess not in names:
             job.say(f"no session called {sess} is running here\n")
             return "failed", 2
-        # A long line lands in claude's box folded into "[Pasted text #1]"
+        # A long line can land in an agent's box folded into a placeholder
         # (the TUI reads a burst of typed characters as a paste), so the
-        # placeholder counts as the echo; whitespace is collapsed because
-        # the box wraps a long line at word boundaries with an indent.
+        # placeholder counts as the echo, as the job says its agent starts
+        # it (its manifest's agent.pasted, Claude Code's "[Pasted text");
+        # whitespace is collapsed because the box wraps a long line at word
+        # boundaries with an indent.
         mark = " ".join(text[:40].split())
+        fold = str(spec.get("folded") or "")
+        fold = fold if 0 < len(fold) <= 40 and fold.isprintable() else ""
         def screen():
             return " ".join((self._tmux(["capture-pane", "-p", "-J", "-t", sess]) or "").split())
 
         def seen(flat=None):
             flat = screen() if flat is None else flat
-            return flat.count(mark) + flat.count("[Pasted text")
+            return flat.count(mark) + (flat.count(fold) if fold else 0)
         # Counted once the pane is still, as notify.tell does: a pane still
         # drawing the last send's output (a shell's "command not found"
         # repeats the line) put a copy on screen after the count, which read

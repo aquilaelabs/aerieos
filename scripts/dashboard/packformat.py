@@ -80,7 +80,8 @@ ADDED = {
     (7, 6): "a coding agent that says how its shell tool runs a command in the background (agent.hooks.background), so the "
             "rule that keeps a long run out of the foreground is held for it, where an agent that does not say is only told; "
             "and its own tools that keep its list of what it is doing (agent.hooks.plan), which a session held while AerieOS "
-            "is away may still use",
+            "is away may still use; and what its pane's title and its input box show (agent.title: the marks of working and "
+            "waiting and the words of a title with no task; agent.pasted: the placeholder for a long line typed in)",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {

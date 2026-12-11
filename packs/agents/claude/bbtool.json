@@ -110,6 +110,7 @@
    "guards": "every guard, through Claude Code's own hooks: the hold while AerieOS updates, the node's turn limit, the house rules' command guard and their recall after a summary, the work note, the prompt relay, the stop check and the asking mark",
    "plugins": true
   },
+  "pasted": "[Pasted text",
   "plugins": {
    "enabled": {
     "file": ".claude/settings.json",
@@ -150,6 +151,18 @@
    ]
   },
   "state_from": "title",
+  "title": {
+   "fresh": "Claude Code",
+   "waiting": [
+    "✳"
+   ],
+   "working": [
+    "◐",
+    "◓",
+    "◑",
+    "◒"
+   ]
+  },
   "transcripts": {
    "dir": ".claude/projects"
   }

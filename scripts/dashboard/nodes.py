@@ -6680,12 +6680,19 @@ def heartbeat(nid, sample, addr, running=0):
         session_net_nudge()
 
 
-def _steady(title):
+def _waiting_marks():
+    """Every agent's waiting mark, as its row says it (agent.title.waiting)."""
+    return {m for a in agents.rows() for m in ((a.title or {}).get("waiting") or ()) if isinstance(m, str) and len(m) == 1}
+
+
+def _steady(title, keep=None):
     """A session's title with the frame of its working mark taken out. A
     coding agent says it is working with a mark at the head of its title
     that turns, several frames a second; which frame a sample caught is not
-    news. The waiting mark stays as it is, so working and waiting differ."""
-    if len(title) > 1 and title[1] == " " and title[0] != "✳" and ord(title[0]) > 127 and not title[0].isalnum():
+    news. A mark an agent's row says is its waiting one stays as it is, so
+    working and waiting differ."""
+    keep = _waiting_marks() if keep is None else keep
+    if len(title) > 1 and title[1] == " " and title[0] not in keep and ord(title[0]) > 127 and not title[0].isalnum():
         return "~" + title[1:]
     return title
 
@@ -6693,7 +6700,8 @@ def _steady(title):
 def _sessions_news(rows):
     """A node's session rows as far as a page draws them: which sessions,
     attached or not, where, and each one's title with its mark stilled."""
-    return [dict(r, title=_steady(str(r.get("title") or ""))) for r in rows or [] if isinstance(r, dict)]
+    keep = _waiting_marks()
+    return [dict(r, title=_steady(str(r.get("title") or ""), keep)) for r in rows or [] if isinstance(r, dict)]
 
 
 def _heartbeat_news(ag, rep):
@@ -7263,8 +7271,8 @@ def _no_answer(job_id, node_id, timeout):
             f"the node is {n.get('state') or 'unknown'} and its agent last dialed in {ago}")
 
 
-def tell_wait(node_id, session, text, timeout=20, who="dashboard"):
-    """One line into a Claude session on a node, waited for: a `tell` job
+def tell_wait(node_id, session, text, timeout=20, who="dashboard", folded=""):
+    """One line into an agent's session on a node, waited for: a `tell` job
     the agent runs as notify.tell runs here (type, look for the echo, Enter
     only if it appeared), answered in the same shape. {"sent": True} when
     it went, {"typed": True} when it was left unsent in the box, or
@@ -7274,7 +7282,9 @@ def tell_wait(node_id, session, text, timeout=20, who="dashboard"):
     if not n:
         return {"error": "no such node"}
     r = job_add(who or "dashboard", {"node": node_id}, "tell",
-                {"session": str(session), "text": str(text), "timeout": int(timeout)})
+                {"session": str(session), "text": str(text), "timeout": int(timeout),
+                 # How its agent folds a long line, so the node counts that as the echo.
+                 **({"folded": str(folded)[:40]} if folded else {})})
     if r.get("error"):
         return {"error": r["error"]}
     j = _await_job(r["job"], timeout)

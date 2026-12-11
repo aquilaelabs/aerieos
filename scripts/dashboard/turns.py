@@ -11,8 +11,9 @@ notebook, the hooks and the relay are proven under many writers at once
 
 WHAT COUNTS AS WORKING. Two sources, because neither is enough alone:
 
-  * The heartbeat. Every node reports its tmux panes' titles, and a Claude
-    pane's title carries a spinner while it works (server.claude_state).
+  * The heartbeat. Every node reports its tmux panes' titles, and the pane
+    of an agent whose row says state_from title carries its working mark
+    while it works (server.title_state).
     Exact, and as old as the last heartbeat, which is up to one poll.
   * The claims. A session's UserPromptSubmit hook asks here before a prompt
     starts (bb-gate --turn), and its Stop hook says when the turn is over.

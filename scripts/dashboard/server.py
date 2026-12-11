@@ -1690,8 +1690,8 @@ def session_cwds():
 
     cwd is where a terminal *is* right now, which is not where it was opened:
     the tab is labeled from this, so a `cd` shows up in the strip. The pane
-    title rides along because for Claude sessions it is a status report;
-    see claude_state below.
+    title rides along because for an agent whose row says so it is a status
+    report; see title_state below.
     """
     # Title last and split bounded, so a title containing a tab cannot shift
     # the fields before it.
@@ -1708,19 +1708,18 @@ def session_cwds():
     return out
 
 
-# Claude Code reports its state through the terminal title, and tmux keeps
-# that per pane. Observed lifecycle (verified against a live session, not
-# guessed from docs): a working session's title starts with an animated
-# spinner glyph and the task summary ("◐ Fix the login flow"); one waiting
-# for input starts with ✳ ("✳ Claude Code" fresh, "✳ Fix the login flow"
-# after a turn). Before the REPL (trust dialog, theme picker) no title is
-# set at all, which the spinner rule correctly reads as "waiting": those
-# screens are waiting for input.
+# An agent whose row says state_from title reports its state through the
+# terminal title, and tmux keeps that per pane: its manifest says the marks
+# (agent.title). Claude Code's, observed against a live session: a working
+# session's title starts with a frame of its working mark and the task
+# summary ("◐ Fix the login flow"); one waiting for input starts with its
+# waiting mark ("✳ Claude Code" fresh, "✳ Fix the login flow" after a turn).
+# Before the REPL (trust dialog, theme picker) no title is set at all, which
+# reads as "waiting": those screens are waiting for input.
 #
 # Activity timestamps are deliberately NOT the signal here: the TUI goes
 # quiet while a long tool call runs, so "no output lately" cannot tell a
 # session hard at work from one sitting at the prompt.
-SPINNER_GLYPHS = tuple("◐◓◑◒")
 
 
 def gpu_for(project, node_id=""):
@@ -2352,7 +2351,7 @@ def session_state(uid, name, title):
     its permission prompt, the prompt's words as the task. Working and
     waiting are what its hooks last said, or, for an agent whose row says so
     (state_from title), what the title its program sets on its pane says
-    (claude_state): one program's title is no other's, and a session read
+    (title_state): one program's title is no other's, and a session read
     as waiting when it was working would call a person for nothing."""
     agent, _stem = agents.of_session(tmux_base(name))
     if agent and agent.state_from != "title":
@@ -2361,7 +2360,7 @@ def session_state(uid, name, title):
         if a:
             return "asking", a["text"] or "waiting for you to answer it in its terminal"
         return (AGENT_STATE.get(k) or {}).get("state", "waiting"), ""
-    state, task = claude_state(title)
+    state, task = title_state(agent, title)
     k = (uid, tmux_base(name))
     a = ASKING.get(k)
     if a:
@@ -2372,15 +2371,29 @@ def session_state(uid, name, title):
     return state, task
 
 
-def claude_state(title):
-    """(state, task) for a Claude pane title: "working" or "waiting"."""
-    working = title.startswith(SPINNER_GLYPHS)
-    task = title.lstrip("".join(SPINNER_GLYPHS) + "✳ ").strip()
-    # A title Claude never set (tmux's hostname default) carries no task; a
-    # fresh session's "Claude Code" is a name, not a task.
-    if not title.startswith(SPINNER_GLYPHS + ("✳",)) or task == "Claude Code":
+def session_folded(name):
+    """How the agent of the session called this folds a long line typed into
+    its input box, as its row says (agent.pasted): the start of the
+    placeholder it shows, which counts as the line's echo (notify.tell), ""
+    for an agent that shows the line itself or a session that is no agent's."""
+    return getattr(agents.of_session(tmux_base(name))[0], "pasted", "") or ""
+
+
+def title_state(agent, title):
+    """(state, task) for an agent's pane title, "working" or "waiting", by
+    the marks its row says its program sets there (agent.title): a frame of
+    its working mark at the head is working; the words after a mark are the
+    task. A title its program never set (tmux's hostname default) carries
+    no task, nor does the one it sets before it has one (fresh), which is a
+    name. An agent whose row says no marks is waiting with no task."""
+    t = getattr(agent, "title", None) or {}
+    working, waiting = tuple(t.get("working") or ()), tuple(t.get("waiting") or ())
+    title = str(title or "")
+    busy = bool(working) and title.startswith(working)
+    task = title.lstrip("".join(working + waiting) + " ").strip()
+    if not (working + waiting and title.startswith(working + waiting)) or (t.get("fresh") and task == t["fresh"]):
         task = ""
-    return ("working" if working else "waiting"), task
+    return ("working" if busy else "waiting"), task
 
 
 # The `u:<uid>:` a browser may have sent on a terminal argument, which is
@@ -3210,7 +3223,7 @@ def node_heart(n):
             # By its pane title where its row says so; else by what its
             # hooks said: every agent's working session counts.
             if ag.state_from == "title":
-                busy = claude_state(str((r or {}).get("title") or ""))[0] == "working"
+                busy = title_state(ag, str((r or {}).get("title") or ""))[0] == "working"
             else:
                 busy = (AGENT_STATE.get((tmux_owner(name), tmux_base(name))) or {}).get("state") == "working"
             if busy:
@@ -3231,7 +3244,7 @@ def _claude_working(rows):
         if not ag or ag.state_from != "title":
             continue
         present.add(name)
-        if claude_state(str((r or {}).get("title") or ""))[0] == "working":
+        if title_state(ag, str((r or {}).get("title") or ""))[0] == "working":
             working.add(name)
     return present, working
 
@@ -15910,7 +15923,10 @@ def wire():
                      # told through its agent (roadmap #24). Resolved at call
                      # time: the nodes module is imported further down.
                      on_node=lambda s: next((x for x in node_tmux_sessions() if x["name"] == s), None),
-                     node_tell=lambda *a, **k: nodes.tell_wait(*a, **k))
+                     node_tell=lambda *a, **k: nodes.tell_wait(*a, **k),
+                     # How the session's agent folds a long line typed into
+                     # its box, as its row says (agent.pasted).
+                     folded=session_folded)
     users.configure(state=STATE, write_json=write_json)
     chat.configure(state=STATE, write_json=write_json)
     # Notes of the moment, written on every edit a session makes: not waited
