@@ -66,6 +66,9 @@ await section('a toolchain of your own is a toolchain', async () => {
   const said = slip.error ? [] : await drawn(slip.manifest);
   ok(!slip.error && JSON.stringify(slip.manifest.unread) === '["verbz"]' && said.length === 1 && /^Not read by this AerieOS: verbz\. /.test(said[0]),
      `a key at its top that this AerieOS does not read is passed over and named by Look, and a maker's own (x-) is not (${slip.error || said.join(' | ')})`);
+  const lines = await drawn({ ...slip.manifest, unread: ['verbz', 'agent.hooks.promt_fires'] });
+  ok(lines.length === 2 && /^Not read by this AerieOS: agent\.hooks\.promt_fires\. /.test(lines[1]),
+     `each key it does not read is a line of its own, one inside an object by its dotted path (${lines.join(' | ')})`);
   const going = await drawn({ ...slip.manifest, unread: [], going: [{ key: 'agent.model_flag', instead: 'Say how a model is picked in agent.launch.model_args' }] });
   ok(going.length === 1 && going[0] === 'Marked as going: agent.model_flag. Say how a model is picked in agent.launch.model_args. This AerieOS still reads it.',
      `a key marked as going is said with what replaces it (${going.join(' | ')})`);
