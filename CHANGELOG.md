@@ -2,9 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- Library entries show their makers' own icons where the maker allows it, for Zig, the Android tools and the coding agent Any model, with any line the maker asks to be shown beside them (bc95ce1)
+- A coding agent's Library page links the terms its maker puts on it, and a service's page names the licenses of the programs it runs (bb8e8a3, 041d60c)
+- The Library says at its foot that its entries install other makers' software from each maker's own source and are not affiliated with or endorsed by them (dfccb27)
+
+### Changed
+
+- Check for updates on a node takes about a quarter of the time it did: it asks about several entries at once (ee8efea)
+- The new pool form never offers a disk that has something mounted on it, and says how many are in use (c65f916)
+
 ### Fixed
 
 - A removal refused because something runs from the tool offered End these and update, and pressing it installed the tool; it now offers End these and remove and removes it. A node whose agent cannot end processes says so in the job's log (7ba7f00)
+- A space's settings Save shows it is saving the moment it is pressed, and says Saved when done; on a busy controller it used to sit for seconds looking like the press did nothing (5d8e1ee)
+- A phone browser brought back from the background no longer shows a connection error or says AerieOS is restarting when it is not (f1d58e1, 4e5f4e5)
 
 ## 0.9.0-dev.6998: 2026-12-10
 
