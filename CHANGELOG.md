@@ -12,6 +12,7 @@
 
 - A coding agent no longer stops to ask about a command that only reads, such as a search, a file listing or git status, where it takes AerieOS's answer (d935157)
 - Pages and replies that meant any coding agent said Claude; they now say coding agent or the agent's own name (dc50b73)
+- A retired node's folder on the tool store is removed with its retirement, with nothing to press; the Library no longer carries an unexplained Remove, and a folder from a node never enrolled on this controller is named on the Installed page with its own Remove, since another AerieOS sharing the store may use it (c288047, cbc2a61)
 
 ### Fixed
 
