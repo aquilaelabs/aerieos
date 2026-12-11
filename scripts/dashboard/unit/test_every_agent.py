@@ -422,6 +422,8 @@ class OwnFiles(unittest.TestCase):
             text = f.read()
         self.assertIn('/$(own_stem)-session.env"', text)
         self.assertIn('/$(own_stem)-preamble.txt"', text)
+        self.assertEqual(text.count('$(own_stem)-first-prompt.txt'), 2, "the brief is written and read under the agent's own name")
+        self.assertNotIn('/first-prompt.txt"', text)
         self.assertIn('/$(own_stem)-instructions"', text)
         self.assertNotIn('/session.env"', text)
         self.assertNotIn('/preamble.txt"', text)

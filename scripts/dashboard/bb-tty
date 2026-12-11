@@ -877,7 +877,7 @@ PY
         # removes it, so a respawn onto a changed model never sends it again.
         # After `--` because a brief can open with a dash.
         printf 'first=""\n'
-        printf 'fp=%q\n' "$dir/first-prompt.txt"
+        printf 'fp=%q\n' "$dir/$(own_stem)-first-prompt.txt"
         printf 'if [ "${1:-}" != --respawn ] && [ -s "$fp" ]; then first="$(cat "$fp")"; rm -f "$fp"; fi\n'
         # Only when the base command does not already name one: a session
         # opened from the resume chooser carries its own --resume, and claude
@@ -2117,7 +2117,7 @@ agent_first_prompt() {
     if [ -z "$resume" ] && ! tmux has-session -t "=$mysess" 2>/dev/null; then
         first="$(AERIE_PROJECT="$proj" aerie brief take 2>/dev/null)" || first=""
         if [ -n "$first" ]; then
-            fpf="$(cache_project_dir "$proj")/first-prompt.txt"
+            fpf="$(cache_project_dir "$proj")/$(own_stem)-first-prompt.txt"
             ( umask 077; printf '%s\n' "$first" > "$fpf.new" ) 2>/dev/null \
                 && mv -f "$fpf.new" "$fpf" 2>/dev/null || true
         fi

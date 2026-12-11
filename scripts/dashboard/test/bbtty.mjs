@@ -460,7 +460,7 @@ await section("a new project's brief, handed to its first session once", async (
   const args = a.split('\0').filter(Boolean);
   ok(args[args.length - 2] === '--' && args[args.length - 1] === BRIEF && !existsSync(staged),
      `a new session is handed the staged brief as its first prompt, after --, verbatim (${JSON.stringify(args.slice(-2)).slice(0, 80)})`);
-  ok(!existsSync(join(cacheU(join(DIR, 'home')), '_none', 'project', 'alpha', 'first-prompt.txt')),
+  ok(!existsSync(join(cacheU(join(DIR, 'home')), '_none', 'project', 'alpha', 'claude-first-prompt.txt')),
      '...and the copy the launcher read is gone once it has');
   a = await respawnRun(LAUNCHER, { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_CLAUDE_QUICK: '1' }, argvOut);
   ok(a && !a.includes('armor stats'), 'a respawn of that session is not handed the brief again');
