@@ -2806,7 +2806,7 @@ await section("Saving and interrupting are two decisions, and only one of them i
     const set = (id, v) => { document.getElementById(id).value = v; };
     const keep = Object.fromEntries(RN_SIMPLE.filter(f => f.norm).map(f => [f.id, document.getElementById(f.id).value]));
     set('rnOutputs', 'a/*.apk,b/*.xpi'); set('rnBuildCmd', 'make  '); set('rnTestCmd', '  make check');
-    set('rnGitName', 'Ann'); set('rnGitEmail', ' ann@example.org'); set('rnCaptureDays', ' 7');
+    set('rnGitName', 'Ann'); set('rnGitEmail', ' ann@example.org'); set('rnCaptureDays', '7');
     const quiet = { build: rnSectChanges('build').said, yours: rnSectChanges('yours').said, opened: rnPrefWas.outputs };
     set('rnOutputs', 'a/*.apk');
     const moved = rnSectChanges('build').said;

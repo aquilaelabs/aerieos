@@ -577,6 +577,9 @@ await section("the bell, the Doctor and the gear from the keyboard", async () =>
 // page offered. This world is a container install, so what a bare-metal
 // one's status says is stood in, in the same turn as the press, ahead of
 // the next read.
+// The job a stood-in update press answers with: followed by its toast as a
+// real one is, so it is answered as a job still at work.
+await page.route(/\/api\/v1\/jobs\?id=j_stood_in/, r => r.fulfill({ json: { id: 'j_stood_in', kind: 'update', running: true, error: '' } }));
 await section("the controller's update: one press, asked first, on both editions", async () => {
   const sent = [], asked = [];
   await page.route('**/api/v1/nodes', async r => {
