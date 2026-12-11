@@ -217,6 +217,64 @@ class Trees(unittest.TestCase):
                 self.assertEqual(r.stdout, f"{ws}/.worktrees/web/u_0123abcd{tail}", r.stderr[-300:])
 
 
+class Transcripts(unittest.TestCase):
+    """A session's view keeps the conversations of every agent's tree in
+    every slot on the disk, not only the first agent's first."""
+    def setUp(self):
+        import pwd
+        import tempfile
+        self.s = script_at(os.path.join(TREE, "nodes", "bb-session"), "bb_session_every_agent")
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.d, True))
+        self.ws, self.home, self.account = f"{self.d}/ws", f"{self.d}/home", "u_0123abcd"
+        for p in (f"{self.ws}/web", f"{self.ws}/.claude/{self.account}/projects", f"{self.home}/users/{self.account}"):
+            os.makedirs(p)
+        self.c = {"SESSION_USER": pwd.getpwuid(os.getuid()).pw_name, "WORKSPACE": self.ws, "HOME_ROOT": self.home, "DATA_STORE": "",
+                  "ARTIFACTS_STORE": "", "RUNNER_DIR": "/nonexistent", "HIDE": "", "STATE_DIR": "", "TOOLCHAINS_STORE": ""}
+
+    def plan(self, cwd):
+        with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": "/nonexistent/wall", "AERIE_SESSION_MARKS": "/nonexistent/x"}):
+            return self.s.plan(self.c, {"project": "web", "account": self.account, "home": f"{self.home}/users/{self.account}", "cwd": cwd}, None)
+
+    def test_bb_sessions_copy_of_the_tree_name_is_the_one_parser(self):
+        import agentids
+        self.assertEqual(self.s.TREE, agentids.TREE)
+        for agent in ["", *IDS]:
+            for slot in (1, 2, 9):
+                folder = "u_0123abcd" + (f"-{agent}" if agent else "") + (f"-{slot}" if slot > 1 else "")
+                self.assertEqual(self.s.tree_of(folder), agentids.tree_of(folder), folder)
+        for bad in ("u_0123abcd-", "u_0123abcd-Foo", "u_0123abcd-1", "x", "u_0123abcd-codex-10", "../u_0123abcd"):
+            self.assertIsNone(self.s.tree_of(bad), bad)
+
+    def test_every_agents_tree_in_every_slot_keeps_its_conversations(self):
+        trees = self.ws + "/.worktrees/web"
+        folders = ["u_0123abcd" + (f"-{a}" if a else "") + (f"-{n}" if n > 1 else "") for a in ["", *IDS] for n in (1, 2)]
+        for f in [*folders, "u_99999999-codex"]:
+            os.makedirs(f"{trees}/{f}")
+        os.makedirs(f"{self.ws}/.claude/{self.account}/projects/{self.s._slug(trees + '/u_0123abcd-foo2-2')}")
+        for start in folders:
+            steps = self.plan(f"{trees}/{start}")
+            bound = {s[-1].rsplit("/", 1)[1] for s in steps if s[0] == "bindmine"}
+            for f in folders:
+                self.assertIn(self.s._slug(f"{trees}/{f}"), bound, (start, f))
+            self.assertNotIn(self.s._slug(f"{trees}/u_99999999-codex"), bound, "another account's tree is not made a folder of this one's")
+            self.assertFalse(any(s[0] == "make" and "u-99999999" in s[1] for s in steps), start)
+
+    def test_a_tree_not_made_yet_is_kept_from_its_first_conversation(self):
+        os.makedirs(f"{self.ws}/.worktrees/web")
+        steps = self.plan(f"{self.ws}/.worktrees/web/u_0123abcd-codex-2")
+        name = self.s._slug(f"{self.ws}/.worktrees/web/u_0123abcd-codex-2")
+        self.assertIn(("make", f"{self.ws}/.claude/{self.account}/projects/{name}"), steps)
+        self.assertTrue(any(s[0] == "bindmine" and s[-1].endswith("/" + name) for s in steps))
+
+
+def script_at(path, name):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
 class Fallbacks(unittest.TestCase):
     """An agent that is named is that one, its pack here or not: only a
     record that names none is the first agent's."""

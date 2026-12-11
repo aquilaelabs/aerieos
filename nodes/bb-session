@@ -261,13 +261,45 @@ def _slug(path):
     return re.sub(r"[^A-Za-z0-9]", "-", path)
 
 
+# A session's worktree folder: the account's uid, its agent where it is not
+# the first, its slot past the first (u_xxxxxxxx-codex-2). A copy of
+# scripts/lib/agentids.py's TREE, which this program cannot import (it runs
+# as root on its own path); unit/test_every_agent.py holds the two the same.
+TREE_AGENT = r"[a-z][a-z0-9]{1,15}"
+TREE_UID = r"u_[0-9a-f]{8}"
+TREE = rf"({TREE_UID})(?:-({TREE_AGENT}))?(?:-([2-9]))?"
+_TREE = re.compile(TREE)
+# ...and the same names as a transcript folder's name writes them, where
+# every character that is not a letter or a digit is a dash.
+_TREE_SLUG = TREE.replace("u_", "u-")
+
+
+def tree_of(folder):
+    """(uid, agent, slot) of a session's worktree folder by its name, the
+    agent "" for the first one's, or None for a folder that is no session's."""
+    m = _TREE.fullmatch(str(folder or ""))
+    return (m.group(1), m.group(2) or "", int(m.group(3) or 1)) if m else None
+
+
+def _trees_of(ws, project, account):
+    """The account's own worktrees of a project, every agent's and every
+    slot's, by their folders: [] where there are none."""
+    top = f"{ws}/.worktrees/{project}"
+    try:
+        names = sorted(os.listdir(top))
+    except OSError:
+        return []
+    return [f"{top}/{n}" for n in names if (t := tree_of(n)) and t[0] == account and _real_dir(f"{top}/{n}")]
+
+
 def _ours(entry, ws, project):
     """Whether a folder in the account's transcripts belongs to this project:
     the project's own tree, or one of its worktrees (an account's uid on the
-    end), so a project whose name starts another's never claims it."""
+    end, then any agent and slot), so a project whose name starts another's
+    never claims it."""
     name = _slug(entry)
     return name == _slug(f"{ws}/{project}") or re.fullmatch(
-        re.escape(_slug(f"{ws}/.worktrees/{project}/")) + r"u-[0-9a-f]{8}", name) is not None
+        re.escape(_slug(f"{ws}/.worktrees/{project}/")) + _TREE_SLUG, name) is not None
 
 
 def _inside(path, tops):
@@ -759,11 +791,18 @@ def plan(c, a, uid, wall=None):
     # than on the cover and is kept.
     transcripts = f"{ws}/.claude/{account}/projects"
     if _real_dir(transcripts):
-        mine = {_slug(f"{ws}/{p}") for p in [project] + works} \
-            | {_slug(f"{ws}/.worktrees/{p}/{account}") for p in [project] + works}
-        # ...and the folder the session starts in, which is what Claude Code
-        # names its folder after, where that is somewhere inside the two.
-        if cwd and _inside(cwd, [d for p in [project] + works for d in (f"{ws}/{p}", f"{ws}/.worktrees/{p}/{account}")]):
+        # Every tree of the account's: the space's own, and its worktree for
+        # every agent and every slot (u_xxxxxxxx-codex, u_xxxxxxxx-2), not
+        # only the first agent's first, whose conversations were otherwise
+        # written on the cover and lost when the session ended.
+        owned = [d for p in [project] + works for d in [f"{ws}/{p}", f"{ws}/.worktrees/{p}/{account}", *_trees_of(ws, p, account)]]
+        mine = {_slug(d) for d in owned}
+        # ...and the folder the session starts in, which is what an agent
+        # names its folder after, where that is somewhere inside them or in
+        # a tree of the account's not made yet.
+        rel = cwd.split("/") if cwd.startswith(f"{ws}/.worktrees/") else []
+        made = len(rel) > len(ws.split("/")) + 2 and (tree_of(rel[len(ws.split("/")) + 2]) or ("",))[0] == account
+        if cwd and (_inside(cwd, owned) or made):
             mine.add(_slug(cwd))
         for name in sorted(mine):
             if not os.path.lexists(f"{transcripts}/{name}"):
