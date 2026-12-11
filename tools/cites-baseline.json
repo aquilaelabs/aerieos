@@ -9,7 +9,6 @@
  "scripts/agent/aerieos_agent/sessnet.py": 3,
  "scripts/agent/aerieos_agent/toolchains.py": 1,
  "scripts/agent/aerieos_agent/vmhw.py": 1,
- "scripts/dashboard/bb-tty": 1,
  "scripts/dashboard/bugs.py": 4,
  "scripts/dashboard/ids.py": 8,
  "scripts/dashboard/design.py": 4,
