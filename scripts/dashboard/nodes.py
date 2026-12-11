@@ -9223,6 +9223,48 @@ def verb(principal, req):
     r = verbs[act]()
     return r if isinstance(r, tuple) else (r, 400 if r.get("error") else 200)
 
+# A suite as the harness takes one (scripts/dashboard/test/run.sh), or the
+# file a node's path may say; never an option, so nothing but names reaches it.
+_SUITE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+SUITES_MAX = 30
+ENGINES = ("chromium", "firefox", "webkit")
+
+
+def suites_run(name, req):
+    """A session's suites on its space's own test node, as the one command
+    they are: the harness over the tree, with the suites and engines named.
+    The session says which suites and no more; the node is the space's own
+    setting and every other word of the command is written here, since a job
+    runs outside the session's view and a person is asked to allow exactly
+    this. {node, argv, outputs}, or {error}."""
+    want = project_prefs(name).get("test_node") or ""
+    n = node(want) if want else None
+    if not n:
+        return {"error": f"{name} has no test node: its settings name one under Build and test"}
+    names, engines = req.get("suites") or [], req.get("engines") or []
+    if not isinstance(names, list) or len(names) > SUITES_MAX or not all(
+            isinstance(s, str) and _SUITE.fullmatch(s) for s in names):
+        return {"error": f"a run on the test node takes up to {SUITES_MAX} suites by name, and --engine"}
+    if not isinstance(engines, list) or not all(e in ENGINES for e in engines):
+        return {"error": f"an engine is one of {', '.join(ENGINES)}"}
+    try:
+        workers = max(1, min(64, int(req.get("workers") or 1)))
+    except (TypeError, ValueError):
+        workers = 1
+    cover = req.get("coverage") is True
+    argv = ["env", f"AERIE_TEST_WORKERS={workers}", "AERIE_TEST_TIMING=1", *(["AERIE_COVERAGE=1"] if cover else []),
+            "bash", "scripts/dashboard/test/run.sh", *[f"--engine={e}" for e in dict.fromkeys(engines)], *names]
+    return {"node": n["id"], "node_name": n["name"], "argv": argv, "outputs": [".bb-map/coverage.json"] if cover else []}
+
+
+def suites_allowed(name, run, who):
+    """The suites a person allowed, queued as any test job is: the tree is
+    snapshotted now, so what runs is the tree as it stands at their Allow."""
+    got, _status = run_job(name, {"action": "run", "role": "test", "from": "session", "node": run.get("node") or "",
+                                  "argv": run.get("argv") or [], "outputs": run.get("outputs") or [], "timeout": 7200}, f"user:{who}")
+    return got
+
+
 def run_job(name, req, principal):
     """`aerie run`, `aerie build` and `aerie test` from the controller (docs/nodes.md
     §6), once server.py has let an administrator queue one for this

@@ -761,6 +761,8 @@ function askTag(a){
           : a.kind === "release-remove" ? `remove files from the ${esc(a.tag || "")} release of ${esc(a.project ? projLabel(a.project) : "a project")}: needs your answer`
           : a.kind === "release-withdraw" ? `withdraw the ${esc(a.tag || "")} release of ${esc(a.project ? projLabel(a.project) : "a project")} and its tag: needs your answer`
           : a.kind === "phone-use" ? `your phone, from ${esc(a.project ? projLabel(a.project) : "a project")}: needs your answer`
+          // A session's suites on its space's test node, a job outside its view.
+          : a.kind === "tests" ? `run the tests of ${esc(a.project ? projLabel(a.project) : "a space")} on ${esc(a.node_name || "its test node")}: needs your answer`
           : a.kind === "push" ? `a push from ${esc(a.project ? projLabel(a.project) : "a project")} looks sensitive: needs your answer`
           // A tool a session asked for (aerie tool install): which one, and
           // the node Approve installs it on.
@@ -776,7 +778,7 @@ function askTag(a){
 // aerie's verbs, adb's for a phone. The companion app's askCommand says the
 // same of the same kinds.
 function askCmd(a){
-  const pre = a.kind === "root" ? "# " : a.kind === "phone-use" ? ""
+  const pre = a.kind === "root" ? "# " : a.kind === "phone-use" ? "" : a.kind === "tests" ? "$ "
     : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm", "schedule"].includes(a.kind) ? "aerie " : "adb ";
   return pre + esc((a.cmd || []).join(" "));
 }

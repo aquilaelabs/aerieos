@@ -406,6 +406,8 @@ object Watch {
         "push" -> "A push from ${a.str("project").ifBlank { "a space" }} looks sensitive"
         // A session asking to use its person's own phone, lent or not.
         "phone-use" -> "Your phone, from ${a.str("project").ifBlank { "a space" }}"
+        // A session's suites on its space's test node.
+        "tests" -> "Run the tests of ${a.str("project").ifBlank { "a space" }} on ${a.str("node_name")}"
         // A VM a session asks to make, start or remove, under its
         // project's Make VMs setting.
         "vm" -> "A VM in ${a.str("project").ifBlank { "a space" }}"
@@ -413,6 +415,7 @@ object Watch {
     }
     fun askCommand(a: JSONObject): String = when (a.str("kind")) {
         "root" -> "# "
+        "tests" -> "$ "
         "rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm" -> "aerie "
         else -> "adb "
     } + a.strs("cmd").joinToString(" ")

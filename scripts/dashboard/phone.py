@@ -107,6 +107,9 @@ release_signer = None
 # space's schedule a session asked for, made on a person's Allow
 # (spaceschedules.allowed).
 scheduler = None
+# A session's suites on its space's test node, queued once allowed:
+# nodes.suites_allowed(project, run, who), given by the server.
+suites_runner = None
 container_free = None
 container_builds = None
 pusher = None         # a held push run after Approve: (record, by) -> {code, out, err, apply?}
@@ -806,7 +809,8 @@ def _for(r, uid, admin):
     # Root and a rebuild are both an administrator's to allow: root because a
     # sandbox is shared, a rebuild because starting and stopping containers is
     # docker-write, which a user does not have on a project they otherwise own.
-    if r.get("kind") in ("root", "rebuild", "container") and not admin:
+    # A run on the test node is a job outside every session's view, the same.
+    if r.get("kind") in ("root", "rebuild", "container", "tests") and not admin:
         return False
     # A signing, or a key change, waits on the project's owner, whatever
     # their role.
@@ -1425,6 +1429,17 @@ def ask_pack(why, project, held, asker_name=""):
                   agents.SESSION_WORD, "admins", "the administrators", asker_name, extra={"pack": keep})
 
 
+def ask_tests(project, run, asker_uid="", asker_name="", asker_admin=False):
+    """A session asking to run its space's suites on the space's own test
+    node (nodes.suites_run). A job there runs as the node's own account,
+    outside the session's view, so each run is an administrator's to allow,
+    reading the command it is; Allow queues it and the session follows it."""
+    to, to_name = (("admins", "the administrators") if not (asker_admin and asker_uid)
+                   else (asker_uid, f"{asker_name or 'you'} (your own account: it is on your bell)"))
+    return _queue("tests", "the suites run the tree as it stands when you approve, as the node's own account, outside the session's walls",
+                  run["argv"], run["node"], run["node_name"], project, agents.SESSION_WORD, to, to_name, asker_name, extra={"run": dict(run)})
+
+
 def ask_schedule(why, project, held, to_uid, to_name, asker_name=""):
     """A session asking for a schedule of one of its space's named actions
     (aerie schedule add), where its Set schedules dial or the action's own
@@ -1681,6 +1696,12 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
         with _lock:
             r.update(state="done", code=1 if res.get("error") else 0,
                      out=str(res.get("error") or res.get("job") or "done"))
+        return {"error": res["error"]} if res.get("error") else {"ok": True}
+    if r.get("kind") == "tests":
+        res = suites_runner(r.get("project") or "", r.get("run") or {}, name or "a person") if suites_runner else \
+            {"error": "no test node is wired up here"}
+        with _lock:
+            r.update(state="done", code=1 if res.get("error") else 0, out=str(res.get("error") or res.get("job") or ""))
         return {"error": res["error"]} if res.get("error") else {"ok": True}
     if r.get("kind") == "schedule":
         res = scheduler(r.get("project") or "", r.get("sched") or {}, name or "a person") \

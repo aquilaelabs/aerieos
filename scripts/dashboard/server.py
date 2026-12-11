@@ -6473,9 +6473,9 @@ ROUTES = (
     Route("POST", "door", "/api/move-land", "_move_land", ("handler", "owner"), streamed=True),
     Route("POST", "door", "/api/node-files/upload", "_node_files_upload", ("handler", "admin"), streamed=True),
     Route("POST", "prefix", "/api/v1/nodes", "_nodes", ("handler", "instance:runner", "instance:nodes-write")),
-    Route("POST", "prefix", "/api/v1/jobs", "_jobs", ("handler", "jobs", "space", "node:jobs", "admin", "work"), session=("cancel",),
+    Route("POST", "prefix", "/api/v1/jobs", "_jobs", ("handler", "space", "admin", "jobs", "node:jobs", "work"), session=("cancel", "tests"),
           instead="a session runs aerie run, build, test and emu where it is, on its space's node; a job would run "
-                  "outside the session's view, so a session cannot queue one"),
+                  "outside the session's view, so a session cannot queue one (its suites on the space's test node are asked for)"),
     # A records file rides in the body (aerie bug add --from FILE): bbrelay
     # holds it to a megabyte of text, which is more than that as JSON.
     Route("POST", "exact", "/api/v1/bb", "_bb_relay", ("handler", "bb"), session=True, max_body=2 * 1024 * 1024),
@@ -10854,6 +10854,8 @@ class Handler(BaseHTTPRequestHandler):
         if NODES_DOWN:
             return self._nodes_down()
         act = field(req, "action")
+        if act == "tests":
+            return self._jobs_tests(req)
         if act in ("run", "emu"):
             # Never from a session, which SESSION_ACTIONS holds at the
             # gate: a session is on its project's node and runs these verbs
@@ -10886,6 +10888,24 @@ class Handler(BaseHTTPRequestHandler):
         if not j or (why := self._job_cancel_why(self._who(), j)):
             return self._json({"error": why if j and why != "unseen" else "no such job of yours"}, 403)
         return self._result(jobs.cancel(self._principal(), field(req, "id")))
+
+    def _jobs_tests(self, req):
+        """A session's suites on its space's own test node: put to a person,
+        whose Allow queues them (phone.ask_tests). A session's alone, and of
+        a space it works in; a person queues the run itself."""
+        me, name = self._who(), field(req, "project")
+        if not me.get("session"):
+            return self._json({"error": "a session asks for this; aerie run queues a job itself"}, 400)
+        if self._not_project(name):
+            return None
+        if not users.may_work(me, name):
+            return self._json({"error": "that space is not this session's"}, 403)
+        run = nodes.suites_run(name, req)
+        if run.get("error"):
+            return self._json(run, 400)
+        acct = users.account_of(me) or {}
+        return self._result(phone.ask_tests(name, run, asker_uid=str(acct.get("uid") or ""), asker_name=str(acct.get("name") or ""),
+                                            asker_admin=users.is_admin(acct)))
 
     def _job_cancel_why(self, me, j, mine=False):
         """Why this account may not cancel the job `j`, "" when it may:
@@ -16419,7 +16439,7 @@ def wire():
     # it, the session named beside them on the job; a pack kept on the way is
     # the session's, allowed by them, as it was. An administrator's Allow, so
     # a pack that needs root may be kept.
-    give(phone, scheduler=spaceschedules.allowed)
+    give(phone, scheduler=spaceschedules.allowed, suites_runner=nodes.suites_allowed)
     give(phone,
          pack_runner=lambda project, held, by: toolchains.session_do(
              held, f"user:{by} (for session:{project})", pack_by=f"session:{project} (allowed by {by})", may_root=True))

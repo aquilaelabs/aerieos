@@ -2979,7 +2979,7 @@ tests_away_run() {
     local -a outs=()
     [ -z "${AERIE_COVERAGE:-}" ] || outs=(--out ".bb-map/coverage.json")
     local rc=0
-    AERIE_PROJECT="$proj" cmd_run --role test --node "$nid" "${outs[@]}" --timeout 7200 -- \
+    AERIE_RUN_SUITES=1 AERIE_PROJECT="$proj" cmd_run --role test --node "$nid" "${outs[@]}" --timeout 7200 -- \
         env AERIE_TEST_WORKERS="$workers" AERIE_TEST_TIMING=1 ${AERIE_COVERAGE:+AERIE_COVERAGE="$AERIE_COVERAGE"} bash scripts/dashboard/test/run.sh "$@" || rc=$?
     if [ -n "${AERIE_COVERAGE:-}" ]; then
         local back; back="$(ls -t dist/*coverage*.json 2>/dev/null | head -1 || true)"
@@ -4588,7 +4588,7 @@ cmd_run() {
         return
     fi
     auth="$(bb_auth_or_die)"
-    AERIE_RUN_OUTS="$(printf '%s\n' "${outs[@]}")" \
+    AERIE_RUN_OUTS="$(printf '%s\n' "${outs[@]}")" AERIE_RUN_SUITES="${AERIE_RUN_SUITES:-}" \
     AERIE_AUTH_HEADER="$auth" python3 "$AERIE_LIB/run-job.py" "" "$proj" "$role" "$node" "$timeout" "$@"
 }
 

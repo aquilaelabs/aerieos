@@ -178,6 +178,28 @@ await saveDialog(page);
 await refreshUntil(page, new Function(`return ((state.projects || []).find(p => p.name === 'alpha') || {}).prefs?.test_node === ${JSON.stringify(minted.id)}`), { timeout: 20000 }).catch(() => {});
 const kept = await page.evaluate(() => ((state.projects || []).find(p => p.name === 'alpha') || {}).prefs?.test_node || '');
 ok(kept === minted.id, `...and saving it writes the setting (${kept || 'nothing'})`);
+// A session's suites go there only on a person's Approve: a job runs outside
+// the session's view, so the session names suites, the controller writes the
+// command and the bell shows it, and nothing else it could queue is taken.
+{
+  const jobsOf = async () => ((await call('/api/v1/jobs?active=1')).jobs || []).filter(j => j.node === minted.id && j.type === 'exec');
+  const run = await call('/api/v1/jobs', { action: 'run', project: 'alpha', node: minted.id, argv: ['id'] }, SH);
+  ok(run.status === 403 && !run.job, `a session still queues no command of its own (${run.status} ${run.error})`);
+  const bad = await call('/api/v1/jobs', { action: 'tests', project: 'alpha', suites: ['$(id)'] }, SH);
+  ok(bad.status === 400 && !bad.id, `...and a suite is a name and nothing else (${bad.error})`);
+  const held = await call('/api/v1/jobs', { action: 'tests', project: 'alpha', suites: ['cards'], engines: ['firefox'], workers: 2,
+                                            node: 'n_00000000', argv: ['id'] }, SH);
+  ok(held.id && !held.job && (await jobsOf()).length === 0, `its suites on the test node are asked for, and nothing is queued yet (${JSON.stringify(held).slice(0, 120)})`);
+  await refreshUntil(page, new Function(`return (ph?.asks || []).some(a => a.id === ${held.id})`), { timeout: 20000 }).catch(() => {});
+  const said = await page.evaluate(id => { const a = (ph?.asks || []).find(x => x.id === id); return a ? [askTag(a), askCmd(a)] : []; }, held.id);
+  ok(/^run the tests of alpha on usbbox: needs your answer$/.test(said[0] || '')
+     && said[1] === '$ env AERIE_TEST_WORKERS=2 AERIE_TEST_TIMING=1 bash scripts/dashboard/test/run.sh --engine=firefox cards',
+     `the bell says whose tests, on which node, and the command whole (${said.join(' | ')})`);
+  const yes = await call('/api/phone', { action: 'allow', id: held.id });
+  const ran = await jobsOf();
+  ok(yes.ok && ran.length === 1 && ran[0].spec?.argv?.at(-1) === 'cards', `Approve queues that run on the test node (${yes.error || JSON.stringify(ran.map(j => j.spec?.argv)).slice(0, 160)})`);
+  for (const j of ran) await call('/api/v1/jobs', { action: 'cancel', id: j.id });
+}
 const refused = await call('/api/prefs', { project: 'alpha', test_node: 'n_00000000' });
 ok(/one of the space's nodes/.test(refused.error || ''), `a node outside the space's set is refused (${refused.error})`);
 await call('/api/prefs', { project: 'alpha', test_node: '' });
