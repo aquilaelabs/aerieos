@@ -38,6 +38,11 @@ on:
   # ...and for a release's tag, called by build-image.yml before anything is
   # built to publish: nothing is published that the suites have not passed.
   workflow_call:
+    inputs:
+      proven:
+        description: "the run these suites passed in already on this very commit (tools/release-rehearsed.sh), or nothing to run them"
+        type: string
+        default: ""
 
 # A superseded push's result is worthless, so cancel it rather than make the
 # (single) self-hosted runner work through the backlog serially.
@@ -66,7 +71,8 @@ jobs:
     # before approving its run. A request from a branch of this repository,
     # and a manual run, go on as before.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, bb-sandbox]
+    # Proven already, there is nothing to run and no node to wait for.
+    runs-on: ${{ fromJSON(inputs.proven && '["ubuntu-24.04"]' || '["self-hosted", "bb-sandbox"]') }}
     # A run that hangs is ended, not left holding the one runner: the whole
     # set in all three engines and its second tries are about an hour and a
     # half on this machine.
@@ -78,9 +84,17 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Passed on this commit already
+        if: ${{ inputs.proven }}
+        env:
+          PROVEN: ${{ inputs.proven }}
+        run: echo "The browser suites passed on $GITHUB_SHA in $PROVEN, and are not run again." | tee -a "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, pinned by commit (B274)
+        if: ${{ !inputs.proven }}
 
       - name: Open a log this container can read afterwards
+        if: ${{ !inputs.proven }}
         # The same archive lint.yml keeps, and for the same reason: the runner
         # streams a step's output to GitHub and keeps none of it on disk, so a
         # session in this container, which has no PAT, could see that CI was
@@ -121,6 +135,7 @@ jobs:
           fi
 
       - name: Dashboard browser tests
+        if: ${{ !inputs.proven }}
         # An isolated instance on a spare port with a private tmux server and a
         # scratch state dir; nothing it does can reach the live dashboard this
         # runner's container is also serving.
@@ -148,7 +163,7 @@ jobs:
           bash scripts/dashboard/test/run.sh 2>&1 | tee -a "$CI_LOG"
 
       - name: Close the log
-        if: always()
+        if: ${{ always() && !inputs.proven }}
         # Written whatever happened, because "it failed and said nothing" is
         # the case this exists for.
         run: |

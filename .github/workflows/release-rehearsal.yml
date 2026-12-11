@@ -342,6 +342,9 @@ jobs:
   place:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       stable: ${{ steps.say.outputs.stable }}
     steps:
@@ -370,6 +373,13 @@ jobs:
           else
             echo "stable=not from this commit, which is not on main" >> "$GITHUB_OUTPUT"
           fi
+      # What a tag asks before it leaves the suites out, asked here with the
+      # same token so the tag is not the first to run it. A rehearsal always
+      # runs them itself.
+      - name: Whether an earlier rehearsal's suites passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/release-rehearsed.sh "v$(head -1 VERSION | tr -d '[:space:]')-dev.1" "$GITHUB_SHA"
 
   lint:
     uses: ./.github/workflows/lint.yml

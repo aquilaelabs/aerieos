@@ -73,6 +73,59 @@ class Gate(unittest.TestCase):
         # ...and the run's record names each check's result.
         self.assertTrue(GATE <= needs(jobs["record"]))
 
+    def test_a_dev_build_s_suites_are_its_rehearsal_s_on_the_same_commit_or_they_run(self):
+        # Left out only on the tool's word, by a job that still runs and
+        # passes, so nothing that waits for the suites reads them as skipped.
+        jobs = load("build-image.yml")["jobs"]
+        self.assertEqual(jobs["suites"]["with"], {"proven": "${{ needs.place.outputs.rehearsed }}"})
+        self.assertEqual(needs(jobs["suites"]), {"place"})
+        self.assertEqual(jobs["place"]["outputs"], {"rehearsed": "${{ steps.rehearsed.outputs.run }}"})
+        self.assertIn('tools/release-rehearsed.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"', runs(jobs["place"]))
+        job = load("dashboard.yml")["jobs"]["dashboard"]
+        self.assertNotIn("proven", job["if"])
+        said, rest = job["steps"][0], job["steps"][1:]
+        self.assertEqual(said["if"], "${{ inputs.proven }}")
+        for s in rest:
+            self.assertIn("!inputs.proven", s["if"], s.get("name"))
+        # A rehearsal, a pull request and a run by hand always run them.
+        reh = load("release-rehearsal.yml")["jobs"]
+        self.assertNotIn("with", reh["suites"])
+        self.assertIn("tools/release-rehearsed.sh", runs(reh["place"]), "a tag is not the first to run the tool")
+
+    def rehearsed(self, tag, runs_of, jobs_of, sha="a" * 40, code=0):
+        """tools/release-rehearsed.sh against a stand-in gh that answers with
+        these runs and jobs through the real jq: (what it printed, its exit)."""
+        import json
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for name, body in (("runs", {"workflow_runs": runs_of}), ("jobs", {"jobs": jobs_of})):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    json.dump(body, f)
+            gh = os.path.join(d, "gh")
+            with open(gh, "w", encoding="utf-8") as f:
+                f.write(f'#!/bin/sh\n[ {code} = 0 ] || exit {code}\ncase "$2" in */jobs*) f=jobs ;; *) f=runs ;; esac\njq -r "$4" "{d}/$f"\n')
+            os.chmod(gh, 0o755)
+            r = subprocess.run(["bash", os.path.join(HERE, "..", "..", "..", "tools", "release-rehearsed.sh"), tag, sha], capture_output=True,
+                               text=True, env={**os.environ, "PATH": d + ":" + os.environ["PATH"], "GITHUB_REPOSITORY": "o/r"}, timeout=30)
+        return r.stdout.strip(), r.returncode
+
+    @unittest.skipUnless(__import__("shutil").which("jq"), "jq reads the stand-in's answers")
+    def test_only_a_passed_rehearsal_of_this_commit_whose_suites_passed_is_proof(self):
+        run = {"id": 7, "event": "workflow_dispatch", "conclusion": "success", "head_sha": "a" * 40}
+        ran = [{"name": "lint / lint", "conclusion": "success"}, {"name": "suites / dashboard", "conclusion": "success"}]
+        dev = "v0.9.0-dev.12"
+        self.assertEqual(self.rehearsed(dev, [run], ran), ("https://github.com/o/r/actions/runs/7", 0))
+        for tag in ("v0.9.0", "v0.9.0-rc.1", "v0.9.0-dev.1x", ""):
+            self.assertEqual(self.rehearsed(tag, [run], ran), ("", 0), tag)
+        for bad in ({"event": "push"}, {"conclusion": "failure"}, {"head_sha": "b" * 40}):
+            self.assertEqual(self.rehearsed(dev, [{**run, **bad}], ran), ("", 0), bad)
+        for jobs in ([], ran[:1], [{"name": "suites / dashboard", "conclusion": "skipped"}], [{"name": "suites", "conclusion": "success"}]):
+            self.assertEqual(self.rehearsed(dev, [run], jobs), ("", 0), jobs)
+        self.assertEqual(self.rehearsed(dev, [], ran), ("", 0))
+        self.assertEqual(self.rehearsed(dev, [run], ran, code=1), ("", 0), "what cannot be read is no proof")
+        self.assertEqual(self.rehearsed(dev, [run], ran, sha="main"), ("", 0))
+
     def test_one_run_builds_everything_and_its_last_job_makes_the_release_once(self):
         # Step 1: four jobs in three workflows each made or looked for the
         # tag's release (two drafts for one tag, 2 Nov), and the bundle's job

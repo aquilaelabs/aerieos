@@ -524,6 +524,7 @@ tools/release-sign.py            makes a release's SHA256SUMS from its files' ow
 tools/release-requirements.txt   the cryptography library a release's build uses its key with, and the two it needs, each pinned and held to its files' sha256
 tools/release-lib.sh             installs that list into a folder of its own with --require-hashes, in a step that holds no secret; the step that holds the key reads it by PYTHONPATH
 tools/release-signers.py         writes config/release-signers' dev lines from config/aerieos-release.pub and the stick maker's copy from config/release-signers; --check is aerie lint's, so neither is typed and neither drifts
+tools/release-rehearsed.sh       whether a release rehearsal's browser suites passed on the very commit a dev build's tag names, so the tag does not run them a second time; nothing for any other tag or where it cannot be read, and they run
 tools/release-place.sh           where a release may be cut from: a dev build on a commit that is on a branch tools/release-branches lists, a stable release or a candidate only on main (the tag's first check, and asked again by the default branch's copy in each job that holds the release key)
 tools/release-branches           the branches a release may be cut from, a name or a pattern a line: main, and a release's working branch
 tools/companion-requirements.txt PyInstaller and what it needs for the companion's Windows build, each pinned and every file held to its sha256
