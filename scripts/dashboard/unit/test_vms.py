@@ -635,6 +635,36 @@ class Agent(unittest.TestCase):
             self.assertEqual(self.av.VmsMixin()._vm_remove(job, {}, "bbvm-web-c", {}), ("succeeded", 0))
             self.assertEqual(sorted(os.listdir(dd)), sorted(theirs))
 
+    def test_a_vm_whose_disk_file_is_anothers_is_not_made(self):
+        # A VM's further disks are NAME-d1 and so on, the file a VM of that
+        # very name keeps its first disk in.
+        from unittest import mock
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        dd = os.path.join(d, "disks")
+        os.makedirs(dd)
+        for f in ("bbvm-web-a.qcow2", "bbvm-web-a-d1.qcow2"):
+            open(os.path.join(dd, f), "w").close()
+        here, ran = {"bbvm-web-a", "bbvm-web-b-d2"}, []
+        me = self.av.VmsMixin()
+        spec = {"project": "web", "user": "ana", "keys": [], "vcpus": 1, "mem_mb": 512, "disk_gb": 8}
+        with mock.patch.object(self.av, "VM_DIR", d), mock.patch.object(me, "_vm_exists", lambda n, who: n in here), \
+                mock.patch.object(me, "_vm_run", lambda *a, **k: ran.append(a) or 1), mock.patch.object(me, "_vm_image", lambda *a: ""):
+            clash = lambda name, extra: me._vm_disks_clash(name, extra, {})   # noqa: E731
+            self.assertIn("disk 2", clash("bbvm-web-a-d1", 0))
+            self.assertIn("bbvm-web-b-d2", clash("bbvm-web-b", 2))
+            # Its name alone is no clash, nor a disk it does not have, nor a
+            # file left by a VM that is gone.
+            self.assertEqual((clash("bbvm-web-a-d2", 0), clash("bbvm-web-b", 1), clash("bbvm-web-c", 3)), ("", "", ""))
+            here.discard("bbvm-web-a")
+            self.assertEqual(clash("bbvm-web-a-d1", 0), "")
+            here.add("bbvm-web-a")
+            job = mock.Mock()
+            self.assertEqual(me._vm_create(job, spec, "bbvm-web-a-d1", {}), ("failed", 73))
+            self.assertIn("give it another name", job.say.call_args.args[0])
+            self.assertEqual(me._vm_create(mock.Mock(), {**spec, "disks": [4, 4]}, "bbvm-web-b", {}), ("failed", 73))
+            self.assertEqual(ran, [])
+
     def test_the_domains_it_did_not_make_are_listed_and_never_ours(self):
         # A name without the prefix, or with it and without the
         # agent's marker, is somebody else's; one with both is AerieOS's

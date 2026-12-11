@@ -647,6 +647,19 @@ class VmsMixin:
     def _vm_exists(self, name, who):
         return subprocess.run(VIRSH + ["dominfo", name], capture_output=True, check=False, **who).returncode == 0
 
+    def _vm_disks_clash(self, name, extra, who):
+        """Why a VM called `name` with `extra` disks beside its first may not
+        be made here, or "": a VM's further disks are NAME-d1, NAME-d2 and so
+        on, the file a VM of that very name keeps its first disk in, and
+        making one over the other's is the end of what was on it."""
+        m = re.fullmatch(r"(.+)-d([0-9]+)", name)
+        if m and os.path.exists(os.path.join(VM_DIR, "disks", name + ".qcow2")) and self._vm_exists(m.group(1), who):
+            return f"{name}'s disk would be the file {m.group(1)} keeps its disk {int(m.group(2)) + 1} in; give it another name"
+        for i in range(1, extra + 1):
+            if self._vm_exists(f"{name}-d{i}", who):
+                return f"{name}'s disk {i + 1} would be the file the VM {name}-d{i} keeps its disk in; give it another name, or fewer disks"
+        return ""
+
     @staticmethod
     def _vm_state(name, who, timeout=15):
         """A VM's state in virsh's words ("running", "shut off", "paused"),
@@ -827,6 +840,10 @@ class VmsMixin:
             return "failed", 64
         if self._vm_exists(name, who):
             job.say(f"refused: {name} is there already\n")
+            return "failed", 73
+        clash = self._vm_disks_clash(name, len(extra_gb), who)
+        if clash:
+            job.say(f"refused: {clash}\n")
             return "failed", 73
         base = ""
         if iso:
@@ -1316,6 +1333,11 @@ class VmsMixin:
         except ET.ParseError:
             job.say(f"refused: {src}'s definition could not be read\n")
             return "failed", 65
+        files = sum(1 for d in dom.findall("devices/disk") if d.get("device") != "cdrom" and d.get("type") == "file")
+        clash = self._vm_disks_clash(name, max(0, files - 1), who)
+        if clash:
+            job.say(f"refused: {clash}\n")
+            return "failed", 73
         ddir = os.path.join(VM_DIR, "disks")
         self.own_dir(ddir, who)
         made, n = [], 0
