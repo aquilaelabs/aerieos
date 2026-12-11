@@ -315,11 +315,18 @@ function renderInstalledInto(i){
   // are of a node that has not listed its store, which says nothing of
   // whether they are there.
   const unsaid = rows.filter(r => r.unknown && !r.installed).length;
+  // Folders on the store named for a node never enrolled here: never taken
+  // off by itself, since another AerieOS may share the store (a retired
+  // node's goes with its retirement). The census lists no sizes, so none
+  // is said.
+  const strays = instStrays();
+  const ro = (nodesList || []).find(x => x.id === instNode)?.reported?.store_ro === true;
   const head = pageHead({line: [
     {value: rows.filter(r => r.installed).length, label: "installed"},
     due ? {value: due, label: due === 1 ? "update due" : "updates due", tone: "warn"} : null,
     unsaid ? {value: unsaid, label: `not reported by ${inst.name || "this node"} yet`} : null,
-  ]});
+    strays.length ? {value: strays.length, label: `${strays.length === 1 ? "folder" : "folders"} on the store from a node not enrolled here`} : null,
+  ], actions: strays.length && may.install && !ro ? `<button type="button" class="danger" data-instclean>Remove</button>` : ""});
   // Where it is all kept, at the foot of what is kept there.
   const where = inst.store?.root ? `<div class="field"><div class="hint">Kept in <code>${esc(inst.store.root)}</code>${
     inst.store.free_mb ? `, ${esc(humanBytes(inst.store.free_mb * 1048576))} free` : ""}.</div></div>` : "";
@@ -338,8 +345,25 @@ function renderInstalledInto(i){
   wireInstalled(d.el);
 }
 
+// The folders on the node's store named for a node never enrolled here.
+function instStrays(){
+  return (inst?.cleanable || []).filter(c => c.why === "unknown");
+}
+
 function wireInstalled(root){
   wireSections(root);
+  const cl = root.querySelector("[data-instclean]");
+  if (cl) cl.onclick = () => pressing(cl, async () => {
+    const dirs = instStrays().map(c => c.dir), one = dirs.length === 1;
+    if (!dirs.length || !await askYes(`Remove ${dirs.join(", ")} from the store?\n\n${one ? "It is" : "They are"} named for a node not enrolled here. Another AerieOS sharing this store may still use ${one ? "it" : "them"}; what is in ${one ? "it" : "them"} is gone for good.`, {verb: "Remove", danger: true})) return;
+    // While a job writes the store it waits behind it, and says so.
+    const ahead = tcBehind(inst?.job);
+    busy(cl, ahead ? "Queuing" : "Removing");
+    const j = await postJSON("/api/toolchains", {action: "clean", node: instNode, names: dirs});
+    if (j.error) notify(j.error, true);
+    else if (ahead || j.waits) notify(queuedSaid(`taking ${dirs.join(", ")} off the store`, ahead || "the job writing it"));
+    await loadInstalled();
+  });
   wireSignin(root);
   root.querySelectorAll("[data-instopen]").forEach(b => b.onclick = () => instOpen(b.dataset.instopen, b.dataset.instat || ""));
   root.querySelectorAll("[data-tcsys]").forEach(b => b.onclick = async () => { await tcOn(instNode); await tcAct("sysdeps", [b.dataset.tcsys]); loadInstalled(); });

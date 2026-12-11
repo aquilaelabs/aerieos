@@ -698,8 +698,14 @@ has no toolchain directory. A node's own directory shares nothing, so no
 session meets a toolchain another node is replacing, no two distros'
 binaries land in one place, an install on one node waits for no other, and
 a node enrolled again starts afresh under its new id. What no node runs
-from any more (a retired or unknown node's directory, `store_dirs.roots`)
-is offered for removal in the Library (`toolchains.cleanable`).
+from any more is read off `store_dirs.roots` (`toolchains.cleanable`). A
+retired node's directory goes with the retirement, by itself: a clean job
+on a live node that reaches the store takes it off, once, and where no
+node sharing the store is online then, the first one heard again does
+(`toolchains.retired_clean_due`). A directory named for a node never
+enrolled on this controller is never taken off by itself, since another
+AerieOS may share the store: the Installed page's head says it, with a
+Remove for somebody who may install on the node.
 This controller keeps its own toolchains (Playwright's browsers for
 `aerie capture shot`) under `<store>/<os>-<arch>`, which is never offered. The census reports the scope beside the store's
 path, and its listing of the directory (`store_dirs`, every hello) is the

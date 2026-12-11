@@ -51,6 +51,33 @@ await section('rows with nothing to say of their versions', async () => {
      `a node that has not listed its store draws its rows as not reported, never as installed, and its head counts them apart (${JSON.stringify(unsaid)})`);
 });
 
+// A folder on the store named for a node never enrolled here is said on
+// the head with a Remove in the danger tone, its question naming each
+// folder and that another AerieOS may still use it (B1488); a retired
+// node's is never offered, since it goes with its retirement.
+await section('a folder from a node not enrolled here', async () => {
+  const seen = await page.evaluate(() => {
+    const was = inst.cleanable;
+    inst.cleanable = [{ dir: 'n_0ldd0ne1', what: "a node's no longer enrolled here", why: 'unknown' },
+                      { dir: 'n_dead2222', what: "gone's, a node since retired", why: 'retired' }];
+    try{
+      readMoved('installed'); drawPanes();
+      const head = document.querySelector('.doc .installedtab .pghead');
+      return { head: (head?.textContent || '').replace(/\s+/g, ' ').trim(), rm: !!head?.querySelector('[data-instclean].danger') };
+    }finally{ inst.cleanable = was; readMoved('installed'); drawPanes(); }
+  });
+  ok(/\b1 folder on the store from a node not enrolled here/.test(seen.head) && seen.rm,
+     `the head says the one never enrolled here, not the retired one, with Remove in the danger tone (${seen.head})`);
+  page.answers.push(() => false);
+  const asked = page.dialogs.length;
+  await page.evaluate(() => { const was = inst.cleanable; inst.cleanable = [{ dir: 'n_0ldd0ne1', what: '', why: 'unknown' }];
+    readMoved('installed'); drawPanes(); document.querySelector('.doc .installedtab [data-instclean]')?.click(); inst.cleanable = was; });
+  for (let i = 0; i < 40 && page.dialogs.length === asked; i++) await new Promise(r => setTimeout(r, 100));
+  ok(/n_0ldd0ne1/.test(page.dialogs.at(-1) || '') && /Another AerieOS sharing this store may still use it/.test(page.dialogs.at(-1) || ''),
+     `...and Remove's question names the folder and that another AerieOS may still use it (${(page.dialogs.at(-1) || '').slice(0, 120)})`);
+  await page.evaluate(() => { readMoved('installed'); drawPanes(); });
+});
+
 // ---- an agent's page: its sign-in -------------------------
 await section("an agent's page", async () => {
   // A node of this file's own whose store holds two coding agents, picked

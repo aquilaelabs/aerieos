@@ -572,7 +572,6 @@ function renderLibraryInto(i){
   // read-only are read off it.
   const node = (nodesList || []).find(x => x.id === libNode) || {};
   const stale = nodeStale(node), pro = node.reported?.store_ro === true;
-  const clean = may.install && !pro ? (lib.cleanable || []) : [];
   // The node is the Build group's header's, and the buttons sit on
   // the search's line under the head, so the bar carries nothing.
   d.setBar("");
@@ -584,8 +583,7 @@ function renderLibraryInto(i){
   const acts = may.install
     ? `<button type="button" data-libcheck${stale && !checking ? " disabled" : ""}${runAttr(checking, "Checking for updates")} title="ask each upstream what it has now">${
          barSaid("Check for updates", "Check")}</button>${
-        may.packs ? `<button type="button" class="primary" data-libadd>${barSaid("Add your own", "Add")}</button>` : ""}${
-        clean.length ? `<button type="button" class="danger" data-libclean>Remove</button>` : ""}` : "";
+        may.packs ? `<button type="button" class="primary" data-libadd>${barSaid("Add your own", "Add")}</button>` : ""}` : "";
   if (lib.error){
     patch(d.list, readFailed("could not read the library: " + lib.error));
     wireReadAgain(d.list, () => loadLibrary());
@@ -703,19 +701,6 @@ function wireLibrary(root){
   // ...its word Queuing while a job runs, which it waits behind (tcAct says
   // which).
   if (sd) sd.onclick = () => pressing(sd, async () => { await tcOn(libNode); busy(sd, tcBehind() ? "Queuing" : "Installing"); await tcAct("sysdeps"); await loadLibrary(); });
-  const cl = root.querySelector("[data-libclean]");
-  if (cl) cl.onclick = async () => {
-    // What each one was, said here, where the head said it as a fact.
-    const dirs = (lib?.cleanable || []).map(c => c.dir), named = (lib?.cleanable || []).map(c => c.what ? `${c.dir} (${c.what})` : c.dir);
-    if (!dirs.length || !await askYes(`Take ${named.join(", ")} off the store?\n\nNo node runs from ${dirs.length === 1 ? "it" : "them"}; what is in ${dirs.length === 1 ? "it" : "them"} is gone for good.`, {verb: "Remove", danger: true})) return;
-    // While a job writes the store it waits behind it, and says so.
-    const ahead = tcBehind();
-    busy(cl, ahead ? "Queuing" : "Removing");
-    const j = await postJSON("/api/toolchains", {action: "clean", node: libNode, names: dirs});
-    if (j.error) notify(j.error, true);
-    else if (ahead || j.waits) notify(queuedSaid(`taking ${dirs.join(", ")} off the store`, ahead || "the job writing it"));
-    loadLibrary();
-  };
   const dsel = root.querySelector("#libDrvSel");
   if (dsel) dsel.onchange = () => { tcDriverPick = dsel.value; };
   const add = root.querySelector("[data-libadd]");

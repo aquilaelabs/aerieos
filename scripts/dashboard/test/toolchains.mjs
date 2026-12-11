@@ -364,29 +364,18 @@ await section("One operation at a time", async () => {
   });
   ok(!when.none && when.some, 'the head says when versions were last checked, and nothing while they never were');
 });
-// A retired node's directory on the store is offered with Remove.
-await section("A retired node's directory on the store is offered with Remove", async () => {
-  const seen = await page.evaluate(() => {
+// No Remove for the store on the Library (B1488): a retired node's folder
+// goes with its retirement, and one never enrolled here is the Installed
+// page's (installed.mjs).
+await section("The Library offers nothing off the store", async () => {
+  const rm = await page.evaluate(() => {
     const was = lib.cleanable;
-    lib.cleanable = [{ dir: 'n_0ldd0ne1', what: "gone's, a node since retired" }]; readMoved('library'); drawPanes();
-    const out = { head: (document.querySelector('.doc .librarytab .pghead')?.textContent || '').replace(/\s+/g, ' '),
-                  rm: !!document.querySelector('.pane [data-libclean].danger') };
+    lib.cleanable = [{ dir: 'n_0ldd0ne1', what: "a node's no longer enrolled here", why: 'unknown' }]; readMoved('library'); drawPanes();
+    const out = !!document.querySelector('.pane [data-libclean], .doc .librarytab [data-instclean]');
     lib.cleanable = was; readMoved('library'); drawPanes();
     return out;
   });
-  // What it takes is said in Remove's own question, where the head said it.
-  ok(!/Remove takes/.test(seen.head) && seen.rm,
-     `a retired node's directory on the store is offered with Remove in the bar, the head saying nothing of it (R196) (${seen.head.slice(-70)})`);
-  // Pressed in the same turn it is drawn in, so no read lands between.
-  page.answers.push(() => false);
-  const asked = page.dialogs.length;
-  await page.evaluate(() => { const was = lib.cleanable; lib.cleanable = [{ dir: 'n_0ldd0ne1', what: "gone's, a node since retired" }];
-    readMoved('library'); drawPanes(); document.querySelector('.pane [data-libclean]')?.click(); lib.cleanable = was; });
-  await page.waitForFunction(n => window.__dialogsSeen === undefined || true, asked);
-  for (let i = 0; i < 40 && page.dialogs.length === asked; i++) await new Promise(r => setTimeout(r, 100));
-  ok(/n_0ldd0ne1 \(gone's, a node since retired\)/.test(page.dialogs.at(-1) || ''),
-     `...and Remove's question names what it takes and what it was (${(page.dialogs.at(-1) || '').slice(0, 90)})`);
-  await page.evaluate(() => { readMoved('library'); drawPanes(); });
+  ok(!rm, 'the Library carries no Remove for what is on the store');
 });
 
 // ---- install two on the controller's store, watch them land ----------------
