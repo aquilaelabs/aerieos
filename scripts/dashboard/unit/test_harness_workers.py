@@ -10,6 +10,7 @@ the cores at most now, and reruns three at a time, each on a port picked
 for it. The harness is the test of itself; this holds its arithmetic and
 the shape of its reruns."""
 import os
+import re
 import subprocess
 import unittest
 
@@ -129,6 +130,29 @@ class Layers(unittest.TestCase):
         self.assertNotIn("AERIE_TEST_SLOW", wf.replace("AERIE_TEST_SLOW=2", "").replace("doubled", ""))
         self.assertEqual(wf.count("bash scripts/dashboard/test/run.sh"), 1)
         self.assertNotIn("first attempt failed", wf)
+
+
+class Engines(unittest.TestCase):
+    """A suite that opens no browser says so and runs once: three runs of it
+    ask the same question of the same code three times over."""
+    OPENS = re.compile(r"\blaunch\(|\bnewPage\(")
+    SAYS = re.compile(r"^// engines: chromium: it opens no browser", re.M)
+    CARRIES = re.compile(r"""(?:from|import)\s*\(?\s*['"]\./([\w-]+\.mjs)['"]""")
+
+    def text(self, name):
+        with open(os.path.join(HERE, "..", "test", name), encoding="utf-8") as f:
+            return f.read()
+
+    def test_a_suite_runs_in_every_engine_unless_it_opens_none(self):
+        for name in sorted(os.listdir(os.path.join(HERE, "..", "test"))):
+            if not name.endswith(".mjs") or name == "lib.mjs" or name.startswith("lab-"):
+                continue
+            mine = self.text(name)
+            # A suite that only carries another on (uniform's parts) is read with it.
+            whole = mine + "".join(self.text(m) for m in self.CARRIES.findall(mine) if m != "lib.mjs")
+            said = bool(self.SAYS.search("\n".join(mine.splitlines()[:40])))
+            opens = bool(self.OPENS.search(whole))
+            self.assertNotEqual(said, opens, f"{name}: " + ("says it opens no browser, and opens one" if said else "opens no browser: say so at its head"))
 
 
 class Sections(unittest.TestCase):

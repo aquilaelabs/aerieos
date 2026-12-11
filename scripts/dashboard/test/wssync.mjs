@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // A node's projects as a synced copy instead of a mounted share: two
 // REAL agents, each enrolled and running against the harness server in sync
 // mode, holding one project in a directory of their own. A save on one

@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // The released apps' contract. test/device-api.json pins, per
 // app, every endpoint the Windows companion and the VS Code extension call
 // and the fields each reads, with their types; this drives every pinned

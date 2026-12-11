@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // The session command's contract. The aerie a session runs is the copy its
 // node holds, which may be a build older than the controller, so what it
 // asks and what it reads from each answer is written down in

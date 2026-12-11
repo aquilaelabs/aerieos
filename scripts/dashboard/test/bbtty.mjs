@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // bb-tty's Claude launch, driven directly the way a terminal runs it (its
 // words as arguments, one connection) against the same private tmux server,
 // with stubs standing in for `aerie` and `claude`.

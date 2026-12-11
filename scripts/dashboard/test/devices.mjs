@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // A person's devices: an app signs in with the
 // person's name and password once and holds a device token of its own
 // (bbd_), which acts as that person on the device door (/api/v1/device/*)

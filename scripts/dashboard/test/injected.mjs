@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // The dashboard's modules take their dependencies by injection: the server
 // calls each one's configure, which writes names into the module with
 // globals.update(...). A name written that way and never declared at

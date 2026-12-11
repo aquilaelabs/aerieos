@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // The companion app's contract. apps/android/api-surface.json names every path
 // the app calls and the fields it reads from each answer, and carries the
 // number server.py's APP_API and the app's TARGET_API both carry. This file

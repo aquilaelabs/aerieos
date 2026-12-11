@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // aerie map: the code map a session asks instead of grepping.
 // No browser: the map is a python module over the tree, and what it says
 // is checked against facts the tree holds for certain: a function's callers

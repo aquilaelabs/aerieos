@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // The controller's diagnostics (diag.py, POST /api/diag, aerie diag). No
 // browser: it is the gate and the report, asked for with real credentials.
 // An administrator reads it anywhere. A session reads it only when debug mode

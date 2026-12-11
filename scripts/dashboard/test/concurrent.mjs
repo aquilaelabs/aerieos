@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // Many people and many Claude sessions writing one project's notebook at the
 // same moment. Every session's `aerie roadmap`, `aerie bug` and `aerie changelog` is
 // relayed to the controller and run there as a process of its own, so six

@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // aerie map against real parsers: what the map says about this
 // tree, and about small trees in the languages babel and python cannot
 // read, checked against babel's parse of every .js and .mjs here and the

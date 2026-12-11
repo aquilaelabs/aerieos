@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // A session's view. bb-session builds a mount, PID and IPC
 // namespace per session that holds only its own project. The suite has no
 // root, so it proves the half that decides everything: the plan. Every path

@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // aerie capture. reel: the frames of a recording that changed, stamped and tiled,
 // with a JSON of when. Driven on a synthetic video ffmpeg draws with two
 // hard changes, so the answer is known: three frames, at 0, 2.0 and 3.5s.

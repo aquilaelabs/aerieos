@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // A person's editor on a project's files: the controller's Files API
 // and the VS Code extension in apps/vscode/, which signs in as the person and can
 // do nothing their account cannot. Every check here is the SERVER's answer
