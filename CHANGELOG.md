@@ -9,6 +9,8 @@
 ### Fixed
 
 - A coding agent can run its tests on the space's test node: the bell shows an administrator the exact command and Approve starts it, where it used to be refused every time (e2cd181)
+- A maker's own icon in the Library is the size of the stock ones and on the same tile, where it was nearly twice as big (06e5033)
+- A new or cloned VM is refused a name whose disk file another VM is using (NAME-d1 beside a VM called NAME with a second disk), where making it could overwrite that disk (9f4927a)
 
 ## 0.9.0-dev.7247: 2026-12-11
 
