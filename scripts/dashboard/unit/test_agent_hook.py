@@ -60,6 +60,53 @@ class Shape(unittest.TestCase):
                           ["UserPromptSubmit", "prompt", 900], ["Stop", "stop", 3600]])
 
 
+class Plugin(unittest.TestCase):
+    """The plugin an agent whose guards are one is written: its program's
+    plugin shape (a default export with an id and a setup), and every word
+    of the agent's its row's."""
+
+    def setUp(self):
+        self.h = load()
+
+    def test_it_is_written_from_the_row_and_none_for_an_agent_with_a_hooks_file(self):
+        text = self.h.plugin_text("open", "/opt/x/bb-agent-hook")
+        self.assertIsNone(self.h.plugin_text("codex", "/opt/x/bb-agent-hook"))
+        self.assertIn("export default {", text)
+        self.assertRegex(text, r"\n  id: \"[a-z]+\.guards\",\n  setup: async \(api\) =>")
+        self.assertNotIn("export const", text, "the 1.x form, which OpenCode 2 refuses to load")
+        self.assertIn('const HOOK = "/opt/x/bb-agent-hook";', text)
+        self.assertIn('const AGENT = "open";', text)
+        events = json.loads(re.search(r"^const EVENTS = (.*);$", text, re.M).group(1))
+        self.assertEqual(events, self.h.adapter("open")["hooks"]["events"])
+        self.assertEqual(json.loads(re.search(r"^const EXPORT = (.*);$", text, re.M).group(1)),
+                         self.h.adapter("open")["launch"]["resume"]["store"]["has"])
+        limits = json.loads(re.search(r"^const LIMITS = (.*);$", text, re.M).group(1))
+        self.assertEqual(limits, {ev: self.h.TIMEOUTS[ev] for ev in events})
+        self.assertNotRegex(text, r"@[A-Z_]+@", "every word filled")
+        # A refusal before a tool and of a prompt is thrown; a stop sent back
+        # starts the next turn with its reason; what a hook says goes on.
+        self.assertIn("if (no) throw new Error(no);", text)
+        self.assertIn("api.session.synthetic(", text)
+
+    def test_the_plugin_reads_as_a_module(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("no node here to read the module with")
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        path = os.path.join(d, "guards.mjs")
+        with open(path, "w") as f:
+            f.write(self.h.plugin_text("open", "/opt/x/bb-agent-hook"))
+        p = subprocess.run([node, "--check", path], capture_output=True, text=True, check=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_a_conversation_id_of_any_agent_is_one_word_and_never_a_path(self):
+        for good in ("0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001", "ses_d98f3c628ffenuY9lStCUmoC5c", "a"):
+            self.assertTrue(self.h.SID.fullmatch(good), good)
+        for bad in ("", "-rf", "_x", "a/b", "../x", "a b", "a.b", "x" * 101, "ses_x;id"):
+            self.assertFalse(self.h.SID.fullmatch(bad), bad)
+
+
 class Runs(unittest.TestCase):
     def setUp(self):
         self.h = load()
@@ -139,7 +186,9 @@ class Runs(unittest.TestCase):
     def test_a_stop_a_check_sends_back_is_refused_once_a_turn_whether_the_agent_says_so_or_not(self):
         open(os.path.join(self.d, "failing"), "w").close()
         sid = "0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001"
-        for agent, stop in (("codex", {"session_id": sid}), ("grok", {"sessionId": sid}), ("open", {"session_id": sid})):
+        # OpenCode 2 names a conversation ses_ and letters: its mark is kept
+        # by that id as a UUID's is.
+        for agent, stop in (("codex", {"session_id": sid}), ("grok", {"sessionId": sid}), ("open", {"session_id": "ses_d98f3c628ffenuY9lStCUmoC5c"})):
             code, _, err = self.call(agent, "stop", stop)
             self.assertEqual((code, err.strip()), (2, "the tests fail: fix them"), agent)
             self.assertEqual(self.call(agent, "stop", stop)[0], 0, f"{agent}: sent back once, then let go")

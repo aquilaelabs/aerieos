@@ -61,6 +61,56 @@ class PackAgent(unittest.TestCase):
         self.assertIn("hello from a pack's agent", said)
         self.assertIn("hello back", said)
 
+    def test_a_conversation_whose_id_has_an_underscore_is_found_and_a_path_never(self):
+        self.packs[:] = [("dunlin", "Dunlin", DUNLIN)]
+        tree = transcripts.WORKTREES / "web" / "u_00000001-dunlin"
+        d = self.tmp / "home" / transcripts._slug(tree) / "dunlin"
+        (d / "conv-1.jsonl").rename(d / "ses_d98f3c628ffenuY9lStCUmoC5c.jsonl")
+        got = transcripts.turns("u_00000001", "web", "ses_d98f3c628ffenuY9lStCUmoC5c")
+        self.assertEqual(got[1], 200)
+        self.assertIn("hello back", json.dumps(got))
+        for bad in ("../ses_x", "-x", "_x", "a/b", ".x"):
+            self.assertIsNone(transcripts._find("u_00000001", "web", bad), bad)
+
+
+class OpenCodeExport(unittest.TestCase):
+    """OpenCode's export, read in both its shapes: 1.x's messages of info and
+    parts, and 2.x's of a type with the person's text and the agent's content."""
+
+    def read(self, doc):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        f = d / "x.jsonl"
+        f.write_text(json.dumps(doc) + "\n")
+        got, _partial = transcripts._agent_turns(f, "open", None, 0)
+        return [(t["who"], t["text"], [(c["call"], c["result"]) for c in t["tools"]]) for t in got]
+
+    def test_the_second_shape(self):
+        doc = {"info": {"id": "ses_a"}, "messages": [
+            {"id": "msg_1", "type": "user", "text": "run the thing", "files": [], "time": {"created": 1797024646191}},
+            {"id": "msg_2", "type": "assistant", "time": {"created": 1797024646226}, "content": [
+                {"type": "tool", "id": "call_1", "name": "shell",
+                 "state": {"status": "completed", "input": {"command": "echo hi"}, "content": [{"type": "text", "text": "hi\n"}]}}]},
+            {"id": "msg_3", "type": "assistant", "content": [{"type": "text", "text": "done."}]},
+            {"id": "msg_4", "type": "assistant", "content": [
+                {"type": "tool", "id": "call_2", "name": "shell",
+                 "state": {"status": "error", "input": {"command": "rm x"}, "error": {"message": "a rule refuses rm here"}}}]}]}
+        got = self.read(doc)
+        self.assertEqual(got[0][:2], ("you", "run the thing"))
+        self.assertEqual(got[1][2], [("shell: $ echo hi", "hi\n")])
+        self.assertEqual(got[-1], ("claude", "done.", [("shell: $ rm x", "a rule refuses rm here")]),
+                         "a tool after words is that turn's, as every agent's is")
+
+    def test_the_first_shape_still(self):
+        doc = {"info": {"id": "ses_a"}, "messages": [
+            {"info": {"role": "user"}, "parts": [{"type": "text", "text": "hello"}]},
+            {"info": {"role": "assistant"}, "parts": [{"type": "text", "text": "hi back"},
+                                                      {"type": "tool", "tool": "bash", "callID": "c1",
+                                                       "state": {"input": {"command": "ls"}, "output": "a\n"}}]}]}
+        got = self.read(doc)
+        self.assertEqual(got[0][:2], ("you", "hello"))
+        self.assertEqual(got[1][1:], ("hi back", [("bash: $ ls", "a\n")]))
+
 
 if __name__ == "__main__":
     unittest.main()

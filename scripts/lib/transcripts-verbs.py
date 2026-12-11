@@ -140,8 +140,9 @@ if verb == "fetch":
     # it does not have: bb-tty runs this before claude --resume. A
     # copy here that is as long is left alone.
     import re
+    import agentids
     sid = argv[1] if len(argv) > 1 and not argv[1].startswith("--") else ""
-    if not sid or not re.fullmatch(r"[0-9A-Za-z-]+", sid):
+    if not re.fullmatch(agentids.CONV, sid):
         die("aerie transcripts fetch ID [--into DIR]: the id from aerie transcripts")
     into = ""
     if "--into" in argv:

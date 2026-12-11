@@ -3,12 +3,15 @@
  "agent": {
   "command": "opencode",
   "hooks": {
+   "background": {
+    "arg": "background"
+   },
    "events": {
-    "asking": "permission.ask",
+    "asking": "permission.evaluate",
     "pre": "tool.execute.before",
-    "prompt": "chat.message",
-    "recall": "session.compacted",
-    "stop": "session.idle"
+    "prompt": "session.prompt",
+    "recall": "event.session.compaction.ended",
+    "stop": "session.experimental.idle"
    },
    "file": "plugins/{slug}.js",
    "home": ".config/opencode",
@@ -38,16 +41,13 @@
     "OPENCODE_CONFIG": "{dir}/opencode.json"
    },
    "first_prompt": {
-    "how": "after-dashdash"
+    "flag": "--prompt",
+    "how": "flag"
    },
-   "model_args": [
-    "--model",
-    "aerieos/{model}"
-   ],
-   "more_dirs": [
-    "--add-dir",
-    "{dir}"
-   ],
+   "model_env": {
+    "OPENCODE_CONFIG_CONTENT": "{\"model\":\"aerieos/{model}\"}"
+   },
+   "own_server": "--standalone",
    "respawn": [
     "--continue"
    ],
@@ -58,11 +58,15 @@
     ],
     "store": {
      "bring": [
+      "session",
       "import",
+      "--standalone",
       "{file}"
      ],
      "has": [
+      "session",
       "export",
+      "--standalone",
       "{id}"
      ]
     }
@@ -72,7 +76,7 @@
   "model_from": "router",
   "name": "Any model",
   "page": {
-   "guards": "the same guards through a plugin of AerieOS's in OpenCode (before a tool, a prompt, the stop, its permission ask and after a summary); its keys are the router's, never a sign-in of its own"
+   "guards": "the same guards through a plugin of AerieOS's in OpenCode (before a tool, a prompt, the turn's end, its permission ask and after a summary); its keys are the router's, never a sign-in of its own"
   },
   "product": "OpenCode",
   "provider": "",
@@ -81,7 +85,7 @@
   }
  },
  "format": 7,
- "framework": "7.5",
+ "framework": "7.6",
  "icon": "icon.svg",
  "install": {
   "fetch": [

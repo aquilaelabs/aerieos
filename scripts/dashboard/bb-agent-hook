@@ -8,6 +8,7 @@
                                                  starts one: its name, its program, its
                                                  models and efforts, as shell assignments
     bb-agent-hook --pack-hooks AGENT             its hooks file written in its shape
+    bb-agent-hook --plugin AGENT                 its plugin, for an agent whose guards are one
     bb-agent-hook --model-provider AGENT         the provider its model is picked under, or nothing
     bb-agent-hook --launch-lines AGENT CACHE TDIR   an agent's own lines of its launcher,
                                                  from its row's launch words
@@ -223,7 +224,7 @@ def _own_home(hooks, home):
     return os.environ.get(str(hooks.get("home_env") or "")) or os.path.join(home, str(hooks.get("home") or ""))
 
 
-SID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,99}")
+SID = re.compile(agentids.CONV)
 UUID_TAIL = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$")
 
 
@@ -667,6 +668,161 @@ def hooks_document(layout, evs, cmd, was=None):
     return doc
 
 
+# An agent whose guards are a plugin of AerieOS's (hooks.shape plugin): the
+# plugin's text, a module its program loads from its plugins folder. What is
+# the agent's is its row's: its name, each event's name in its own API
+# (hooks.events: the part before the first dot the API's part, tool,
+# session or permission, whose hook the rest names, or event for one it is
+# told of after the fact), the words its program exports a conversation with
+# (launch.resume.store.has), and each event's time limit. What every agent
+# is told is said here once: a refusal before a tool or of a prompt thrown,
+# so the tool does not run and the prompt is not taken; a stop a check sends
+# back handed to the model as a message that starts its next turn; what a
+# hook says passed on with the tool's result, the prompt, or after a summary.
+PLUGIN = r"""// Written by @NAME@ (bb-agent-hook --plugin @AGENT@): its guards in this
+// agent, as the other agents' hooks files are. A session @NAME@ did not
+// start has no @PROJECT_VAR@ in its environment and runs none of it.
+import { mkdirSync, renameSync, writeFileSync } from "fs";
+const HOOK = @HOOK@;
+const AGENT = @AGENT_JSON@;
+const EVENTS = @EVENTS@;
+const LIMITS = @LIMITS@;
+const COMMAND = @COMMAND@;
+const EXPORT = @EXPORT@;
+const GONE = @GONE@;
+const ours = () => !!process.env[@PROJECT_VAR_JSON@];
+// One hook: {code, out, err}, or {gone: true} where it could not be run.
+async function hook(ev, body) {
+  if (!ours()) return {code: 0, out: "", err: ""};
+  let p;
+  try {
+    p = Bun.spawn([HOOK, AGENT, ev], {stdin: new Blob([JSON.stringify(body)]), stdout: "pipe", stderr: "pipe", env: process.env});
+  } catch (e) { return {code: 0, out: "", err: "", gone: true}; }
+  const timer = setTimeout(() => { try { p.kill(); } catch (e) {} }, (LIMITS[ev] || 60) * 1000);
+  try {
+    const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+    const code = await p.exited;
+    return {code, out, err, gone: code === 126 || code === 127};
+  } finally { clearTimeout(timer); }
+}
+const refused = (r) => r.gone ? GONE : r.code === 2 ? ((r.err || "").trim() || @REFUSED@) : "";
+// What a hook said to the model: its additionalContext, or its words.
+function said(r) {
+  const t = (r.out || "").trim();
+  if (!t || r.code !== 0) return "";
+  try {
+    const d = JSON.parse(t);
+    return String(d?.hookSpecificOutput?.additionalContext || d?.additionalContext || d?.systemMessage || "");
+  } catch (e) { return t; }
+}
+// The conversation exported into the tree's folder at each turn's end,
+// where aerie transcripts reads it; one not exported is one not listed.
+async function keep(id) {
+  const dir = process.env[@TDIR_VAR@] || "";
+  if (!ours() || !dir || !id || !EXPORT.length || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(id)) return;
+  try {
+    const p = Bun.spawn([COMMAND, ...EXPORT.map((w) => w.split("{id}").join(id))], {stdout: "pipe", stderr: "ignore", env: process.env});
+    const text = await new Response(p.stdout).text();
+    if (await p.exited !== 0 || !text.trim()) return;
+    mkdirSync(dir, {recursive: true, mode: 0o700});
+    const tmp = dir + "/." + id + ".new";
+    writeFileSync(tmp, JSON.stringify(JSON.parse(text)) + "\n", {mode: 0o600});
+    renameSync(tmp, dir + "/" + id + ".jsonl");
+  } catch (e) { /* nothing worse than a conversation not listed */ }
+}
+export default {
+  id: @PLUGIN_ID@,
+  setup: async (api) => {
+    const cwd = api.location?.directory || process.cwd();
+    const notes = new Map();
+    const stop = new AbortController();
+    const tell = (sessionID, text, resume) => api.session.synthetic({sessionID, text, description: @NAME_JSON@, metadata: {source: @SLUG_JSON@}, resume});
+    const on = {
+      pre: async (call) => {
+        const r = await hook("pre", {tool: call.tool, args: call.input, cwd, session_id: call.sessionID || ""});
+        const no = refused(r);
+        if (no) throw new Error(no);
+        const t = said(r);
+        if (t && call.id) notes.set(call.id, t);
+      },
+      prompt: async (p) => {
+        const r = await hook("prompt", {prompt: p.prompt?.text || "", cwd, session_id: p.sessionID || ""});
+        const no = refused(r);
+        if (no) throw new Error(no);
+        const t = said(r);
+        if (t && p.prompt) p.prompt.text = (p.prompt.text || "") + "\n\n" + t;
+      },
+      stop: async (p) => {
+        const id = p.sessionID || "";
+        const r = await hook("stop", {session_id: id, cwd});
+        await keep(id);
+        const no = r.gone ? "" : refused(r);
+        if (no && id) await tell(id, no, true);
+      },
+      asking: async (p) => {
+        if (p.effect === "ask") await hook("asking", {tool: p.action || "", cwd, session_id: p.sessionID || ""});
+      },
+      recall: async (p) => {
+        const id = p.sessionID || "";
+        const t = said(await hook("recall", {cwd, session_id: id}));
+        if (t && id) await tell(id, t, false);
+      },
+    };
+    const after = async (call) => {
+      const t = notes.get(call.id);
+      notes.delete(call.id);
+      if (t && call.status === "completed" && call.result && Array.isArray(call.result.content))
+        call.result = {...call.result, content: [{type: "text", text: t}, ...call.result.content]};
+    };
+    const quiet = (fn) => async (x) => { try { await fn(x); } catch (e) { if (fn === on.pre || fn === on.prompt) throw e; } };
+    for (const [ev, name] of Object.entries(EVENTS)) {
+      const at = name.indexOf(".");
+      const part = name.slice(0, at), what = name.slice(at + 1);
+      if (!on[ev]) continue;
+      if (part === "event") {
+        (async () => {
+          try {
+            for await (const e of api.event.subscribe({types: [what], signal: stop.signal})) await quiet(on[ev])(e?.data || e?.properties || {});
+          } catch (e) { /* the stream ends with the server */ }
+        })();
+        continue;
+      }
+      // An event's hook not in this API is a plugin that does not load, so
+      // the session says so rather than running with fewer guards.
+      if (typeof api[part]?.hook !== "function") throw new Error(@NAME_JSON@ + `'s guards: no ${part} hooks in this program`);
+      await api[part].hook(what, quiet(on[ev]));
+      if (ev === "pre" && /\.before$/.test(what)) await api[part].hook(what.replace(/\.before$/, ".after"), quiet(after));
+    }
+    return () => stop.abort();
+  },
+};
+"""
+
+
+def plugin_text(agent, hook):
+    """The plugin of an agent whose guards are one (hooks.shape plugin),
+    calling `hook` (bb-agent-hook by the name that outlives a bundle) with
+    the agent and each event, or None for one whose guards are not."""
+    row = adapter(agent) or {}
+    h = row.get("hooks") or {}
+    if h.get("shape") != "plugin":
+        return None
+    evs = {ev: str(name) for ev, name in (h.get("events") or {}).items()
+           if ev in HOOKS and re.fullmatch(r"[a-z][A-Za-z0-9_]{0,30}\.[A-Za-z0-9_.]{1,60}", str(name))}
+    st = (((row.get("launch") or {}).get("resume") or {}).get("store") or {})
+    has = [str(w) for w in st.get("has") or []] if isinstance(st.get("has"), list) else []
+    words = {
+        "@HOOK@": json.dumps(hook), "@AGENT_JSON@": json.dumps(agent), "@AGENT@": agent,
+        "@EVENTS@": json.dumps(evs, sort_keys=True), "@LIMITS@": json.dumps({ev: TIMEOUTS[ev] for ev in evs}, sort_keys=True),
+        "@COMMAND@": json.dumps(str(row.get("command") or agent)), "@EXPORT@": json.dumps(has),
+        "@GONE@": json.dumps(GUARD_GONE), "@PLUGIN_ID@": json.dumps(f"{product.SLUG}.guards"),
+        "@PROJECT_VAR@": product.PREFIX + "_PROJECT", "@PROJECT_VAR_JSON@": json.dumps(product.PREFIX + "_PROJECT"),
+        "@TDIR_VAR@": json.dumps(product.PREFIX + "_TRANSCRIPT_DIR"), "@NAME@": product.NAME, "@NAME_JSON@": json.dumps(product.NAME),
+        "@SLUG_JSON@": json.dumps(product.SLUG), "@REFUSED@": json.dumps(f"refused by an {product.NAME} guard"),
+    }
+    return re.sub(r"@[A-Z_]+@", lambda m: words.get(m.group(0), m.group(0)), PLUGIN)
+
+
 def pack_hooks(agent, home, cmd):
     """An agent's hooks file, written in its shape: a named shape's layout
     or the row's own, under the agent's own home (the folder its variable
@@ -940,20 +1096,37 @@ def _arg_words(template, var):
     return " ".join(out)
 
 
+def _env_lines(model_env, var):
+    """The launcher's line that hands a picked model over in the agent's own
+    variable (launch.model_env), for a program whose model is said in its
+    config: the value in double quotes with the launcher's variable where
+    the pick goes, and only for a pick of plain characters, since it lands
+    inside the value's own quoting (a JSON string's)."""
+    out = []
+    for k, v in (model_env or {}).items():
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,40}", str(k)) or product.today(k) or str(k).startswith(product.PREFIX + "_"):
+            continue
+        lit = str(v).replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").replace("`", "\\`")
+        out.append(f'case "${{{var}:-}}" in ""|*[!A-Za-z0-9._:/@-]*) ;; *) export {k}="{lit.replace("{model}", "$" + var)}" ;; esac')
+    return out
+
+
 # The order an agent's lines are written in.
 ORDER = ("model", "from", "steps", "env", "briefing")
 
 
 def model_provider(agent):
     """The provider an agent's model is picked under, as its own launch
-    words say it: what comes before /{model} in its model_args, which the
+    words say it: what comes before /{model} in its model_args (or in the
+    variable its model is handed over in, model_env), which the
     session's config then names the router by. "" where a model is picked
     by its bare name."""
     got = _launch(agent)
-    for w in ((got[1].get("model_args") if got else None) or []):
-        w = str(w)
-        if w.endswith("/{model}") and re.fullmatch(r"[A-Za-z0-9._-]{1,40}", w[:-len("/{model}")]):
-            return w[:-len("/{model}")]
+    L = got[1] if got else {}
+    for w in [*(L.get("model_args") or []), *(L.get("model_env") or {}).values()]:
+        m = re.search(r"(?:^|[^A-Za-z0-9._-])([A-Za-z0-9._-]{1,40})/\{model\}", str(w))
+        if m:
+            return m.group(1)
     return ""
 
 
@@ -977,6 +1150,9 @@ def launch_lines(agent, cache, tdir):
         # The account's kept pick for the space (m and e, read above), held to its lists.
         if model:
             seg["model"].append(f'case "$m" in {"|".join(row.get("models") or [])}) extra+=({_arg_words(model, "m")}) ;; esac')
+        if L.get("model_env"):
+            seg["model"].append(f'case "$m" in {"|".join(row.get("models") or [])}) ;; *) m="" ;; esac')
+            seg["model"] += _env_lines(L["model_env"], "m")
         if effort:
             seg["model"].append(f'case "$e" in {"|".join(row.get("efforts") or [])}) extra+=({_arg_words(effort, "e")}) ;; esac')
     elif source == "router":
@@ -990,6 +1166,7 @@ def launch_lines(agent, cache, tdir):
         pick.append(f'case " {words(listed)} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
         if model:
             seg["model"].append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')
+        seg["model"] += _env_lines(L.get("model_env"), "am")
     else:
         # As picked at Start when this session was, else the person's kept
         # pick read above; each held to the agent's own list again here,
@@ -1002,6 +1179,7 @@ def launch_lines(agent, cache, tdir):
         pick.append(f'case " {words(row.get("efforts"))} " in *" ${{ae:-}} "*) ;; *) ae="" ;; esac')
         if model:
             seg["model"].append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')
+        seg["model"] += _env_lines(L.get("model_env"), "am")
         if effort:
             seg["model"].append(f'[ -z "${{ae:-}}" ] || extra+=({_arg_words(effort, "ae")})')
     # What its environment carries from this start: the router's key, its
@@ -1126,6 +1304,14 @@ def main(argv):
         return 0
     if argv[:1] == ["--signed-in"] and len(argv) == 2:
         return 0 if signed_in(argv[1]) else 1
+    if argv[:1] == ["--plugin"] and len(argv) == 2:
+        # The plugin of an agent whose guards are one, calling this script by
+        # the folder bb-tty names (AERIE_HOOKS_DIR: the one that outlives a bundle).
+        text = plugin_text(argv[1], os.path.join(os.environ.get("AERIE_HOOKS_DIR") or HERE, "bb-agent-hook"))
+        if text is None:
+            return 1
+        sys.stdout.write(text)
+        return 0
     if argv[:1] == ["--hooks-path"] and len(argv) == 2:
         # Where a shipped agent's hooks file, or its plugin, is written.
         h = (adapter(argv[1]) or {}).get("hooks") or {}

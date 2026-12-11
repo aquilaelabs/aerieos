@@ -2338,7 +2338,7 @@ def agent_state_set(project, uid, agent, state, slot=1):
 # the prompt that began a turn: so one live in one slot is not resumed into
 # another, and the chooser shows it as running rather than offering it.
 AGENT_CONV = {}
-_CONV_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,99}")
+_CONV_ID = re.compile(agents.agentids.CONV)
 
 
 def agent_conv_set(project, uid, agent, slot, conv):
@@ -2928,7 +2928,7 @@ def my_agent_sessions(project, uid):
     return out
 
 
-_ARG_RESUME = re.compile(r":r:([A-Za-z0-9-]+)")
+_ARG_RESUME = re.compile(rf":r:({agents.agentids.CONV})")
 
 
 def slot_held(project, uid, arg):

@@ -23,6 +23,7 @@ Here, standard library only, because a node carries this folder and its root
 reads a sign-in with nothing else on its path (python3 -I login-list.py).
 
     AGENT              an agent's id as a pattern, and what one names:
+    CONV               a conversation's id as a pattern
     tree_of(folder)    (uid, agent, slot) of a session's worktree folder
     branch_names(b)    (agent, account name, slot) readings of its branch
 """
@@ -41,6 +42,13 @@ UID = r"u_[0-9a-f]{8}"
 # A session's worktree folder: the account's uid, its agent where it is not
 # the first, its slot past the first (u_xxxxxxxx-codex-2).
 TREE = rf"({UID})(?:-({AGENT}))?(?:-([2-9]))?"
+# A conversation's id, as every agent names one: Claude Code's and Codex's
+# a UUID, OpenCode's ses_ and letters. The one pattern every reader holds an
+# id to (the hooks, the controller, bb-tty's case, aerie transcripts): a
+# letter or digit first, so it is never read as an option, then letters,
+# digits, _ and -, so it is one word on a command line and one name in a
+# folder, never a path.
+CONV = r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}"
 _TREE, _BRANCH = re.compile(TREE), re.compile(rf"({AGENT})/(.+)")
 
 

@@ -56,7 +56,7 @@ name as its `id`:
 | `signin` | how it signs in: the words that start it (`login`) and how it goes (`flow`) |
 | `allow` | how it is told a command needs no asking |
 | `hooks` | how the guards reach it: its `events` by its own names for them, its `payload`'s shape (a name, or the paths written out), its hooks file (`shape`, `file`, under its own home: `home_env`, `home`), and where its conversation's `log` is |
-| `launch` | its launcher's lines: `base` (the words after its program), `model_args` and `effort_args`, `env`, `briefing` (how it is handed the briefing), `respawn` and `resume` (how a conversation goes on), `first_prompt`, `signed_in` (how it is known an account is signed in), `trust` (how its trust-this-folder question is answered), `more_dirs`, `view` (the folders a session's view keeps for it) |
+| `launch` | its launcher's lines: `base` (the words after its program), `model_args` and `effort_args` (or `model_env`, the variable a model is handed over in), `env`, `own_server`, `briefing` (how it is handed the briefing), `respawn` and `resume` (how a conversation goes on), `first_prompt`, `signed_in` (how it is known an account is signed in), `trust` (how its trust-this-folder question is answered), `more_dirs`, `view` (the folders a session's view keeps for it) |
 | `transcripts` | the folder its conversations are kept in, under the account's home |
 | `page` | what the page says of it in its own words: which `guards` hold for it and through what |
 | `mcp`, `plugins` | where it keeps the MCP servers and the plugins an account added |
@@ -458,7 +458,14 @@ and price where the router knows them (`Read the models` on its page reads
 them), and OpenCode's own card says whether the router on that node is
 there for it, and bb-tty
 starts OpenCode with a config written for the session: the router as its
-one provider, the briefing as an instructions file, and its permissions.
+one provider, the briefing as an instructions file, and its permissions,
+the space's other repositories among the folders it may work in. The pack
+pins OpenCode 2, which takes no model or folder on its command line: the
+model picked at Start rides `OPENCODE_CONFIG_CONTENT` (its `model_env`),
+a new space's brief goes after `--prompt`, and each session runs its own
+server (`--standalone`), since the background one OpenCode shares between
+sessions by default would not carry the session's own environment, which
+the plugin below reads.
 Each model is marked: one walked with OpenCode and AerieOS's tools
 (`router.WALKED_MODELS`) plain, the rest **untested** and offered all the
 same, and one whose context cannot hold the briefing and the house rules
@@ -469,9 +476,20 @@ has spent through the router so far (the key is the space's, so the
 spend is) and, for a model Ollama runs on the node, its tokens per second
 as the router's log last measured it (**Read the spend** on its page
 reads both). Its guards are a plugin of AerieOS's that bb-tty writes into the
-account's OpenCode plugins folder, calling `bb-agent-hook open` before a
-tool (a refusal throws, so the tool does not run), on a prompt, at a
-permission ask, at the turn's end and after a summary, and exporting the
-conversation into the tree's transcript folder at each turn's end, where
-aerie transcripts and the Sessions view read it. A space no router allows
-is told so at Start.
+account's OpenCode plugins folder (`bb-agent-hook --plugin open`, from the
+pack's row: OpenCode 2's shape, a default export with an `id` and a
+`setup` that registers each event by the name its manifest gives it), calling
+`bb-agent-hook open` before a tool (a refusal throws, so the tool does not
+run, and what the hook says reaches the model beside the tool's result),
+on a prompt (a refusal throws, so the model is never asked; what the hook
+says is added to the prompt), at a permission ask, at the turn's end (a
+check that sends it back hands the model its reason as a message that
+starts its next turn) and after a summary (what the hook says is handed to
+the model), and exporting the conversation (`opencode session export`)
+into the tree's transcript folder at each turn's end, where aerie
+transcripts and the Sessions view read it. A hook that cannot be run
+refuses every tool and prompt rather than letting them through. Its
+conversation ids are `ses_` and letters, which every reader of an id takes
+(`lib/agentids.py` `CONV`). A refused prompt reads in OpenCode as a session
+that failed to set up, not by its reason. A space no router allows is told
+so at Start.

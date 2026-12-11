@@ -43,7 +43,8 @@ CALLS = {
     "codex": lambda c, more={}: {"tool_name": "exec_command", "tool_input": {"command": ["bash", "-lc", c], **more}},
     "copilot": lambda c, more={}: {"toolName": "bash", "toolArgs": json.dumps({"command": c, **more})},
     "grok": lambda c, more={}: {"toolName": "run_terminal_command", "toolInput": {"command": c, **more}},
-    "open": lambda c, more={}: {"tool": "bash", "args": {"command": c, **more}},
+    # OpenCode 2's shell tool, which says whether it runs in the background.
+    "open": lambda c, more={}: {"tool": "shell", "args": {"command": c, **more}},
 }
 
 
@@ -853,6 +854,30 @@ class Fallbacks(unittest.TestCase):
         finally:
             prefs.agents.MODELS, prefs.YOURS = was
             prefs.retable()
+
+
+class ConversationIds(unittest.TestCase):
+    """Every reader of a conversation's id holds it to the one pattern
+    (lib/agentids.py CONV): OpenCode 2's ses_ ids were refused by each that
+    wrote its own, so its sessions could not be resumed or followed."""
+
+    def test_every_reader_takes_an_underscore_and_no_path(self):
+        import server  # noqa: PLC0415
+        import subprocess  # noqa: PLC0415
+        conv = agents.agentids.CONV
+        sid = "ses_d98f3c628ffenuY9lStCUmoC5c"
+        self.assertEqual((HOOK.SID.pattern, server._CONV_ID.pattern), (conv, conv))
+        self.assertEqual(server._ARG_RESUME.search(f"open:web:r:{sid}:s:2").group(1), sid)
+        with open(os.path.join(TREE, "scripts", "lib", "transcripts-verbs.py"), encoding="utf-8") as f:
+            self.assertIn("re.fullmatch(agentids.CONV, sid)", f.read())
+        # bb-tty's case, as it is written there, over the same ids.
+        with open(os.path.join(DASH, "bb-tty"), encoding="utf-8") as f:
+            case = next(l.strip() for l in f if '"Not a session id: ${resume}"' in l and "_-" in l)
+        for word, ok in ((sid, True), ("0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001", True), ("-rf", False), ("_x", False),
+                         ("a/b", False), ("a b", False), ("", False)):
+            got = subprocess.run(["bash", "-c", f'bad() {{ exit 1; }}; resume="$1"; case "$resume" in {case} esac', "x", word],
+                                 capture_output=True, check=False).returncode
+            self.assertEqual(got == 0, ok, word)
 
 
 if __name__ == "__main__":

@@ -989,15 +989,22 @@ agent_hooks() {
     hooks="$(lasting_dir)"
     if [ "${AGENT_HOOKS_SHAPE:-}" = plugin ]; then
         # Its guards are a plugin of AerieOS's in the account's global
-        # plugins folder, which every session of its loads: each hook runs
-        # bb-agent-hook with the agent and the event, a tool refused by
-        # exit 2 thrown so it does not run, and the conversation exported
-        # into the tree's folder at each turn's end, where aerie
-        # transcripts reads it.
+        # plugins folder, which every session of its loads, written from its
+        # row (bb-agent-hook --plugin): each hook runs bb-agent-hook with the
+        # agent and the event, a tool or a prompt refused thrown so it does
+        # not go on, a stop sent back handed to the model, and the
+        # conversation exported into the tree's folder at each turn's end,
+        # where aerie transcripts reads it. Written, or the session does
+        # not start (agent_guards).
         f="$(python3 "$hooks/bb-agent-hook" --hooks-path "$ag")" || return 1
         ( umask 077; mkdir -p "${f%/*}" ) 2>/dev/null || return 1
-        opencode_plugin "$hooks/bb-agent-hook" > "$f.new" 2>/dev/null && mv -f "$f.new" "$f"
-        return
+        if AERIE_HOOKS_DIR="$hooks" python3 "$hooks/bb-agent-hook" --plugin "$ag" > "$f.new" 2>/dev/null \
+                && [ -s "$f.new" ]; then
+            mv -f "$f.new" "$f"
+            return
+        fi
+        rm -f "$f.new"
+        return 1
     fi
     # Its own hooks file, in the shape and at the place its row says, each
     # of its events calling bb-agent-hook with the agent and the event for
@@ -1007,69 +1014,29 @@ agent_hooks() {
     AERIE_HOOKS_DIR="$hooks" python3 "$hooks/bb-agent-hook" --pack-hooks "$ag"
 }
 
-# opencode_plugin HOOK: the plugin's text (agent_hooks open writes it).
-opencode_plugin() {
-    cat <<PLUGIN
-// Written by AerieOS's bb-tty (R144 step 2): its guards in OpenCode, as
-// the other agents' hooks files are. A session AerieOS did not start has
-// no AERIE_PROJECT in its environment and runs none of it.
-const HOOK = $(printf '%s' "$1" | jq -Rs .);
-async function hook(ev, body){
-  if (!process.env.AERIE_PROJECT) return {code: 0, out: "", err: ""};
-  const p = Bun.spawn([HOOK, "open", ev], {stdin: new Blob([JSON.stringify(body)]), stdout: "pipe", stderr: "pipe", env: process.env});
-  const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
-  const code = await p.exited;
-  return {code, out, err};
-}
-async function keep(id){
-  const dir = process.env.AERIE_TRANSCRIPT_DIR;
-  if (!dir || !id) return;
-  try{
-    const p = Bun.spawn(["opencode", "export", id], {stdout: "pipe", stderr: "pipe", env: process.env});
-    const text = await new Response(p.stdout).text();
-    if (await p.exited !== 0 || !text.trim()) return;
-    await Bun.\$\`mkdir -p \${dir}\`.quiet().nothrow();
-    await Bun.write(dir + "/" + id + ".jsonl", JSON.stringify(JSON.parse(text)) + "\n");
-  }catch(e){ /* a conversation not exported is one not listed, nothing worse */ }
-}
-export const AerieOS = async ({ directory }) => ({
-  "tool.execute.before": async (input, output) => {
-    const r = await hook("pre", {tool: input.tool, args: output.args, cwd: directory, session_id: input.sessionID || ""});
-    if (r.code === 2) throw new Error((r.err || "").trim() || "refused by an AerieOS guard");
-  },
-  "chat.message": async (input, output) => {
-    const text = (output?.message?.parts || output?.parts || []).map(p => p.text || "").join("\n");
-    await hook("prompt", {prompt: text, cwd: directory, session_id: input?.sessionID || ""});
-  },
-  "permission.ask": async (input, output) => { await hook("asking", {tool: input?.type || "", cwd: directory, session_id: input?.sessionID || ""}); },
-  event: async ({ event }) => {
-    const id = event?.properties?.sessionID || event?.properties?.info?.id || "";
-    if (event.type === "session.idle"){ await hook("stop", {session_id: id, cwd: directory}); await keep(id); }
-    if (event.type === "session.compacted") await hook("recall", {cwd: directory, session_id: id});
-  },
-});
-PLUGIN
-}
-
 # opencode_config PROJECT DIR: OpenCode's config for this session, beside
 # the launcher: the router as its one provider (@ai-sdk/openai-compatible at
 # the router's address, the key out of the environment the launcher sets,
 # named as the agent's model argument names it: bb-agent-hook --model-provider),
 # each model the router offers with its context, the briefing as an
 # instructions file, and its permissions: edits and commands run without
-# asking, as the other agents' do under the view and the guards.
+# asking, as the other agents' do under the view and the guards, and the
+# space's other repositories open to it as they are to the others (it takes
+# no folder on its command line, so they are said here).
 opencode_config() {
     local proj="$1" dir="$2" f="$2/opencode.json" models prov
     models="${AERIE_ROUTER_MODELS:-[]}"
     prov="$(python3 "$(lasting_dir)/bb-agent-hook" --model-provider "$agent" 2>/dev/null)" || prov=""
     [ -n "$prov" ] || prov=router
-    ( umask 077; jq -n --arg url "${AERIE_ROUTER_URL:-}" --arg pref "${AERIE_AGENT_BRIEFING:-}" --arg prov "$prov" --argjson models "$models" '
+    ( umask 077; jq -n --arg url "${AERIE_ROUTER_URL:-}" --arg pref "${AERIE_AGENT_BRIEFING:-}" --arg prov "$prov" --argjson models "$models" \
+                     --arg more "${AERIE_WORK_DIRS:-}" '
         {"$schema": "https://opencode.ai/config.json",
          provider: {($prov): {npm: "@ai-sdk/openai-compatible", name: "AerieOS router",
                                  options: {baseURL: $url, apiKey: "{env:AERIE_ROUTER_KEY}"},
                                  models: ($models | map({key: .id, value: ({name: .id} + (if (.context // 0) > 0 then {limit: {context: .context, output: 16384}} else {} end))}) | from_entries)}},
          instructions: (if $pref == "" then [] else [$pref] end),
-         permission: {edit: "allow", bash: "allow", webfetch: "allow"}}' > "$f.new" ) 2>/dev/null \
+         permission: {edit: "allow", bash: "allow", webfetch: "allow",
+                      external_directory: ($more | split(" ") | map(select(startswith("/"))) | map({key: (. + "/*"), value: "allow"}) | from_entries)}}' > "$f.new" ) 2>/dev/null \
         && mv -f "$f.new" "$f"
 }
 
@@ -1790,7 +1757,9 @@ agent_resume_id() {
         # Its conversation resumes below, once its tree is
         # known: its log is kept in that tree's folder.
         case "$resume" in
-            *[!0-9A-Za-z-]*|"") bad "Not a session id: ${resume}" ;;
+            # lib/agentids.py's CONV: a letter or digit first, then
+            # letters, digits, _ and - (OpenCode's are ses_...).
+            [!0-9A-Za-z]*|*[!0-9A-Za-z_-]*|"") bad "Not a session id: ${resume}" ;;
         esac
     fi
     if [ -n "$resume" ] && [ -n "${AGENT_RESUME_OWN:-}" ]; then

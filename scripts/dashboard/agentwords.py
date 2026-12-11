@@ -18,7 +18,7 @@ what names a part of AerieOS itself: its own script that answers a hooks'
 trust, the space's own model setting, the folder its conversations are
 copied to.
 
-    launch     base, model_args, effort_args, env, env_from, own_server,
+    launch     base, model_args, model_env, effort_args, env, env_from, own_server,
                hook_trust, briefing, respawn, first_prompt, signed_in,
                resume, trust, more_dirs, view
     beside it  efforts, model_from, state_from, title, pasted, log, page, mcp, plugins
@@ -55,7 +55,7 @@ FIRST = ("after-dashdash", "flag", "none")
 MODEL_FROM = ("list", "router", "space")
 STATE_FROM = ("hooks", "title")
 LOGS = ("messages", "rollout", "events", "acp", "export")
-LAUNCH_KEYS = ("base", "model_args", "effort_args", "env", "env_from", "own_server", "hook_trust", "briefing", "respawn",
+LAUNCH_KEYS = ("base", "model_args", "model_env", "effort_args", "env", "env_from", "own_server", "hook_trust", "briefing", "respawn",
                "first_prompt", "signed_in", "resume", "trust", "more_dirs", "view")
 # A folder's name under /tmp, {uid} where the account's number goes.
 VIEW_TMP = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
@@ -355,6 +355,20 @@ def launch_checked(raw, command, errors, official=False, model_from="list"):
             if got and sum(hole in w for w in got) != 1:
                 errors.append(f"agent.launch.{k} carries {hole} once, where the pick goes")
             out[k] = got
+    if raw.get("model_env") is not None:
+        # For a program whose model is picked in its config rather than on
+        # its command line: a variable of its own, its value a template with
+        # {model} once where the pick goes (JSON's quotes and braces allowed,
+        # never a character a shell acts on inside double quotes).
+        me = raw["model_env"]
+        if not (isinstance(me, dict) and len(me) == 1 and all(
+                isinstance(k, str) and ENV.fullmatch(k) and packformat.env_name_ok(k) and isinstance(v, str)
+                and v.count("{model}") == 1 and re.fullmatch(r'[A-Za-z0-9._/:,"{} -]{1,120}', v) and not re.search(r"\{(?!model\})[a-z_]*\}", v)
+                for k, v in me.items())):
+            errors.append('agent.launch.model_env is the one variable of its own a picked model is handed over in, {model} once where the pick goes: '
+                          '{"TOOL_CONFIG": "{\\"model\\":\\"router/{model}\\"}"}')
+        else:
+            out["model_env"] = dict(me)
     if raw.get("env") is not None:
         env = raw["env"]
         if not (isinstance(env, dict) and len(env) <= 8 and all(isinstance(k, str) and ENV.fullmatch(k) and packformat.env_name_ok(k)

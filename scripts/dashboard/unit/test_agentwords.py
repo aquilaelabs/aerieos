@@ -93,8 +93,14 @@ class Refused(unittest.TestCase):
                        {"resume": {"args": ["--resume", "{id}"], "store": {"at": "../{id}.jsonl"}}}, {"resume": {"args": ["--resume"]}},
                        {"resume": {"args": ["--resume", "{id}"], "store": {"own": True}}},
                        {"hook_trust": {"script": "x", "home_env": "X_HOME", "home": ".x", "arg": "-c", "bypass": "--b"}},
-                       {"more_dirs": ["--add-dir", "/etc"]}, {"first_prompt": {"how": "flag", "flag": "x"}}):
+                       {"more_dirs": ["--add-dir", "/etc"]}, {"first_prompt": {"how": "flag", "flag": "x"}},
+                       {"model_env": {"DUNLIN_CONFIG": '{"model":"r/$(id){model}"}'}}, {"model_env": {"DUNLIN_CONFIG": '{"model":"`id`{model}"}'}},
+                       {"model_env": {"DUNLIN_CONFIG": '{"model":"r/{model}","k":"{router_key}"}'}}, {"model_env": {"DUNLIN_CONFIG": '{"model":"r"}'}},
+                       {"model_env": {"PATH": "{model}"}}, {"model_env": {"DUNLIN_A": "{model}", "DUNLIN_B": "{model}"}},
+                       {"model_env": {"DUNLIN_CONFIG": "{model}{model}"}}):
             self.assertTrue(self.errors(**launch), launch)
+        self.assertEqual(self.errors(model_env={"DUNLIN_CONFIG": '{"model":"router/{model}"}'}), [],
+                         "a model handed over in its config's own variable")
 
     def test_a_status_verb_runs_the_agent_s_own_program(self):
         ok = {"status": ["dunlin", "auth", "status"], "out_starts": "not signed in"}

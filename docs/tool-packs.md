@@ -711,6 +711,7 @@ meaning what they meant.
 |---|---|
 | `base` | The words after its program on every start. `{project}` is the space's name. |
 | `model_args`, `effort_args` | The words a picked model and effort are handed over with, `{model}` and `{effort}` where the pick goes. A pick is always one of the agent's own `models` or `efforts`. |
+| `model_env` | For a program whose command line takes no model: the one variable of its own the pick is handed over in, its value with `{model}` once where the pick goes (`{"TOOL_CONFIG_CONTENT": "{\"model\":\"router/{model}\"}"}`). Set only for a pick of plain characters. |
 | `env` | Up to eight fixed words its sessions start with, as `env` above. |
 | `env_from` | Variables of its own filled from this start: `{dir}` (the session's own cache folder), `{tdir}` (where its conversations are kept for the tree), `{id}` (its id), and `{router_key}` for an agent whose models are the space's router's. |
 | `own_server` | An option that keeps it from a background server shared between sessions, added where its `--help` lists it. |

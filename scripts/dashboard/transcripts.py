@@ -484,7 +484,7 @@ def mine(uid, projects):
 
 
 def _find(uid, project, sid):
-    if not sid or "/" in sid or sid.startswith(".") or not all(c.isalnum() or c == "-" for c in sid):
+    if not re.fullmatch(agents.agentids.CONV, str(sid or "")):
         return None
     for d in _dirs(uid, project):
         for sub in (d, *(d / a for a in others())):
@@ -838,6 +838,29 @@ def _agent_turns(f, agent, tz, tail, first=False):
                     # line: its messages, each a role and its parts (text,
                     # a tool with its input and its output).
                     for m in d.get("messages") or []:
+                        if isinstance(m, dict) and m.get("type") in ("user", "assistant") and "info" not in m:
+                            # Its second shape (OpenCode 2): a message's
+                            # type, the person's text, and the agent's
+                            # content (text, and a tool with its state).
+                            who = "you" if m["type"] == "user" else AGENT
+                            ms = (m.get("time") or {}).get("created") if isinstance(m.get("time"), dict) else None
+                            at = _when({"timestamp": datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat()}, tz) \
+                                if isinstance(ms, (int, float)) and not isinstance(ms, bool) and 0 < ms < 1e14 else ""
+                            parts = [{"type": "text", "text": m.get("text")}] if who == "you" else m.get("content") or []
+                            for part in parts if isinstance(parts, list) else []:
+                                if not isinstance(part, dict):
+                                    continue
+                                if part.get("type") == "text" and str(part.get("text") or "").strip():
+                                    say(who, str(part["text"]), at or stamp)
+                                    total += len(str(part["text"]))
+                                elif part.get("type") == "tool":
+                                    st = part.get("state") if isinstance(part.get("state"), dict) else {}
+                                    key = str(part.get("id") or "")
+                                    tool(f"{part.get('name') or 'tool'}: {_args(st.get('input'))}", key, at or stamp)
+                                    if st.get("status") in ("completed", "error"):
+                                        err = st.get("error")
+                                        result(key, _texts_of(st.get("content")) or (err.get("message") if isinstance(err, dict) else err) or "")
+                            continue
                         info = m.get("info") if isinstance(m, dict) and isinstance(m.get("info"), dict) else {}
                         who = "you" if info.get("role") == "user" else AGENT
                         for part in (m.get("parts") or []) if isinstance(m, dict) else []:

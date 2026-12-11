@@ -303,6 +303,39 @@ def gem(**hooks):
     return m
 
 
+class APluginAgent(unittest.TestCase):
+    """The shipped agent whose guards are a plugin (OpenCode 2): its launch
+    words are its program's, and its model is handed over in its config's
+    own variable, since its command line takes none."""
+
+    def setUp(self):
+        self.h = load_hook()
+
+    def test_its_model_rides_its_config_variable_and_its_server_is_its_own(self):
+        with mock.patch.dict(os.environ, {"AERIE_ROUTER_MODELS": json.dumps([{"id": "qwen/coder-7b"}, {"id": "m2"}]),
+                                          "LAUNCH_MODEL": "qwen/coder-7b", "AERIE_ROUTER_KEY": "k"}):
+            lines = self.h.launch_lines("open", "/c", "/t")
+        self.assertIn('export OPENCODE_CONFIG_CONTENT="{\\"model\\":\\"aerieos/$am\\"}"', lines)
+        self.assertIn('case "${am:-}" in ""|*[!A-Za-z0-9._:/@-]*) ;; *)', lines, "a pick of plain characters alone, inside JSON's quotes")
+        self.assertNotIn("--model", lines, "OpenCode 2 refuses --model")
+        self.assertIn('case "$ch" in *--standalone*) extra+=(--standalone) ;; esac', lines,
+                      "its own server, so the plugin reads this session's environment")
+        self.assertEqual(self.h.model_provider("open"), "aerieos", "the config's provider named as the variable names it")
+        facts = self.h.agent_facts("open")
+        self.assertIn("AGENT_MORE_DIRS=''", facts, "it takes no folder on its command line")
+        self.assertIn("AGENT_FIRST_HOW=flag\nAGENT_FIRST_FLAG=--prompt\n", facts)
+
+    def test_its_lines_run_and_hand_over_the_pick(self):
+        import subprocess  # noqa: PLC0415
+        with mock.patch.dict(os.environ, {"AERIE_ROUTER_MODELS": json.dumps([{"id": "qwen/coder-7b"}]),
+                                          "LAUNCH_MODEL": "qwen/coder-7b", "AERIE_ROUTER_KEY": "k"}):
+            lines = self.h.launch_lines("open", "/c", "/t")
+        lines = "\n".join(l for l in lines.splitlines() if "--help" not in l and "$ch" not in l)
+        got = subprocess.run(["bash", "-c", 'extra=()\n' + lines + '\nprintf %s "$OPENCODE_CONFIG_CONTENT"'],
+                             capture_output=True, text=True, check=False)
+        self.assertEqual(json.loads(got.stdout), {"model": "aerieos/qwen/coder-7b"}, got.stderr)
+
+
 class AnsweredInJson(unittest.TestCase):
     """An agent whose protocol is its manifest's own,
     answered in JSON for every event, held to the same guards with no line
