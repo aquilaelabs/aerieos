@@ -468,8 +468,14 @@ class AnsweredInJson(unittest.TestCase):
     def test_a_refused_command_is_denied_and_a_plain_one_allowed(self):
         self.assertEqual(self.call("pre", self.tool("run_command", CommandLine="rm -rf build")),
                          {"decision": "deny", "reason": "a rule refuses rm -rf here"})
-        self.assertEqual(self.call("pre", self.tool("run_command", CommandLine="ls")), {"decision": "allow"})
+        self.assertEqual(self.call("pre", self.tool("run_command", CommandLine="make")), {"decision": "allow"})
         self.assertEqual(self.ran(), ["alpha", "guard", "alpha", "guard"])
+
+    def test_a_line_that_only_reads_needs_no_asking_and_is_still_guarded(self):
+        for cmd, want in (("ls", "auto_approve"), ('grep -n "a" b.py | head -n 40', "auto_approve"), ("git status && git ls-files", "auto_approve"),
+                          ("cat a > b", "allow"), ("ls; make", "allow"), ("rm -rf build; ls", "deny")):
+            self.assertEqual(self.call("pre", self.tool("run_command", CommandLine=cmd))["decision"], want, cmd)
+        self.assertEqual(len(self.ran()), 12, "every one of them met the guards first")
 
     def test_an_edit_outside_the_tree_is_walled_and_one_inside_noted(self):
         with mock.patch.dict(os.environ, {"WORKSPACE": "/w"}):

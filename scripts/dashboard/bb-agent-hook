@@ -124,6 +124,26 @@ def _names(v):
     return [v] if isinstance(v, str) else [x for x in v or [] if isinstance(x, str)]
 
 
+def detached(hooks, spec):
+    """(whether this shell call runs in the background, how this agent says
+    so): True or False where its adapter says how (hooks.background), and
+    None where it does not. An agent is never refused for want of a thing
+    AerieOS does not know it has."""
+    how = hooks.get("background")
+    if how == "always":
+        return True, ""
+    if not isinstance(how, dict):
+        return None, ""
+    arg = str(how.get("arg") or "")
+    v = spec.get(arg) if isinstance(spec, dict) else None
+    if "most" in how:
+        num = isinstance(v, (int, float)) and not isinstance(v, bool)
+        return num and v <= how["most"], f"{arg} at {how['most']} or less"
+    if "is" in how:
+        return v == how["is"], f"{arg} set to {how['is']}"
+    return v is True, f"{arg} set to true"
+
+
 def as_claude(agent, raw):
     """The payload in Claude Code's shape: the fields AerieOS's hooks read.
     Where each thing is in the agent's own payload is its adapter's to say
@@ -163,6 +183,7 @@ def as_claude(agent, raw):
             # usual shape: the script is what a rule reads.
             cmd = cmd[2] if len(cmd) == 3 and cmd[1] in ("-lc", "-c") else shlex.join(str(x) for x in cmd)
         out["tool_name"], out["tool_input"] = "Bash", {"command": str(cmd or "")}
+        out["detached"], out["detached_how"] = detached(hooks, spec)
     elif name in edit:
         path = ""
         if isinstance(spec, dict):
@@ -1091,6 +1112,11 @@ def main(argv):
     # What a hook had to say to the model (a rule's text, a note), passed on
     # where the agent reads a hook's output; Copilot's before a tool reads
     # only a decision, so nothing goes there.
+    if proto == "decision" and event == "pre" and call.get("tool_name") == "Bash" \
+            and need_not_ask((call.get("tool_input") or {}).get("command")):
+        # Its answer before a tool is a decision, so a yes is one too.
+        print(json.dumps({"permissionDecision": "allow"}))
+        return 0
     if said and not (proto == "decision" and event == "pre"):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": EVENTS.get(event, event),
                                                  "additionalContext": context(said)}}))
@@ -1225,6 +1251,14 @@ def own_verb(cmd):
     return agents.own_command(words)
 
 
+def need_not_ask(cmd):
+    """Whether no coding agent need ask its person about this line: an aerie
+    verb the controller decides, or commands that only read (lib/cmdreads.py,
+    one list for every agent)."""
+    import cmdreads                                             # noqa: PLC0415 (beside lib's others)
+    return own_verb(cmd) or cmdreads.reads_only(cmd)
+
+
 def _answer(pack, event, kind, **words):
     """One answer from the adapter's templates: `kind` for this event, a
     pass where it gives none, {} where it gives neither."""
@@ -1286,12 +1320,13 @@ def answered(agent, event, raw, call, proj, who):
         mark_drop(agent, sid, "stop")
         mark_drop(agent, sid, "turn")
     if event == "pre" and "approve" in (answers.get("pre") or {}) and (pack.get("allow") or {}).get("how") == "hook" \
-            and call.get("tool_name") == "Bash" and own_verb((call.get("tool_input") or {}).get("command")):
+            and call.get("tool_name") == "Bash" and need_not_ask((call.get("tool_input") or {}).get("command")):
         # What it need not ask about (its adapter's allow, how hook): an
-        # aerie verb the controller decides, approved in its own word since
-        # it has no rule AerieOS can hand it without writing the person's
-        # own settings.
-        return _answer(pack, event, "approve")
+        # aerie verb the controller decides, or a line that only reads,
+        # approved in its own word since it has no rule AerieOS can hand it
+        # without writing the person's own settings. What the hooks had to
+        # say goes with it, in the fields the approval does not use.
+        return {**(_answer(pack, event, "say", text=text) if text and "say" in answers["pre"] else {}), **_answer(pack, event, "approve")}
     return _answer(pack, event, "say", text=text) if text and "say" in (answers.get(event) or {}) else _answer(pack, event, "pass")
 
 

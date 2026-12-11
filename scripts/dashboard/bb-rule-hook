@@ -137,8 +137,20 @@ def guard(project, req):
     command = str((req.get("tool_input") or {}).get("command") or "")
     if not command.strip():
         return
-    background = bool((req.get("tool_input") or {}).get("run_in_background"))
-    hit = rulehook.refused(guards(project), command, background)
+    # Claude Code says it in the call itself. Another agent's call says it as
+    # bb-agent-hook read it (detached): None where nothing says how that agent
+    # runs a command in the background, and then the line is let run with the
+    # rule said beside it: refused, it had no way to do what the refusal
+    # asked, and no test could be run at all.
+    away = req["detached"] if "detached" in req else bool((req.get("tool_input") or {}).get("run_in_background"))
+    unknown = away is None
+    held = guards(project)
+    hit = rulehook.refused(held, command, unknown or bool(away))
+    if not hit and unknown and (told := rulehook.refused([g for g in held if g.get("foreground")], command)):
+        json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext":
+                                          f"AerieOS's briefing [{told[0].get('name', '')}]: {told[0].get('text', '')} "
+                                          "This one runs as you sent it."}}, sys.stdout)
+        return
     if not hit:
         # ffmpeg or ffprobe on a recording: the reel is the way to look at one.
         also = video_hint(command) if re.search(r"\bff(?:mpeg|probe)\b", command) else ""
@@ -146,7 +158,9 @@ def guard(project, req):
         return
     json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                       "permissionDecision": "deny",
-                                      "permissionDecisionReason": rulehook.refusal(hit[0], command)}}, sys.stdout)
+                                      "permissionDecisionReason": rulehook.refusal(hit[0], command)
+                                      + (f"\nYour tool runs one in the background with {req['detached_how']}."
+                                         if hit[0].get("foreground") and req.get("detached_how") else "")}}, sys.stdout)
 
 
 def recall(project, req):

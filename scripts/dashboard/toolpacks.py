@@ -186,7 +186,16 @@ def _agent_allow(a, out, errors):
 # refusal, a pass, words for the model and an approval. The named shapes are
 # those descriptions under a name (bb-agent-hook DOCUMENTS, PAYLOADS) and
 # stay what they are: a manifest written with them is valid for good.
+#
+# An agent's name is its manifest's `name`, and everything kept for it is
+# named from that alone: its sessions (NAME-SPACE, NAME-SPACE~2), its
+# launcher, its branches and worktrees, its conversations' folder and what a
+# session has been told. Letters and digits only, so the first dash always
+# ends it and no two agents' names can run together with a space's; one
+# install holds one agent of a name; and the words AerieOS begins its own
+# sessions with are no agent's.
 PACK_AGENT = re.compile(r"^[a-z][a-z0-9]{1,15}$")
+AGENT_RESERVED = ("shell", "ctr", "node", "owner", "aerie")
 PACK_AGENT_SHAPES = ("grouped", "flat")
 PACK_AGENT_PAYLOADS = ("snake", "camel")
 # `start` is a conversation's start, for an agent handed the briefing by its
@@ -374,6 +383,17 @@ def hooks_checked(h, errors, official=False):
         out["answers"] = answers
     if fires == "each-call":
         out["prompt_fires"] = fires
+    away = h.get("background")
+    if away is not None:
+        ok = away == "always" or (isinstance(away, dict) and set(away) in ({"arg"}, {"arg", "is"}, {"arg", "most"})
+                                  and isinstance(away.get("arg"), str) and bool(TEMPLATE_KEY.fullmatch(away["arg"]))
+                                  and ("is" not in away or (isinstance(away["is"], str) and bool(TEMPLATE_WORD.fullmatch(away["is"])) and away["is"] != ""))
+                                  and ("most" not in away or (isinstance(away["most"], int) and not isinstance(away["most"], bool) and 0 <= away["most"] <= 600000)))
+        if ok:
+            out["background"] = away if away == "always" else dict(away)
+        else:
+            errors.append("agent.hooks.background says how its shell tool runs a command in the background: always, or the argument that does "
+                          '({"arg": NAME} for one set to true, with is for a word or most for a number at or under it)')
     return out, answers
 
 
@@ -388,6 +408,8 @@ def _pack_agent(name, a, errors, newer=False, official=False):
     bad = len(errors)
     if not PACK_AGENT.fullmatch(name):
         errors.append("a pack that brings a coding agent is named 2 to 16 of a-z and 0-9, starting with a letter: its sessions are named after it")
+    elif name in AGENT_RESERVED:
+        errors.append(f"{name} is AerieOS's own word in a session's name; a coding agent takes another")
     elif not official and name in agents.bundled_ids():
         errors.append(f"{name} is a coding agent AerieOS ships; a pack's agent takes a name of its own")
     out = {}
@@ -1474,6 +1496,8 @@ def add_staged(staged, by, shipped=(), may_root=False, official=False, source=""
             was = data["packs"].get(name)
             if was and (not was.get("hosted") or (was.get("url") != (source or HERE + name) and not was.get("bundled"))):
                 return {"error": f"a pack called {name} is already here from {_from_said(was)}; remove it first"}
+            if why := agent_overlap(m, [p.get("manifest") or {} for p in data["packs"].values()]):
+                return {"error": why}
             repo = HOSTED / f"{name}.git"
             if not repo.is_dir():
                 r = _git(["init", "-q", "--bare", "-b", "main", str(repo)])
@@ -1610,6 +1634,35 @@ def _unfit_why(m):
     return f"{m['name']} works with AerieOS {', '.join(m.get('works_with') or [])}, and this is {line}: a newer commit of it may name {line}"
 
 
+def agent_files(m):
+    """{path under the account's home: what AerieOS writes there} for a pack
+    that brings a coding agent: the file its hooks are in and the one its
+    rules are."""
+    a = m.get("agent") if isinstance(m, dict) and isinstance(m.get("agent"), dict) else {}
+    h, allow, out = a.get("hooks") or {}, a.get("allow") or {}, {}
+    if h.get("file"):
+        out[os.path.normpath(os.path.join(str(h.get("home") or ""), h["file"]))] = "hooks"
+    if allow.get("file"):
+        out[os.path.normpath(allow["file"])] = "rules"
+    return out
+
+
+def agent_overlap(m, others):
+    """Why this pack's agent may not stand beside `others` (manifests), or
+    "": two agents that name one file in a person's home would each write it
+    over the other's at every start, and the one written first would run
+    with no guard of AerieOS's."""
+    mine = agent_files(m)
+    for o in others if mine else ():
+        if o.get("name") == m.get("name"):
+            continue
+        for path, what in agent_files(o).items():
+            if path in mine:
+                return (f"{m['name']} keeps its {mine[path]} in ~/{path}, where {o['name']} keeps its {what}: "
+                        "each would write over the other's, so an agent names a file of its own")
+    return ""
+
+
 def add(url, commit, by, shipped=(), sha256="", tier="url", path="", may_root=False, official=False):
     """Keep a pack pinned to `commit`, which the person approving it saw:
     the repository is fetched again at exactly that commit, so what is kept
@@ -1644,6 +1697,8 @@ def add(url, commit, by, shipped=(), sha256="", tier="url", path="", may_root=Fa
         was = d["packs"].get(m["name"])
         if was and was.get("url") != url:
             return {"error": f"a pack called {m['name']} is already here from {was.get('url')}; remove it first"}
+        if why := agent_overlap(m, [p.get("manifest") or {} for p in d["packs"].values()]):
+            return {"error": why}
         rec["icon"] = _keep_icon(m["name"], got)
         d["packs"][m["name"]] = rec
         write_json(FILE, d)

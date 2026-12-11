@@ -1,0 +1,165 @@
+"""What holds for every coding agent alike, run over each manifest this tree
+carries and over two nobody has written yet: a test run is never refused for
+want of a background the agent cannot ask for, a line that only reads needs
+no asking, and no two agents' names or files can run together."""
+import contextlib
+import copy
+import glob
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import sys
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DASH, TREE = os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "..")
+sys.path[:0] = [DASH, os.path.join(TREE, "scripts", "lib")]
+import agents  # noqa: E402
+import cmdreads  # noqa: E402
+import rules  # noqa: E402
+import toolpacks  # noqa: E402
+
+
+def script(name):
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), os.path.join(DASH, name))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+HOOK, RULE = script("bb-agent-hook"), script("bb-rule-hook")
+CARRIED = {}
+for _p in sorted(glob.glob(os.path.join(TREE, "packs", "agents", "*", "bbtool.json"))):
+    with open(_p, encoding="utf-8") as _f:
+        _m = json.load(_f)
+    CARRIED[_m["name"]] = _m
+# How each carried agent hands over a shell call, in its own payload's words.
+CALLS = {
+    "claude": lambda c: {"tool_name": "Bash", "tool_input": {"command": c}},
+    "codex": lambda c: {"tool_name": "exec_command", "tool_input": {"command": ["bash", "-lc", c]}},
+    "copilot": lambda c: {"toolName": "bash", "toolArgs": json.dumps({"command": c})},
+    "grok": lambda c: {"toolName": "run_terminal_command", "toolInput": {"command": c}},
+    "open": lambda c: {"tool": "bash", "args": {"command": c}},
+}
+
+
+class Background(unittest.TestCase):
+    def judged(self, hooks, raw):
+        """What the rule guard says of this call: ("deny" | "told" | "", the words)."""
+        with mock.patch.object(HOOK, "adapter", lambda a: {"hooks": hooks}):
+            call = HOOK.as_claude("x", raw)
+        out = io.StringIO()
+        with mock.patch.object(RULE, "guards", lambda p: rules.ALWAYS), mock.patch.object(RULE, "map_first", lambda *a: None), \
+                contextlib.redirect_stdout(out):
+            RULE.guard("web", call)
+        said = json.loads(out.getvalue() or "{}").get("hookSpecificOutput") or {}
+        if said.get("permissionDecision") == "deny":
+            return "deny", said["permissionDecisionReason"]
+        return ("told" if said.get("additionalContext") else ""), said.get("additionalContext") or ""
+
+    def test_every_carried_agent_but_the_one_that_can_say_it_is_told_and_its_tests_run(self):
+        self.assertEqual(set(CALLS), set(CARRIED), "an agent added here says how it hands over a shell call")
+        for name, m in CARRIED.items():
+            if name == "claude":
+                continue        # its settings run the guard itself, with its own field
+            kind, words = self.judged(m["agent"]["hooks"], CALLS[name]("aerie test"))
+            self.assertEqual(kind, "told", name)
+            self.assertIn("tests-in-the-background", words, name)
+            self.assertEqual(self.judged(m["agent"]["hooks"], CALLS[name]("pkill -f node"))[0], "deny", f"{name}: another rule still refuses")
+            self.assertEqual(self.judged(m["agent"]["hooks"], CALLS[name]("ls"))[0], "", name)
+
+    def test_claude_code_is_refused_in_the_foreground_and_not_in_the_background(self):
+        for more, want in (({}, "deny"), ({"run_in_background": True}, "")):
+            out = io.StringIO()
+            with mock.patch.object(RULE, "guards", lambda p: rules.ALWAYS), mock.patch.object(RULE, "map_first", lambda *a: None), \
+                    contextlib.redirect_stdout(out):
+                RULE.guard("web", {"tool_name": "Bash", "tool_input": {"command": "aerie test", **more}})
+            self.assertEqual("deny" if "deny" in out.getvalue() else "", want)
+
+    def test_one_that_says_how_is_held_to_it_and_told_its_own_way(self):
+        pay = {"session": ["id"], "tool": ["t"], "input": ["a"], "args": {"command": ["CommandLine"]}}
+        for how, yes, no, words in (({"arg": "WaitMs", "most": 1000}, 500, 10000, "WaitMs at 1000 or less"), ({"arg": "mode", "is": "async"}, "async", "sync", "mode set to async"),
+                                    ({"arg": "bg"}, True, False, "bg set to true")):
+            hooks = {"payload": pay, "background": how, "tools": {"shell": ["run_command"]}}
+            at = lambda v, how=how: {"id": "1", "t": "run_command", "a": {"CommandLine": "aerie test", **({} if v is None else {how["arg"]: v})}}  # noqa: E731
+            self.assertEqual(self.judged(hooks, at(yes))[0], "", how)
+            for v in (no, None):
+                kind, said = self.judged(hooks, at(v))
+                self.assertEqual(kind, "deny", (how, v))
+                self.assertIn(words, said)
+        self.assertEqual(self.judged({"payload": pay, "background": "always", "tools": {"shell": ["run_command"]}},
+                                     {"id": "1", "t": "run_command", "a": {"CommandLine": "aerie test"}})[0], "")
+
+    def test_the_field_is_held_to_its_shape(self):
+        base = copy.deepcopy(CARRIED["grok"]["agent"]["hooks"])
+        for good in ("always", {"arg": "bg"}, {"arg": "mode", "is": "async"}, {"arg": "WaitMs", "most": 1000}):
+            errors = []
+            out, _ = toolpacks.hooks_checked({**base, "background": good}, errors)
+            self.assertEqual((errors, out["background"]), ([], good))
+        for bad in ("sometimes", {}, {"is": "x"}, {"arg": "a b"}, {"arg": "x", "most": "1"}, {"arg": "x", "most": -1}, {"arg": "x", "is": "y", "most": 1}, 5, {"arg": "x", "is": "$(id)"}):
+            errors = []
+            out, _ = toolpacks.hooks_checked({**base, "background": bad}, errors)
+            self.assertTrue(any("background" in e for e in errors), bad)
+            self.assertNotIn("background", out)
+
+
+class Reads(unittest.TestCase):
+    def test_lines_an_agent_asked_about_in_a_review_need_no_asking(self):
+        for line in ("git status && git ls-files", "wc -l app.py db.py", "git log -n 8 --oneline", "git diff HEAD~1 -- a.py", "tail -50 x.log", "rg -n foo src",
+                     'grep -n "def api_" app.py | grep -E "score|config"', "grep -n -A 30 'x' a.py 2>/dev/null | head -n 40",
+                     "find . -maxdepth 3 -not -path './.git/*' | sort", 'grep -n "MAX\\|| safe" app.py templates/*.html', "ls -la; pwd", "cat a 2>&1"):
+            self.assertTrue(cmdreads.reads_only(line), line)
+
+    def test_a_line_that_writes_runs_or_is_filled_in_by_the_shell_is_asked_about(self):
+        for line in ("rm a", "cat a > b", "cat a >> b", "grep x a; rm b", "cat $(ls)", "echo `id`", 'echo "$HOME"', "find . -exec rm {} +", "find . -delete",
+                     "find . -name *", "find . -fprintf x y", "sort -o a a", "sort -ro a a", "sort --output=a a", "git push", "git diff --output=x", "git diff -o x",
+                     "git -c core.pager=x log", "git log --ext-diff", "git diff *", "tail -f x", "tail -nf x", "rg --pre sh x", "cat a & rm b", "cat a\nrm b",
+                     "python3 -c 'print(1)'", "sed -n 1p a", "FOO=1 ls", '"rm" a', "ls | xargs rm", "cat <(ls)", "cat a |", "uniq a b", "env", "tee x", "./cat a",
+                     "/bin/cat a", "cat a 2> err", "cat a 2>/dev/nullx", "(ls)", "ls {a,b}", "cat 'a", "", "x" * 5000, "cat a # b", "awk 1 a", "file -C"):
+            self.assertFalse(cmdreads.reads_only(line), line)
+
+
+class Names(unittest.TestCase):
+    def test_no_two_agents_names_run_together_whatever_the_space_is_called(self):
+        for bad in ("claude-2", "foo-bar", "Foo", "1ab", "a", "a" * 17, "foo.bar", "foo~2", "shell", "ctr", "node", "owner", "aerie"):
+            errors = []
+            toolpacks._pack_agent(bad, copy.deepcopy(CARRIED["grok"]["agent"]), errors)
+            self.assertTrue(errors, bad)
+        ids = [*CARRIED, "gemini", "kite2"]
+        seen = {}
+        for a in ids:
+            for space in ("x", "bar-x", "2", "claude-x"):
+                for slot in (1, 2):
+                    name = f"{a}-{space}" + ("" if slot == 1 else f"~{slot}")
+                    self.assertNotIn(name, seen)
+                    seen[name] = a
+                    self.assertEqual(name.split("-", 1)[0], a)
+
+    def test_an_agent_names_files_of_its_own(self):
+        kept = list(CARRIED.values())
+        for m in kept:
+            self.assertEqual(toolpacks.agent_overlap(m, kept), "", m["name"])
+        taken = {"name": "kite", "agent": {"hooks": {"file": "hooks.json", "home": ".codex"}}}
+        said = toolpacks.agent_overlap(taken, kept)
+        self.assertIn("~/.codex/hooks.json", said)
+        self.assertIn("codex keeps its hooks", said)
+        rules_at = {"name": "kite", "agent": {"hooks": {"file": ".kite/h.json"}, "allow": {"file": "./.codex/rules/../rules/aerieos.rules"}}}
+        self.assertIn("codex keeps its rules", toolpacks.agent_overlap(rules_at, kept))
+        self.assertEqual(toolpacks.agent_overlap({"name": "kite", "agent": {"hooks": {"file": ".kite/h.json"}}}, kept), "")
+
+    def test_an_agent_the_controller_holds_no_pack_for_is_never_written_down_as_another(self):
+        import hooks
+        heard = []
+        users = mock.Mock(load=lambda: {"users": {}})
+        with mock.patch.object(hooks, "users", users, create=True), mock.patch.object(hooks, "heard_from", lambda *a: heard.append(a)), \
+                mock.patch.object(hooks, "agents", mock.Mock(get=lambda a: None, default=lambda: mock.Mock(id="claude"), MAX_SLOTS=agents.MAX_SLOTS)):
+            for word in ("kite", "", "no such-agent"):
+                hooks.verb("alive", {"agent": word}, {}, "u1", "web")
+        self.assertEqual([h[2] for h in heard], ["kite", "claude", "claude"])
+
+
+if __name__ == "__main__":
+    unittest.main()

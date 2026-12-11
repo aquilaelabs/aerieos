@@ -23,6 +23,8 @@ The account is the token's, never the request's: the server checks the
 token and hands verb the account and project it was minted for, and
 that is who the note is filed under and who the feed says asked.
 """
+import re
+
 import agents
 from fields import field
 
@@ -59,6 +61,9 @@ def configure(**deps):
     globals().update(deps)
 
 
+AGENT_WORD = re.compile(r"[a-z][a-z0-9]{1,15}")
+
+
 def stale_note(project, uid, agent, slot, told=()):
     """(what to tell a session whose briefing is out of date, the name it is
     remembered by), or ("", []): what changed since it started, once a
@@ -86,11 +91,19 @@ def verb(kind, req, me, uid, project):
     # Which coding agent's session spoke: its hooks say so,
     # Claude's when they do not.
     ag = agents.get(req.get("agent")) if isinstance(req, dict) else None
-    agent = ag.id if ag else agents.default().id
+    # One this controller holds no pack for (its pack taken off while its
+    # session ran on) goes by its own word: read as the default, its notes
+    # and its turns were written over that agent's.
+    word = str(req.get("agent") or "") if isinstance(req, dict) else ""
+    agent = ag.id if ag else word if AGENT_WORD.fullmatch(word) else agents.default().id
     # ...and which of its slots on the project, the first when the
     # hook does not say, as a session from before slots does not.
     slot = req.get("slot") if isinstance(req, dict) else 1
     slot = int(slot) if str(slot).isdigit() and 1 <= int(slot) <= agents.MAX_SLOTS else 1
+    # ...and when its launcher started it, which tells it from an earlier
+    # session of the same agent in the same slot.
+    began = str(req.get("began") or "") if isinstance(req, dict) else ""
+    began = began if began.isdigit() and len(began) <= 12 else ""
     # Any hook's word says the session's hooks run (turns.watch).
     if heard_from is not None:
         heard_from(project, uid, agent, slot)
@@ -117,9 +130,9 @@ def verb(kind, req, me, uid, project):
         chat.post(project, uid, f"{name} asked: {text}", kind="asked")
         return {"ok": True}, 200
     if kind == "started":
-        chat.event(project, uid, f"{name} started a {agents.get(agent).name} session on {project}"
+        chat.event(project, uid, f"{name} started a {ag.name if ag else agent} session on {project}"
                                  + (f" ({field(req, 'node')})" if field(req, "node") else ""))
-        seen_note(project, uid, field(req, "node"), who=me, begin=True)
+        seen_note(project, uid, field(req, "node"), who=me, begin=True, agent=agent, slot=slot, began=began)
         return {"ok": True}, 200
     if kind in ("seen", "turn-done") and asking_clear is not None:
         asking_clear(project, uid, agent, slot)
@@ -131,7 +144,7 @@ def verb(kind, req, me, uid, project):
         # for approval, which is the other half of #27.
         line = " ".join(x for x in (roadmap.catchup(project, uid),
                                     pending.settled_line(project),
-                                    seen_note(project, uid, field(req, "node"), who=me)) if x)
+                                    seen_note(project, uid, field(req, "node"), who=me, agent=agent, slot=slot, began=began)) if x)
         # ...and the rules the prompt raises, on the trip already being made.
         # ...less the ones this conversation was told already (`told`):
         # each named rule is said once a conversation, and again only

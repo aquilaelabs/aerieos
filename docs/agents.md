@@ -291,6 +291,15 @@ house rule named in a prompt is not said to it then.
 
 ## What an agent need not ask about
 
+Two things, the same for every agent: the `aerie` commands AerieOS itself
+decides, and a command that only reads (searching, listing and reading
+files, and git's `status`, `log`, `diff` and the like), alone or joined by a
+pipe. The second list is `scripts/lib/cmdreads.py`; a line that writes a
+file, runs another program, or holds anything the shell would fill in is not
+on it and is asked about as ever. An agent whose own check already lets
+plain reads through is left to it; one that takes a hook's yes is answered
+there.
+
 Every coding agent has a permission check of its own, and none of them knows
 a space's Agents may: Claude Code's rules and, in its auto mode, a
 classifier; Codex CLI's execpolicy; Copilot CLI's and Grok Build's allow

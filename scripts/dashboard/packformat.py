@@ -60,7 +60,7 @@ import re
 FORMAT = 7
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 5
+MINOR = 6
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -77,6 +77,8 @@ ADDED = {
             "in place of working it out from how the entry was delivered; and what each version it has served changed, "
             "kept beside its manifest (history.json) and shown when a person updates, with where its maker's notes for a "
             "version are (notes)",
+    (7, 6): "a coding agent that says how its shell tool runs a command in the background (agent.hooks.background), so the "
+            "rule that keeps a long run out of the foreground is held for it, where an agent that does not say is only told",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {

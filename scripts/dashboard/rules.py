@@ -239,7 +239,7 @@ ALWAYS = [
     # (a run held every reply, so a new ask could never cut into it).
     {"name": "tests-in-the-background",
      "text": "Start a build, a test run, a probe or a dev instance's rebuild in the background,"
-             " the way your tool runs one detached (Claude Code's run_in_background), and wait on its"
+             " the way your tool runs one detached (Claude Code with run_in_background), and wait on its"
              " notification, answering meanwhile: one in the foreground holds every reply until it"
              " ends, so a new ask cannot cut into it the way the space's While a test runs setting"
              " says. The unit tier (aerie tests unit) is quick enough to run either way.",

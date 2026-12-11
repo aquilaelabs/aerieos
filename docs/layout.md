@@ -70,6 +70,7 @@ scripts/
   lib/names                      the product's names, said once: the name shown, the command, the word its own lines start with, the variables' prefix, the slug of paths and units, the addresses, and the earlier names still answered to; a shell sources it (lib/common.sh), lib/product.py reads it
   lib/product.py                 the names table's reader for python: NAME, COMMAND, said and the rest, and env(), a variable under today's prefix or an earlier one
   lib/takeover.sh                a shell's half of the names: the table read, a variable set under an earlier prefix taken over under today's, and product_unset, product_mirror, product_today and product_forget; sourced by lib/common.sh and lib/host-env.sh
+  lib/cmdreads.py                whether a shell line only reads, which no coding agent need ask its person about: the one list of commands and the options that take one off it
   lib/cmdmatch.py                which commands a shell line runs, read as a shell splits it, for a rule that refuses
   lib/rulehook.py                what a session's hooks keep about the house rules: what fired, the guard list, a refusal's words; and what the hooks share, the node test, the word to the controller's hook endpoint and the stores' writer
   lib/owndir.py                  a folder of the user's own at a path known in advance: made 0700, refused where the name is a link, a file or another user's (bb_own_dir in common.sh is the shell's)
@@ -602,6 +603,7 @@ docs/users.md                    design: accounts, roles, and what each one may 
 docs/design-language.md          what the dashboard's surfaces owe each other: held by the
                                  house rule `design` and measured by test/uniform.mjs
 .aerie/after-release            what an AerieOS release owes this repository once it is out (aerie version follow): the catalog floor moved to the catalog's newest signed index once it lists the release
+.aerie/no-changelog              the commits since the last release that need no changelog line, each with why (aerie changelog skip); a release waits for every other one to have a line or a closed bug
 .aerie/release.json              the release rules this repository asks to be held to, each with the path it reads: a /config snapshot per release, the catalog's floor, the rehearsal workflow, the file the reasons for commits with no changelog line are kept in
 .hadolint.yaml                   Dockerfile lint config, shared by CI and aerie lint
 .release-files                   the files every release carries, which the controller checks each release against
