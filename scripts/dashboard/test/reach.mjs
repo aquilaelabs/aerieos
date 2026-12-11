@@ -5,6 +5,7 @@
 // it away. The minute loop itself is unit-tested (reach.tick).
 import { URL as BASE, launch, newPage, done, ok, patience, settled } from './lib.mjs';
 import { createServer } from 'node:http';
+import { networkInterfaces } from 'node:os';
 
 const got = [];
 const hook = createServer((req, res) => {
@@ -12,8 +13,13 @@ const hook = createServer((req, res) => {
   req.on('data', c => { body += c; });
   req.on('end', () => { got.push({ path: req.url, body }); res.writeHead(200); res.end('ok'); });
 });
-await new Promise(r => hook.listen(0, '127.0.0.1', r));
-const HOOK = `http://127.0.0.1:${hook.address().port}/bell`;
+// On this machine's own LAN address, as a person's receiver would be: a
+// message is never sent to a loopback or link-local address.
+const LAN = Object.values(networkInterfaces()).flat()
+  .find(a => a && a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))?.address;
+if (!LAN) throw new Error('reach.mjs needs a LAN address of its own for the receiver');
+await new Promise(r => hook.listen(0, LAN, r));
+const HOOK = `http://${LAN}:${hook.address().port}/bell`;
 
 const browser = await launch();
 const page = await newPage(browser);

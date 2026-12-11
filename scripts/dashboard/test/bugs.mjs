@@ -499,7 +499,7 @@ await page.waitForFunction(() => !document.getElementById('bugList').hidden);
 const merged = execFileSync(BB, ['history', '--find', 'compose files'],
   { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
-ok(/bugs\s+claude\s+filed/.test(merged),
+ok(/bugs\s+claude(?:\s+\S+)?\s+filed/.test(merged),
    'aerie history finds a bug by its words, tagged with which log it came from');
 
 const post = body => pageCall(page, '/api/bugs', body);
