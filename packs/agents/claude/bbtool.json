@@ -154,13 +154,13 @@
   "title": {
    "fresh": "Claude Code",
    "waiting": [
-    "✳"
+    "\u2733"
    ],
    "working": [
-    "◐",
-    "◓",
-    "◑",
-    "◒"
+    "\u25d0",
+    "\u25d3",
+    "\u25d1",
+    "\u25d2"
    ]
   },
   "transcripts": {

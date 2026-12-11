@@ -1720,12 +1720,15 @@ def laid_out(text, doc):
     """How a JSON file is laid out, as what json.dumps takes to write it
     the same way: the indent and the key order that give back its text, so
     a move's diff is the lines that changed. One laid out by hand is
-    written with its own indent and its keys in the order they were."""
+    written with its own indent and its keys in the order they were, and
+    a character past ASCII as it was written: itself, or escaped (a title's
+    marks in a manifest the export writes escaped)."""
     for indent in (1, 2, 4, "\t"):
         for sort in (True, False):
-            kw = {"indent": indent, "sort_keys": sort, "ensure_ascii": False}
-            if json.dumps(doc, **kw) + "\n" == text:
-                return kw
+            for ascii_ in (False, True):
+                kw = {"indent": indent, "sort_keys": sort, "ensure_ascii": ascii_}
+                if json.dumps(doc, **kw) + "\n" == text:
+                    return kw
     m = re.search(r"^([ \t]+)\S", text, re.M)
     lead = m.group(1) if m else " "
     return {"indent": "\t" if lead[0] == "\t" else len(lead), "sort_keys": False, "ensure_ascii": False}
