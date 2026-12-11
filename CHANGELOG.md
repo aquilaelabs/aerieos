@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- aerie devapp rebuild --ask waits for a person's Approve whatever the space's setting says, for a container other people are using (23f04fa)
+
+### Fixed
+
+- A coding agent can run its tests on the space's test node: the bell shows an administrator the exact command and Approve starts it, where it used to be refused every time (e2cd181)
+
 ## 0.9.0-dev.7247: 2026-12-11
 
 ### Added
