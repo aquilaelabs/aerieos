@@ -1746,17 +1746,21 @@ RESUME_LINE = ("AerieOS is back after an update. Pick up where you stopped: read
                "left on where you were and what was next, and carry on.")
 
 
-def _resume_held(who, nid, session):
+def _resume_held(who, nid, session, project="", agent="", slot=1):
     """The bell's Resume on a session an outage stopped: the line typed
-    into that session (notify.tell, which presses Enter only if it echoed),
-    for its own account or an administrator, and the row put away."""
+    into that agent's session in that slot (notify.tell, which presses Enter
+    only if it echoed), for its own account or an administrator, and the row
+    put away. A press that names no project, agent or slot (a page from
+    before they were sent) is the first such row of that account there."""
     if NODES_DOWN:
         return {"error": "the node store did not open"}, 500
     uid = users.uid_of(who)
-    row = next((r for r in _held_rows(who) if r["node_id"] == nid and r["session"] == session), None)
+    slot = int(slot) if str(slot or "").isdigit() else 1
+    row = next((r for r in _held_rows(who) if r["node_id"] == nid and r["session"] == session
+                and (not project or r["project"] == project) and (not (agent or project) or (r["agent"] == agent and r["slot"] == slot))), None)
     if not row:
         return {"error": "no session held there that is yours to resume"}, 404
-    said = notify.tell(row["claude"], RESUME_LINE, sessions_anywhere(), who=who)
+    said = notify.tell(row["target"], RESUME_LINE, sessions_anywhere(), who=who)
     if said.get("error"):
         return said, 409
     # Put away only once it went: a line typed into a session busy in
@@ -1782,7 +1786,7 @@ def _att_words(a):
     if k == "bundle-refused":
         return (f"{node} refused this controller's bundle", a.get("why", ""))
     if k == "held":
-        return (f"A session in {label} stopped for the update", f"on {node}")
+        return (f"A session in {label} stopped for the update", f"{a.get('said') or 'a coding agent'}, on {node}")
     if k == "relocate":
         return (f"Copying or moving {a.get('name', '')} did not happen", a.get("why", ""))
     if k == "release-sign":
@@ -1924,17 +1928,20 @@ def _token_rows():
 
 def _held_rows(who):
     """nodes.held_attention for this account, each row with the account's
-    name and its Claude session's name on that project: the gate's
-    mark names the ACCOUNT (bb-tty writes `bb-gate PROJECT ACCOUNT`), and
-    Resume typed into a session called that, which there never is."""
+    name, the session Resume is typed into and how a person reads it: the
+    gate's mark names the ACCOUNT (bb-tty writes `bb-gate PROJECT ACCOUNT`)
+    and, beside it, the agent and the slot that were held, whose session on
+    that project it is. A mark from a gate from before it named them is
+    the first agent's first slot, which is all such a gate ran for."""
     names = {u["uid"]: u["name"] for u in users.all_users()}
     rows = nodes.held_attention(users.uid_of(who), users.may(who, "admin") == "")
-    running = {s["name"] for s in tmux_sessions() + node_tmux_sessions()} if rows else set()
     for r in rows:
         r["who"] = names.get(r["uid"], "")
-        # The agent's that is running, since the mark names the account and
-        # the project, not which agent was held.
-        r["claude"] = running_session(users.tmux_prefix({"uid": r["uid"]}), r["project"], running)
+        a = agents.get(r.get("agent") or "") or (None if r.get("agent") else agents.default())
+        r["target"] = users.tmux_prefix({"uid": r["uid"]}) + agents.session_name(r.get("agent") or "", r["project"], r.get("slot") or 1)
+        # As a person reads it: the agent by its name, a slot past the first by its number.
+        name, slot = (a.name if a else str(r.get("agent") or "")), int(r.get("slot") or 1)
+        r["said"] = name + (f" {slot}" if slot > 1 else "")
     return rows
 
 
@@ -14543,7 +14550,8 @@ class Handler(BaseHTTPRequestHandler):
         if field(req, "action") == "restore":
             return self._json(*bellseen.restore(uid))
         if field(req, "action") == "resume":
-            return self._json(*_resume_held(who, field(req, "node"), field(req, "session")))
+            return self._json(*_resume_held(who, field(req, "node"), field(req, "session"), field(req, "project"),
+                                            field(req, "agent"), field(req, "slot")))
         return self._json(*bellseen.dismiss(uid, req.get("keys")))
 
     def _layout(self, req):

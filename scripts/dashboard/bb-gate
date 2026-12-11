@@ -313,17 +313,29 @@ def node_hold(now):
     return h
 
 
+def held_file(sf, agent=None, slot=None):
+    """The held mark's file for one agent's session in one slot, beside the
+    stamp: `held`, with the agent's id and a slot past the first after it
+    (held-codex, held-codex-2), so two sessions of one account on one space
+    each have their own. An agent's id has no dash, so no two run together."""
+    agent = AGENT if agent is None else agent
+    slot = str(SLOT if slot is None else slot)
+    return os.path.join(os.path.dirname(sf), "held" + (f"-{agent}" if agent else "") + (f"-{slot}" if slot != "1" else ""))
+
+
 def held_mark(sf, session, held, now):
     """Beside the stamp, the mark that this session was held by an outage:
     its node's agent reports it, so once the controller answers again
-    the bell lists the sessions an update stopped, with a Resume each. Kept
-    from the first refusal; gone with the first call let through after."""
-    hf = os.path.join(os.path.dirname(sf), "held")
+    the bell lists the sessions an update stopped, each with a Resume typed
+    into that agent's session in that slot. Kept from the first refusal;
+    gone with the first call let through after. One mark per agent and
+    slot, each saying which (held_file)."""
+    hf = held_file(sf)
     try:
         if held:
             if not os.path.exists(hf) and session:
                 with open(hf, "w") as f:
-                    json.dump({"session": session, "since": int(now)}, f)
+                    json.dump({"session": session, "since": int(now), "agent": AGENT, "slot": int(SLOT) if SLOT.isdigit() else 1}, f)
         elif os.path.exists(hf):
             os.remove(hf)
     except OSError:

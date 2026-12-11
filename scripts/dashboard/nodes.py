@@ -4066,9 +4066,10 @@ def room_attention(floor_gb, mem_pct, label=None, vm_pct=90, pool_keep_gb=10):
 
 def held_attention(uid, admin):
     """The bell's rows for the sessions an outage stopped: one per
-    session a node's gates held, for that session's account or an
-    administrator, keyed by the hold so Dismiss puts away this one and not
-    the next. A node that is away is skipped: its Resume could not land."""
+    session a node's gates held, each agent's in each slot its own, for that
+    session's account or an administrator, keyed by the hold so Dismiss puts
+    away this one and not the next. A node that is away is skipped: its
+    Resume could not land."""
     out = []
     for n in node_list():
         if n["kind"] != "agent" or not n.get("live"):
@@ -4076,10 +4077,12 @@ def held_attention(uid, admin):
         for h in (n.get("reported") or {}).get("held") or []:
             if not admin and h.get("uid") != uid:
                 continue
-            out.append({"kind": "held", "id": f"{n['id']}|{h['session']}", "node": n["name"], "node_id": n["id"],
+            agent, slot = str(h.get("agent") or ""), int(h.get("slot") or 1)
+            which = f"{h['session']}|{h.get('project', '')}|{agent}|{slot}"
+            out.append({"kind": "held", "id": f"{n['id']}|{which}", "node": n["name"], "node_id": n["id"],
                         "project": h.get("project", ""), "session": h["session"], "uid": h.get("uid", ""),
-                        "since": h.get("since", 0),
-                        "key": f"held:{n['id']}|{h['session']}@{h.get('since', 0)}"})
+                        "since": h.get("since", 0), "agent": agent, "slot": slot,
+                        "key": f"held:{n['id']}|{which}@{h.get('since', 0)}"})
     return out
 
 
@@ -6605,7 +6608,11 @@ def heartbeat(nid, sample, addr, running=0):
             rep["held"] = [{"project": re.sub(r"[^A-Za-z0-9._-]", "", str(h.get("project") or ""))[:100],
                             "uid": re.sub(r"[^A-Za-z0-9_]", "", str(h.get("uid") or ""))[:40],
                             "session": re.sub(r"[^A-Za-z0-9_~.:-]", "", str(h.get("session") or ""))[:120],
-                            "since": _mb(h.get("since")) or 0}
+                            "since": _mb(h.get("since")) or 0,
+                            # Which agent's session, in which slot: "" and 1
+                            # from an agent or a gate from before they said.
+                            "agent": h["agent"] if isinstance(h.get("agent"), str) and re.fullmatch(r"[a-z][a-z0-9]{1,15}", h["agent"]) else "",
+                            "slot": h["slot"] if isinstance(h.get("slot"), int) and not isinstance(h.get("slot"), bool) and 1 <= h["slot"] <= 9 else 1}
                            for h in s["held"][:32] if isinstance(h, dict) and h.get("session")]
         # Each synced project's state on the node: whether its first
         # copy is done, what is waiting to go up, and why not when it cannot.

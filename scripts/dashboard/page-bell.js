@@ -329,10 +329,10 @@ function attRow(a){
   if (a.kind === "held"){
     return `<div class="bnote att warn">
       <div class="bt">A session in ${esc(projLabel(a.project))} stopped for the update</div>
-      <div class="bsum">${esc(a.who ? `${a.who}'s` : "A")} session on ${esc(a.node)}, held ${a.since ? esc(ago(a.since)) : "while AerieOS was away"}</div>
+      <div class="bsum">${esc(a.who ? `${a.who}'s` : "A")} ${esc(a.said || "coding agent")} session on ${esc(a.node)}, held ${a.since ? esc(ago(a.since)) : "while AerieOS was away"}</div>
       <div class="bfoot"><span>it left a note of where it was</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          <a href="#" data-bheld="${esc(a.node_id)}" data-session="${esc(a.session)}" data-claude="${esc(a.claude || a.session)}">Resume</a></span></div></div>`;
+          <a href="#" data-bheld="${esc(a.node_id)}" data-session="${esc(a.session)}" data-project="${esc(a.project)}" data-agent="${esc(a.agent || "")}" data-slot="${esc(String(a.slot || 1))}" data-target="${esc(a.target || a.session)}">Resume</a></span></div></div>`;
   }
   // A session working with no word from its hooks: its gate and
   // what AerieOS refuses are not running there. Starting it again brings
@@ -1112,10 +1112,13 @@ function wireNeeds(root, after = () => {}){
     e.preventDefault();
     if (a.getAttribute("aria-busy") === "true") return;
     a.setAttribute("aria-busy", "true");
-    const j = await postJSON("/api/bell", {action: "resume", node: a.dataset.bheld, session: a.dataset.session});
+    const j = await postJSON("/api/bell", {action: "resume", node: a.dataset.bheld, session: a.dataset.session,
+                                           project: a.dataset.project, agent: a.dataset.agent, slot: a.dataset.slot});
     a.removeAttribute("aria-busy");
-    notify(j.error || (j.sent ? `told ${a.dataset.claude} to pick up where it stopped`
-                                : `the line is in ${a.dataset.claude}'s input, not sent: it was busy (a turn or its check running) or a question was on its screen; Enter in it sends it`), !!j.error);
+    // The session as a person reads it ("Codex 2 on web"), never its tmux name.
+    const said = agentSessionWords(a.dataset.target);
+    notify(j.error || (j.sent ? `told ${said} to pick up where it stopped`
+                                : `the line is in ${said}'s input, not sent: it was busy (a turn or its check running) or a question was on its screen; Enter in it sends it`), !!j.error);
     refresh();
   });
   root.querySelectorAll("#bellRestore, [data-brestore]").forEach(restore => restore.onclick = async () => {

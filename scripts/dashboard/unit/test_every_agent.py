@@ -606,6 +606,65 @@ class Notes(unittest.TestCase):
             self.assertNotIn("plan", out)
 
 
+class Held(unittest.TestCase):
+    """A session an outage held is marked as that agent's in that slot, the
+    mark is reported and carried to the bell's row, and Resume is typed into
+    that session and said as a person reads it."""
+    def test_every_agents_session_in_every_slot_is_marked_reported_and_resumed_as_its_own(self):
+        import tempfile
+        import agentpkg
+        import nodes
+        import server
+        home = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, home, ignore_errors=True)
+        node = agentpkg.load("every_agent_held")
+        sess = node.module("sessions")
+        uid = "u_0123abcd"
+        stamp = os.path.join(home, ".cache", node.module("names").SLUG, "u", uid, "project", "web", "gate")
+        os.makedirs(os.path.dirname(stamp))
+        held = [(a, slot) for a in [*CARRIED, "foo2"] for slot in (1, 2)]
+        for i, (a, slot) in enumerate(held):
+            with mock.patch.object(GATE, "AGENT", a), mock.patch.object(GATE, "SLOT", str(slot)):
+                GATE.held_mark(stamp, "sam", True, 1000 + i)
+        # ...and a gate from before it named the agent: its first's.
+        with open(os.path.join(os.path.dirname(stamp), "held"), "w") as f:
+            json.dump({"session": "sam", "since": 999}, f)
+        with mock.patch.dict(sess.SESSION, {"home": home}):
+            got = sess.SessionsMixin.held_now(None)
+        self.assertEqual(sorted((h["agent"], h["slot"]) for h in got), sorted([*held, ("", 1)]))
+        # The controller keeps what a heartbeat says of each, and the bell has one row each.
+        live = {"id": "n1", "name": "shed", "kind": "agent", "live": True, "reported": {"held": got}}
+        with mock.patch.object(nodes, "node_list", lambda: [live]):
+            rows = nodes.held_attention(uid, True)
+        self.assertEqual(len({r["key"] for r in rows}), len(got), "one row, and one key to put away, for each")
+        fake_users = mock.Mock(all_users=lambda: [{"uid": uid, "name": "sam"}], uid_of=lambda w: uid, may=lambda w, k: "",
+                               tmux_prefix=lambda u: "sam-")
+        with mock.patch.object(server, "nodes", mock.Mock(held_attention=lambda u, admin: [dict(r) for r in rows])), \
+                mock.patch.object(server, "users", fake_users):
+            said = server._held_rows({"name": "sam"})
+        for r in said:
+            a = r["agent"] or agents.default().id
+            self.assertEqual(r["target"], "sam-" + agents.session_name(a, "web", r["slot"]), r)
+            name = agents.get(a).name if agents.get(a) else a
+            self.assertEqual(r["said"], name + (f" {r['slot']}" if r["slot"] > 1 else ""), r)
+        # Resume names the row it is for: that agent's slot, and no other.
+        told = []
+        with mock.patch.object(server, "_held_rows", lambda w: said), mock.patch.object(server, "NODES_DOWN", False), \
+                mock.patch.object(server, "users", fake_users), mock.patch.object(server, "sessions_anywhere", lambda: ()), \
+                mock.patch.object(server, "bellseen", mock.Mock()), \
+                mock.patch.object(server.notify, "tell", lambda t, line, s, who=None: told.append(t) or {"sent": True}):
+            for a, slot in held:
+                self.assertEqual(server._resume_held({}, "n1", "sam", "web", a, str(slot))[1], 200, (a, slot))
+            self.assertEqual(server._resume_held({}, "n1", "sam")[1], 200, "a press from a page from before")
+        self.assertEqual(told[:-1], ["sam-" + agents.session_name(a, "web", slot) for a, slot in held])
+
+    def test_the_bell_says_the_session_as_a_person_reads_it(self):
+        with open(os.path.join(DASH, "page-bell.js"), encoding="utf-8") as f:
+            bell = f.read()
+        self.assertIn("agentSessionWords(a.dataset.target)", bell)
+        self.assertNotIn("dataset.claude", bell)
+
+
 class Fallbacks(unittest.TestCase):
     """An agent that is named is that one, its pack here or not: only a
     record that names none is the first agent's."""

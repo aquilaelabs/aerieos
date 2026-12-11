@@ -28,6 +28,7 @@ from .base import (
     SESSION_NFT,
     SCREEN_PORT,
     SHARE,
+    _AGENT_ID,
     _run,
     log,
     log_once,
@@ -912,26 +913,33 @@ class SessionsMixin:
         return self.ctr_digest
 
     def held_now(self):
-        """The sessions here a controller outage held: each account's
+        """The sessions here a controller outage held: each session's
         gate (bb-gate) leaves a mark beside its stamp while it refuses for an
-        outage and takes it off with the first call it lets through. Read
+        outage and takes it off with the first call it lets through, one
+        for each agent and slot (held, held-codex, held-codex-2). Read
         from the session account's home, where every account's cache lives on
-        a node: [{project, uid, session, since}]."""
+        a node: [{project, uid, session, since, agent, slot}], the agent ""
+        where a gate from before named none."""
         home = SESSION.get("home") or ""
         if not home:
             return []
         out = []
-        for pat in [p for slug in (names.SLUG, *names.EARLIER_SLUGS) for p in (
-                    os.path.join(home, ".cache", slug, "u", "*", "project", "*", "held"),
-                    os.path.join(home, "users", "*", ".cache", slug, "u", "*", "project", "*", "held"))]:
-            for f in glob.glob(pat)[:32]:
+        for pat in [p for slug in (names.SLUG, *names.EARLIER_SLUGS) for at in (
+                    os.path.join(home, ".cache", slug, "u", "*", "project", "*"),
+                    os.path.join(home, "users", "*", ".cache", slug, "u", "*", "project", "*"))
+                    for p in (os.path.join(at, "held"), os.path.join(at, "held-*"))]:
+            for f in sorted(glob.glob(pat))[:32]:
                 parts = f.split(os.sep)
                 try:
                     with open(f) as fh:
                         mark = json.load(fh)
+                    agent = str(mark.get("agent") or "")
+                    slot = mark.get("slot") if isinstance(mark.get("slot"), int) and not isinstance(mark.get("slot"), bool) else 1
                     out.append({"project": parts[-2], "uid": parts[-4],
                                 "session": str(mark.get("session") or "")[:120],
-                                "since": int(mark.get("since") or 0)})
+                                "since": int(mark.get("since") or 0),
+                                "agent": agent if _AGENT_ID.fullmatch(agent) else "",
+                                "slot": slot if 1 <= slot <= 9 else 1})
                 except (OSError, ValueError, TypeError, AttributeError):
                     continue
         return out[:32]

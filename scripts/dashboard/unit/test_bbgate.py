@@ -182,10 +182,13 @@ class HeldNotes(unittest.TestCase):
         hf = os.path.join(home, "gate-dir", "held")
         os.makedirs(os.path.dirname(hf))
         sf = os.path.join(home, "gate-dir", "gate")
+        from unittest import mock
+        self.enterContext(mock.patch.object(gate, "AGENT", ""))
+        self.enterContext(mock.patch.object(gate, "SLOT", "1"))
         gate.held_mark(sf, "claude-alpha", True, 1000)
         gate.held_mark(sf, "claude-alpha", True, 2000)
         with open(hf) as f:
-            self.assertEqual(json.load(f), {"session": "claude-alpha", "since": 1000}, "kept from the first refusal")
+            self.assertEqual(json.load(f), {"session": "claude-alpha", "since": 1000, "agent": "", "slot": 1}, "kept from the first refusal")
         gate.held_mark(sf, "claude-alpha", False, 3000)
         self.assertFalse(os.path.exists(hf), "gone with the first call let through")
 
