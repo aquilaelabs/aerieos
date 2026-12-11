@@ -154,6 +154,8 @@ function rnPrefsOf(p){
 }
 
 function rnFillPrefs(p){
+  // Saved belongs to the save just made, not to a fresh open.
+  document.querySelectorAll(".rnbar").forEach(b => { delete b.dataset.saved; });
   // A fresh open draws the node list from what is saved, not from the ticks
   // the last project's dialog left in it (the merged list, 13 Oct).
   const nm = $("rnNodesMore");
@@ -2430,8 +2432,10 @@ function rnBars(){
     const {said, start} = rnSectChanges(sect, enc);
     const ask = running && start.length > 0;
     const st = bar.querySelector(".state");
+    // A save says so on its bar until the next change in the section.
+    if (said.length) delete bar.dataset.saved;
     if (!st.classList.contains("bad"))
-      st.textContent = !said.length ? ""
+      st.textContent = !said.length ? (bar.dataset.saved ? "Saved" : "")
         : ask ? `${said.join(", ")} changed; its running session takes ${start.join(", ")} only when it starts`
         : `${said.join(", ")} changed`;
     bar.querySelector("[data-rnsave]").hidden = ask;
@@ -2514,7 +2518,16 @@ function rnDec(w){
 async function rnSubmit(sect, end = false){
   const name = rnFor, opens = rnOpens;
   const bar = document.querySelector(`.rnbar[data-rnbar="${sect}"]`);
-  const fail = m => { rnBarSay(sect, m); return false; };
+  // The press answers at once: the button it was says Saving and the bar's
+  // verbs go dead before the read of the space below, which on a busy
+  // controller is seconds in which the bar said nothing and Save stayed lit.
+  const pressed = bar.querySelector(end ? "[data-rnend]" : "[data-rnkeep]:not([hidden])") || bar.querySelector("[data-rnsave]");
+  const word = pressed.textContent;
+  bar.dataset.busy = "1";
+  delete bar.dataset.saved;
+  bar.querySelectorAll(RN_VERBS).forEach(b => { b.disabled = true; });
+  busy(pressed, "Saving");
+  const fail = m => { delete bar.dataset.busy; unbusy(pressed, word); rnBars(); rnBarSay(sect, m); return false; };
   rnBarSay(sect, "");
   const enc = rnEnc();
   const mine = Object.keys(RN_WAS).filter(k => RN_WAS[k][0] === sect);
@@ -2537,7 +2550,7 @@ async function rnSubmit(sect, end = false){
   const httpsPicked = sect === "repo" && rnAuthPick === "https";
   const ftpChange = sect === "files" ? rnFtpChange() : null;
   await refresh().catch(() => {});
-  if (rnFor !== name || rnOpens !== opens) return false;
+  if (rnFor !== name || rnOpens !== opens) return fail("");
   const now = rnPrefsOf((state?.projects || []).find(x => x.name === name));
   const theirs = mine.filter(k => k !== "version" && String(now[k] ?? "") !== String(rnPrefWas[k] ?? "")
                                && String(now[k] ?? "") !== String(enc[k] ?? ""));
@@ -2567,12 +2580,7 @@ async function rnSubmit(sect, end = false){
   const renaming = to.trim().replace(/\s+/g, " ") !== projLabel(name);
   const needRename = renaming || !!token || !!auth || clear_token || !!address;
   const restartNow = !!end && running && start.length > 0;
-  bar.dataset.busy = "1";
-  const pressed = bar.querySelector(end ? "[data-rnend]" : running && start.length ? "[data-rnkeep]" : "[data-rnsave]");
-  const word = pressed.textContent;
-  bar.querySelectorAll(RN_VERBS).forEach(b => { b.disabled = true; });
-  busy(pressed, "Saving");
-  const stop = m => { delete bar.dataset.busy; unbusy(pressed, word); rnBars(); return fail(m); };
+  const stop = fail;
   try{
     if (prefsChanged){
       // This section's own fields alone: every field
@@ -2636,6 +2644,7 @@ async function rnSubmit(sect, end = false){
   // what is typed in them.
   rnPrefWas = merged;
   delete bar.dataset.busy;
+  bar.dataset.saved = "1";
   unbusy(pressed, word);
   rnBarSay(sect, "");
   rnBars();

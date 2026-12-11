@@ -2762,9 +2762,10 @@ await section("Saving and interrupting are two decisions, and only one of them i
   ok(true, '...and keeping it running still saves the setting');
   ok(await page.evaluate(() => liveSessions().has(myAgentSession('', 'alpha'))),
      '...while the session it declined to restart is still running');
-  ok(await page.$eval('.rnbar[data-rnbar="yours"]', b => !b.querySelector('[data-rnsave]').hidden && b.querySelector('[data-rnsave]').disabled
-       && !document.getElementById('rnmodal').hidden),
-     '...and the bar goes quiet with the form still open');
+  const quiet = await page.$eval('.rnbar[data-rnbar="yours"]', b => ({ save: !b.querySelector('[data-rnsave]').hidden && b.querySelector('[data-rnsave]').disabled,
+    open: !document.getElementById('rnmodal').hidden, said: b.querySelector('.state').textContent }));
+  ok(quiet.save && quiet.open && quiet.said === 'Saved',
+     `...and the bar goes quiet with the form still open, saying it saved (${JSON.stringify(quiet)})`);
   // The other answer: saved, and the session ended for the next press of
   // Claude to start on the new setting.
   await page.selectOption('#rnAsks', '');
@@ -2792,6 +2793,29 @@ await section("Saving and interrupting are two decisions, and only one of them i
   await page.waitForSelector('#rnmodal:not([hidden])');
   await page.fill('#rnBuildCmd', wasBuild);
   await saveDialog(page);
+  // The press answers at once: the read of the space a save makes first
+  // held the bar still for seconds on a busy controller, Save lit and nothing
+  // said, which read as a press that did nothing.
+  await section("a section's Save says Saving on the press, before the read it waits on", async () => {
+    await page.evaluate(n => renameProject(n), 'alpha');
+    await page.waitForSelector('#rnmodal:not([hidden])');
+    await page.fill('#rnBuildCmd', wasBuild + ' && make slow');
+    await page.waitForFunction(() => !document.querySelector('.rnbar[data-rnbar="build"] [data-rnsave]').disabled, null, { timeout: 5000 });
+    // Every read asked meanwhile is held, the poll's too, and all of them let
+    // go; the stand-in passes straight through after, for whatever kept it.
+    await page.evaluate(() => { window.__realRefresh = refresh; window.__heldRefresh = [];
+      refresh = (...a) => window.__heldRefresh ? new Promise(r => { window.__heldRefresh.push(() => r(window.__realRefresh(...a))); })
+                                               : window.__realRefresh(...a); });
+    await page.click('.rnbar[data-rnbar="build"] [data-rnsave]');
+    const held = await page.$eval('.rnbar[data-rnbar="build"]', b => ({ word: b.querySelector('[data-rnsave]').getAttribute('aria-busy') === 'true' && b.querySelector('[data-rnsave]').getAttribute('aria-label'),
+      dead: [...b.querySelectorAll('[data-rnsave],[data-rnrevert]')].every(x => x.disabled), waiting: window.__heldRefresh.length > 0 }));
+    await page.evaluate(() => { refresh = window.__realRefresh; const held = window.__heldRefresh; window.__heldRefresh = null; held.forEach(go => go()); });
+    await page.waitForFunction(() => document.querySelector('.rnbar[data-rnbar="build"] .state').textContent === 'Saved', null, { timeout: 15000 });
+    ok(/Saving/.test(held.word) && held.dead && held.waiting,
+       `...its verbs dead and the button busy, saying Saving, while the read is held (${JSON.stringify(held)}), then Saved`);
+    await page.fill('#rnBuildCmd', wasBuild);
+    await saveDialog(page);
+  });
   // A saved value spelled another way is no change: a list without the
   // space after its commas, a line with spaces around it. The saved side is
   // stood in on the form's own record of what it opened on, as a value kept
