@@ -7,7 +7,7 @@
 // offers Take back, the controllers are listed with what hangs off each and
 // what shares their IOMMU group, the Features section offers the IOMMU with
 // Install, and a session's aerie vm usb is held for a person whatever the dial.
-import { URL, launch, newPage, ok, done, ready, until, openSection, DIR, saveDialog, refreshUntil, holdNodes, freePoll, OWNER as H, asSession, REPO } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, until, openSection, DIR, saveDialog, refreshUntil, holdNodes, freePoll, OWNER as H, asSession, REPO, section } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -181,7 +181,7 @@ ok(kept === minted.id, `...and saving it writes the setting (${kept || 'nothing'
 // A session's suites go there only on a person's Approve: a job runs outside
 // the session's view, so the session names suites, the controller writes the
 // command and the bell shows it, and nothing else it could queue is taken.
-{
+await section('a session\'s suites on the test node are asked for', async () => {
   const jobsOf = async () => ((await call('/api/v1/jobs?active=1')).jobs || []).filter(j => j.node === minted.id && j.type === 'exec');
   const run = await call('/api/v1/jobs', { action: 'run', project: 'alpha', node: minted.id, argv: ['id'] }, SH);
   ok(run.status === 403 && !run.job, `a session still queues no command of its own (${run.status} ${run.error})`);
@@ -199,7 +199,7 @@ ok(kept === minted.id, `...and saving it writes the setting (${kept || 'nothing'
   const ran = await jobsOf();
   ok(yes.ok && ran.length === 1 && ran[0].spec?.argv?.at(-1) === 'cards', `Approve queues that run on the test node (${yes.error || JSON.stringify(ran.map(j => j.spec?.argv)).slice(0, 160)})`);
   for (const j of ran) await call('/api/v1/jobs', { action: 'cancel', id: j.id });
-}
+});
 const refused = await call('/api/prefs', { project: 'alpha', test_node: 'n_00000000' });
 ok(/one of the space's nodes/.test(refused.error || ''), `a node outside the space's set is refused (${refused.error})`);
 await call('/api/prefs', { project: 'alpha', test_node: '' });

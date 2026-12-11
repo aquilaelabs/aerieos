@@ -65,6 +65,13 @@ def bucket(d, mods):
     """Run these modules in turn, each timed; the report on stdout's last
     line as JSON, what failed above it in unittest's words."""
     os.chdir(d)
+    # The library beside the tests, and not the one beside this runner: run
+    # by an installed aerie, its own folder came first on the path, and a
+    # module the tree had changed was tested against the installed copy.
+    here, lib = os.path.dirname(os.path.realpath(__file__)), os.path.realpath(os.path.join(d, "..", "..", "lib"))
+    sys.path[:] = [p for p in sys.path if os.path.realpath(p or ".") != here]
+    if os.path.isdir(lib):
+        sys.path.insert(0, lib)
     sys.path.insert(0, d)
     report = {"ran": 0, "failures": 0, "errors": 0, "skipped": 0, "times": {}, "failed": {}}
     for m in mods:
