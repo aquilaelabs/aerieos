@@ -333,7 +333,10 @@ def main():
         # agent's own, by its id, for every agent whose row says where it
         # keeps them.
         first = agentids.first()
-        email = str((got.pop(first, None) or {}).get("email") or "")
+        # Every agent's under its own id, the first one's among them with why
+        # it could not be read; its address stands beside them as well, for a
+        # controller from before it was one of them.
+        email = str((got.get(first) or {}).get("email") or "")
         agents = {k: v for k, v in got.items() if v}
         plugs = {a: p for a in agentids.ids() if (p := plugins_of(home, a))}
         out.append({"uid": name, "email": email, "plugins": plugs, "agents": agents, "mcp": mcp_of(home)})

@@ -23,10 +23,11 @@ function argForSession(name){
   // Matched through tmuxName (a session's name is the project's with `.` and
   // `:` rewritten), and by exact project first, so a project genuinely called
   // "web-2" is not read as terminal 2 of a project called "web".
-  for (const [prefix, arg] of [...agentsLive().map(a => [a.id + "-", a.id + ":"]), ["shell-", "shell:"]]){
-    const p = name.startsWith(prefix) ? projFor(name.slice(prefix.length)) : null;
-    if (p) return arg + p;
-  }
+  // An agent's, whichever it is and whichever of its slots.
+  const at = agentOfSession(name), on = at ? projFor(at.stem) : null;
+  if (on) return agentArg(at.agent.id, on) + slotArg(at.slot);
+  const sp = name.startsWith("shell-") ? projFor(name.slice("shell-".length)) : null;
+  if (sp) return "shell:" + sp;
   // shell-<project>-<n> and shell-<n>, the numbered terminals.
   const m = /^shell-(?:(.+)-)?(\d+)$/.exec(name);
   if (m){
@@ -43,8 +44,8 @@ function openSessionsTab(){
 // The project a session belongs to, read the way its tab's argument is:
 // "" for a terminal at the workspace.
 function sessionProject(name){
-  const m = /^(?:claude|shell):(.+)$/.exec(argForSession(name)) || /^sh:\d+:(.*)$/.exec(argForSession(name));
-  return m ? m[1] : "";
+  const arg = argForSession(name), m = /^shell:(.+)$/.exec(arg) || /^sh:\d+:(.*)$/.exec(arg);
+  return agentOfArg(arg)?.project ?? (m ? m[1] : "");
 }
 
 // The Sessions page (the design's tables rule): every terminal

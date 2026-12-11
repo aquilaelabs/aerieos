@@ -151,7 +151,8 @@ def said(k, names=None):
         if here not in sys.path:
             sys.path.insert(0, here)
         import agents
-        a = agents.get(agent) or agents.default()
+        a = agents.get(agent) if agent else agents.default()
+        # One whose pack is gone is said by its own id, never as another.
         product = a.product if a else product
     except ImportError:
         pass

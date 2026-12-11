@@ -41,6 +41,7 @@ import os
 import re
 import stat as st
 import subprocess
+import sys
 import tarfile
 import threading
 import time
@@ -48,6 +49,12 @@ from pathlib import Path
 
 import db
 import refusals
+
+# The names an agent's id is taken back out of (scripts/lib/agentids.py).
+_lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
+import agentids  # noqa: E402
 
 WORKSPACE = None
 nodes = None              # nodes.py: sync_hint, node
@@ -142,7 +149,7 @@ def skipped(rel):
 # ...or one of its agents' other than Claude's (u_xxxxxxxx-codex), or a
 # slot past the first (u_xxxxxxxx-2, u_xxxxxxxx-codex-2): the
 # account's all the same, so the uid is still the group a check reads.
-WT_UNIT = re.compile(r"\.worktrees/([A-Za-z0-9][A-Za-z0-9._-]*)/(u_[0-9a-f]{8})(?:-[a-z]+)?(?:-[2-9])?")
+WT_UNIT = re.compile(r"\.worktrees/([A-Za-z0-9][A-Za-z0-9._-]*)/" + agentids.TREE)
 
 
 def _worktrees():
@@ -156,7 +163,7 @@ def worktree_of(unit):
     return (m.group(1), m.group(2), unit.rsplit("/", 1)[1]) if m else None
 
 
-WT_FOLDER = re.compile(r"u_[0-9a-f]{8}(?:-[a-z]+)?(?:-[2-9])?")
+WT_FOLDER = re.compile(agentids.TREE)
 
 
 def _registered(project, folder):

@@ -139,7 +139,9 @@ class Names(unittest.TestCase):
                     self.assertEqual(name.split("-", 1)[0], a)
 
     def test_an_agent_names_files_of_its_own(self):
-        kept = list(CARRIED.values())
+        # As they are kept: validated, which is what add hands over.
+        kept = [toolpacks.validate(m, official=True)[0] for m in CARRIED.values()]
+        self.assertTrue(all(m and toolpacks.agent_files(m) for m in kept if m["name"] != "claude"), "each says where its hooks are")
         for m in kept:
             self.assertEqual(toolpacks.agent_overlap(m, kept), "", m["name"])
         taken = {"name": "kite", "agent": {"hooks": {"file": "hooks.json", "home": ".codex"}}}
@@ -149,6 +151,8 @@ class Names(unittest.TestCase):
         rules_at = {"name": "kite", "agent": {"hooks": {"file": ".kite/h.json"}, "allow": {"file": "./.codex/rules/../rules/aerieos.rules"}}}
         self.assertIn("codex keeps its rules", toolpacks.agent_overlap(rules_at, kept))
         self.assertEqual(toolpacks.agent_overlap({"name": "kite", "agent": {"hooks": {"file": ".kite/h.json"}}}, kept), "")
+        slug = {"name": "kite", "agent": {"hooks": {"file": ".copilot/hooks/aerieos.json"}}}
+        self.assertIn("copilot keeps its hooks", toolpacks.agent_overlap(slug, kept))
 
     def test_an_agent_the_controller_holds_no_pack_for_is_never_written_down_as_another(self):
         import hooks
@@ -159,6 +163,79 @@ class Names(unittest.TestCase):
             for word in ("kite", "", "no such-agent"):
                 hooks.verb("alive", {"agent": word}, {}, "u1", "web")
         self.assertEqual([h[2] for h in heard], ["kite", "claude", "claude"])
+
+
+# A carried agent, one with a digit in its name, and one nobody has a pack for.
+IDS = [*CARRIED, "foo2", "gone"]
+
+
+class Trees(unittest.TestCase):
+    """A worktree's folder and branch, taken apart the one way."""
+    def test_every_agents_tree_in_every_slot_is_its_accounts_everywhere_it_is_read(self):
+        import agentids
+        import agentpkg
+        import claudesync
+        import wssync
+        node = agentpkg.load("every_agent")
+        node_ws, node_tr = node.module("wssync"), node.module("claudesync")
+        for agent in ["", *IDS]:
+            for slot in (1, 2, 9):
+                folder = "u_0123abcd" + (f"-{agent}" if agent else "") + (f"-{slot}" if slot > 1 else "")
+                self.assertEqual(agentids.tree_of(folder), ("u_0123abcd", agent, slot), folder)
+                self.assertTrue(wssync.worktree_of(f".worktrees/web/{folder}"), folder)
+                self.assertTrue(wssync.WT_FOLDER.fullmatch(folder), folder)
+                self.assertTrue(node_ws.WT_UNIT.fullmatch(f".worktrees/web/{folder}"), folder)
+                with mock.patch.object(claudesync, "WORKSPACE", claudesync.Path("/w"), create=True):
+                    self.assertEqual(claudesync.project_of(claudesync.slug(f"/w/.worktrees/web/{folder}"), ["web", "we"]), "web", folder)
+                self.assertEqual(node_tr.project_of(node_tr.slug(f"/w/.worktrees/web/{folder}"), "/w", ["web", "we"]), "web", folder)
+        for bad in ("u_0123abcd-", "u_0123abcd-Foo", "u_0123abcd-a-b", "u_0123abcd-1", "u_0123abc", "x", "u_0123abcd-codex-10", "../u_0123abcd"):
+            self.assertIsNone(agentids.tree_of(bad), bad)
+
+    def test_every_agents_branch_is_its_accounts(self):
+        import git
+        names = {"u_1": "sam", "u_2": "ana-2"}
+        for agent in IDS:
+            for branch, want in ((f"{agent}/sam", "u_1"), (f"{agent}/sam-2", "u_1"), (f"{agent}/ana-2", "u_2"), (f"{agent}/ana-2-3", "u_2"),
+                                 (f"{agent}/topic", ""), (f"{agent}/ana", "")):
+                self.assertEqual(git.branch_owner("/w/web", branch, {}, "main", names), want, branch)
+            with mock.patch.object(git, "WORKTREES", git.Path("/w/.worktrees")):
+                self.assertEqual(git.branch_owner("/w/web", "topic", {"refs/heads/topic": f"/w/.worktrees/web/u_0123abcd-{agent}-2"}, "main", names), "u_0123abcd")
+
+    def test_the_shell_gives_every_agent_a_tree_of_its_own(self):
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            ws = os.path.join(d, "ws")
+            os.makedirs(os.path.join(ws, "web"))
+            for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]):
+                subprocess.run(["git", "-C", os.path.join(ws, "web"), *args], check=True, capture_output=True)
+            lib = os.path.join(TREE, "scripts", "lib", "common.sh")
+            for agent in IDS:
+                r = subprocess.run(["bash", "-c", f'. "{lib}" >/dev/null 2>&1; session_dir web u_0123abcd {agent}'], capture_output=True, text=True, timeout=30,
+                                   env={**os.environ, "WORKSPACE": ws, "AERIE_WORKTREES": f"{ws}/.worktrees", "AERIE_OWNER_UID": "u_ffffffff", "DASHBOARD_STATE": d})
+                tail = "" if agent == "claude" else f"-{agent}"
+                self.assertEqual(r.stdout, f"{ws}/.worktrees/web/u_0123abcd{tail}", r.stderr[-300:])
+
+
+class Fallbacks(unittest.TestCase):
+    """An agent that is named is that one, its pack here or not: only a
+    record that names none is the first agent's."""
+    def test_a_session_of_an_agent_whose_pack_is_gone_keeps_its_own_name(self):
+        import overlap
+        self.assertEqual(agents.session_name("gone", "web", 2), "gone-web~2")
+        self.assertEqual(agents.session_name("", "web"), f"{agents.default().id}-web")
+        self.assertEqual(overlap.said("u_1/gone", {"u_1": "sam"}), "sam (gone)")
+
+    def test_a_persons_own_model_pick_is_theirs_for_an_agent_added_later(self):
+        import prefs
+        was = (prefs.agents.MODELS, prefs.YOURS)
+        try:
+            prefs.agents.MODELS = {**prefs.agents.MODELS, "foo2": ("a",)}
+            prefs.retable()
+            self.assertIn("foo2_model", prefs.YOURS)
+        finally:
+            prefs.agents.MODELS, prefs.YOURS = was
+            prefs.retable()
 
 
 if __name__ == "__main__":

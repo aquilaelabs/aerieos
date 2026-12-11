@@ -114,9 +114,10 @@ function agentsWord(names){
   return ids.size === 1 ? agentById([...ids][0]).name : "coding agents";
 }
 // Who a record says asked, when it was a session (the stored word for any
-// session's): the agent it names, or the table's first, whose sessions
-// were the only ones before a record named its agent.
-function agentAsker(rec){ return agentById(rec?.agent)?.name || AGENTS[0]?.name || ""; }
+// session's): the agent it names, by its id where its pack is gone, or the
+// table's first for a record that names none, whose sessions were the only
+// ones before a record named its agent.
+function agentAsker(rec){ return rec?.agent ? agentById(rec.agent)?.name || rec.agent : AGENTS[0]?.name || ""; }
 // Who did it, from the word a record stores: a session by its agent's name
 // (agentAsker, with the record that names it), a person as "you", and
 // anything else as it is stored. Without a record a session reads the table's first.

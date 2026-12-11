@@ -1638,12 +1638,15 @@ def agent_files(m):
     """{path under the account's home: what AerieOS writes there} for a pack
     that brings a coding agent: the file its hooks are in and the one its
     rules are."""
-    a = m.get("agent") if isinstance(m, dict) and isinstance(m.get("agent"), dict) else {}
+    m = m if isinstance(m, dict) else {}
+    # A pack as it is kept has its adapter under pack_agent (validate).
+    a = next((m[k] for k in ("pack_agent", "agent") if isinstance(m.get(k), dict)), {})
     h, allow, out = a.get("hooks") or {}, a.get("allow") or {}, {}
+    slug = product.SLUG      # what {slug} stands for in a home
     if h.get("file"):
-        out[os.path.normpath(os.path.join(str(h.get("home") or ""), h["file"]))] = "hooks"
+        out[os.path.normpath(os.path.join(str(h.get("home") or ""), h["file"].replace("{slug}", slug)))] = "hooks"
     if allow.get("file"):
-        out[os.path.normpath(allow["file"])] = "rules"
+        out[os.path.normpath(allow["file"].replace("{slug}", slug))] = "rules"
     return out
 
 

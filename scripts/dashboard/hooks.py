@@ -107,6 +107,11 @@ def verb(kind, req, me, uid, project):
     # Any hook's word says the session's hooks run (turns.watch).
     if heard_from is not None:
         heard_from(project, uid, agent, slot)
+    # A tool's call heard well after its question was asked means it was
+    # answered: the mark came off only at the turn's end for an agent whose
+    # title does not say it is at work.
+    if kind in ("alive", "note") and asking_clear is not None:
+        asking_clear(project, uid, agent, slot, older=3)
     if kind == "alive":
         return {"ok": True}, 200
     if kind == "note":
@@ -132,6 +137,10 @@ def verb(kind, req, me, uid, project):
     if kind == "started":
         chat.event(project, uid, f"{name} started a {ag.name if ag else agent} session on {project}"
                                  + (f" ({field(req, 'node')})" if field(req, "node") else ""))
+        if asking_clear is not None:
+            asking_clear(project, uid, agent, slot)
+        if agent_state is not None:
+            agent_state(project, uid, agent, "", slot)
         seen_note(project, uid, field(req, "node"), who=me, begin=True, agent=agent, slot=slot, began=began)
         return {"ok": True}, 200
     if kind in ("seen", "turn-done") and asking_clear is not None:
@@ -182,7 +191,7 @@ def verb(kind, req, me, uid, project):
         # said. No node to count on, or no limit, and every turn goes.
         # Another agent's session says working and waiting by its turns,
         # which is all it has to say it with.
-        if agent_state is not None and (agents.get(agent) or agents.default()).state_from != "title":
+        if agent_state is not None and getattr(agents.get(agent), "state_from", "hooks") != "title":
             agent_state(project, uid, agent, "working" if kind == "turn" else "waiting", slot)
         # ...and which conversation it is in, with every prompt: one
         # resumed or begun since the last is the one it is in now.

@@ -19,9 +19,49 @@ tree, a test) the rows are asked of agents.py beside this folder.
 
 Here, standard library only, because a node carries this folder and its root
 reads a sign-in with nothing else on its path (python3 -I login-list.py).
+
+    AGENT              an agent's id as a pattern, and what one names:
+    tree_of(folder)    (uid, agent, slot) of a session's worktree folder
+    branch_names(b)    (agent, account name, slot) readings of its branch
 """
 import json
 import os
+import re
+
+# An agent's id: its pack's name, letters and digits with no dash
+# (toolpacks.PACK_AGENT), which is what lets every name made from it be taken
+# apart again. The one pattern: a reader that wrote its own left out the
+# digits, or the agent, or the slot, and took another person's tree for
+# nobody's. The shell's reading of it is session_dir's, in common.sh, and
+# the node agent's its own copy, held to this one by unit/test_every_agent.py.
+AGENT = r"[a-z][a-z0-9]{1,15}"
+UID = r"u_[0-9a-f]{8}"
+# A session's worktree folder: the account's uid, its agent where it is not
+# the first, its slot past the first (u_xxxxxxxx-codex-2).
+TREE = rf"({UID})(?:-({AGENT}))?(?:-([2-9]))?"
+_TREE, _BRANCH = re.compile(TREE), re.compile(rf"({AGENT})/(.+)")
+
+
+def tree_of(folder):
+    """(uid, agent, slot) of a session's worktree folder by its name, the
+    agent "" for the first one's, or None for a folder that is no session's."""
+    m = _TREE.fullmatch(str(folder or ""))
+    return (m.group(1), m.group(2) or "", int(m.group(3) or 1)) if m else None
+
+
+def branch_names(branch):
+    """The ways a session's branch can be read, [(agent, account name,
+    slot)], the whole name first: codex/sam-2 is an account called sam-2's
+    first, and sam's second session's where there is no such account. [] for
+    a branch no agent's name starts."""
+    m = _BRANCH.fullmatch(str(branch or ""))
+    if not m:
+        return []
+    out = [(m.group(1), m.group(2), 1)]
+    if (tail := re.fullmatch(r"(.+)-([2-9])", m.group(2))):
+        out.append((m.group(1), tail.group(1), int(tail.group(2))))
+    return out
+
 
 _HERE = os.path.dirname(os.path.realpath(__file__))
 # The rows as a bundle carries them, beside its catalog of toolchains.

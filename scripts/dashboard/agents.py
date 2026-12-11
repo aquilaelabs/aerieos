@@ -598,9 +598,13 @@ def session_name(agent_id, project, slot=1):
     before the account prefix a node puts in front of it. tmux rewrites
     `.` and `:` to `_` (names.tmux_name). A slot past the first carries its
     number."""
-    a = get(agent_id) or default()
+    a = get(agent_id) if agent_id else default()
+    # One named and not here (its pack taken off while its session ran on)
+    # keeps its own name: read as the first agent's, its hooks' words were
+    # written over that agent's session.
+    front = a.session if a else f"{agent_id}-"
     n = int(slot or 1) if str(slot or 1).isdigit() else 1
-    return re.sub(r"[.:]", "_", a.session + str(project)) + (f"{SLOT_SEP}{n}" if 1 < n <= MAX_SLOTS else "")
+    return re.sub(r"[.:]", "_", front + str(project)) + (f"{SLOT_SEP}{n}" if 1 < n <= MAX_SLOTS else "")
 
 
 def asked_by():

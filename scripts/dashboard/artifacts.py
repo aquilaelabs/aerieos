@@ -39,12 +39,19 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 import zipfile
 from pathlib import Path
 import refusals
 import statefile
+
+# The names an agent's id is taken back out of (scripts/lib/agentids.py).
+_lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
+import agentids  # noqa: E402
 
 WORKSPACE = None
 WORKTREES = None          # <workspace>/.worktrees: each account's tree, by uid
@@ -60,7 +67,6 @@ instance_states = None
 phone_summary = None
 
 DIST = "dist"
-UID_RE = re.compile(r"^u_[0-9a-f]{8}$")
 # The project's "captures kept" days, set by server.py from prefs.
 capture_days = None
 # ...and how many dev builds of each kind it keeps, from prefs too.
@@ -109,11 +115,12 @@ def configure(*, workspace, worktrees=None, capture=None, state=None, write_json
 
 def _tree(project, tree=""):
     """The tree whose dist/ is meant: the project directory, or an account's
-    worktree of it by uid, None for a uid that is not one. A second
+    worktree of it by its folder (the uid, with the agent and the slot it is
+    for), None for a name that is no session's. A second
     account's session builds in its worktree, and its build lands there."""
     if not tree:
         return WORKSPACE / project
-    if not UID_RE.match(str(tree)) or WORKTREES is None:
+    if not agentids.tree_of(tree) or WORKTREES is None:
         return None
     return WORKTREES / project / str(tree)
 
@@ -192,11 +199,11 @@ def branches(project):
     if base is None or not base.is_dir():
         return out
     for d in sorted(base.iterdir()):
-        if not UID_RE.match(d.name) or not d.is_dir():
+        if not (who := agentids.tree_of(d.name)) or not d.is_dir():
             continue
         rows = listing(project, d.name)
         if rows:
-            out.append({"uid": d.name, "branch": _branch_of(d), "artifacts": rows})
+            out.append({"uid": who[0], "tree": d.name, "agent": who[1], "slot": who[2], "branch": _branch_of(d), "artifacts": rows})
     return out
 
 

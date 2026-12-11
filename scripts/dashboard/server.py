@@ -2303,8 +2303,13 @@ def asking_set(project, uid, text="", agent="", slot=1):
     ASKING[(uid, tmux_name(agents.session_name(agent, project, slot)))] = {"at": time.time(), "text": str(text or "")[:300]}
 
 
-def asking_clear(project, uid, agent="", slot=1):
-    ASKING.pop((uid, tmux_name(agents.session_name(agent, project, slot))), None)
+def asking_clear(project, uid, agent="", slot=1, older=0):
+    """The mark taken off, or with `older` only one set that many seconds ago
+    or more: a tool's own hook is heard just before its question is asked."""
+    key = (uid, tmux_name(agents.session_name(agent, project, slot)))
+    if older and time.time() - (ASKING.get(key) or {}).get("at", 0) < older:
+        return
+    ASKING.pop(key, None)
 
 
 # What another agent's session is doing, as its hooks said it:
@@ -2314,7 +2319,13 @@ AGENT_STATE = {}
 
 
 def agent_state_set(project, uid, agent, state, slot=1):
-    AGENT_STATE[(uid, tmux_name(agents.session_name(agent, project, slot)))] = {"state": state, "at": time.time()}
+    """What its hooks said, or with no state nothing: a session just started
+    is not still at work on what the one before it was ended in."""
+    key = (uid, tmux_name(agents.session_name(agent, project, slot)))
+    if not state:
+        AGENT_STATE.pop(key, None)
+        return
+    AGENT_STATE[key] = {"state": state, "at": time.time()}
 
 
 # Which conversation each agent session is in, as its hooks said with

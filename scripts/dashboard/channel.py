@@ -573,13 +573,16 @@ def _logins(nid, rows):
         home = home_for(uid)
         if not home:
             continue
-        # The table's first agent's sign-in is the row's own two fields...
-        _login(home, nid, agents.default().id, r.get("email"), r.get("plan"))
-        # ...and the other coding agents', on an agent recent
-        # enough to say: a row without the key says nothing about them.
+        # Each coding agent's by its id: a row without the key says nothing
+        # about them. The first agent's was the row's own two fields before it
+        # was one of them, and is read there from a node that says it so.
+        said = r["agents"] if isinstance(r.get("agents"), dict) else {}
+        first = agents.default().id
+        if first not in said:
+            _login(home, nid, first, r.get("email"), r.get("plan"))
         if isinstance(r.get("agents"), dict):
             for a in agents.rows():
-                if a.id == agents.default().id or not a.signs_in:
+                if not a.signs_in or (a.id == first and first not in said):
                     continue
                 got = r["agents"].get(a.id) if isinstance(r["agents"].get(a.id), dict) else {}
                 # A login the node could not read is not a sign-out:

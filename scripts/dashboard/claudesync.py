@@ -20,9 +20,16 @@ import contextlib
 import hashlib
 import os
 import re
+import sys
 import threading
 from pathlib import Path
 import refusals
+
+# The names an agent's id is taken back out of (scripts/lib/agentids.py).
+_lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
+import agentids  # noqa: E402
 
 WORKSPACE = Path("/workspace")
 UID = re.compile(r"u_[0-9a-f]{8}")
@@ -53,7 +60,7 @@ def project_of(entry, projects):
     starts another's never claims it."""
     for p in projects:
         if entry == slug(WORKSPACE / p) or re.fullmatch(
-                re.escape(slug(WORKSPACE / ".worktrees" / p) + "-") + r"u-[0-9a-f]{8}(?:-[a-z]+)?(?:-[2-9])?", entry):
+                re.escape(slug(WORKSPACE / ".worktrees" / p) + "-") + agentids.TREE.replace("u_", "u-"), entry):
             return p
     return ""
 

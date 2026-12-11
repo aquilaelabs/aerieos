@@ -869,7 +869,9 @@ session_dir() {
     first="$(first_agent)"
     case "$agent" in
         '') agent="$first" ;;
-        *[!a-z]*) printf '%s' "$src"; return 0 ;;
+        # An agent's id (lib/agentids.py AGENT): letters and digits, a letter
+        # first. Anything else is no agent's, and gets no tree.
+        [!a-z]*|*[!a-z0-9]*) printf '%s' "$src"; return 0 ;;
     esac
     case "$slot" in [1-9]) ;; *) slot=1 ;; esac
     # THE TREE RULE IS THE SAME ON BOTH MACHINES, unlike the home and the

@@ -430,8 +430,9 @@ USER_CHOICES = _user_choices()
 def retable():
     """The lists read off the coding agents' rows, read again: a pack was
     added, updated or removed, and an agent's models are its pack's to say."""
-    global MODELS, EFFORTS
+    global MODELS, EFFORTS, YOURS
     MODELS, EFFORTS = tuple(agents.SPACE_MODELS), tuple(agents.SPACE_EFFORTS)
+    YOURS = _yours()
     USER_CHOICES.clear()
     USER_CHOICES.update(_user_choices())
 USER_TEXT = {"git_name": 120, "git_email": 200}
@@ -1568,8 +1569,14 @@ def configure_dialog(**parts):
 
 # The dialog's fields that are the asking account's own on the project, not
 # the project's: anybody on it sets these for themselves.
-YOURS = ("model", "effort", "git_name", "git_email", "reply", "asks",
-         *(f"{a}_{k}" for a in agents.MODELS for k in ("model", "effort")), "open_model")
+def _yours():
+    return ("model", "effort", "git_name", "git_email", "reply", "asks",
+            *(f"{a}_{k}" for a in agents.MODELS for k in ("model", "effort")), "open_model")
+
+
+# Read again with the rest when a pack comes or goes (retable): built once, a
+# pack's agent had its model asked for as the space's own setting.
+YOURS = _yours()
 
 
 def project_changes(name, req):

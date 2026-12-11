@@ -84,19 +84,25 @@ class Listed(unittest.TestCase):
         self.put(".grok/auth.json", {"token": "opaque"})
         self.assertEqual(self.listed()["agents"]["grok"], {"email": "an xAI account", "plan": ""})
 
-    def test_claude_is_the_rows_own_address_while_its_credential_is_there(self):
+    def test_the_first_agent_is_listed_as_every_agent_is_and_its_address_stays_beside(self):
+        # Under agents like the rest, and the row's own address as well, which
+        # a controller from before it was one of them reads.
         self.put(".claude.json", {"oauthAccount": {"emailAddress": "me@example.invalid"}})
         self.assertEqual(self.listed()["email"], "", "a name left behind by a sign-out is not a sign-in")
         self.put(".claude/.credentials.json", {"claudeAiOauth": {"accessToken": "never-read"}})
         got = self.listed()
-        self.assertEqual((got["email"], got["agents"]), ("me@example.invalid", {}))
+        self.assertEqual((got["email"], got["agents"]), ("me@example.invalid", {"claude": {"email": "me@example.invalid", "plan": ""}}))
 
     def test_a_file_that_does_not_read_is_unread_never_a_sign_out(self):
-        p = os.path.join(self.home, ".codex", "auth.json")
-        os.makedirs(os.path.dirname(p))
-        with open(p, "w") as f:
-            f.write("{half a file")
-        self.assertIn("error", self.listed()["agents"]["codex"])
+        for agent, rel in (("codex", ".codex/auth.json"), ("claude", ".claude.json")):
+            p = os.path.join(self.home, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as f:
+                f.write("{half a file")
+            if agent == "claude":
+                self.put(".claude/.credentials.json", {"claudeAiOauth": {"accessToken": "never-read"}})
+            got = self.listed()["agents"]
+            self.assertIn("error", got.get(agent, {}), agent)
 
     def test_copilot_s_managed_header_is_read_past_and_kept(self):
         # 1.0.103 opens its config with comment lines.

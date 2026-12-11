@@ -406,7 +406,7 @@ function nbArtCaptures(av, art, caps){
 function nbArtBranches(av, groups){
   const {$, nb, project} = av;
   const brList = $("artBranches");
-  const brRows = groups.flatMap(g => g.artifacts.map(a => ({...a, tree: g.uid})));
+  const brRows = groups.flatMap(g => g.artifacts.map(a => ({...a, tree: g.tree || g.uid})));
   if (brList){
     brList.hidden = !brRows.length;
     let at = 0;
@@ -425,7 +425,7 @@ function nbArtBranches(av, groups){
                 ${a.view ? `<button type="button" data-artbview="${i}"
                     title="read it here, without downloading it">View</button>` : ""}
                 <a class="btn" href="/api/artifact?project=${encodeURIComponent(project)
-                  }&path=${encodeURIComponent(a.path)}&tree=${encodeURIComponent(g.uid)}" download>Download</a>
+                  }&path=${encodeURIComponent(a.path)}&tree=${encodeURIComponent(g.tree || g.uid)}" download>Download</a>
               </span>
             </div>`; }).join("")).join("")));
     if (brRows.length){

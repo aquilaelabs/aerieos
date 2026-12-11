@@ -37,6 +37,12 @@ from pathlib import Path
 # does) and still find statefile beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import statefile  # noqa: E402
+
+# The names an agent's id is taken back out of (scripts/lib/agentids.py).
+_lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
+import agentids  # noqa: E402
 from fields import field  # noqa: E402
 import agents  # noqa: E402
 from names import running_session  # noqa: E402
@@ -1097,16 +1103,14 @@ def _worktrees(repo):
     return trees
 
 
-UID_RE = re.compile(r"^u_[0-9a-f]{8}$")
-
-
 def branch_owner(repo, branch, trees=None, main=None, names=None):
     """The uid of the account whose session a branch is, or "" for nobody's.
 
-    Checked out in <worktrees>/<project>/<uid>, it is that account's; the
-    branch the project directory itself is on is the owner's, whose session
-    works there; claude/<name> for an account that exists is that account's,
-    so a branch outlives its worktree as its author's. main is everybody's.
+    Checked out in one of an account's worktrees, whichever agent and slot it
+    is for, it is that account's; the branch the project directory itself is
+    on is the owner's, whose session works there; AGENT/<name>, and its
+    AGENT/<name>-2, for an account that exists is that account's, so a branch
+    outlives its worktree as its author's. main is everybody's.
     The names were read off the branch alone once, so the owner's session's
     claude/<topic> branches were labeled as sessions of accounts called
     <topic>.
@@ -1120,13 +1124,15 @@ def branch_owner(repo, branch, trees=None, main=None, names=None):
         p = Path(at).resolve()
         if p == Path(repo).resolve():
             return (OWNER_UID() if OWNER_UID else "") or ""
-        if WORKTREES and UID_RE.match(p.name) \
-                and p.parent == (WORKTREES / Path(repo).name).resolve():
-            return p.name
-    if branch.startswith("claude/"):
+        tree = agentids.tree_of(p.name) if WORKTREES else None
+        if tree and p.parent == (WORKTREES / Path(repo).name).resolve():
+            return tree[0]
+    read = agentids.branch_names(branch)
+    if read:
         names = (ACCOUNTS() if ACCOUNTS else {}) if names is None else names
-        want = branch[len("claude/"):]
-        return next((uid for uid, n in names.items() if n == want), "")
+        for _agent, want, _slot in read:
+            if uid := next((u for u, n in names.items() if n == want), ""):
+                return uid
     return ""
 
 
@@ -1198,10 +1204,10 @@ def not_yours(repo, action, args, uid, kind="", admin=False):
             return {"error": f"{b} is {who}'s session's branch: only {who} {what}"}
         if not ask:
             continue                 # an administrator switches and deletes as git allows
-        # The agent whose branch it is (claude/, codex/, copilot/, grok/): a
-        # Codex session works on its own branch in its own tree.
-        ag = agents.get(b.split("/", 1)[0]) or agents.default()
-        if WORKING and WORKING(Path(repo).name, o, ag.id):
+        # The agent whose branch it is, by the name it starts with: each
+        # works on its own branch in its own tree.
+        ag = agents.get(b.split("/", 1)[0])
+        if ag and WORKING and WORKING(Path(repo).name, o, ag.id):
             return {"error": f"{who}'s {ag.name} session is working right now: "
                              f"{ask[0].lower()}{ask[1:-1]} when it is waiting"}
         if not args.get("confirmed"):
