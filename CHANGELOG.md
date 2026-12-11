@@ -11,6 +11,7 @@
 ### Changed
 
 - A coding agent no longer stops to ask about a command that only reads, such as a search, a file listing or git status, where it takes AerieOS's answer (d935157)
+- Pages and replies that meant any coding agent said Claude; they now say coding agent or the agent's own name (dc50b73)
 
 ### Fixed
 
@@ -20,6 +21,14 @@
 - Codex, Copilot, Grok, Any model and Gemini can run a space's tests and builds, where AerieOS refused them every time with a way round only Claude has (d935157)
 - Two coding agents on one space each hear what changed in its notebook, where the first to speak used up the news for both, and a new session is no longer told of an earlier one's start (43fc6fc)
 - The sync no longer leaves a file of its own in a coding agent's work folder (43fc6fc)
+- Any model runs under AerieOS's guards again on the OpenCode 2 its pack installs: a refused command or prompt does not run, a house rule's check that sends a turn back is heard, and its conversations are kept and can be resumed; it also starts with OpenCode 2's own options, so a picked model and a space of several repositories no longer end the session at once (e83e7a5)
+- Every coding agent's edits are held to its session's tree file by file: a patch of several files is checked for each one, a link that leads out of the tree is refused, and another account's notes and conversations cannot be edited, by the one rule Claude Code's own deny list is now written from (7e05a9a, 8b481a7)
+- A second coding agent or a second session of one keeps its conversations when it ends on a node that gives each session a view of its own, and each keeps its own briefing and first prompt, so starting Codex on a space no longer rewrites Gemini's briefing mid-conversation (3fbf542, 49c4b11, e435095)
+- A coding agent whose launcher cannot be written refuses to start rather than running with none of its guards (918f518)
+- Resume after an outage goes to the coding agent and session that were held, and the bell says which (4ecfed3)
+- Copilot asks before the aerie commands and plain reads, as its Installed page says, and a coding agent is approved for them only where its manifest says so (f0f9322)
+- While AerieOS is away, Gemini, Any model and any coding agent somebody adds may keep their own notes, as the refusal says they may (5c86ed5)
+- A house rule's check that sent a turn back is checked again at the next turn for every coding agent, not let through once after an interruption (1a4d6ee)
 
 ## 0.9.0-dev.7247: 2026-12-11
 
