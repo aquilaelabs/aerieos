@@ -18,6 +18,7 @@
 - A removal refused because something runs from the tool offered End these and update, and pressing it installed the tool; it now offers End these and remove and removes it. A node whose agent cannot end processes says so in the job's log (7ba7f00)
 - A space's settings Save shows it is saving the moment it is pressed, and says Saved when done; on a busy controller it used to sit for seconds looking like the press did nothing (5d8e1ee)
 - A phone browser brought back from the background no longer shows a connection error or says AerieOS is restarting when it is not (f1d58e1, 4e5f4e5)
+- A Library card names its tool's maker whole at a desk, its pills moving to the line below, where it used to be cut short beside them (34cad3d)
 
 ## 0.9.0-dev.6998: 2026-12-10
 
