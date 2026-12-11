@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-dev.7247: 2026-12-11
 
 ### Added
 
