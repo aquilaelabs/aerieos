@@ -22,7 +22,9 @@ bugs = dash.load("bugs", _here)
 SESSION = bugs.agents.SESSION_WORD
 write_json = dash.statefile(_here).write_json
 _state = os.environ.get("DASHBOARD_STATE", "/config")
-bugs.configure(write_json=write_json, state=_state)
+# The account behind a change, as the roadmap's verbs name it: a batch is
+# one seat's, and the two verbs are the same seat.
+bugs.configure(write_json=write_json, state=_state, actor=lambda: dash.account_name(_state))
 
 # The roadmap's half of a notebook batch, and the coordinator over the two.
 # `aerie bug begin` and `aerie roadmap begin` are the same command reached from
