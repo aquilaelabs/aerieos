@@ -1926,11 +1926,13 @@ def _landed_at(nid):
 
 
 def cleanable(nid):
-    """[{dir, what}] at the top of this node's toolchain store that no node
-    runs from any more: a directory named for a node that is retired
-    or unknown here (a node enrolled again starts afresh under its new id,
-    and leaves its old one behind). Never a live node's, and never anything
-    not named for a node: `shared`, and the controller's own <os>-<arch>."""
+    """[{dir, what, why}] at the top of this node's toolchain store that no
+    node runs from any more: a directory named for a node that is retired
+    (why "retired") or never enrolled here (why "unknown": another
+    controller sharing the store may still use it). A node enrolled again
+    starts afresh under its new id, and leaves its old one behind. Never a
+    live node's, and never anything not named for a node: `shared`, and the
+    controller's own <os>-<arch>."""
     if not nodes:
         return []
     n = nodes.node(nid)
@@ -1949,7 +1951,50 @@ def cleanable(nid):
             continue
         if d in retired or d not in names:
             out.append({"dir": d, "what": f"{names[d]}'s, a node since retired" if d in names
-                        else "a node's no longer enrolled here"})
+                        else "a node's no longer enrolled here",
+                        "why": "retired" if d in names else "unknown"})
+    return out
+
+
+# The retired nodes' directories already handed to a node to take off, by
+# (store, directory): each is queued once, so a clean that a running
+# program held is not asked again at every report.
+_retired_queued = set()
+
+
+def retired_clean_due():
+    """A retired node's directory goes off every toolchain store it used by
+    itself: for each live node whose store lists one, a clean job on that
+    node (the job the clean action queues), once per store and directory.
+    A store no live node reaches is cleaned when one that shares it next
+    reports, since this runs at a retirement, when a node is heard again and
+    on the versions loop's turn. Only what cleanable says is a retired
+    node's: never a live node's, never `shared`, never anything not named
+    n_<hex>, and never a node's that was never enrolled here, which
+    another controller may share the store with. [(node id, [dirs])]."""
+    if not nodes:
+        return []
+    every = nodes.node_list(all=True)
+    if not any(o.get("state") == "retired" for o in every):
+        return []
+    out = []
+    for n in every:
+        if n.get("kind") != "agent" or n.get("state") != "online" or n.get("live") is False:
+            continue
+        rep = n.get("reported") or {}
+        if rep.get("store_ro") is True or not (rep.get("store_dirs") or {}).get("roots"):
+            continue
+        share = _store_share(n) or ("own", n["id"])
+        want = [c["dir"] for c in cleanable(n["id"])
+                if c.get("why") == "retired" and (share, c["dir"]) not in _retired_queued]
+        if not want:
+            continue
+        r = nodes.job_add("system", {"node": n["id"]}, "toolchain",
+                          {"action": "clean", "names": want, "timeout": 3600})
+        if r.get("error"):
+            continue
+        _retired_queued.update((share, d) for d in want)
+        out.append((n["id"], want))
     return out
 
 
@@ -2718,6 +2763,9 @@ def versions_loop():
                 last = time.time()
         with contextlib.suppress(Exception):
             node_checks_due()
+        # ...and a retired node's directory a store still holds.
+        with contextlib.suppress(Exception):
+            retired_clean_due()
         time.sleep(300)
 
 

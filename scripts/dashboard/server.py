@@ -16686,8 +16686,14 @@ def wire():
     # to half an hour: after a reboot the card kept saying no node could run a
     # session long after they were all back.
     give(nodes,
-         came_back=lambda nid: threading.Thread(target=doctor.refresh, name="doctor-after-hello",
-                                                daemon=True).start(),
+         came_back=lambda nid: (threading.Thread(target=doctor.refresh, name="doctor-after-hello",
+                                                 daemon=True).start(),
+                                # ...and a retired node's directory on the store it reaches.
+                                threading.Thread(target=toolchains.retired_clean_due, name="store-clean",
+                                                 daemon=True).start()),
+         # A retired node's directory goes off the stores it used with it.
+         was_retired=lambda nid: threading.Thread(target=toolchains.retired_clean_due, name="store-clean",
+                                                  daemon=True).start(),
          # The Docker tab's first pick is derived from where the projects are bound.
          # A job of a container written for a project is that project's.
          job_owner=lambda j: devapp.owner_of(j.get("project") or "",

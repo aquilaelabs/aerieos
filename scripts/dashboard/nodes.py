@@ -792,6 +792,11 @@ def node_state(principal, node_id, state):
         # and revocation are rows).
         revoke_tokens(node_id)
     _touch(node_id, principal, "node-" + state, {})
+    if state == "retired" and was_retired:
+        try:
+            was_retired(node_id)
+        except Exception as e:                                       # noqa: BLE001
+            print(f"[nodes] was_retired hook: {type(e).__name__}: {e}", flush=True)
     return {"ok": True}
 
 
@@ -6153,6 +6158,10 @@ came_back = None
 # from offline, or whose agent is a new file, which means it started again
 # (check for updates at a node's start up).
 checks_wanted = set()
+# Called with the node id when a node is retired: its directory on the
+# toolchain stores it used is taken off by a node that reaches them
+# (toolchains.retired_clean_due).
+was_retired = None
 
 
 def agent_built(ag, digest, shipped, built):
