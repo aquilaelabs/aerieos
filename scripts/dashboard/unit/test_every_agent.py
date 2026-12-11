@@ -36,48 +36,77 @@ for _p in sorted(glob.glob(os.path.join(TREE, "packs", "agents", "*", "bbtool.js
     with open(_p, encoding="utf-8") as _f:
         _m = json.load(_f)
     CARRIED[_m["name"]] = _m
-# How each carried agent hands over a shell call, in its own payload's words.
+# How each carried agent hands over a shell call, in its own payload's words,
+# with `more` among its tool's arguments.
 CALLS = {
-    "claude": lambda c: {"tool_name": "Bash", "tool_input": {"command": c}},
-    "codex": lambda c: {"tool_name": "exec_command", "tool_input": {"command": ["bash", "-lc", c]}},
-    "copilot": lambda c: {"toolName": "bash", "toolArgs": json.dumps({"command": c})},
-    "grok": lambda c: {"toolName": "run_terminal_command", "toolInput": {"command": c}},
-    "open": lambda c: {"tool": "bash", "args": {"command": c}},
+    "claude": lambda c, more={}: {"tool_name": "Bash", "tool_input": {"command": c, **more}},
+    "codex": lambda c, more={}: {"tool_name": "exec_command", "tool_input": {"command": ["bash", "-lc", c], **more}},
+    "copilot": lambda c, more={}: {"toolName": "bash", "toolArgs": json.dumps({"command": c, **more})},
+    "grok": lambda c, more={}: {"toolName": "run_terminal_command", "toolInput": {"command": c, **more}},
+    "open": lambda c, more={}: {"tool": "bash", "args": {"command": c, **more}},
 }
+
+
+def kept_hooks(m):
+    """An agent's hooks as the controller keeps its row: its manifest validated."""
+    return toolpacks.validate(copy.deepcopy(m), official=True)[0]["pack_agent"]["hooks"]
 
 
 class Background(unittest.TestCase):
     def judged(self, hooks, raw):
-        """What the rule guard says of this call: ("deny" | "told" | "", the words)."""
-        with mock.patch.object(HOOK, "adapter", lambda a: {"hooks": hooks}):
-            call = HOOK.as_claude("x", raw)
+        """What the rule guard says of this call: ("deny" | "told" | "", the words).
+        An agent whose own settings call the guard (shape settings) hands it
+        its raw call, and the guard reads its row; every other's goes
+        through bb-agent-hook first."""
+        if hooks.get("shape") == "settings":
+            call = raw
+        else:
+            with mock.patch.object(HOOK, "adapter", lambda a: {"hooks": hooks}):
+                call = HOOK.as_claude("x", raw)
         out = io.StringIO()
         with mock.patch.object(RULE, "guards", lambda p: rules.ALWAYS), mock.patch.object(RULE, "map_first", lambda *a: None), \
-                contextlib.redirect_stdout(out):
+                mock.patch.object(RULE.agentids, "settings_row", lambda a="": {"hooks": hooks}), contextlib.redirect_stdout(out):
             RULE.guard("web", call)
         said = json.loads(out.getvalue() or "{}").get("hookSpecificOutput") or {}
         if said.get("permissionDecision") == "deny":
             return "deny", said["permissionDecisionReason"]
         return ("told" if said.get("additionalContext") else ""), said.get("additionalContext") or ""
 
-    def test_every_carried_agent_but_the_one_that_can_say_it_is_told_and_its_tests_run(self):
+    def test_every_carried_agent_is_held_to_its_own_background_or_told_and_its_tests_run(self):
         self.assertEqual(set(CALLS), set(CARRIED), "an agent added here says how it hands over a shell call")
         for name, m in CARRIED.items():
-            if name == "claude":
-                continue        # its settings run the guard itself, with its own field
-            kind, words = self.judged(m["agent"]["hooks"], CALLS[name]("aerie test"))
-            self.assertEqual(kind, "told", name)
-            self.assertIn("tests-in-the-background", words, name)
-            self.assertEqual(self.judged(m["agent"]["hooks"], CALLS[name]("pkill -f node"))[0], "deny", f"{name}: another rule still refuses")
-            self.assertEqual(self.judged(m["agent"]["hooks"], CALLS[name]("ls"))[0], "", name)
+            hooks = kept_hooks(m)
+            how = hooks.get("background")
+            if isinstance(how, dict):
+                # Said how: refused in the foreground, with how it is said, and let run in the background.
+                kind, words = self.judged(hooks, CALLS[name]("aerie test"))
+                self.assertEqual(kind, "deny", name)
+                self.assertIn(f"Your tool runs one in the background with {how['arg']}", words, name)
+                away = {how["arg"]: how.get("is", how.get("most", True))}
+                self.assertEqual(self.judged(hooks, CALLS[name]("aerie test", away))[0], "", name)
+            elif how != "always":
+                kind, words = self.judged(hooks, CALLS[name]("aerie test"))
+                self.assertEqual(kind, "told", name)
+                self.assertIn("tests-in-the-background", words, name)
+            self.assertEqual(self.judged(hooks, CALLS[name]("pkill -f node"))[0], "deny", f"{name}: another rule still refuses")
+            self.assertEqual(self.judged(hooks, CALLS[name]("ls"))[0], "", name)
 
-    def test_claude_code_is_refused_in_the_foreground_and_not_in_the_background(self):
-        for more, want in (({}, "deny"), ({"run_in_background": True}, "")):
-            out = io.StringIO()
-            with mock.patch.object(RULE, "guards", lambda p: rules.ALWAYS), mock.patch.object(RULE, "map_first", lambda *a: None), \
-                    contextlib.redirect_stdout(out):
-                RULE.guard("web", {"tool_name": "Bash", "tool_input": {"command": "aerie test", **more}})
-            self.assertEqual("deny" if "deny" in out.getvalue() else "", want)
+    def test_claude_code_says_its_background_in_its_manifest_like_any_agent(self):
+        self.assertEqual(kept_hooks(CARRIED["claude"]).get("background"), {"arg": "run_in_background"})
+        # ...and a settings-shaped agent that says none is told, never refused for it.
+        hooks = {**kept_hooks(CARRIED["claude"])}
+        hooks.pop("background")
+        self.assertEqual(self.judged(hooks, CALLS["claude"]("aerie test"))[0], "told")
+
+    def test_the_guard_reads_the_settings_agent_by_its_row(self):
+        import agentids
+        rows = [{"id": "kite", "hooks": {"shape": "grouped"}}, {"id": "own", "hooks": {"shape": "settings", "background": {"arg": "bg"}}}]
+        with mock.patch.object(agentids, "rows", lambda: rows):
+            self.assertEqual(agentids.settings_row("kite")["id"], "own")
+            self.assertEqual(agentids.settings_row("own")["id"], "own")
+            self.assertEqual(agentids.settings_row()["id"], "own")
+        with mock.patch.object(agentids, "rows", lambda: rows[:1]):
+            self.assertEqual(agentids.settings_row(), {})
 
     def test_one_that_says_how_is_held_to_it_and_told_its_own_way(self):
         pay = {"session": ["id"], "tool": ["t"], "input": ["a"], "args": {"command": ["CommandLine"]}}

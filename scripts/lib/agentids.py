@@ -6,6 +6,8 @@ import the dashboard.
     ids()              their ids
     first()            the one a record or an argument that names none is
     commands()         the programs they run as, by the name a process list shows
+    background(h, a)   whether a shell call runs in the background, as a row says how
+    settings_row(a)    the row of the agent whose settings call its guards itself
     SESSION_WORD       what a record stores for a session's change
 
 An agent is a pack, and its row is its manifest's `agent` as the controller
@@ -157,6 +159,39 @@ def first():
     with none."""
     got = ids()
     return UNNAMED if UNNAMED in got else (got[0] if got else "")
+
+
+def background(hooks, spec):
+    """(whether this shell call runs in the background, how this agent says
+    so): True or False where its row says how (hooks.background), and None
+    where it does not, read from the call's own arguments (`spec`). The one
+    reading for every agent: bb-agent-hook's for an agent whose hooks call
+    it, bb-rule-hook's for one whose settings call the guard itself. An
+    agent is never refused for want of a thing AerieOS does not know it has."""
+    how = hooks.get("background") if isinstance(hooks, dict) else None
+    if how == "always":
+        return True, ""
+    if not isinstance(how, dict):
+        return None, ""
+    arg = str(how.get("arg") or "")
+    v = spec.get(arg) if isinstance(spec, dict) else None
+    if "most" in how:
+        num = isinstance(v, (int, float)) and not isinstance(v, bool)
+        return num and v <= how["most"], f"{arg} at {how['most']} or less"
+    if "is" in how:
+        return v == how["is"], f"{arg} set to {how['is']}"
+    return v is True, f"{arg} set to true"
+
+
+def settings_row(agent=""):
+    """The row of the agent whose hooks are written into its own settings
+    (hooks.shape settings), whose guards it calls itself and not through
+    bb-agent-hook: `agent` where that is one, else the first such row, {}
+    with none."""
+    mine = row(agent) if agent else {}
+    if (mine.get("hooks") or {}).get("shape") == "settings":
+        return mine
+    return next((r for r in rows() if (r.get("hooks") or {}).get("shape") == "settings"), {})
 
 
 def commands():

@@ -686,10 +686,12 @@ def _flow_forget(g, errors):
 def _agent_uses(a):
     """What a cleaned adapter uses that a second number of the framework
     brought, each (version, what it is)."""
+    # How its shell tool runs a command in the background (7.6).
+    out = [((7, 6), "agent.hooks.background")] if ((a or {}).get("hooks") or {}).get("background") is not None else []
     flow = ((a or {}).get("signin") or {}).get("flow")
     if not flow:
-        return []
-    out = [((2, 1), "its agent's signin.flow")]
+        return out
+    out.append(((2, 1), "its agent's signin.flow"))
     if flow.get("ends") == "exit":
         out.append(((2, 2), "signin.flow.ends"))
     if isinstance(flow.get("url"), list):

@@ -158,22 +158,10 @@ def _names(v):
 
 def detached(hooks, spec):
     """(whether this shell call runs in the background, how this agent says
-    so): True or False where its adapter says how (hooks.background), and
-    None where it does not. An agent is never refused for want of a thing
-    AerieOS does not know it has."""
-    how = hooks.get("background")
-    if how == "always":
-        return True, ""
-    if not isinstance(how, dict):
-        return None, ""
-    arg = str(how.get("arg") or "")
-    v = spec.get(arg) if isinstance(spec, dict) else None
-    if "most" in how:
-        num = isinstance(v, (int, float)) and not isinstance(v, bool)
-        return num and v <= how["most"], f"{arg} at {how['most']} or less"
-    if "is" in how:
-        return v == how["is"], f"{arg} set to {how['is']}"
-    return v is True, f"{arg} set to true"
+    so), as its adapter says how (hooks.background): agentids.background,
+    the one reading of it, which the rule guard makes the same way for an
+    agent whose own settings call it."""
+    return agentids.background(hooks, spec)
 
 
 def as_claude(agent, raw):

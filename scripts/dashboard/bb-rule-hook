@@ -40,6 +40,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import agentids  # noqa: E402
 import rulehook  # noqa: E402
 
 
@@ -137,12 +138,18 @@ def guard(project, req):
     command = str((req.get("tool_input") or {}).get("command") or "")
     if not command.strip():
         return
-    # Claude Code says it in the call itself. Another agent's call says it as
-    # bb-agent-hook read it (detached): None where nothing says how that agent
+    # Whether the call runs in the background, as the agent's row says how
+    # (hooks.background): read by bb-agent-hook for an agent whose hooks call
+    # it (detached), and here, the same way, for one whose own settings call
+    # this guard (shape settings). None where nothing says how that agent
     # runs a command in the background, and then the line is let run with the
     # rule said beside it: refused, it had no way to do what the refusal
     # asked, and no test could be run at all.
-    away = req["detached"] if "detached" in req else bool((req.get("tool_input") or {}).get("run_in_background"))
+    if "detached" in req:
+        away, how = req["detached"], str(req.get("detached_how") or "")
+    else:
+        own = agentids.settings_row(os.environ.get("AERIE_AGENT", ""))
+        away, how = agentids.background(own.get("hooks") or {}, req.get("tool_input") or {})
     unknown = away is None
     held = guards(project)
     hit = rulehook.refused(held, command, unknown or bool(away))
@@ -159,8 +166,8 @@ def guard(project, req):
     json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                       "permissionDecision": "deny",
                                       "permissionDecisionReason": rulehook.refusal(hit[0], command)
-                                      + (f"\nYour tool runs one in the background with {req['detached_how']}."
-                                         if hit[0].get("foreground") and req.get("detached_how") else "")}}, sys.stdout)
+                                      + (f"\nYour tool runs one in the background with {how}."
+                                         if hit[0].get("foreground") and how else "")}}, sys.stdout)
 
 
 def recall(project, req):

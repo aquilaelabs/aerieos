@@ -258,6 +258,10 @@ class Framework(unittest.TestCase):
             # are, or what it is in the one word, says so, which is 5.5's.
             if m.get("notes") or m.get("kind"):
                 want = f"{max(packformat.of(m), 5)}.5"
+            # ...and an agent whose shell tool says how it runs a command in
+            # the background says so, which is 7.6's.
+            if ((m.get("agent") or {}).get("hooks") or {}).get("background") is not None:
+                want = f"{max(packformat.of(m), 7)}.6"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":
                 self.assertTrue(toolpacks.validate(dict(m, framework="2.1"))[1], f"{f.parent.name}: what it uses is held to the version it says")

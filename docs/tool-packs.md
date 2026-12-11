@@ -655,7 +655,9 @@ Its shell tool may also say how it runs a command in the background
 (`hooks.background`, framework 7.6), since AerieOS refuses a build or a test
 run that holds the session: `{"arg": "is_background"}` for an argument set to
 true, `{"arg": "mode", "is": "async"}` for a word, `{"arg": "WaitMs", "most":
-1000}` for a number at or under it, or `"always"`. An agent that does not say
+1000}` for a number at or under it, or `"always"`. Claude Code's says
+`{"arg": "run_in_background"}`, and its guard, called from its own settings,
+reads that the same way. An agent that does not say
 is told the rule and its command runs: AerieOS never refuses an agent for
 want of something it does not know it can do.
 
@@ -918,7 +920,7 @@ on its Details what that install leaves out.
 | 5.5 | What an entry is said in one word (`kind`: `agent`, `toolchain`, `pack`, `service` or `app`), which the Library's shelves, Update, the bell and Installed read in place of working it out from how the entry was delivered. What each version an entry has served changed, kept beside its manifest (`history.json`) and shown when a person updates, with where its maker's notes for a version are (`notes`). | Takes the entry and leaves these out: a pack that says `toolchain` is filed with the tool packs, and an update shows no notes. | the releases after 0.9.0-dev.6752 |
 | 6.5 | A coding agent that says how it is launched in the words AerieOS's own agents are said in ([Everything an agent's manifest can say](#everything-an-agents-manifest-can-say): `agent.launch`, with `efforts`, `model_from`, `state_from`, `log`, `page`, `mcp` and where its hooks file lives, its name carrying the product's word as `{slug}`), and a toolchain somebody packs (`"kind": "toolchain"`) that names no verb. | Hides the entry: needs the AerieOS that reads format 6. An official agent's entry keeps its format 5 pin for the releases that read only that. | the releases after 0.9.0-dev.6752 |
 | 7.5 | One of AerieOS's own coding agents written as anybody's is: a whole pack, installed by its own declared downloads and steps into a node's toolchain store (`install` and `layout` at its top), its `agent` in the words every pack's is, with the folder its conversations are kept in (`transcripts.dir`) standing alone where its log is found another way; and, for any coding agent, what a session's view keeps for it (`agent.launch.view`). | Hides the entry at this pin: an official agent's entry keeps its earlier pin for the releases that read only that, and an AerieOS that reads format 7 passes the earlier pin over and uses the pack it carries. | the release that follows 0.9.0-dev.6940 |
-| 7.6 | A coding agent that says how its shell tool runs a command in the background (`agent.hooks.background`), so the rule that a build or a test run goes there is held for it. | Takes the entry, and refuses that agent's builds and tests as a run in the foreground, as it does every agent's but Claude Code's. | the release after 0.9.0-dev.7247 |
+| 7.6 | A coding agent that says how its shell tool runs a command in the background (`agent.hooks.background`), so the rule that a build or a test run goes there is held for it. | Takes the entry, and refuses that agent's builds and tests as a run in the foreground. | the release after 0.9.0-dev.7247 |
 
 ### What an entry is
 

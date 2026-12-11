@@ -14,6 +14,9 @@
    "max"
   ],
   "hooks": {
+   "background": {
+    "arg": "run_in_background"
+   },
    "events": {
     "asking": "Notification",
     "pre": "PreToolUse",
@@ -149,7 +152,7 @@
   }
  },
  "format": 7,
- "framework": "7.5",
+ "framework": "7.6",
  "install": {
   "fetch": [
    {
