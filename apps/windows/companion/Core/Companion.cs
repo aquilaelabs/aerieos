@@ -229,7 +229,7 @@ public sealed class CompanionCore
         {
             try
             {
-                pin = Door.Learn(url);
+                pin = Companion.Door.Learn(url);
             }
             catch (System.Security.Authentication.AuthenticationException)
             {
