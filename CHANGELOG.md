@@ -6,12 +6,20 @@
 
 - aerie devapp rebuild --ask waits for a person's Approve whatever the space's setting says, for a container other people are using (23f04fa)
 - A repository can ask that every change since its last release has a changelog line, a closed bug or a reason for neither before the next one goes out, and aerie changelog missing names bugs closed after their fix had shipped (c453bc4)
+- A coding agent whose pack would write over another agent's files in your home, or take one of AerieOS's own names, is refused with both named (d935157)
+
+### Changed
+
+- A coding agent no longer stops to ask about a command that only reads, such as a search, a file listing or git status, where it takes AerieOS's answer (d935157)
 
 ### Fixed
 
 - A coding agent can run its tests on the space's test node: the bell shows an administrator the exact command and Approve starts it, where it used to be refused every time (e2cd181)
 - A maker's own icon in the Library is the size of the stock ones and on the same tile, where it was nearly twice as big (06e5033)
 - A new or cloned VM is refused a name whose disk file another VM is using (NAME-d1 beside a VM called NAME with a second disk), where making it could overwrite that disk (9f4927a)
+- Codex, Copilot, Grok, Any model and Gemini can run a space's tests and builds, where AerieOS refused them every time with a way round only Claude has (d935157)
+- Two coding agents on one space each hear what changed in its notebook, where the first to speak used up the news for both, and a new session is no longer told of an earlier one's start (43fc6fc)
+- The sync no longer leaves a file of its own in a coding agent's work folder (43fc6fc)
 
 ## 0.9.0-dev.7247: 2026-12-11
 
