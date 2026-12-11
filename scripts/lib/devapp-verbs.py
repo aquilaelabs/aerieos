@@ -177,6 +177,13 @@ def _client(instance=None):
     return post, look
 
 
+def _rebuild_body():
+    """The rebuild as it is sent: why, and `ask` where the caller wants a
+    person's Allow whatever the space's dial says (--ask)."""
+    body = {"action": "rebuild", "why": os.environ.get("AERIE_DEV_WHY", "")}
+    return body | {"ask": True} if os.environ.get("AERIE_DEV_ASK") else body
+
+
 def rebuild():
     auth = _auth()
     post, look = _client()
@@ -192,7 +199,7 @@ def rebuild():
     # As patient as the look: the controller checks the instance on its node
     # before it answers, and on a slow round trip there the default thirty
     # seconds ran out while the build went ahead.
-    r = post({"action": "rebuild", "why": os.environ.get("AERIE_DEV_WHY", "")}, timeout=180)
+    r = post(_rebuild_body(), timeout=180)
     if r.get("error") and "timed out" in str(r["error"]).lower():
         # Not a refusal: the request reached the controller, which may have
         # started the build before this stopped waiting for its answer. The
@@ -233,7 +240,7 @@ def _after_hang_up(look, post, was):
         if st and ((st.get("job") or {}).get("running") or (st.get("built_rev") or "") != was):
             return {}
     print(f"{SAY} no build started: asking again", file=sys.stderr)
-    return post({"action": "rebuild", "why": os.environ.get("AERIE_DEV_WHY", "")}, timeout=180)
+    return post(_rebuild_body(), timeout=180)
 
 
 def _watch(look, was, auth, job_id=""):

@@ -197,7 +197,7 @@ class BehindTheWall(unittest.TestCase):
 
 
 class ASessionsBuild(unittest.TestCase):
-    def run_it(self, dial, own, reach=(), beside=()):
+    def run_it(self, dial, own, reach=(), beside=(), req=None):
         act, ask = mock.Mock(return_value=({"ok": True}, 200)), mock.Mock(return_value={"ok": True, "asked": True})
         # What the build would run new beside the app is read off the
         # instance's record and its compose file, neither of which is here.
@@ -214,7 +214,7 @@ class ASessionsBuild(unittest.TestCase):
                 mock.patch.object(devactions, "say", lambda *a: None, create=True), \
                 mock.patch.object(devactions, "users", mock.Mock(account_of=lambda me: {}, uid_of=lambda me: "u", is_admin=lambda a: False)), \
                 mock.patch.object(devactions, "acting_as", mock.MagicMock(), create=True):
-            devactions.request("web", "main", "rebuild", {}, me={"session": "web"}, principal="session:web", dial=dial)
+            devactions.request("web", "main", "rebuild", dict(req or {}), me={"session": "web"}, principal="session:web", dial=dial)
         return act.called, ask.called
 
     def test_auto_waits_for_a_person_when_the_build_would_run_something_new_beside_the_app(self):
@@ -225,6 +225,14 @@ class ASessionsBuild(unittest.TestCase):
 
     def test_auto_anywhere_else_is_auto(self):
         self.assertEqual(self.run_it("auto", False), (True, False))
+
+    def test_auto_waits_for_a_person_when_the_session_asks_for_one(self):
+        # The verb's --ask: a container others use.
+        self.assertEqual(self.run_it("auto", False, req={"ask": True}), (False, True))
+
+    def test_asking_is_the_word_itself_and_never_lifts_a_dial(self):
+        self.assertEqual(self.run_it("auto", False, req={"ask": "no"}), (True, False))
+        self.assertEqual(self.run_it("ask", False, req={"ask": False}), (False, True))
 
     def test_auto_waits_for_a_person_when_the_compose_reaches_the_host(self):
         # Auto runs at once unless the file asks for

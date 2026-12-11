@@ -1824,6 +1824,11 @@ def request(project, instance, action, req, *, me, principal, dial="", test_cmd=
     # Auto is Ask there: what a session builds waits for a person.
     if sess and dial == "auto" and devapp.on_own_machine(project, instance):
         dial = "ask"
+    # ...and where the session asks for a person itself (aerie devapp
+    # rebuild --ask): a container others use, whose rebuild is not the
+    # session's to time whatever the dial says. It only ever asks more.
+    if sess and dial == "auto" and action == "rebuild" and req.get("ask") is True:
+        dial = "ask"
     # Auto runs at once unless the compose reaches the host:
     # a build whose file asks for more than its own folder, which
     # no person has acknowledged, is put to a person with the list, and

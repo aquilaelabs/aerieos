@@ -727,7 +727,9 @@ rebuild, change the env of and remove its containers. `aerie devapp add [NAME]
 Docker done from here: a container built and started from this space's
 compose file (a second one needs ports of its own from `--env FILE`). `aerie
 devapp` says what one was built from and whether it is running; then `aerie
-devapp rebuild`, `aerie devapp env set FILE` and `aerie devapp remove`, which
+devapp rebuild` (`--ask` waits for a person's Approve under auto too: use it
+on a container other people are using), `aerie devapp env set FILE` and `aerie
+devapp remove`, which
 leaves its env and data for a remake. Its env is kept by AerieOS, not as
 a file in the tree: `aerie devapp env` prints it, a compose line `env_file:
 .env` is pointed at it when the container runs, and a missing `.env` in the

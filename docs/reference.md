@@ -416,13 +416,14 @@ aerie devapp probe [--port N] [--path /x]
                    whether it answers on its node's loopback: each published port
                    open or refused, and the HTTP status of a GET of the path; a read,
                    so no root ask; --container NAME for another of the space's
-aerie devapp rebuild [--why "..."]
+aerie devapp rebuild [--ask] [--why "..."]
                    build it and bring it up. Only where the space has handed that
                    over: Agents may: Run its container, in its settings dialog and
                    the new-project dialog, reads deny (the default, refused with the
                    sentence that names it), ask (the reason goes to a person and the
-                   command waits for Approve) or auto. Up, Down and a container of
-                   any other shape stay the operator's. The build sees AERIE_BUILD_REV,
+                   command waits for Approve) or auto. --ask waits for Approve
+                   under auto too, for a container others use. Up, Down and a
+                   container of any other shape stay the operator's. The build sees AERIE_BUILD_REV,
                    AERIE_BUILD_AT and AERIE_BUILD_VERSION, for a compose whose build.args
                    interpolate them, AERIE_BUILD_TAG, the version as an image tag
                    can carry it, and AERIE_DOCKER_GID, the node's docker group; its

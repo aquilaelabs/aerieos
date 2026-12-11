@@ -394,13 +394,14 @@ aerie devapp probe [--port N] [--path /x]
                    whether it answers on its node's loopback: each published port
                    open or refused, and the HTTP status of a GET of the path; a read,
                    so no root ask; --container NAME for another of the space's
-aerie devapp rebuild [--why "..."]
+aerie devapp rebuild [--ask] [--why "..."]
                    build it and bring it up. Only where the space has handed that
                    over: Agents may: Run its container, in its settings dialog and
                    the new-project dialog, reads deny (the default, refused with the
                    sentence that names it), ask (the reason goes to a person and the
-                   command waits for Approve) or auto. Up, Down and a container of
-                   any other shape stay the operator's. The build sees AERIE_BUILD_REV,
+                   command waits for Approve) or auto. --ask waits for Approve
+                   under auto too, for a container others use. Up, Down and a
+                   container of any other shape stay the operator's. The build sees AERIE_BUILD_REV,
                    AERIE_BUILD_AT and AERIE_BUILD_VERSION, for a compose whose build.args
                    interpolate them, AERIE_BUILD_TAG, the version as an image tag
                    can carry it, and AERIE_DOCKER_GID, the node's docker group; its
@@ -3683,15 +3684,17 @@ cmd_devapp() {
             ;;
         rebuild)
             shift || true
-            local why=""
+            local why="" ask=""
             while [ $# -gt 0 ]; do
                 case "$1" in
                     --why) [ $# -ge 2 ] || die "--why needs the sentence after it"
                            why="$2"; shift 2 ;;
+                    --ask) ask=1; shift ;;
                     -h|--help) cat <<'EOT'
-aerie devapp rebuild [--why "what it is for"]
+aerie devapp rebuild [--ask] [--why "what it is for"]
   build this project's dev instance from its compose file and bring it up,
-  under the project's dial (Agents may: Run its container). The build sees
+  under the project's dial (Agents may: Run its container). --ask puts it to
+  a person whatever that dial says, for a container others use. The build sees
   AERIE_BUILD_REV, AERIE_BUILD_AT and AERIE_BUILD_VERSION in its environment (the
   commit, when, the version), so a compose whose build.args interpolate them
   (GIT_SHA: ${AERIE_BUILD_REV}) stamps the image without reading .git, and
@@ -3700,10 +3703,10 @@ aerie devapp rebuild [--why "what it is for"]
   options (args, target, Dockerfile) are the compose file's own to say.
 EOT
                         return 0 ;;
-                    *) die "usage: aerie devapp rebuild [--why \"what it is for\"]" ;;
+                    *) die "usage: aerie devapp rebuild [--ask] [--why \"what it is for\"]" ;;
                 esac
             done
-            AERIE_DEV_WHY="$why" api_py --auth "$auth" --project "$proj" devapp-verbs.py rebuild
+            AERIE_DEV_WHY="$why" AERIE_DEV_ASK="$ask" api_py --auth "$auth" --project "$proj" devapp-verbs.py rebuild
             ;;
         test)
             # The project's test command inside its running dev instance:
