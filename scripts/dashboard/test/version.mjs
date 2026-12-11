@@ -1055,18 +1055,22 @@ await section('taking a bump back', async () => {
   ok(offered, 'a version just bumped offers to take it back');
   if (offered){
     const was = await page.$$eval(all, xs => xs.map(x => x.disabled));
-    await page.route('**/api/version', r => /"unbump"/.test(r.request().postData() || '')
+    let unbumps = 0; const asked0 = page.dialogs.length;
+    await page.route('**/api/version', r => /"unbump"/.test(r.request().postData() || '') && ++unbumps
       ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the take-back is refused here' }) }) : r.continue());
     await page.$eval(sel, b => b.click());
     await page.waitForFunction(s => /the take-back is refused here/.test(document.body.textContent)
       && document.querySelector(s)?.disabled === false, sel, { timeout: 15000 }).catch(() => {});
     const now = await page.$$eval(all, xs => xs.map(x => x.disabled));
+    const why = await page.evaluate(() => ({ said: /the take-back is refused here/.test(document.body.textContent),
+      reads: [...readings.entries()].filter(([k, r]) => /version/.test(k) && r.busy).map(([k]) => k),
+      dialog: (document.querySelector('.modal.askdlg:not([hidden])')?.textContent || '').slice(0, 160) }));
     await page.unroute('**/api/version');
     // No more of them dead than before the press: a redraw in between may
     // have given one back, and never takes one away.
     const dead = xs => xs.filter(Boolean).length;
     ok(was.length > 1 && now.length > 1 && dead(now) <= dead(was) && await page.$eval(sel, b => b.disabled === false),
-       `a take-back the server refuses leaves the Version section's controls as live as they were (${JSON.stringify({ was, now })})`);
+       `a take-back the server refuses leaves the Version section's controls as live as they were (${JSON.stringify({ was, now, why, unbumps, asked: page.dialogs.length - asked0 })})`);
   }
 });
 ok((await rows())['building towards'] === '0.5.0',

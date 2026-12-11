@@ -973,7 +973,10 @@ function nbArtWireUnbump(av, box, all){
     // markup again and a draw of the same markup writes nothing.
     const held = [...box.querySelectorAll("button,select")].filter(x => !x.disabled);
     held.forEach(x => { x.disabled = true; });
-    try{ await nbArtPostVersion(av, {action: "unbump", component: comp}); }
+    // ...given back when the answer is in, not when the read after it is:
+    // a read can wait (a slow tree, one already out), and the controls are
+    // not its to keep.
+    try{ await nbArtPostVersion(av, {action: "unbump", component: comp}, false, () => held.forEach(pressBack)); }
     finally{ held.forEach(pressBack); }
   });
 }
@@ -1100,10 +1103,11 @@ function nbArtWireAsk(av, box){
 
 // A version action, what came of it said in words, and the version read
 // again whatever came back.
-async function nbArtPostVersion(av, body, quiet){
+async function nbArtPostVersion(av, body, quiet, answered){
   const {project} = av;
   try{
     const j = await postJSON("/api/version", {project, ...body});
+    answered?.();
     if (j.error){ notify(j.error, true); }
     else if (j.bumped){
       if (!quiet) notify(`version ${j.bumped.was} → ${j.bumped.target}`);
@@ -1114,7 +1118,7 @@ async function nbArtPostVersion(av, body, quiet){
     else if (j.created) notify(`${j.created.component || "this space"} `
                                + `is now ${j.created.target}`);
     return j;
-  }catch(e){ notify("version: " + failWords(e), true); }
+  }catch(e){ answered?.(); notify("version: " + failWords(e), true); }
   finally{ await nbArtLoadVersion(av); }
 }
 
