@@ -238,16 +238,27 @@ PATCH = ("*** Begin Patch\n*** Update File: src/a.py\n@@\n-x\n+y\n*** Update Fil
 
 class Edits(unittest.TestCase):
     """An edit is held by every file it names, whichever agent made it and
-    whatever it calls the argument the patch is in."""
-    TREE_AT = "/workspace/.worktrees/web/u_0123abcd-codex"
+    whatever it calls the argument the patch is in, and by one rule of
+    where a session may write, which Claude's deny list is written from."""
+    def setUp(self):
+        import tempfile
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.d, True))
+        self.ws = f"{self.d}/ws"
+        self.tree = f"{self.ws}/.worktrees/web/u_0123abcd-codex"
+        for p in (self.tree, f"{self.ws}/web", f"{self.ws}/other", f"{self.ws}/.worktrees/web/u_0123abcd", f"{self.ws}/.worktrees/web/u_99999999",
+                  f"{self.ws}/.worktrees/other/u_0123abcd", f"{self.ws}/.claude/u_0123abcd/projects", f"{self.ws}/.claude/u_99999999/projects"):
+            os.makedirs(p)
 
     def env(self, **more):
-        return mock.patch.dict(os.environ, {"AERIE_TREE": self.TREE_AT, "WORKSPACE": "/workspace", "AERIE_CLAUDE_SHARE": "/workspace/.claude",
-                                            "AERIE_AGENT_WHO": "u_0123abcd", "AERIE_WORKS": "", "AERIE_WORK_DIRS": "", **more})
+        return mock.patch.dict(os.environ, {"AERIE_TREE": self.tree, "WORKSPACE": self.ws, "AERIE_CLAUDE_SHARE": f"{self.ws}/.claude",
+                                            "AERIE_WORKTREES": f"{self.ws}/.worktrees", "AERIE_AGENT_WHO": "u_0123abcd",
+                                            "AERIE_WORKS": "", "AERIE_WORK_DIRS": "", **more})
 
     def calls(self, moved):
-        """(agent, its call in Claude's shape) for every carried agent, every
-        key a patch may come under and the shapes it comes in."""
+        """(agent, its arguments, its call in Claude's shape) for every
+        carried agent, every key a patch may come under and the shapes it
+        comes in."""
         patch = PATCH.format(moved=moved)
         for name, m in CARRIED.items():
             tools = (m["agent"]["hooks"].get("tools") or {}).get("edit") or ["apply_patch"]
@@ -263,15 +274,52 @@ class Edits(unittest.TestCase):
             self.assertEqual(call["tool_input"]["file_path"], "src/a.py", (name, args))
 
     def test_an_edit_is_refused_where_any_file_it_names_is_walled(self):
+        ws = self.ws
         with self.env():
-            for moved, out in (("/workspace/web/main.py", True), ("/workspace/.worktrees/web/u_0123abcd/x.py", True),
-                               ("src/c.py", False),
-                               (f"{TREE_AT_SHARE}/projects/x/memory/a.md", False)):
+            for moved, out in ((f"{ws}/web/main.py", True), (f"{ws}/.worktrees/web/u_0123abcd/x.py", True),
+                               (f"{ws}/.claude/u_99999999/projects/x/memory/a.md", True), (f"{ws}/.claude/notes.md", True),
+                               ("src/c.py", False), (f"{ws}/.claude/u_0123abcd/projects/x/memory/a.md", False), ("/tmp/scratch.txt", False)):
                 for name, args, call in self.calls(moved):
                     why = HOOK.walled(call)
                     self.assertEqual(bool(why), out, (name, moved, args, why))
                     if out:
                         self.assertIn(moved, why)
+
+    def test_a_link_in_the_tree_that_leads_out_is_out(self):
+        os.symlink(f"{self.ws}/web", f"{self.tree}/sneak")
+        os.symlink(f"{self.ws}/.claude/u_99999999", f"{self.tree}/theirs")
+        with self.env():
+            for name, _args, call in self.calls("sneak/main.py"):
+                self.assertIn("outside this session's tree", HOOK.walled(call), name)
+            for name, _args, call in self.calls("theirs/projects/x.jsonl"):
+                self.assertIn("outside this session's tree", HOOK.walled(call), name)
+            self.assertIn("outside", HOOK.wall("sneak/../VERSION", self.tree), "read where it leads, the space above it")
+            self.assertIn("aerie version", HOOK.wall("VERSION", self.tree))
+
+    def test_claudes_deny_list_is_written_from_the_same_rule(self):
+        ws = self.ws
+        for tree, works, workdirs in ((self.tree, "", ""), (f"{ws}/web", "", ""), (self.tree, "other", f"{ws}/.worktrees/other/u_0123abcd")):
+            with self.env(AERIE_TREE=tree, AERIE_WORKS=works, AERIE_WORK_DIRS=workdirs):
+                listed = HOOK.walls_listed(tree, "u_0123abcd", works, workdirs)
+                self.assertIn(f"{ws}/.claude/u_99999999", listed, tree)
+                self.assertNotIn(f"{ws}/.claude", listed, "the share is opened, never walled whole")
+                self.assertNotIn(f"{ws}/.claude/u_0123abcd", listed)
+                self.assertNotIn(tree, listed)
+                self.assertFalse(any(tree.startswith(d + "/") for d in listed), (tree, listed))
+                if tree != f"{ws}/web":
+                    self.assertIn(f"{ws}/web", listed, "the space's own folder is another tree to a worktree")
+                    self.assertIn(f"{ws}/.worktrees/web/u_0123abcd", listed, "the first agent's worktree is another tree to a second agent's")
+                # Every folder listed is walled by the hook, and every one of
+                # the session's own is not: one rule, read twice.
+                for d in listed:
+                    self.assertTrue(HOOK.wall(f"{d}/f.py", tree), (tree, d))
+                for own in [tree, f"{ws}/.claude/u_0123abcd", *workdirs.split(), *(f"{ws}/{w}" for w in works.split())]:
+                    self.assertEqual(HOOK.wall(f"{own}/f.py", tree), "", (tree, own))
+        # ...and bb-tty writes Claude's deny list from it, not from a list of its own.
+        with open(os.path.join(DASH, "bb-tty"), encoding="utf-8") as f:
+            text = f.read()
+        body = text[text.index("walls_around() {"):]
+        self.assertIn("bb-agent-hook\" --walls", body[:body.index("\n}\n")])
 
     def test_every_file_an_edit_names_is_noted(self):
         for name, args, call in self.calls("src/c.py"):
@@ -285,9 +333,6 @@ class Edits(unittest.TestCase):
             with mock.patch.object(HOOK, "adapter", lambda a, m=m: m["agent"]):
                 call = HOOK.as_claude(name, edit_call(m, tools[0], {"file_path": "src/a.py", "old_string": "x", "new_string": "*** not a patch"}))
             self.assertEqual(call["edit_paths"], ["src/a.py"], name)
-
-
-TREE_AT_SHARE = "/workspace/.claude/u_0123abcd"
 
 
 class Transcripts(unittest.TestCase):

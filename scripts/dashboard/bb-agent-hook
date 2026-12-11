@@ -12,6 +12,9 @@
     bb-agent-hook --launch-lines AGENT CACHE TDIR   an agent's own lines of its launcher,
                                                  from its row's launch words
     bb-agent-hook --launch-respawn AGENT TDIR    ...and its lines for a respawn
+    bb-agent-hook --walls TREE WHO WORKS WORKDIRS   the folders the session in TREE is walled
+                                                 from, one a line: the rule the hook's wall
+                                                 reads, for Claude's deny list
     bb-agent-hook --allow AGENT                  what its session's start does so it need
                                                  not ask about the aerie verbs the controller
                                                  decides (agents.allow_plan), as JSON
@@ -341,20 +344,77 @@ def wall(path, cwd=""):
     tree = os.environ.get("AERIE_TREE", "")
     if not path or not tree:
         return ""
-    ws = os.path.normpath(os.environ.get("WORKSPACE") or "/workspace")
-    share = os.path.normpath(os.environ.get("AERIE_CLAUDE_SHARE") or os.path.join(ws, ".claude"))
-    p = os.path.normpath(os.path.join(cwd or tree, os.path.expanduser(path)))
-    under = lambda d: p == d or p.startswith(d.rstrip("/") + "/")  # noqa: E731
-    # A project of several repositories: the others and this
-    # session's worktrees of them are its trees as well, as Claude's walls
-    # open to them (bb-tty's settings_scope).
-    trees = [tree] + [os.path.join(ws, w) for w in os.environ.get("AERIE_WORKS", "").split()] \
-        + os.environ.get("AERIE_WORK_DIRS", "").split()
-    if os.path.basename(p) == "VERSION" and any(under(t) for t in trees):
+    guarded, own, trees = wall_rule(tree, os.environ.get("AERIE_AGENT_WHO", ""), os.environ.get("AERIE_WORKS", ""),
+                                    os.environ.get("AERIE_WORK_DIRS", ""))
+    # By where it really is: a link in the tree that leads out is out.
+    p = os.path.realpath(os.path.join(cwd or tree, os.path.expanduser(path)))
+    if os.path.basename(p) == "VERSION" and any(_under(p, t) for t in trees):
         return f"{path}: the version moves with aerie version, never by an edit (aerie version policy says how)"
-    if under(ws) and not any(under(t) for t in trees) and not under(share):
+    if any(_under(p, g) for g in guarded) and not any(_under(p, o) for o in own):
         return f"{path} is outside this session's tree ({tree}): another tree is another person's or another session's"
     return ""
+
+
+def _under(p, d):
+    return p == d or p.startswith(d.rstrip("/") + "/")
+
+
+def wall_rule(tree, who, works="", workdirs=""):
+    """THE ONE RULE of where a session may write, which the hook's wall
+    above reads and Claude's deny list is written from (walls_listed, which
+    bb-tty's settings_scope asks for): (the folders it is held inside, the
+    ones in them that are its own, its trees). Held inside: the workspace,
+    the worktrees and the transcripts share. Its own: its tree, its space's
+    other repositories and its worktrees of them, and its account's folder
+    on the share, never another account's. Each by where it really is."""
+    ws = os.environ.get("WORKSPACE") or "/workspace"
+    share = os.environ.get("AERIE_CLAUDE_SHARE") or os.path.join(ws, ".claude")
+    wts = os.environ.get("AERIE_WORKTREES") or os.path.join(ws, ".worktrees")
+    real = lambda d: os.path.realpath(d) if d else ""  # noqa: E731
+    # A project of several repositories: the others and this session's
+    # worktrees of them are its trees as well.
+    trees = [real(t) for t in [tree] + [os.path.join(ws, w) for w in str(works).split()] + str(workdirs).split() if t]
+    own = trees + ([real(os.path.join(share, who))] if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", str(who or "")) else [])
+    return list(dict.fromkeys(real(d) for d in (ws, wts, share))), own, trees
+
+
+def walls_listed(tree, who, works="", workdirs=""):
+    """The folders the rule walls, as they are named: each folder held
+    inside the rule that is not one of the session's own and holds none of
+    them, whole, and inside one that holds one of its own, each folder
+    beside it. What Claude Code's deny list is written from, so its walls
+    and the hook's are one."""
+    guarded, own, _trees = wall_rule(tree, who, works, workdirs)
+    named = {os.path.realpath(d): d for d in (os.environ.get("WORKSPACE") or "/workspace",
+                                               os.environ.get("AERIE_WORKTREES") or "",
+                                               os.environ.get("AERIE_CLAUDE_SHARE") or "") if d}
+    out = []
+
+    def visit(d, top=False):
+        r = os.path.realpath(d)
+        if any(_under(r, o) for o in own):
+            return
+        if not any(_under(o, r) for o in own):
+            if d not in out:
+                out.append(d)
+            return
+        # One that holds a folder of the session's own: what is beside it,
+        # through real folders alone (a link that leads back up is not
+        # walked again; the hook's wall reads it by where it leads).
+        if not top and os.path.islink(d):
+            return
+        try:
+            kids = sorted(os.listdir(d))
+        except OSError:
+            return
+        for k in kids:
+            if os.path.isdir(os.path.join(d, k)):
+                visit(os.path.join(d, k))
+
+    for g in guarded:
+        if os.path.isdir(g):
+            visit(named.get(g, g), top=True)
+    return out
 
 
 def run(argv, payload, timeout):
@@ -1039,6 +1099,11 @@ def launch_respawn(agent, tdir):
 def main(argv):
     if argv[:1] == ["--claude-settings"] and len(argv) == 4:
         print(json.dumps(claude_settings(*argv[1:])))
+        return 0
+    if argv[:1] == ["--walls"] and len(argv) == 5:
+        # The folders a session's tree is walled from, one a line, for
+        # Claude's deny list: the rule the hook's wall reads (wall_rule).
+        sys.stdout.write("".join(d + "\n" for d in walls_listed(*argv[1:])))
         return 0
     if argv[:1] == ["--agent-events"] and len(argv) == 2:
         print(json.dumps(agent_events(argv[1])))

@@ -376,15 +376,6 @@ is_locked() {
 # agent_launcher.
 PREFS_FILE="${DASHBOARD_STATE:-/config}/claude-prefs.json"
 
-# Every project directory except this one. Excluded by exact path rather than
-# `-not -name "$1"`, because find treats that as a glob: a project called
-# `app[1]` or `web*` would silently exclude its neighbors from the deny list,
-# which is the one direction this must not fail in.
-siblings_of() {
-    find "$WORKSPACE" -maxdepth 1 -mindepth 1 -type d -printf '%p\n' 2>/dev/null \
-        | { grep -vxF "$WORKSPACE/$1" || true; }   # sole project: no siblings
-}
-
 # agent_models AGENT, agent_efforts AGENT: the models and efforts the agent
 # this terminal is for takes, one list each, as its row or its pack's
 # adapter lists them (AGENT_MODELS and AGENT_EFFORTS, read below from
@@ -403,26 +394,19 @@ agent_efforts() {
 # other worktrees of this same project, which is the case that matters: two
 # people working one project are the reason worktrees exist, and a deny list
 # that stopped at the project boundary would let each of them edit the other's
-# checkout, which is exactly what the separate trees are for.
+# checkout, which is exactly what the separate trees are for. The transcripts
+# share likewise: this account's folder is its own (Claude writes its
+# memories through the file tools), every other account's is walled.
 #
-# siblings_of lists dot directories too, so .worktrees would otherwise be
-# denied WHOLESALE, including the tree this session is sitting in. It is
-# excluded here and its contents enumerated instead.
+# The rule is bb-agent-hook's (wall_rule), which the hook's wall for every
+# other agent reads too, so Claude's deny list and the others' wall are one:
+# a folder that holds one of the session's own is opened and what is beside
+# it listed, every other folder in the workspace, the worktrees and the
+# share is listed whole. Its failure fails the scope, never an empty list.
 walls_around() {
-    local proj="$1" here="$2"
-    # ...and the same for the transcripts tree (roadmap #24): the whole of it
-    # would deny this account's own memories, which Claude writes through the
-    # file tools; so it is excluded and every OTHER account's directory in it
-    # is listed instead.
-    siblings_of "$proj" | { grep -vxF -e "$AERIE_WORKTREES" -e "$AERIE_CLAUDE_SHARE" || true; }
-    [ "$here" = "$WORKSPACE/$proj" ] || printf '%s\n' "$WORKSPACE/$proj"
-    if [ -d "$AERIE_CLAUDE_SHARE" ]; then
-        find "$AERIE_CLAUDE_SHARE" -mindepth 1 -maxdepth 1 -type d -printf '%p\n' 2>/dev/null \
-            | { grep -vxF "$AERIE_CLAUDE_SHARE/${account:-owner}" || true; }
-    fi
-    [ -d "$AERIE_WORKTREES" ] || return 0
-    find "$AERIE_WORKTREES" -mindepth 2 -maxdepth 2 -type d -printf '%p\n' 2>/dev/null \
-        | { grep -vxF "$here" || true; }
+    local here="$2"
+    WORKSPACE="$WORKSPACE" AERIE_WORKTREES="${AERIE_WORKTREES:-}" AERIE_CLAUDE_SHARE="${AERIE_CLAUDE_SHARE:-}" \
+        python3 "$(lasting_dir)/bb-agent-hook" --walls "$here" "${account:-owner}" "${AERIE_WORKS:-}" "${AERIE_WORK_DIRS:-}"
 }
 
 # tree_slug DIR - the folder Claude Code keeps a tree's conversations in, under
