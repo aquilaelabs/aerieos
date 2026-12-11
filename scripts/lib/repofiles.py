@@ -41,6 +41,9 @@ RULES = (
     "catalog_floor",
     # A workflow that rehearses a release: a pre-release is cut only from a commit it passed on.
     "rehearsal",
+    # Every commit since the last release that changes what ships has a changelog line, a closed bug or a
+    # reason for neither; this file keeps the reasons, a commit a line (aerie changelog skip).
+    "accounted",
 )
 
 

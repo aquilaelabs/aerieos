@@ -1,5 +1,6 @@
 {
  "upgrade_snapshots": "scripts/dashboard/test/upgrade",
  "catalog_floor": "config/catalog-floor",
- "rehearsal": ".github/workflows/release-rehearsal.yml"
+ "rehearsal": ".github/workflows/release-rehearsal.yml",
+ "accounted": ".aerie/no-changelog"
 }

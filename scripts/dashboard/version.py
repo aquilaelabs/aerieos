@@ -1199,7 +1199,8 @@ def _gaps_refusal(project, comp=""):
     try:
         import releasegaps  # noqa: PLC0415  (beside this file)
         releasegaps.configure(version_mod=sys.modules[__name__], bugs_mod=bugs, changelog_mod=changelog)
-        return releasegaps.refusal(releasegaps.gaps(project, comp))
+        return (releasegaps.refusal(releasegaps.gaps(project, comp))
+                or ("" if comp else releasegaps.unaccounted_refusal(releasegaps.unaccounted(project))))
     except Exception as e:  # noqa: BLE001  (the check must not stop a release by crashing)
         print(f"dashboard: version: the changelog check failed for {project}: {type(e).__name__}: {e}", file=sys.stderr)
         return ""

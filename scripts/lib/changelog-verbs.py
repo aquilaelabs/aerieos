@@ -8,6 +8,7 @@ where the dashboard's files are, and AERIE_VERSION_TREE names a worktree
 when the question is asked from one.
 """
 import os
+import re
 import sys
 
 import dash
@@ -179,7 +180,26 @@ if argv and argv[0] == "missing":
     if not g["since"]:
         print("no release here yet: nothing is owed")
         raise SystemExit(0)
+    # ...and, where the repository asks, every commit that changes what
+    # ships: a fix whose bug nobody closed is in no list of fixed bugs.
+    loose = [] if comp else releasegaps.unaccounted(proj, since=since)
+    if loose:
+        print(f"since {g['since']}, {len(loose)} commit(s) with no changelog line, no closed bug and no reason for neither:")
+        for h, subject in loose:
+            print(f"  {h}  {subject[:150]}")
+        print('each: aerie changelog add "..." --cat NAME (its commit named in the line), aerie bug fix N "..." --commit HASH '
+              'for the bug it fixed, or aerie changelog skip HASH [HASH...] "why it needs none"')
+    # Said and never refused: that release is out, and its own notes are where a line would go.
+    if gone := releasegaps.late(proj, comp, since=since):
+        print(f"{len(gone)} bug(s) closed since {g['since']} were fixed in it, with no line there: {g['since']}'s section and its "
+              "release page can still say what a person would notice (aerie version release --edit)")
+        for r in gone[:12]:
+            print(f"  {r['label']}  {r['title'][:130]}  ({', '.join(r['commits'])})")
+        if len(gone) > 12:
+            print(f"  and {len(gone) - 12} more")
     if not g["owed"]:
+        if loose:
+            raise SystemExit(1)
         print(f"nothing owed since {g['since']}: every bug fixed since it that it carried has a line or an answer")
         raise SystemExit(0)
     print(f"since {g['since']}, {len(g['owed'])} fixed bug(s) need a Fixed line or an answer:")
@@ -194,8 +214,20 @@ if argv and argv[0] == "missing":
 if argv and argv[0] == "skip":
     if len(argv) < 3 or not " ".join(argv[2:]).strip():
         print('aerie changelog skip N "why"   a fixed bug that needs no Fixed line, and why: the last\n'
-              "    release did not have it, or nobody using the product meets it", file=sys.stderr)
+              "    release did not have it, or nobody using the product meets it. Commits by their hashes\n"
+              "    where the repository has every commit accounted for before a release", file=sys.stderr)
         raise SystemExit(1)
+    # Commits, named by their hashes: their reason is the repository's own file's.
+    shas = []
+    while len(argv) > 2 + len(shas) and re.fullmatch(r"[0-9a-f]{7,40}", argv[1 + len(shas)]):
+        shas.append(argv[1 + len(shas)])
+    if shas:
+        r = releasegaps.keep_reason(proj, shas, " ".join(argv[1 + len(shas):]))
+        if r.get("error"):
+            print(r["error"], file=sys.stderr)
+            raise SystemExit(1)
+        print(f"noted: {', '.join(r['kept'])} need{'s' if len(shas) == 1 else ''} no line; commit {releasegaps.reasons_file(proj).name} with your next commit")
+        raise SystemExit(0)
     b = _bug_of(argv[1])
     _answer(b, "no line: " + " ".join(argv[2:]))
     print(f"noted: {b.get('title', '')[:80]} needs no Fixed line")

@@ -456,7 +456,11 @@ Save, while the line names its commits alone. A fixed bug is answered by a
 tied line, by a line naming the commit that fixed it, or by `aerie changelog
 skip N "why"` for one that needs none; `aerie changelog missing` lists the
 rest, and a release waits for them unless the repository's Releases settings
-say to go ahead and say so. Unreleased is what no published build has carried:
+say to go ahead and say so. It knows a bug only once it is closed: whoever
+merges a subagent's fixes closes each bug with its commit (`aerie bug fix N
+"..." --commit HASH`) and writes its line in the same sitting. Where
+`.aerie/release.json` has the rule `accounted`, every commit that changes
+what ships needs a line, a closed bug or `aerie changelog skip HASH "why"`. Unreleased is what no published build has carried:
 cutting a pre-release (`--dev`, or `--pre rc`) moves it into the
 pre-release's own section, and a stable release gathers those since the
 last stable. Tagging and publishing the release is
