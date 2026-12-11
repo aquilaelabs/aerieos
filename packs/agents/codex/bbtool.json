@@ -30,6 +30,9 @@
     "from": "payload"
    },
    "payload": "snake",
+   "plan": [
+    "update_plan"
+   ],
    "shape": "grouped"
   },
   "launch": {
@@ -156,7 +159,7 @@
   }
  },
  "format": 7,
- "framework": "7.5",
+ "framework": "7.6",
  "install": {
   "fetch": [
    {

@@ -32,6 +32,9 @@
     "recall": "compact"
    },
    "payload": "snake",
+   "plan": [
+    "TodoWrite"
+   ],
    "shape": "settings"
   },
   "launch": {

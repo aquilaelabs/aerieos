@@ -369,6 +369,12 @@ def hooks_checked(h, errors, official=False):
     for k, v in tools.items():
         if k not in ("shell", "edit", "grep") or not (isinstance(v, list) and len(v) <= 8 and all(isinstance(t, str) and TOOL_NAME.fullmatch(t) for t in v)):
             errors.append("agent.hooks.tools maps shell, edit and grep to the agent's own tool names")
+    # Its own tools that keep its list of what it is doing (7.6), which a
+    # session held while AerieOS is away may still use.
+    plan = h.get("plan")
+    if plan is not None and not (isinstance(plan, list) and len(plan) <= 8 and all(isinstance(t, str) and TOOL_NAME.fullmatch(t) for t in plan)):
+        errors.append("agent.hooks.plan lists up to 8 of the agent's own tool names that keep its list of what it is doing")
+        plan = None
     fires = h.get("prompt_fires", "once")
     if fires not in PACK_AGENT_PROMPT_FIRES:
         errors.append(f"agent.hooks.prompt_fires is one of {', '.join(PACK_AGENT_PROMPT_FIRES)}")
@@ -383,6 +389,8 @@ def hooks_checked(h, errors, official=False):
         out["answers"] = answers
     if fires == "each-call":
         out["prompt_fires"] = fires
+    if plan:
+        out["plan"] = list(plan)
     away = h.get("background")
     if away is not None:
         ok = away == "always" or (isinstance(away, dict) and set(away) in ({"arg"}, {"arg", "is"}, {"arg", "most"})
@@ -687,7 +695,8 @@ def _agent_uses(a):
     """What a cleaned adapter uses that a second number of the framework
     brought, each (version, what it is)."""
     # How its shell tool runs a command in the background (7.6).
-    out = [((7, 6), "agent.hooks.background")] if ((a or {}).get("hooks") or {}).get("background") is not None else []
+    h = (a or {}).get("hooks") or {}
+    out = [((7, 6), f"agent.hooks.{k}") for k in ("background", "plan") if h.get(k) is not None]
     flow = ((a or {}).get("signin") or {}).get("flow")
     if not flow:
         return out

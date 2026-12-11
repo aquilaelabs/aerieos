@@ -259,8 +259,9 @@ class Framework(unittest.TestCase):
             if m.get("notes") or m.get("kind"):
                 want = f"{max(packformat.of(m), 5)}.5"
             # ...and an agent whose shell tool says how it runs a command in
-            # the background says so, which is 7.6's.
-            if ((m.get("agent") or {}).get("hooks") or {}).get("background") is not None:
+            # the background, or that names its own plan tools, says so,
+            # which is 7.6's.
+            if any(((m.get("agent") or {}).get("hooks") or {}).get(k) is not None for k in ("background", "plan")):
                 want = f"{max(packformat.of(m), 7)}.6"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":

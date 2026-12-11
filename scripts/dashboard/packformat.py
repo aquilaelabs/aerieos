@@ -78,7 +78,9 @@ ADDED = {
             "kept beside its manifest (history.json) and shown when a person updates, with where its maker's notes for a "
             "version are (notes)",
     (7, 6): "a coding agent that says how its shell tool runs a command in the background (agent.hooks.background), so the "
-            "rule that keeps a long run out of the foreground is held for it, where an agent that does not say is only told",
+            "rule that keeps a long run out of the foreground is held for it, where an agent that does not say is only told; "
+            "and its own tools that keep its list of what it is doing (agent.hooks.plan), which a session held while AerieOS "
+            "is away may still use",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {

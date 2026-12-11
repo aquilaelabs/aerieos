@@ -552,6 +552,60 @@ def script_at(path, name):
     return mod
 
 
+# Every carried agent's row, and one a person submitted (a kept manifest of
+# the format's, which names no home of its own), as the controller keeps them.
+def kept_row(m, official=True):
+    return {"id": m["name"], **toolpacks.validate(copy.deepcopy(m), official=official)[0]["pack_agent"]}
+
+
+with open(os.path.join(HERE, "packformat", "2", "gemini.json"), encoding="utf-8") as _f:
+    SUBMITTED = json.load(_f)
+GATE = script("bb-gate")
+
+
+class Notes(unittest.TestCase):
+    """While AerieOS is away a session may still keep its own notes: every
+    agent's own folders and its own plan tools, as its row says them."""
+    def noted(self, rows, call):
+        import agentids
+        with mock.patch.object(agentids, "rows", lambda: rows), mock.patch.object(GATE.sys, "stdin", io.StringIO(json.dumps(call))):
+            return GATE.own_notes()
+
+    def test_every_agent_keeps_its_own_notes_in_its_own_folders(self):
+        import tempfile
+        home = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, home, ignore_errors=True)
+        rows = [kept_row(m) for m in CARRIED.values()] + [kept_row(SUBMITTED, official=False)]
+        with mock.patch.dict(os.environ, {"HOME": home}):
+            for r in rows:
+                h, tdir = r.get("hooks") or {}, (r.get("transcripts") or {}).get("dir") or ""
+                own = h.get("home") or tdir.split("/")[0]
+                self.assertTrue(own, f"{r['id']} names a folder of its own")
+                for d in (own, tdir):
+                    if d:
+                        self.assertTrue(self.noted([r], {"tool_name": "Edit", "tool_input": {"file_path": f"{home}/{d}/memory/where.md"}}), (r["id"], d))
+                tmp = ((r.get("launch") or {}).get("view") or {}).get("tmp")
+                if tmp:
+                    at = "/tmp/" + tmp.replace("{uid}", str(os.getuid()))
+                    self.assertTrue(self.noted([r], {"tool_name": "Write", "tool_input": {"file_path": f"{at}/x/scratchpad/n.md"}}), r["id"])
+                for t in h.get("plan") or []:
+                    self.assertTrue(self.noted([r], {"tool_name": t, "tool_input": {}}), (r["id"], t))
+                for bad in ("/workspace/web/main.py", f"{home}/.elsewhere/x", f"{home}/{own}/../.elsewhere/x"):
+                    self.assertFalse(self.noted([r], {"tool_name": "Write", "tool_input": {"file_path": bad}}), (r["id"], bad))
+                self.assertFalse(self.noted([r], {"tool_name": "Bash", "tool_input": {"command": "ls"}}), r["id"])
+            self.assertTrue(self.noted(rows, {"tool_name": "Edit", "tool_input": {"file_path": f"{home}/.gemini/notes.md"}}),
+                            "a submitted agent's folder, found from where its conversations are kept")
+
+    def test_the_plan_tools_are_the_manifests(self):
+        self.assertEqual(kept_row(CARRIED["claude"])["hooks"]["plan"], ["TodoWrite"])
+        self.assertEqual(kept_row(CARRIED["codex"])["hooks"]["plan"], ["update_plan"])
+        for bad in ("TodoWrite", ["a b"], ["x"] * 9, [1]):
+            errors = []
+            out, _ = toolpacks.hooks_checked({**copy.deepcopy(CARRIED["grok"]["agent"]["hooks"]), "plan": bad}, errors)
+            self.assertTrue(any("hooks.plan" in e for e in errors), bad)
+            self.assertNotIn("plan", out)
+
+
 class Fallbacks(unittest.TestCase):
     """An agent that is named is that one, its pack here or not: only a
     record that names none is the first agent's."""

@@ -140,7 +140,7 @@ class HeldNotes(unittest.TestCase):
             "file_path": home + "/.claude/projects/x/memory/where.md"}})
         self.assertEqual(code, 0, "its memory")
         code, _ = self.run_gate(lambda home: {"tool_name": "Edit", "tool_input": {
-            "file_path": "/tmp/claude-99/x/scratchpad/n.md"}})
+            "file_path": f"/tmp/claude-{os.getuid()}/x/scratchpad/n.md"}})
         self.assertEqual(code, 0, "its scratchpad")
         code, _ = self.run_gate(lambda home: {"tool_name": "TodoWrite", "tool_input": {}})
         self.assertEqual(code, 0, "its to-do list")

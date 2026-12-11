@@ -333,13 +333,36 @@ def held_mark(sf, session, held, now):
 # What a held session may still do: keep its own notes. Its memory and
 # its scratchpad are files on the machine it runs on, nothing the controller
 # serves, and refusing them left a session told to wait with nowhere to say
-# where it was.
+# where it was. An edit from any agent reaches here as Edit, through
+# bb-agent-hook, or as its own settings name it.
 NOTE_TOOLS = {"Write", "Edit", "MultiEdit", "Read", "NotebookEdit"}
-# ...each agent's own list of what it is doing (Claude's TodoWrite, Codex's
-# update_plan), and each agent's own folder in the home: an
-# edit from Codex, Copilot or Grok reaches here as Edit, through bb-agent-hook.
-PLAN_TOOLS = {"TodoWrite", "update_plan"}
-NOTE_DIRS = (".claude", ".codex", ".copilot", ".grok")
+
+
+def note_places():
+    """(the tools, the folders) a held session's notes are, as every
+    agent's row says them (lib/agentids.py): its own tools that keep its
+    list of what it is doing (hooks.plan), and its own folders, which are
+    its home (hooks.home, or the folder its variable names), else the top
+    folder its conversations are kept under, the folder they are kept in
+    itself (transcripts.dir) and the folder of its own under /tmp a view
+    keeps for it (launch.view.tmp). No agent is named here, so one added
+    by a pack keeps its notes as any other does."""
+    import agentids                                                 # noqa: PLC0415
+    tools, homes, places = set(), set(), set()
+    for r in agentids.rows():
+        h = r.get("hooks") if isinstance(r.get("hooks"), dict) else {}
+        tools |= {t for t in h.get("plan") or [] if isinstance(t, str)}
+        tdir = str((r.get("transcripts") or {}).get("dir") or "") if isinstance(r.get("transcripts"), dict) else ""
+        own = str(h.get("home") or "") or tdir.split("/")[0]
+        homes |= {d for d in (own, tdir) if d and not d.startswith("/") and ".." not in d.split("/")}
+        if h.get("home_env") and os.environ.get(str(h["home_env"]), "").startswith("/"):
+            places.add(os.path.normpath(os.environ[str(h["home_env"])]))
+        tmp = (((r.get("launch") or {}).get("view") or {}).get("tmp") or "") if isinstance(r.get("launch"), dict) else ""
+        if tmp and "/" not in tmp:
+            places.add(os.path.join("/tmp", str(tmp).replace("{uid}", str(os.getuid()))))
+    home = os.environ.get("HOME", "/nonexistent")
+    places |= {os.path.join(at, d) for at in (home, os.path.realpath(home)) for d in homes}
+    return tools, places
 
 
 def own_notes():
@@ -348,7 +371,11 @@ def own_notes():
     except (ValueError, OSError):
         return False
     tool = str(call.get("tool_name") or "")
-    if tool in PLAN_TOOLS:
+    try:
+        plan, roots = note_places()
+    except Exception:                                               # noqa: BLE001 (no rows: no notes, and the hold says why)
+        plan, roots = set(), set()
+    if tool in plan:
         return True
     if tool not in NOTE_TOOLS:
         return False
@@ -358,15 +385,12 @@ def own_notes():
         return False
     # The path as written with its `..` taken out, and the path its links
     # lead to: a session's own folder holds links of AerieOS's making
-    # (~/.claude/projects leads to the store's copy of every account's
-    # projects), so a memory there resolves outside the home, and either
-    # one inside a folder of notes is a note.
+    # (an agent's conversations folder leads to the store's copy of every
+    # account's projects), so a memory there resolves outside the home, and
+    # either one inside a folder of notes is a note.
     said = os.path.normpath(os.path.join(os.getcwd(), given))
     real = os.path.realpath(given)
-    home = os.environ.get("HOME", "/nonexistent")
-    roots = {os.path.join(h, d) for h in (home, os.path.realpath(home)) for d in NOTE_DIRS}
-    return any(p.startswith(r + os.sep) for p in (said, real) for r in roots) \
-        or any(p.startswith("/tmp/claude-") for p in (said, real))
+    return any(p == r or p.startswith(r + os.sep) for p in (said, real) for r in roots)
 
 
 if __name__ == "__main__":
