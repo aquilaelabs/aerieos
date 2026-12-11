@@ -57,6 +57,19 @@ class Wait(unittest.TestCase):
     def later(self, s, **kw):
         self.clock.due.append((self.clock.now + s, lambda: self.say(**kw)))
 
+    def test_a_worktrees_state_is_read_in_the_folder_its_git_file_names(self):
+        own = os.path.join(self.ws, "alpha", ".git", "worktrees", "one")
+        os.makedirs(own)
+        tree = os.path.join(self.ws, "tree")
+        os.makedirs(tree)
+        with open(os.path.join(tree, ".git"), "w") as f:
+            f.write(f"gitdir: {own}\n")
+        self.assertEqual(syncwait.state_file("tree"), "")
+        for at in (tree, own):           # an agent from before wrote it beside the files
+            with open(os.path.join(at, ".bbsync-state"), "w") as f:
+                f.write("{}")
+            self.assertEqual(syncwait.state_file("tree"), os.path.join(at, ".bbsync-state"))
+
     def test_no_synced_copy_is_nothing_to_wait_for(self):
         self.assertTrue(syncwait.up("beta"))
         self.assertTrue(syncwait.down("beta", 9))

@@ -141,6 +141,23 @@ def held_here(top, rel):
         raise OSError(f"{rel}: {link} is a link, so nothing is written or removed under it")
 
 
+def worktree_git(f):
+    """The folder a worktree's .git file names, git's own for that worktree
+    (REPO/.git/worktrees/NAME), or "". The file is the session account's to
+    write and this agent may be root, so what it names is taken only where it
+    really is a folder of that shape and the tree's own owner's."""
+    try:
+        with open(f, encoding="utf-8") as fh:
+            said = fh.read(4096)
+        m = re.fullmatch(r"gitdir: (/[^\n\0]+)\n?", said)
+        d = os.path.realpath(m.group(1)) if m else ""
+        if not re.search(r"/\.git/worktrees/[^/]+$", d) or not st.S_ISDIR(os.lstat(d).st_mode):
+            return ""
+        return d if os.lstat(d).st_uid == os.lstat(os.path.dirname(f)).st_uid else ""
+    except (OSError, ValueError):
+        return ""
+
+
 def skipped(rel):
     if not rel_held(rel):
         return True                      # not a path inside the tree: never read, written or removed
@@ -656,8 +673,18 @@ class WorkspaceSync:
         leaves the file alone: its name starts with TMP."""
         if not os.path.isdir(top):
             return
-        d = os.path.join(top, ".git") if os.path.isdir(os.path.join(top, ".git")) else top
+        d = os.path.join(top, ".git")
+        if os.path.isfile(d):
+            # A worktree's .git is a file naming the folder git keeps for it:
+            # left beside the files, this one read as untracked in every
+            # agent's git status, and an add of everything took it.
+            d = worktree_git(d) or top
+        elif not os.path.isdir(d):
+            d = top
         f = os.path.join(d, ".bbsync-state")
+        if d != top:
+            with contextlib.suppress(OSError):
+                os.unlink(os.path.join(top, ".bbsync-state"))
         with contextlib.suppress(OSError):
             with open(f + ".new", "w") as out:
                 json.dump({"rev": p.rev, "pending": len(p.moving), "started": started,

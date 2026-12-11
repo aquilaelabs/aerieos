@@ -4,10 +4,11 @@ reads or changes the controller's copy, and for the controller's changes to
 be back here before the verb's answer is used.
 
 The agent writes each project's state to .bbsync-state inside it (in .git
-when there is one): the revision this copy has caught up to, how many
+when there is one, in the folder a worktree's .git file names): the revision this copy has caught up to, how many
 changes are still waiting to go up, and when the tick that measured that
 began. No file, no synced copy: nothing to wait for.
 """
+import contextlib
 import json
 import os
 import sys
@@ -25,7 +26,11 @@ MOVING_S = 600
 
 def state_file(project):
     top = os.path.join(os.environ.get("WORKSPACE") or "/workspace", project)
-    for f in (os.path.join(top, ".git", ".bbsync-state"), os.path.join(top, ".bbsync-state")):
+    git = os.path.join(top, ".git")
+    if os.path.isfile(git):
+        with contextlib.suppress(OSError), open(git, encoding="utf-8", errors="replace") as fh:
+            git = fh.read(4096).partition("gitdir: ")[2].strip() or git
+    for f in (os.path.join(git, ".bbsync-state"), os.path.join(top, ".bbsync-state")):
         if os.path.isfile(f):
             return f
     return ""

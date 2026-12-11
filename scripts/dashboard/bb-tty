@@ -811,6 +811,7 @@ PY
         # ...and which of its slots on the project, which its hooks
         # say with every report so each slot's state is its own.
         printf 'export AERIE_SLOT=%q\n' "${AERIE_SLOT:-1}"
+        printf 'export AERIE_BEGAN=%q\n' "${AERIE_BEGAN:-}"
         # ...and whose, for the hooks another agent runs (bb-agent-hook),
         # as settings_scope names it in Claude's.
         printf 'export AERIE_AGENT_WHO=%q\n' "${account:-owner}"
@@ -1559,6 +1560,9 @@ agent_argument() {
     slot_tail=""
     [ "$slot" = 1 ] || slot_tail="~${slot}"
     export AERIE_SLOT="$slot"
+    # When this start is, for the launcher it writes: said with every word the
+    # session's hooks send, so a record of an earlier session is never its own.
+    AERIE_BEGAN="$(date +%s)"; export AERIE_BEGAN
     # ...:m:MODEL:e:EFFORT            another agent's model and effort,
     # picked at Start, each passed on only when it is one
     # of that agent's own (agents.py MODELS, EFFORTS): a table lookup.

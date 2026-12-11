@@ -118,7 +118,7 @@ await section("A session told the controller moved", async () => {
      `a session that began on this build hears nothing about it (${quiet.line || 'no line'})`);
   const f = `${DIR}/state/session-seen.json`;
   const d = JSON.parse(readFileSync(f, 'utf8'));
-  const key = Object.keys(d).find(k => k.endsWith('|nodeA'));
+  const key = Object.keys(d).find(k => k.includes('|nodeA|'));
   d[key].build = '0.3.9-dev.1+oldrev1';
   writeFileSync(f, JSON.stringify(d));
   const moved = await sess({ node: 'nodeA' });

@@ -59,7 +59,8 @@ def post_hook(body, timeout=10):
     # restarting controller (bbapi.request), it says so at once.
     os.environ["AERIE_CONTROLLER_WAIT"] = "0"
     import bbapi
-    body = {**body, "agent": os.environ.get("AERIE_AGENT") or "", "slot": os.environ.get("AERIE_SLOT") or "1"}
+    body = {**body, "agent": os.environ.get("AERIE_AGENT") or "", "slot": os.environ.get("AERIE_SLOT") or "1",
+            "began": os.environ.get("AERIE_BEGAN") or ""}
     r = bbapi.call("/api/v1/hook", body, auth="Bearer " + os.environ.get("AERIE_TOKEN", ""), timeout=timeout)
     return r if isinstance(r, dict) else {}
 

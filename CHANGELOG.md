@@ -5,6 +5,7 @@
 ### Added
 
 - aerie devapp rebuild --ask waits for a person's Approve whatever the space's setting says, for a container other people are using (23f04fa)
+- A repository can ask that every change since its last release has a changelog line, a closed bug or a reason for neither before the next one goes out, and aerie changelog missing names bugs closed after their fix had shipped (c453bc4)
 
 ### Fixed
 

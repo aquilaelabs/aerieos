@@ -4191,13 +4191,19 @@ def _start_only(project):
     return out
 
 
-def session_seen_note(project, uid, node, who=None, begin=False):
+def session_seen_note(project, uid, node, who=None, begin=False, agent="", slot=1, began=""):
     """`begin`: record the build and the notebook this session starts from.
+    Each agent's session in each slot has a record of its own: one shared by
+    an account's agents was renewed and used up by whichever spoke last.
+    `began` is when its launcher started it, sent with its every word: a
+    record of another start is an earlier session's, so this one begins here
+    whether its announcement arrived or not.
     Otherwise what has moved since, in one line, and the record moved on:
     the controller's build and any half of this project's notebook or
     its settings that somebody else changed."""
     build = _build_now()
-    key = f"{project}|{uid}|{node or ''}"
+    earlier = f"{project}|{uid}|{node or ''}"
+    key = f"{earlier}|{agent}|{slot}"
     try:
         revs_now = _seen_now(project, who) if who is not None else {}
         watched = _diag_watch(project, uid)
@@ -4205,6 +4211,12 @@ def session_seen_note(project, uid, node, who=None, begin=False):
         with _seen_lock:
             d = _seen_load()
             rec = d.get(key) if isinstance(d.get(key), dict) else {}
+            # A session from before each had its own says no start, and goes
+            # on from the record it shared.
+            if not rec and not began and isinstance(d.get(earlier), dict):
+                rec = d[earlier]
+            if began and rec.get("began") != began:
+                rec, begin = {}, True
             was_build, was_revs = str(rec.get("build") or ""), rec.get("revs") or {}
             was_diag = int(rec.get("diag") or 0)
             start_now = _start_only(project)
@@ -4217,6 +4229,8 @@ def session_seen_note(project, uid, node, who=None, begin=False):
             now = {"build": build or was_build, "revs": revs_now or was_revs,
                    "diag": max(top, was_diag), "start": started,
                    "stale_said": start_now if new_stale else rec.get("stale_said")}
+            if began:
+                now["began"] = began
             # Written when something moved, which on most prompts nothing
             # has, and as a note of the moment (not waited onto the disk).
             if now != rec:
