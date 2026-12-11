@@ -105,6 +105,13 @@ await section("and to the left of that pill a card names who the tool itself is 
                   left: c.firstElementChild.getBoundingClientRect().right <= c.querySelector('.pill').getBoundingClientRect().left + 1 }; });
   ok(by && by.first === 'lcby' && by.text === 'Eclipse Adoptium' && by.pill === packagedBy && by.left,
      `a card names its tool's maker to the left of the pill that says who packaged it (${JSON.stringify(by)})`);
+  // ...whole: the pills after it wrap where the card is narrow, where it was
+  // shrunk to Goo... beside them in a desk's three columns.
+  await page.fill('.doc .librarytab #libFind', '');
+  await page.waitForFunction(() => document.querySelectorAll('.librarytab .lcard .lcby').length > 3, null, { timeout: 15000 });
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.librarytab .lcard .lcby')]
+    .filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
+  ok(!cut.length, `...and says it whole, its pills wrapping instead (${cut.length ? 'cut: ' + cut.join(', ') : 'none cut'})`);
   // What this build ships, not what the live catalog offers: an entry it
   // lists is the catalog's to name (its own check holds it to that).
   const made = await page.evaluate(all => ({ none: all.filter(r => r.tier !== 'sideloaded' && !r.maker && r.kind !== 'pack' && !r.catalog).map(r => `${r.kind}:${r.name}`),
