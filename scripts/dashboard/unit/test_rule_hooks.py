@@ -119,19 +119,24 @@ class Store(unittest.TestCase):
                            input=json.dumps(stdin), capture_output=True, text=True, env=self.env, timeout=30)
         return r.stdout
 
-    def test_pgrep_f_is_the_same_hazard_wherever_the_shell_puts_it(self):
-        """Pgrep -f from a tool call matches the call's own shell, in a
-        kill, in a wait loop behind the shell's own words, and run alone;
-        aerie proc is the way, and pgrep by name is let be."""
+    def test_pgrep_f_is_refused_where_its_answer_is_acted_on(self):
+        """Pgrep -f from a tool call matches the call's own shell: a wait
+        loop on it never ends and a kill fed by it, through a substitution,
+        backticks or a pipe, ends the call, so those are refused however the
+        shell puts them; a pgrep -f that only lists is let run, as is pgrep
+        by name."""
         import rules
         pats = next(r for r in rules.ALWAYS if r["name"] == "pkill-by-pid")["refuse"]
-        for line in ("pgrep -f ff/grant.js", "kill $(pgrep -f x.js)", "until ! pgrep -f x; do sleep 2; done",
+        for line in ("kill $(pgrep -f x.js)", "kill -9 `pgrep -f x`", "x=$(pgrep -f y); kill $x",
+                     "pgrep -f x | xargs kill", "pgrep -af x | grep -v y | xargs kill -9",
+                     "until ! pgrep -f x; do sleep 2; done",
                      # `);` run together after a substitution hid it.
                      "for i in $(seq 1 9); do pgrep -f x >/dev/null || break; done",
-                     "while pgrep -f x >/dev/null; do sleep 1; done", "pgrep -af x", "pkill -9 -f x"):
+                     "while pgrep -f x >/dev/null; do sleep 1; done", "pkill -9 -f x"):
             self.assertIsNotNone(cmdmatch.first_match(line, pats), line)
-        for line in ("pgrep -x firefox", "pgrep firefox", "aerie proc stop ff/grant.js", "echo until done",
-                     "for i in 1 2; do echo $i; done"):
+        for line in ("pgrep -f ff/grant.js", "pgrep -af x", "pgrep -af x | head -3", "echo \"$(date)\"; pgrep -f x",
+                     "pgrep -x firefox", "pgrep firefox", "aerie proc stop ff/grant.js", "echo until done",
+                     "for i in 1 2; do echo $i; done", "kill $(cat x.pid)"):
             self.assertIsNone(cmdmatch.first_match(line, pats), line)
         self.assertIn("aerie proc", next(r for r in rules.ALWAYS if r["name"] == "pkill-by-pid")["text"])
 

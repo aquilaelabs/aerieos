@@ -215,14 +215,20 @@ BUILTIN = [
 # its refusal here are one decision said twice, and nothing a session or a
 # project's dial turns off.
 ALWAYS = [
+    # A pgrep -f that only lists is let run: it names its own shell among
+    # what it finds, and no more. What acts on its answer is refused: a
+    # loop waiting on it never ends, and a kill fed by it ends the call.
     {"name": "pkill-by-pid",
-     "text": "A `pkill -f PATTERN` or `pgrep -f PATTERN` run from a tool call matches the shell running"
-             " that call, because the pattern is on its command line: pkill kills it, and a wait on"
-             " pgrep never ends (B736). `aerie proc PATTERN` lists what holds it, `aerie proc stop PATTERN`"
-             " ends it and `aerie proc wait PATTERN` waits for it to go, never touching the call's own"
-             " shell; or end a process by its pid, or with `pkill -x NAME`.",
-     "refuse": ["pkill -f", "pkill --full", "pkill -* -f", "pkill -*f",
-                "pgrep -f", "pgrep --full", "pgrep -* -f", "pgrep -*f"]},
+     "text": "A `pkill -f PATTERN` run from a tool call matches the shell running that call, because"
+             " the pattern is on its command line, and kills it; a `pgrep -f PATTERN` lists that shell"
+             " too, so a loop waiting on it never ends and a kill fed by it ends the call (B736)."
+             " `aerie proc PATTERN` lists what holds it, `aerie proc stop PATTERN` ends it and"
+             " `aerie proc wait PATTERN` waits for it to go, never touching the call's own shell; or end"
+             " a process by its pid, or with `pkill -x NAME`.",
+     "refuse": ["pkill -f", "pkill --full", "pkill -* -f", "pkill -*f"]
+               + [f"{at} pgrep {f}" for at in ("until", "while", "do", "$(")
+                  for f in ("-f", "--full", "-* -f", "-*f")]
+               + [f"pgrep {f} * | *kill*" for f in ("-f", "--full", "-* -f", "-*f")]},
     {"name": "emulator-through-bb",
      "text": "The emulator is started with `aerie emu start` and stopped with `aerie emu stop`, never the"
              " emulator binary: aerie picks the GPU, waits for the boot, keeps the log and saves its"

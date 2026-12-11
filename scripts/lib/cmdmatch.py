@@ -71,11 +71,11 @@ def _plain(text):
     `<<WORD` up to the line that is WORD is data a command reads, never a
     command); a comment is removed, and only where a `#` starts a word, so
     `$#` and `a#b` keep the rest of their line; a backtick outside quotes
-    is a separator, as the brackets of `$(...)` are; and each redirection
+    is read as the `$(` or `)` it stands for; and each redirection
     is set between two marks with its operator said plainly, so `2>&1` is
     one redirection and never a `&` that ends the command."""
     text = text.replace(_OPEN, " ").replace(_CLOSE, " ")
-    out, ending, quote, word = [], [], "", False
+    out, ending, quote, word, tick = [], [], "", False, False
     i, n = 0, len(text)
     while i < n:
         c = text[i]
@@ -116,7 +116,9 @@ def _plain(text):
             i = n if k < 0 else k
             continue
         if c == "`":
-            out.append(" ; ")
+            # Read as the `$(...)` it is the old spelling of.
+            out.append(" ) " if tick else " $ ( ")
+            tick = not tick
             word = False
             i += 1
             continue
@@ -222,6 +224,11 @@ def _read(text, depth=0, both=False):
     redirections is also given with them in, as a second reading."""
     toks = _tokens(_plain(str(text or "")).replace("\\\n", " ").replace("\n", " \n "))
     out, cur, whole, inside = [], [], [], False
+    # Whether the command being read opens a substitution (`kill $(pgrep
+    # ...`), and the pipeline it ends, so a rule can refuse what a
+    # command's output is fed to and leave the command alone be. Those
+    # readings are a rule's (`both`), never a list of what the line runs.
+    opens, piped, dollar = False, [], False
     for t in toks + [";"]:
         if t in (_OPEN, _CLOSE):
             inside = t == _OPEN
@@ -230,6 +237,10 @@ def _read(text, depth=0, both=False):
         # separators: read as a word, it hid the next command.
         if t in SEPARATORS or t.strip() == "" or (set(t) <= set(";&|()") and t):
             words = _unwrap(cur) if cur else []
+            sub = bool(cur) and cur[-1] == "$"
+            if sub:
+                cur = cur[:-1]
+                words = _unwrap(cur) if cur else []
             if words:
                 out.append(words)
                 # A loop's own command is also read with its loop word in
@@ -237,6 +248,15 @@ def _read(text, depth=0, both=False):
                 # the wait loop and leave the plain command be.
                 if cur[0] in LOOP_WORDS and words[0] != cur[0]:
                     out.append([cur[0]] + words)
+                # ...and one whose output a substitution hands to another
+                # with `$(` in front.
+                if opens and both:
+                    out.append(["$("] + words)
+                # A pipeline is also read whole, its commands joined by `|`.
+                if t == "|":
+                    piped += words + ["|"]
+                elif piped and both:
+                    out.append(piped + words)
                 # `bash -c 'apt install jq'` runs what is in the quotes.
                 if (depth < MAX_DEPTH and os.path.basename(words[0]) in ("bash", "sh", "zsh", "dash")
                         and "-c" in words[1:]):
@@ -247,9 +267,13 @@ def _read(text, depth=0, both=False):
                 more = _unwrap(whole)
                 if more and more != words:
                     out.append(more)
-            cur, whole, inside = [], [], False
+            if t != "|" and not (sub and not words):
+                piped = []
+            opens = (sub or dollar) and t.startswith("(")
+            cur, whole, inside, dollar = [], [], False, False
             continue
-        if t.endswith("$") and len(t) > 1:
+        dollar = t.endswith("$")
+        if dollar and len(t) > 1:
             t = t[:-1]                # `x=$(` leaves `x=$` before the bracket
         whole.append(t)
         if not inside:

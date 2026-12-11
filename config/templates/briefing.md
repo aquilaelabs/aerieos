@@ -12,7 +12,7 @@ stopped by a hook when it runs, with the reason.
 
 - Build, test and run through `aerie build`, `aerie test` and `aerie run -- CMD`.
 - Start and stop the emulator with `aerie emu start` and `aerie emu stop`, never its binary (refused).
-- End a process by its pid, `pkill -x NAME` or `aerie proc stop PATTERN`, never `pkill -f` or `pgrep -f` (refused).
+- End a process by its pid, `pkill -x NAME` or `aerie proc stop PATTERN`, never `pkill -f`, or a kill or wait fed by `pgrep -f` (refused).
 - Reach a remote with `aerie git push`, `fetch`, `pull` or `ls-remote`, never git's own (refused); never write a credential into a repository; your commit identity is given, never set (refused).
 - Report what happened: a failure with its output, a skipped step as skipped, never a success you did not see.
 - Read `aerie roadmap show N` or `aerie bug show N` before starting on one, and `aerie design show` before styling anything.
@@ -205,7 +205,9 @@ holds the memory, rather than starting it again at once.
 
 A `pkill -f PATTERN` or `pgrep -f PATTERN` run from a tool call matches
 the shell running that call, because the pattern is on its command line:
-pkill kills that shell, and a wait loop on pgrep never ends. `aerie proc
+pkill kills that shell, and a wait loop or a kill fed by pgrep never ends
+or ends the call, so both are refused; a pgrep -f that only lists runs,
+naming its own shell among what it finds. `aerie proc
 PATTERN` lists this account's processes that hold it, `aerie proc stop` ends
 them and `aerie proc wait` waits for them to go, never the call's own shell;
 or end a process by its pid, or with `pkill -x NAME`.
