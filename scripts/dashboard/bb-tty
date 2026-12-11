@@ -438,6 +438,21 @@ cache_project_dir() {
     printf '%s' "$dir"
 }
 
+# own_stem: what this terminal's own files in that folder are named after,
+# as its launcher is (claude-run.sh, codex-2-run.sh): its agent and its slot
+# past the first, or the shell and its number. The briefing and the
+# session's environment were one file per account and space, shared by
+# every agent and slot: a second agent's start rewrote the first one's, and
+# the first one's hooks then handed it the other's briefing.
+own_stem() {
+    if [ -n "${agent:-}" ]; then
+        printf '%s' "$agent"
+        [ "${AERIE_SLOT:-1}" = 1 ] || printf -- '-%s' "$AERIE_SLOT"
+    else
+        printf 'shell%s' "${num:+-$num}"
+    fi
+}
+
 # home_project_dir PROJECT - that folder by its name under the account's
 # home, whatever XDG_CACHE_HOME says, and not made here: a space's Gradle
 # home and its build folders on a node, which the node's agent counts and
@@ -500,7 +515,7 @@ in_view() {
         GRADLE_USER_HOME="$(home_project_dir "$proj")/gradle-home"; export GRADLE_USER_HOME
     fi
     gradle_local_build
-    envf="$(cache_project_dir "$proj")/session.env"
+    envf="$(cache_project_dir "$proj")/$(own_stem)-session.env"
     # Through a temporary of this launch's own: two terminals of one
     # account in one space starting at once shared one fixed name, and the
     # second's mv found the first had moved it already.
@@ -1857,11 +1872,12 @@ agent_briefing() {
     # to cut the block and why a project with a long roadmap was told its
     # own list did not fit. `--append-system-prompt-file` has no such
     # ceiling, so the list a project keeps is the list its sessions get.
-    # Beside session.env in this project's cache folder, which is the one
+    # Beside the session's environment in this project's cache folder, one
+    # file for each agent and slot (own_stem), which is the one
     # place a session's view keeps, written 0600 like the token.
     prompt=()
     if [ -n "$roadmap_block" ]; then
-        pref="$(cache_project_dir "$proj")/preamble.txt"
+        pref="$(cache_project_dir "$proj")/$(own_stem)-preamble.txt"
         if ( umask 077; printf '%s\n' "$roadmap_block" > "$pref.new" ) && mv -f "$pref.new" "$pref"; then
             # Each agent takes it the way it reads instructions,
             # never written into the project's tree: Claude
@@ -1876,7 +1892,7 @@ agent_briefing() {
                 # A folder of its own named in its environment, the
                 # briefing a file there by the name it reads.
                 dir-env)
-                    idir="$(cache_project_dir "$proj")/${agent}-instructions"
+                    idir="$(cache_project_dir "$proj")/$(own_stem)-instructions"
                     if ( umask 077; mkdir -p "$idir" ) && cp -f "$pref" "$idir/$AGENT_BRIEF_FILE" 2>/dev/null; then
                         export "$AGENT_BRIEF_ENV=$idir"
                     fi ;;

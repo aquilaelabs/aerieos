@@ -235,7 +235,7 @@ ok(genv('AERIE_TOOLCHAINS_OFF') === 'AERIE_TOOLCHAINS_OFF=hexkit flutter',
 const cmd = paneCmd();
 ok(cmd.length < 200 && /project\/alpha\/claude-run\.sh$/.test(cmd),
    '...because tmux was handed a launcher, not the command');
-const PREF = join(cacheU(join(DIR, 'home')), '_none', 'project', 'alpha', 'preamble.txt');
+const PREF = join(cacheU(join(DIR, 'home')), '_none', 'project', 'alpha', 'claude-preamble.txt');
 const prefFile = () => existsSync(PREF) ? readFileSync(PREF, 'utf8') : '';
 ok(launcher().length < 40000 && prefFile().length > 40000,
    `...and the block tmux could not carry is beside it in a file the launcher names (${prefFile().length} bytes)`);
@@ -1348,7 +1348,7 @@ print(uid)`);
       await until(() => alive(`${ownerUid}~claude-${vproj}`));
       const vcmd = tmuxFmt(`${ownerUid}~claude-${vproj}`, '#{pane_start_command}');
       const vcache = join(cacheU(vhome), ownerUid, 'project', vproj);
-      const envf = join(vcache, 'session.env');
+      const envf = join(vcache, 'claude-session.env');
       ok(alive(`${ownerUid}~claude-${vproj}`)
          && vcmd.startsWith(`sudo -n ${helper} enter --project ${vproj} --account ${ownerUid} --home ${vhome} --cwd ${join(DIR, 'ws', vproj)} --env ${envf} -- `)
          && vcmd.endsWith(`${vcache}/claude-run.sh`),

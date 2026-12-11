@@ -783,7 +783,7 @@ print(json.dumps({
   'sudoers': m.session_sudoers('builder'),
   'conf': m.session_conf({'stores': {'data': '/d', 'artifacts': '/a', 'toolchains': '/p'}}, 'builder'),
   'tcroot': m.tc_root({'stores': {'toolchains': '/p'}}),
-  'good': [ok(f'sudo -n ${bin} enter --project alpha --account u_0000abcd --home /home/builder/users/u_0000abcd --cwd /workspace/alpha --env {home}/alpha/session.env -- {home}/alpha/claude-run.sh'),
+  'good': [ok(f'sudo -n ${bin} enter --project alpha --account u_0000abcd --home /home/builder/users/u_0000abcd --cwd /workspace/alpha --env {home}/alpha/claude-session.env -- {home}/alpha/claude-run.sh'),
            ok(f'{home}/alpha/claude-run.sh')],
   'bad': [ok('/home/builder/.cache/aerieos/claude-run-alpha.sh'), ok(f'{home}/alpha/claude-run.sh; id'), ok(f'sudo -n /tmp/other enter -- {home}/alpha/claude-run.sh'),
           ok(f'sudo -n ${bin} enter --project a;id -- {home}/alpha/claude-run.sh'), ok("bash -c 'id' /x/aerieos/project/a/claude-run.sh")],

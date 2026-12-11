@@ -386,6 +386,47 @@ class Transcripts(unittest.TestCase):
         self.assertTrue(any(s[0] == "bindmine" and s[-1].endswith("/" + name) for s in steps))
 
 
+def tty_function(name):
+    """One shell function of bb-tty's, as its text."""
+    with open(os.path.join(DASH, "bb-tty"), encoding="utf-8") as f:
+        text = f.read()
+    body = text[text.index(f"\n{name}() {{") + 1:]
+    return body[:body.index("\n}\n") + 3]
+
+
+class OwnFiles(unittest.TestCase):
+    """Each agent in each slot keeps its own briefing and its own session
+    environment, so one's start never rewrites another's."""
+    def stem(self, agent="", slot="", num=""):
+        import subprocess
+        script = tty_function("own_stem") + 'own_stem'
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+        for k, v in (("agent", agent), ("AERIE_SLOT", slot), ("num", num)):
+            if v:
+                env[k] = v
+        return subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
+
+    def test_every_agent_and_slot_has_files_of_its_own(self):
+        seen = {}
+        for agent in IDS:
+            for slot in ("", "1", "2", "9"):
+                got = self.stem(agent, slot)
+                self.assertEqual(got, agent if slot in ("", "1") else f"{agent}-{slot}")
+                seen.setdefault(got, set()).add((agent, slot or "1"))
+        for num in ("", "1", "2"):
+            seen.setdefault(self.stem(num=num), set()).add(("shell", num))
+        self.assertTrue(all(len(v) == 1 for v in seen.values()), seen)
+
+    def test_the_briefing_and_the_environment_are_named_by_it(self):
+        with open(os.path.join(DASH, "bb-tty"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('/$(own_stem)-session.env"', text)
+        self.assertIn('/$(own_stem)-preamble.txt"', text)
+        self.assertIn('/$(own_stem)-instructions"', text)
+        self.assertNotIn('/session.env"', text)
+        self.assertNotIn('/preamble.txt"', text)
+
+
 def script_at(path, name):
     loader = importlib.machinery.SourceFileLoader(name, path)
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
