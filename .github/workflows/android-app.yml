@@ -171,7 +171,9 @@ jobs:
           set -o pipefail
           exec > >(tee -a "$CI_LOG") 2>&1
           echo "== Build the unsigned APK"
-          ./gradlew --no-daemon --console=plain assembleRelease \
+          # --stacktrace: a plugin that cannot be resolved is said without why
+          # (the repository's status, a timeout) unless the chain is printed.
+          ./gradlew --no-daemon --console=plain --stacktrace assembleRelease \
             -PbbVersion='${{ steps.v.outputs.semver }}' -PbbCode='${{ steps.v.outputs.code }}'
           echo "apk=app/build/outputs/apk/release/app-release-unsigned.apk" >> "$GITHUB_OUTPUT"
 
