@@ -280,8 +280,27 @@ sweep_leftovers() {
             if [ -n "$p" ] && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF "ssh-agent -a $d/"; then
                 kill "$p" 2>/dev/null || true
             fi
+            # ...and every process still running from the copy: its servers
+            # outlive a run that was cut, and on a CI runner whose unit keeps
+            # what its jobs leave (KillMode=process) each cut run's three
+            # held their memory inside the runner's share until the next
+            # runs had room for two suites at a time.
+            for p in /proc/[0-9]*; do
+                tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -qF " $d/" && kill "${p#/proc/}" 2>/dev/null || true
+            done
             rm -rf "$d"
         fi
+    done
+    # ...and a process still running from a copy an earlier sweep already
+    # removed, which no loop over the copies can find.
+    local word words copy="^(${TMPDIR:-/tmp}/(bb-suite|dashboard-test)\.[A-Za-z0-9]{6})(/|$)"
+    for p in /proc/[0-9]*; do
+        read -r -a words < <(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || true
+        for word in "${words[@]}"; do
+            [[ $word =~ $copy ]] || continue
+            [ -d "${BASH_REMATCH[1]}" ] || kill "${p#/proc/}" 2>/dev/null || true
+            break
+        done
     done
 }
 [ -n "${AERIE_TEST_WORKER:-}" ] || sweep_leftovers
