@@ -1,5 +1,5 @@
 """A retired node's directory goes off every toolchain store it used by
-itself, by a live node that reaches that store, once (B1488): never a live
+itself, by a live node that reaches that store, once: never a live
 node's, never `shared`, never what is not named n_<hex>, and never a node's
 never enrolled here, which another controller may share the store with."""
 import os

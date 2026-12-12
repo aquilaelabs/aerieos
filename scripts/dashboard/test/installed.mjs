@@ -53,7 +53,7 @@ await section('rows with nothing to say of their versions', async () => {
 
 // A folder on the store named for a node never enrolled here is said on
 // the head with a Remove in the danger tone, its question naming each
-// folder and that another AerieOS may still use it (B1488); a retired
+// folder and that another AerieOS may still use it; a retired
 // node's is never offered, since it goes with its retirement.
 await section('a folder from a node not enrolled here', async () => {
   const seen = await page.evaluate(() => {

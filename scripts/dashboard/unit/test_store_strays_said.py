@@ -1,4 +1,4 @@
-"""The Library carries no Remove for the store (B1488): a retired node's
+"""The Library carries no Remove for the store: a retired node's
 folder goes with its retirement, and a folder named for a node never
 enrolled here is said on the Installed page's head with a Remove in the
 danger tone, for somebody who may install on the node, its question naming

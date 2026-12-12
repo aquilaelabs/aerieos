@@ -166,7 +166,7 @@ def run(argv, timeout=10):
     if argv[1] == 'send-keys' and '-l' in argv:
         typed.append(1)
     return {"code": 0, "out": ""}
-notify.configure(run=run)
+notify.configure(run=run, folded=lambda session: '[Pasted text')
 notify.SETTLE = 0
 r = notify.tell('claude-x', 'a step of ' + 'many words ' * 40, ['claude-x'])
 print(r.get('sent'), sum(1 for c in calls if c[1] == 'send-keys' and c[-1] == 'Enter'))
