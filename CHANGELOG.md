@@ -33,6 +33,10 @@
 - A house rule's check that sent a turn back is checked again at the next turn for every coding agent, not let through once after an interruption (1a4d6ee)
 - Every coding agent's sessions and worktrees are read the same way: a second session's builds are listed, another person's Codex branch is shown as theirs, the Sessions page opens every agent's sessions, a session just started is no longer shown at work or asking, and the first agent's sign-in is no longer read as signed out when its file cannot be read (8213e72)
 
+### Upgrading
+
+- Claude Code, Codex and Any model say installed from an earlier manifest, with Install again, on each node after this update, because their packs gained new fields. For Claude Code and Codex nothing about the install changed, and their sessions run as before until you press it. Any model also shows 2.5.0 is out: update it on each node where you use it.
+
 ## 0.9.0-dev.7247: 2026-12-11
 
 ### Added
